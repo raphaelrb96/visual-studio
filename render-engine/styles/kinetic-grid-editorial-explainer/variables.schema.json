@@ -1,0 +1,16 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Variables Contract — Kinetic Grid Editorial Explainer",
+  "type": "object",
+  "required": ["headline_hook", "bridge_line", "metric_primary", "concept_headline", "cta_text"],
+  "properties": {
+    "headline_hook": { "type": "string", "title": "Opening Hook", "default": "Você sabia?" },
+    "bridge_line": { "type": "string", "title": "Bridge Statement", "default": "Pesquisas mostram que" },
+    "metric_primary": { "type": "string", "title": "Animated Counter Metric", "default": "35.000" },
+    "concept_headline": { "type": "string", "title": "Core Concept Headline", "default": "Método Estruturado" },
+    "callout_tags": { "type": "array", "title": "3 Dashed Callout Tags", "items": { "type": "string" }, "default": ["Mais rápido", "Mais preciso", "Mais eficaz"] },
+    "cta_text": { "type": "string", "title": "Closing Statement / CTA", "default": "Habilidade treinada" },
+    "subject_hero_alpha": { "type": "string", "title": "Center Circle Cutout (PNG)", "default": "assets/subject_hero.png" },
+    "subject_cta_alpha": { "type": "string", "title": "Closing Impact Cutout (PNG)", "default": "assets/subject_cta.png" }
+  }
+}

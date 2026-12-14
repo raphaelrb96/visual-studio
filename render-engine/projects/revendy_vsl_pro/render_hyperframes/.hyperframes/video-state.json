@@ -1,0 +1,739 @@
+{
+  "version": 1,
+  "historyId": "426e2c4d-cecc-4f59-abe0-2026312a6918",
+  "currentRevision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+  "pendingChanges": false,
+  "files": {
+    "assets/box_3d_alpha.png": {
+      "hash": "744eaf1f3b084dafe16203c8e9b125f4590957457d6fd0837bed5afa094484a5",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\74\\744eaf1f3b084dafe16203c8e9b125f4590957457d6fd0837bed5afa094484a5"
+    },
+    "assets/brolls/b01_phone_home.jpg": {
+      "hash": "36808971bbe471b83259fd274d962ff356111ffa3902262b08938a7c585f9f78",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\36\\36808971bbe471b83259fd274d962ff356111ffa3902262b08938a7c585f9f78"
+    },
+    "assets/brolls/b02_traffic.jpg": {
+      "hash": "a8ad04fe8b70b752425532ea711d1f97b8a1ff6fef099870aa68d026e642423b",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\a8\\a8ad04fe8b70b752425532ea711d1f97b8a1ff6fef099870aa68d026e642423b"
+    },
+    "assets/brolls/b03_warehouse.jpg": {
+      "hash": "5300fbe8fade40a9e6ba476a57f8ed7d6505ecb70f30b3ce797955ab438cc83b",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\53\\5300fbe8fade40a9e6ba476a57f8ed7d6505ecb70f30b3ce797955ab438cc83b"
+    },
+    "assets/brolls/b04_packing.jpg": {
+      "hash": "61ec5d2502b9276028bb11c895111133cface718e103822d43da598e9247e1f1",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\61\\61ec5d2502b9276028bb11c895111133cface718e103822d43da598e9247e1f1"
+    },
+    "assets/brolls/b05_delivery.jpg": {
+      "hash": "f0594aa5e89838608172cbb7cb036c8e2eda46ae18829100048f3993f008d60e",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\f0\\f0594aa5e89838608172cbb7cb036c8e2eda46ae18829100048f3993f008d60e"
+    },
+    "assets/brolls/b06_ecommerce.jpg": {
+      "hash": "da761ac33d5225fb5eab6612a38bfa676e430cceae344d56e33a18f6196966dd",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\da\\da761ac33d5225fb5eab6612a38bfa676e430cceae344d56e33a18f6196966dd"
+    },
+    "assets/brolls/b07_social.jpg": {
+      "hash": "b5281b6fd4df0678c0d47d86be48cedcbb2db02f8f903392607d7dc85a21889f",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\b5\\b5281b6fd4df0678c0d47d86be48cedcbb2db02f8f903392607d7dc85a21889f"
+    },
+    "assets/brolls/b08_gadgets.jpg": {
+      "hash": "44b500b09c8c85c83d0e14aefed8daeb539be11551dbc6615ed1aeb9c6d1b291",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\44\\44b500b09c8c85c83d0e14aefed8daeb539be11551dbc6615ed1aeb9c6d1b291"
+    },
+    "assets/brolls/b10_work_home.jpg": {
+      "hash": "b801996e86e8b05425bc6355d7682c475136d2ec86bc870805aa55709ddc58fa",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\b8\\b801996e86e8b05425bc6355d7682c475136d2ec86bc870805aa55709ddc58fa"
+    },
+    "assets/brolls/b11_money_growth.jpg": {
+      "hash": "388d7639e9e2d89703db23384e36f6917f99887e02416e26cf2f1df933131449",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\38\\388d7639e9e2d89703db23384e36f6917f99887e02416e26cf2f1df933131449"
+    },
+    "assets/brolls/b12_team_leader.jpg": {
+      "hash": "d993380169583abd54a3c1c0f6c773a12fe31c8d6690b4a4ee34954010352865",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\d9\\d993380169583abd54a3c1c0f6c773a12fe31c8d6690b4a4ee34954010352865"
+    },
+    "assets/brolls/b13_network.jpg": {
+      "hash": "cd6c5098c6478f49609a93cd693301dcfcdbef5bb369edc86472d226142ee25c",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\cd\\cd6c5098c6478f49609a93cd693301dcfcdbef5bb369edc86472d226142ee25c"
+    },
+    "assets/brolls/b14_handshake.jpg": {
+      "hash": "df8b7fc68ed668931e020db9280782f1d7cd5996828de71f87a91183b1bc7238",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\df\\df8b7fc68ed668931e020db9280782f1d7cd5996828de71f87a91183b1bc7238"
+    },
+    "assets/brolls/b15_celebration.jpg": {
+      "hash": "5ff45738e58306f12cab96c50a5d59cead4cbd1d74e4ae5cc8fa7bb82e893f66",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\5f\\5ff45738e58306f12cab96c50a5d59cead4cbd1d74e4ae5cc8fa7bb82e893f66"
+    },
+    "assets/brolls/b16_paper_tex.jpg": {
+      "hash": "4b7688dbb09271178bda5be5f27bb87368914fb62be3693473668515ae2ac393",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\4b\\4b7688dbb09271178bda5be5f27bb87368914fb62be3693473668515ae2ac393"
+    },
+    "assets/brolls/b17_city_brasil.jpg": {
+      "hash": "5c9c1cb5a21b595de1b2f111fc1acc72a59e293f39a070a0246adc8422379ba3",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\5c\\5c9c1cb5a21b595de1b2f111fc1acc72a59e293f39a070a0246adc8422379ba3"
+    },
+    "assets/brolls/b18_support.jpg": {
+      "hash": "22bace07e7d5837960b506ae534a1f341656eee5b4291b49b6128e79ef879764",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\22\\22bace07e7d5837960b506ae534a1f341656eee5b4291b49b6128e79ef879764"
+    },
+    "assets/brolls/manifest.json": {
+      "hash": "1dcbf314b3b4dbb84ff9db2b59ecb52e22ffe5007d83bbfb3efedaca9ac891bc",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\1d\\1dcbf314b3b4dbb84ff9db2b59ecb52e22ffe5007d83bbfb3efedaca9ac891bc"
+    },
+    "assets/phone_3d_alpha.png": {
+      "hash": "d3d521ad933fc4bc9f97ebbe64b5122314b398f239a935544532facb191082ad",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\d3\\d3d521ad933fc4bc9f97ebbe64b5122314b398f239a935544532facb191082ad"
+    },
+    "assets/ui/logo_revendy_alpha.png": {
+      "hash": "6a7df786600545ca9501c2b31bac7ec9040a9bc006b256669b8970c045a18eee",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\6a\\6a7df786600545ca9501c2b31bac7ec9040a9bc006b256669b8970c045a18eee"
+    },
+    "assets/ui/logo_revendy_bg.jpg": {
+      "hash": "42b2a93e833981603855457ea1ab9ffcd3321b0422d4b58f7f2717ea458f8648",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\42\\42b2a93e833981603855457ea1ab9ffcd3321b0422d4b58f7f2717ea458f8648"
+    },
+    "assets/ui/ui_bonus.jpg": {
+      "hash": "56423455be8d6115b02f5838655f6ee84cfd1591c1603ccd4f2b8b2ee135685a",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\56\\56423455be8d6115b02f5838655f6ee84cfd1591c1603ccd4f2b8b2ee135685a"
+    },
+    "assets/ui/ui_catalogo.jpg": {
+      "hash": "52548a0e295a0163b57607d34bb829c77b69e23610407e10f6cdeec175e777bc",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\52\\52548a0e295a0163b57607d34bb829c77b69e23610407e10f6cdeec175e777bc"
+    },
+    "assets/ui/ui_indicacao.jpg": {
+      "hash": "93bd5dac336bc5642d7f6b17c2c6410175a160a9e48b92e69f34835db8f05715",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\93\\93bd5dac336bc5642d7f6b17c2c6410175a160a9e48b92e69f34835db8f05715"
+    },
+    "assets/ui/ui_metas.jpg": {
+      "hash": "a9a1ebaabb30dabe13f393f33c73ba7c3740bde3679962162dd9fced920abdcd",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\a9\\a9a1ebaabb30dabe13f393f33c73ba7c3740bde3679962162dd9fced920abdcd"
+    },
+    "assets/ui/ui_metas_bot.jpg": {
+      "hash": "59c91545176c647f82cf6b6bccff5f9bdc1e3cff6a33227befc8aec44c563b89",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\59\\59c91545176c647f82cf6b6bccff5f9bdc1e3cff6a33227befc8aec44c563b89"
+    },
+    "assets/ui/ui_metas_top.jpg": {
+      "hash": "746fbbcf49b95f8656095c7838bd62da640c3f0d4896c0c5a9cce22fda60795b",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\74\\746fbbcf49b95f8656095c7838bd62da640c3f0d4896c0c5a9cce22fda60795b"
+    },
+    "assets/ui/ui_painel.jpg": {
+      "hash": "877022d20322fa143f1866cbd95ca332b62303875bbc6dfa69ce931378256ffd",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\87\\877022d20322fa143f1866cbd95ca332b62303875bbc6dfa69ce931378256ffd"
+    },
+    "hyperframes.json": {
+      "hash": "88737055548643a51e1af3044d7e72eb7a5064f5bee10157915b941be2746703",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\88\\88737055548643a51e1af3044d7e72eb7a5064f5bee10157915b941be2746703"
+    },
+    "index.html": {
+      "hash": "97a876a8babe973209d963fce942208bcd70c56267e7711cdc3439e387eb222f",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\97\\97a876a8babe973209d963fce942208bcd70c56267e7711cdc3439e387eb222f"
+    },
+    "meta.json": {
+      "hash": "0a983560af1813503e2d4943393b9fa3ab44107ca5d2cff0ee58389e422a0915",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\0a\\0a983560af1813503e2d4943393b9fa3ab44107ca5d2cff0ee58389e422a0915"
+    },
+    "assets/narration_mix.wav": {
+      "hash": "50dc1d92607bebaeb2ca4f9ae36360c77504824a8f9098b5f07eabc9119aa6fc",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\50\\50dc1d92607bebaeb2ca4f9ae36360c77504824a8f9098b5f07eabc9119aa6fc"
+    },
+    "assets/products_3d_alpha.png": {
+      "hash": "357d49adfea0b7d0ac555913463b4a9a87e343a1b76d03f170c1c30ec568466a",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\35\\357d49adfea0b7d0ac555913463b4a9a87e343a1b76d03f170c1c30ec568466a"
+    },
+    "assets/trophy_3d_alpha.png": {
+      "hash": "e077d165361fef0ab078f59b8890317319a937714f321b661c50b37c8b373191",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\e0\\e077d165361fef0ab078f59b8890317319a937714f321b661c50b37c8b373191"
+    }
+  },
+  "revisions": {
+    "c514fc8f-56c6-4921-8066-b17c98112335": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797127267578,
+      "endedAt": 1797127267593,
+      "files": {
+        "assets/narration_mix.wav": {
+          "before": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\1a\\1a1fd76c1ca1da217d29e875b09637f0973bf2e5c780bb802e105355c615379d",
+          "after": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\50\\50dc1d92607bebaeb2ca4f9ae36360c77504824a8f9098b5f07eabc9119aa6fc"
+        },
+        "index.html": {
+          "before": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\ad\\ad12739d8117043e10c06edecb20aa73d3bf3b8404c687daabaabd43dc051490",
+          "after": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\d0\\d0a88053314733ecb217ab039aa4e2cf2b527acd82b2cfb929ef4e141fa46488"
+        },
+        "meta.json": {
+          "before": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\74\\7424a173596c24967d009f2fba0882bc0639f639fa07c4613bdc2bbaac31a9cb",
+          "after": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\0a\\0a983560af1813503e2d4943393b9fa3ab44107ca5d2cff0ee58389e422a0915"
+        }
+      }
+    },
+    "a3ad824a-8ba5-439e-bff7-aab7667383a6": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797127433776,
+      "endedAt": 1797127433780,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\d0\\d0a88053314733ecb217ab039aa4e2cf2b527acd82b2cfb929ef4e141fa46488",
+          "after": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\426e2c4d-cecc-4f59-abe0-2026312a6918\\blobs\\97\\97a876a8babe973209d963fce942208bcd70c56267e7711cdc3439e387eb222f"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": {
+      "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+      "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-7"
+    },
+    "revisions": {
+      "c514fc8f-56c6-4921-8066-b17c98112335": [
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-0",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-00-at-4.5s.png",
+          "time": 4.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290527,
+          "contentHash": "2361b41d6250b08f52386391605ffe224fdf8d22ade1f8e9f1a7d790b3fa974b",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-1",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-01-at-10.2s.png",
+          "time": 10.2,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290527,
+          "contentHash": "56a277b95ca34d46326dffaf3cba5eeb86fa3c0a90cf42b731f4cc99f92be100",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-2",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-02-at-15.5s.png",
+          "time": 15.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290527,
+          "contentHash": "4ff7b61e7dbe155d152b9b14fc6cbd9ae1050c846a618bfc89b5dedae3d6c899",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-3",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-03-at-24.5s.png",
+          "time": 24.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290527,
+          "contentHash": "395efa5bf41d84db56c4f05f7a5b1204823851a759c6429767a954effa53ecc4",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-4",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-04-at-29.5s.png",
+          "time": 29.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290528,
+          "contentHash": "1af0d0eedcd38e136eb21f91c6f73fe4683f037122a92b7243f4c089982d857e",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-5",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-05-at-35.8s.png",
+          "time": 35.8,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290528,
+          "contentHash": "bac9ccea8f08fcb0c467a509876882a2436317ee1ffb1c901aabe40edfbb609f",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-6",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-06-at-42s.png",
+          "time": 42,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290528,
+          "contentHash": "fe17787124011ec7808e910595c5f1c6fd77851aa0347ba4bdf37e1934fef0d7",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-7",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-07-at-46.4s.png",
+          "time": 46.4,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290529,
+          "contentHash": "962ff61319f11d0256a531c368d03cae35fba41a8a59a3866604b5a55b29189b",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-8",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-08-at-52.2s.png",
+          "time": 52.2,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290529,
+          "contentHash": "6d9ddbc2ff911059327e37550674c13099f20c8f7c92c7aac4ac13ea044e7a79",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-9",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-09-at-57.8s.png",
+          "time": 57.8,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290530,
+          "contentHash": "7f0f50540f695301e9d69895a70274733f6ef7a1b15d1a1332a0f99f3588d7ec",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-10",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-10-at-67.5s.png",
+          "time": 67.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290530,
+          "contentHash": "0d3e61c0fe67bb28ba9f4e0f52437796da3a12abf0607a4c2a0c074f2666e8b6",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-11",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-11-at-73.8s.png",
+          "time": 73.8,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290531,
+          "contentHash": "79ab49c0f51e5700a216dcf559529af0c4fff04a3e8db4c962a943155203e2cb",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-12",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-12-at-87s.png",
+          "time": 87,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290532,
+          "contentHash": "c463593fcc40deff02aaf8a787f5e64255433924965dbda29586dd3e7e140277",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-13",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-13-at-112.5s.png",
+          "time": 112.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290533,
+          "contentHash": "39767fa1fa74aba95fea66dad1877b6dec1d39dfb06da42e8d4bb5862cec0768",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-14",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-14-at-126s.png",
+          "time": 126,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290533,
+          "contentHash": "446138ab48ad8f90c6e21047097e5fd33a575fcf425b2084091818990ea4a45a",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-15",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-15-at-134s.png",
+          "time": 134,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290534,
+          "contentHash": "50a93ca51457e5b403de531ea9a30e79a604d3af0512323de0ea37c1e1854734",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-16",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-16-at-145.5s.png",
+          "time": 145.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290536,
+          "contentHash": "cd7cd309a217345cd5805d22c03356705c22696686c138217dbf6becbe6650ca",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "993d0165-0f89-41bc-a285-218524d12be4-17",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_pre\\frame-17-at-148.417s.png",
+          "time": 148.417,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127290537,
+          "contentHash": "002ba7c08f9a4d6f57c704eb17b612d060e5be8055e28ba95675399685301b2a",
+          "revision": "c514fc8f-56c6-4921-8066-b17c98112335",
+          "inputFingerprint": "ee9860eac928bf5feb60f4741567d9c792ecc363ca462b87f4d100967eb70d57",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ],
+      "a3ad824a-8ba5-439e-bff7-aab7667383a6": [
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-0",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-00-at-10.6s.png",
+          "time": 10.6,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445270,
+          "contentHash": "e52d069016abc4ac559e0579ec1571d9a38dbb390be02c1c2f86374024c5d2b5",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-1",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-01-at-42.3s.png",
+          "time": 42.3,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445276,
+          "contentHash": "25dd9f3debae83ca388ff3933896d8c521fdef075fea876cc352b878b6dc0a9d",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-2",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-02-at-94.5s.png",
+          "time": 94.5,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445279,
+          "contentHash": "b9dbda038f0824efbb5c10b4c6e8f38f3ed3ee60fc562185219eea59cb83a19c",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-3",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-03-at-100.2s.png",
+          "time": 100.2,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445282,
+          "contentHash": "86c4199ef50bd92a6a8b23b980002d50d42508cfab08bee477010af52dd170b8",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-4",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-04-at-106.2s.png",
+          "time": 106.2,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445286,
+          "contentHash": "9a8cbac72d0957edf512a1696db00a31385b1f45936cd87fe8be177bc6a58fbb",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-5",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-05-at-118.8s.png",
+          "time": 118.8,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445289,
+          "contentHash": "4d9722cfb8e3f38c46fc0c739c6dc84857ba9044bdef85a7cb908f9511f2b7f2",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-6",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-06-at-139s.png",
+          "time": 139,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445293,
+          "contentHash": "ebba0266892110a216dd9cd01bd35ef125ae16dfbb008e204ed33e5e1f0ac2d9",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        },
+        {
+          "scope": "full",
+          "id": "a7b472e5-9bf1-47ed-b652-b5366eac7e91-7",
+          "image": "C:\\Users\\Vaio\\.gemini\\antigravity\\brain\\cc13563f-8112-4a28-978c-ea6179ddf9dc\\scratch\\qa_v2_extra\\frame-07-at-148.417s.png",
+          "time": 148.417,
+          "metadata": {
+            "width": 720,
+            "height": 1280,
+            "zoomScale": 1,
+            "browserGpuMode": "auto",
+            "warnings": [],
+            "partial": false
+          },
+          "createdAt": 1797127445295,
+          "contentHash": "b2d9b77d9fa4ade62630ac04bf5eeb00943c53b3e289eff73f90ac47104775cc",
+          "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6",
+          "inputFingerprint": "8c09ef9ba498b85586c992d0d3e4cc25bb9841ec6baea1c9fc286d4dcc581ba7",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ]
+    },
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "cb53024f-f6a0-4db7-8e50-930625032750",
+      "completedAt": 1797127862458,
+      "output": "C:\\Users\\Vaio\\Desktop\\Motions\\projects\\revendy_vsl_pro\\output.mp4",
+      "status": "completed",
+      "revision": "a3ad824a-8ba5-439e-bff7-aab7667383a6"
+    },
+    "retainedRevisions": [
+      "a3ad824a-8ba5-439e-bff7-aab7667383a6"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

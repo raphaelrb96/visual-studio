@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Simulação visual de desfoque Tilt-Shift (superior e inferior desfocados, centro nítido) -->
+    <linearGradient id="dioramaBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <filter id="dioramaBlurTop">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <rect width="800" height="600" fill="url(#dioramaBg)"/>
+
+  <!-- Elementos de maquete isométrica desfocados no topo -->
+  <g filter="url(#dioramaBlurTop)" opacity="0.4">
+    <rect x="80" y="20" width="120" height="80" fill="#334155" transform="skewX(-20)"/>
+    <rect x="620" y="30" width="100" height="70" fill="#475569" transform="skewX(20)"/>
+  </g>
+
+  <!-- Diorama Central Nítido em Isometria -->
+  <g transform="translate(130, 110)">
+    <!-- Base Isométrica com sombra profunda -->
+    <rect x="0" y="0" width="540" height="360" rx="36" fill="#0f172a" stroke="#f59e0b" stroke-width="3" filter="drop-shadow(0 25px 50px rgba(0,0,0,0.85))"/>
+
+    <!-- Cubo Isométrico 3D Maquete -->
+    <g transform="translate(410, 130) scale(1.1)">
+      <!-- Topo -->
+      <polygon points="0,-35 45,-10 0,15 -45,-10" fill="#fde68a"/>
+      <!-- Direita -->
+      <polygon points="0,15 45,-10 45,45 0,70" fill="#f59e0b"/>
+      <!-- Esquerda -->
+      <polygon points="0,15 -45,-10 -45,45 0,70" fill="#d97706"/>
+    </g>
+
+    <rect x="40" y="45" width="180" height="34" rx="17" fill="#f59e0b" fill-opacity="0.2" stroke="#f59e0b" stroke-width="2"/>
+    <text x="60" y="68" font-family="system-ui, sans-serif" font-size="14" font-weight="900" fill="#fbbf24">TILT-SHIFT • MAQUETE</text>
+
+    <text x="40" y="165" font-family="system-ui, sans-serif" font-size="52" font-weight="900" fill="#ffffff" letter-spacing="-1">MINIATURE</text>
+    <text x="40" y="215" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#fbbf24">DIORAMA 3D ISOMÉTRICO</text>
+
+    <rect x="40" y="255" width="280" height="40" rx="12" fill="#1e293b"/>
+    <text x="58" y="280" font-family="system-ui, sans-serif" font-size="15" font-weight="700" fill="#94a3b8">Profundidade de campo e escala macro</text>
+  </g>
+</svg>

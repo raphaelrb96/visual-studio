@@ -1,0 +1,139 @@
+{
+  "id": "taskstar-industrial-kinetic-v1",
+  "name": "Industrial High-Impact Product Ad + Brutalist Paper Collage",
+  "source": {
+    "short_url": "https://pin.it/3hjExM11p",
+    "resolved_url": "https://www.pinterest.com/pin/731835008244415921/",
+    "local_video": "c:/Users/Vaio/Desktop/Motions/references/pin_1_taskstar_impact_wrench/video.mp4",
+    "frames_dir": "c:/Users/Vaio/Desktop/Motions/references/pin_1_taskstar_impact_wrench/frames",
+    "sheets_dir": "c:/Users/Vaio/Desktop/Motions/references/pin_1_taskstar_impact_wrench/sheets"
+  },
+  "technical": {
+    "width": 720,
+    "height": 1280,
+    "aspect_ratio": "9:16",
+    "fps": 24,
+    "total_frames": 240,
+    "duration_sec": 10.0,
+    "has_audio": true,
+    "avg_cut_duration_sec": 0.909,
+    "cadence_profile": "high-energy-beat-synced"
+  },
+  "colors": {
+    "surfaces": {
+      "studio_obsidian": { "hex": "#0F1415", "area_pct": 51.6, "role": "Primary dark workshop backdrop (cool teal-slate undertone H:190)" },
+      "studio_shadow_mid": { "hex": "#2A3131", "area_pct": 9.1, "role": "Secondary ambient dark tone / floor vignette" },
+      "gunmetal": { "hex": "#504C49", "area_pct": 4.28, "role": "Metallic midtone / hardware body" },
+      "collage_paper_light": { "hex": "#ECEBE9", "area_pct": 12.19, "role": "Brutalist exploded-view warm grunge paper surface" },
+      "collage_paper_shadow": { "hex": "#CFCBC7", "area_pct": 3.97, "role": "Paper crease / subtle surface texture" },
+      "collage_ink_black": { "hex": "#201F1D", "area_pct": 5.93, "role": "Brutalist graphic marks, stripes, and silhouettes" },
+      "outro_pure_black": { "hex": "#020201", "area_pct": 61.26, "role": "End-card high-contrast void background" }
+    },
+    "accents": {
+      "brand_amber_primary": { "hex": "#E6A336", "area_pct": 4.16, "role": "Hero brand yellow-amber (product + outro typography)" },
+      "brand_amber_highlight": { "hex": "#F5BE54", "area_pct": 1.25, "role": "Saber energy streak core / specular glow" },
+      "brand_amber_mid": { "hex": "#CA8526", "area_pct": 2.47, "role": "Shaded amber body" },
+      "brand_amber_deep": { "hex": "#A2671E", "area_pct": 1.07, "role": "Deep warm shadow accent" },
+      "brand_outro_gold": { "hex": "#EEAC20", "area_pct": 14.59, "role": "High-saturation end-card display lettering" },
+      "pure_white_type": { "hex": "#F8F9F9", "area_pct": 3.53, "role": "Primary kinetic display typography and outline strokes" }
+    },
+    "fx_palettes": {
+      "invert_flash_bg": "#E4E5E5",
+      "invert_flash_subject_cyan": "#317BAE",
+      "invert_flash_subject_light": "#5F92B2",
+      "glitch_micro_cyan": "#5FF0D0",
+      "glitch_micro_yellow": "#F5E042"
+    }
+  },
+  "typography": {
+    "primary_display": {
+      "family_archetype": "Heavy Geometric / Grotesque Sans-Serif (e.g., Montserrat ExtraBold Italic, Neue Haas Grotesk Black Italic, Druk, Anton)",
+      "weight": 800,
+      "style": "italic (skewX -10deg)",
+      "case": "UPPERCASE",
+      "tracking": "-0.02em to 0.01em",
+      "leading": 0.92,
+      "signature_treatment": "3-tier stack: 1 solid #FFFFFF center line flanked above & below by 1.5px-2px hollow outline echoes (#FFFFFF at 70-85% opacity)"
+    },
+    "outro_condensed_display": {
+      "family_archetype": "Condensed Heavy Sans-Serif (e.g., Bebas Neue, Druk Condensed, Impact)",
+      "weight": 900,
+      "style": "upright",
+      "color": "#EEAC20",
+      "signature_treatment": "Split top/bottom giant typography with vertical mirrored/sliced echo behind rotoscoped macro foreground"
+    },
+    "micro_hud": {
+      "family_archetype": "Monospace Technical (e.g., JetBrains Mono, Space Mono, OCR-A)",
+      "size_ratio_to_width": "1.6%-2.2%",
+      "elements": ["corner frame counters (7/12000)", "vertical year/tag strings", ">>> directional chevrons", "+ and x registration marks", "4x4 dot matrix", "diagonal hatch bars"]
+    }
+  },
+  "rotoscoping_and_compositing": {
+    "z_layer_sandwich": [
+      "L0: Dark studio background (blurred workshop + horizontal overhead LED bokeh) OR Grunge Paper (#ECE9E5)",
+      "L1: Solid white kinetic display typography (positioned behind subject)",
+      "L2: Back-pass energy ribbons / glow aura / exploded debris back-shards",
+      "L3: Rotoscoped hero subject (clean alpha matte; optional delayed horizontal ghost clones or 5-part exploded cutout dissection)",
+      "L4: Front-pass hollow outline typography strokes + front-pass saber light streak + floating front debris shards",
+      "L5: Film/HUD overlay (rounded matte frame radius ~28px, white dust/hair scratches in Screen blend mode, corner monospace telemetry, micro glitch bars)"
+    ],
+    "cutout_techniques": [
+      {
+        "name": "Text-Behind-Object + Outline-In-Front",
+        "frames": "F17-F37, F205-F216",
+        "description": "Solid typography sits behind the rotoscoped alpha matte while thin stroke-only outline echoes layer over the subject for 3D depth."
+      },
+      {
+        "name": "Helical 3D Energy Wrap",
+        "frames": "F1-F14",
+        "description": "Glowing amber neon ribbon (#F5BE54) + sparks split into front/back masks around the subject silhouette."
+      },
+      {
+        "name": "Echo / Ghost Trail Spin",
+        "frames": "F73-F79",
+        "description": "3-4 time-delayed copies of the rotoscoped product offset horizontally during a rapid 360-degree spin."
+      },
+      {
+        "name": "Brutalist Exploded-View Cutout",
+        "frames": "F111-F132",
+        "description": "Hard switch to textured paper (#ECE9E5); subject splits into 5 independent cutout components (head, motor body, trigger, grip, battery) bursting radially with soft drop shadows (6px 10px 14px rgba(0,0,0,0.22)) and motion-blurred black debris shards."
+      }
+    ]
+  },
+  "motion_physics": {
+    "curves": {
+      "whip_slam_in": { "css": "cubic-bezier(0.16, 1, 0.3, 1)", "duration_frames": "4-6f (167-250ms)", "use": "Text horizontal whip-ins, scale slams, scene punches" },
+      "pop_overshoot": { "css": "cubic-bezier(0.34, 1.56, 0.64, 1)", "duration_frames": "6-10f (250-417ms)", "use": "Exploded-view cutout burst, 3300 RPM echo scale recoil" },
+      "speed_ramp_spin": { "css": "cubic-bezier(0.76, 0, 0.24, 1)", "duration_frames": "12-24f (500-1000ms)", "use": "360-degree turntable spins accelerating into cuts" },
+      "impact_strobe": { "css": "steps(1, end)", "duration_frames": "1-5f (42-208ms)", "use": "RGB Invert flashes (BRUSHLESS), hue-shift blue strobes, white block glitches" }
+    },
+    "transitions": [
+      { "type": "Directional X Motion Blur Whip", "frames": "F37, F93, F205", "duration_frames": 4 },
+      { "type": "White Rectangular Block Glitch Split", "frames": "F49-F53", "duration_frames": 5 },
+      { "type": "Full-Frame RGB Color Invert Impact", "frames": "F89-F92, F151-F155", "duration_frames": "4-5" },
+      { "type": "Hard Contrast Mode Flip (Dark Studio <-> Grunge Paper)", "frames": "F111, F133", "duration_frames": 1 },
+      { "type": "1-2f Hue Shift Strobe on Subject", "frames": "F121 (red), F189 (teal), F201 (cobalt)", "duration_frames": "1-2" },
+      { "type": "Radial Zoom Blur / Kaleidoscope Tunnel", "frames": "F217-F219", "duration_frames": 3 },
+      { "type": "Liquid Swirl / Twirl Warp", "frames": "F233-F236", "duration_frames": 4 }
+    ]
+  },
+  "audio_sync": {
+    "style": "Cinematic dark percussion + heavy sub-bass drops + metallic whooshes + shutter/glitch clicks",
+    "detected_transient_frames": [29, 66, 71, 74, 100, 123, 125, 138, 172, 180, 182, 209, 225, 237, 239],
+    "sync_rule": "Align every hard cut, invert flash, and kinetic text scale-slam within +/- 1 frame of primary audio transient peaks (RMS > 0.18)."
+  },
+  "scene_storyboard": [
+    { "scene": 1, "frames": "F1-F14", "time": "0.00-0.67s", "beat": "Macro intro + 3D amber saber energy slash + cyan/yellow micro glitch bars" },
+    { "scene": 2, "frames": "F15-F37", "time": "0.67-1.67s", "beat": "Rotoscoped wrench over 3-tier TASKSTAR solid/outline stack -> horizontal blur whip" },
+    { "scene": 3, "frames": "F38-F60", "time": "1.67-2.66s", "beat": "Grip close-up + 1200 N.m scale punch + F49-F53 white block glitch displacement" },
+    { "scene": 4, "frames": "F61-F88", "time": "2.66-3.83s", "beat": "Rounded film frame + dust/scratches + 360 turntable spin + F73-F79 ghost echo clones" },
+    { "scene": 5, "frames": "F89-F92", "time": "3.83-3.99s", "beat": "4-frame RGB Invert flash (white bg, cyan wrench) + black bold italic BRUSHLESS" },
+    { "scene": 6, "frames": "F93-F110", "time": "3.99-4.74s", "beat": "Levitating 3D wrench over studio floor + whip-in white italic CORDLESS" },
+    { "scene": 7, "frames": "F111-F132", "time": "4.74-5.66s", "beat": "Brutalist paper-collage (#ECE9E5) exploded-view 5-part cutout + debris burst + F121 red flash" },
+    { "scene": 8, "frames": "F133-F150", "time": "5.66-6.41s", "beat": "Hand grip trigger action + amber LED worklight ignition flare (F145-F149)" },
+    { "scene": 9, "frames": "F151-F155", "time": "6.41-6.62s", "beat": "5-frame RGB Invert impact punch (hand turns turquoise, wrench turns cyan)" },
+    { "scene": 10, "frames": "F156-F177", "time": "6.62-7.49s", "beat": "3300 RPM explosive scale-up into massive 4-row solid + hollow outline recoil" },
+    { "scene": 11, "frames": "F178-F216", "time": "7.49-9.12s", "beat": "Turntable levitation + beat-synced teal/blue hue strobes (F189, F201) + HUD IMPACT WRENCH layered behind/over wrench" },
+    { "scene": 12, "frames": "F217-F240", "time": "9.12-10.12s", "beat": "F217 radial zoom tunnel -> macro chuck over giant amber IMPACT/WRENCH + F233 swirl warp outro" }
+  ]
+}

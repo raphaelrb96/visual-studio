@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Textura escura de lousa escolar -->
+    <radialGradient id="chalkBg" cx="50%" cy="50%" r="65%">
+      <stop offset="0%" stop-color="#1b2920"/>
+      <stop offset="100%" stop-color="#0a120d"/>
+    </radialGradient>
+    <filter id="chalkRough">
+      <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="3" result="noise"/>
+      <feDisplacementMap in="SourceGraphic" in2="noise" scale="3" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <rect width="800" height="600" fill="url(#chalkBg)"/>
+
+  <!-- Moldura de madeira da lousa -->
+  <rect x="20" y="20" width="760" height="560" fill="none" stroke="#78350f" stroke-width="14" rx="12"/>
+
+  <!-- Conteúdo desenhado a giz branco e amarelo -->
+  <g filter="url(#chalkRough)" transform="translate(110, 80)">
+    <!-- Retângulo tracejado a giz -->
+    <rect x="0" y="0" width="580" height="420" rx="20" fill="none" stroke="#ffffff" stroke-width="4" stroke-dasharray="14 10" opacity="0.8"/>
+
+    <text x="45" y="65" font-family="'Comic Sans MS', cursive, sans-serif" font-size="20" font-weight="700" fill="#fde047">AULA PRÁTICA // TEORIA</text>
+    
+    <text x="45" y="165" font-family="'Comic Sans MS', cursive, sans-serif" font-size="64" font-weight="900" fill="#ffffff" letter-spacing="2">CHALKBOARD</text>
+    <text x="45" y="215" font-family="'Comic Sans MS', cursive, sans-serif" font-size="24" font-weight="700" fill="#fde047">LOUSA &amp; ILUSTRAÇÃO A GIZ</text>
+
+    <!-- Fórmulas e diagramas desenhados à mão -->
+    <circle cx="460" cy="180" r="45" fill="none" stroke="#67e8f9" stroke-width="3"/>
+    <line x1="460" y1="135" x2="460" y2="225" stroke="#67e8f9" stroke-width="2"/>
+    <line x1="415" y1="180" x2="505" y2="180" stroke="#67e8f9" stroke-width="2"/>
+
+    <path d="M 45,260 Q 180,230 320,280 T 520,250" fill="none" stroke="#ffffff" stroke-width="4"/>
+    <text x="45" y="320" font-family="'Comic Sans MS', cursive, sans-serif" font-size="22" fill="#ffffff">E = mc² + Retenção Máxima</text>
+    <text x="45" y="360" font-family="'Comic Sans MS', cursive, sans-serif" font-size="18" fill="#a7f3d0">Poeira de giz e traços imperfeitos</text>
+  </g>
+</svg>

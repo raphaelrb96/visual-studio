@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <pattern id="halftoneDot" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="8" cy="8" r="3" fill="#000000" opacity="0.18"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="600" fill="#3b82f6"/>
+  <rect width="800" height="600" fill="url(#halftoneDot)"/>
+
+  <!-- Explosão Pop amarela -->
+  <polygon points="400,60 440,160 550,110 520,220 630,230 550,310 640,380 520,410 560,520 440,460 400,560 360,460 240,520 280,410 160,380 250,310 170,230 280,220 250,110 360,160" fill="#fbbf24" stroke="#000000" stroke-width="12" stroke-linejoin="round"/>
+  
+  <!-- Painel HQ Branco Central com sombra dura -->
+  <g transform="rotate(-3 400 300)">
+    <rect x="180" y="160" width="460" height="280" rx="16" fill="#000000"/>
+    <rect x="165" y="145" width="460" height="280" rx="16" fill="#ffffff" stroke="#000000" stroke-width="8"/>
+    
+    <!-- Balão de Fala estilo HQ -->
+    <rect x="195" y="175" width="160" height="38" rx="8" fill="#ef4444" stroke="#000000" stroke-width="4"/>
+    <text x="215" y="201" font-family="system-ui, Impact, sans-serif" font-size="20" font-weight="900" fill="#ffffff">POW! BOOM!</text>
+
+    <text x="195" y="295" font-family="Impact, system-ui, sans-serif" font-size="78" font-weight="900" fill="#000000" letter-spacing="1">COMIC ART</text>
+    <text x="195" y="345" font-family="system-ui, sans-serif" font-size="24" font-weight="900" fill="#ef4444">RETÍCULA &amp; IMPACTO HQ</text>
+
+    <!-- Linhas cinéticas -->
+    <line x1="195" y1="375" x2="380" y2="375" stroke="#000000" stroke-width="6"/>
+    <line x1="195" y1="390" x2="310" y2="390" stroke="#000000" stroke-width="6"/>
+  </g>
+</svg>

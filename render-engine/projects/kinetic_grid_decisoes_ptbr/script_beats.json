@@ -1,0 +1,17 @@
+{
+  "project_id": "kinetic_grid_decisoes_ptbr",
+  "project_name": "35 Mil Decisões por Dia (PT-BR)",
+  "style_id": "kinetic-grid-editorial-explainer",
+  "aspect_ratio": "9:16",
+  "fps": 30,
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "rate": "+6%",
+  "beats": [
+    { "id": "b01_hook", "spoken": "Você sabia?", "on_screen": "Você sabia?" },
+    { "id": "b02_bridge", "spoken": "Pesquisas mostram que o seu cérebro toma mais de", "on_screen": "Pesquisas mostram que" },
+    { "id": "b03_counter", "spoken": "trinta e cinco mil decisões todos os dias.", "on_screen": "35.000 decisões por dia" },
+    { "id": "b04_method", "spoken": "Quando você aprende um método estruturado de foco,", "on_screen": "Método Estruturado" },
+    { "id": "b05_chart", "spoken": "as suas escolhas ficam mais rápidas, mais precisas e muito mais eficazes.", "on_screen": "Mais rápido · Preciso · Eficaz" },
+    { "id": "b06_cta", "spoken": "Boas decisões não são sorte. São habilidades treinadas.", "on_screen": "Habilidade Treinada" }
+  ]
+}

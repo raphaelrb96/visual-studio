@@ -1,0 +1,26 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Variables Contract — Editorial Kinetic Cream & Noir Explainer",
+  "type": "object",
+  "required": ["hook_setup", "hook_emphasis", "tension_emphasis", "truth_emphasis", "cta_line1"],
+  "properties": {
+    "hook_setup": { "type": "string", "title": "Hook — Setup", "default": "Você tem as" },
+    "hook_emphasis": { "type": "string", "title": "Hook — Destaque Vermelho", "default": "ideias e o produto" },
+    "tension_setup": { "type": "string", "title": "Tensão — Setup", "default": "Mas suas" },
+    "tension_emphasis": { "type": "string", "title": "Tensão — Destaque", "default": "vendas?" },
+    "tension_subtext": { "type": "string", "title": "Tensão — Subtexto Blur", "default": "estão travadas" },
+    "thesis_line1_emphasis": { "type": "string", "title": "Tese 1 (Noir)", "default": "conteúdo" },
+    "thesis_line2_emphasis": { "type": "string", "title": "Tese 2 (Noir)", "default": "atenção" },
+    "note_title": { "type": "string", "title": "Título do Card c/ Alfinete", "default": "Valor Real" },
+    "note_bullet_1": { "type": "string", "title": "Checklist 1", "default": "Sem retenção" },
+    "note_bullet_2": { "type": "string", "title": "Checklist 2", "default": "Sem impacto" },
+    "note_bullet_3": { "type": "string", "title": "Checklist 3", "default": "Sem escala" },
+    "truth_setup": { "type": "string", "title": "Virada — Setup", "default": "O algoritmo premia" },
+    "truth_emphasis": { "type": "string", "title": "Virada — Destaque", "default": "estratégia" },
+    "brand_handle": { "type": "string", "title": "Card de Prova (@perfil)", "default": "@seu_studio" },
+    "cta_line1": { "type": "string", "title": "CTA Final (Linha 1)", "default": "Chame no DM" },
+    "cta_line2": { "type": "string", "title": "CTA Final (Linha 2)", "default": "para escalar" },
+    "accent_override": { "type": "string", "title": "Cor de Ênfase HEX", "default": "#D81215", "format": "color" },
+    "cream_override": { "type": "string", "title": "Fundo Claro Editorial HEX", "default": "#F9F5EE", "format": "color" }
+  }
+}

@@ -15,6 +15,9 @@ const PROTECTED_PREFIXES = [
   '/presets',
   '/settings',
   '/templates',
+  '/media',
+  '/brands',
+  '/skills',
 ];
 
 // Páginas públicas que redirecionam para dashboard se já autenticado

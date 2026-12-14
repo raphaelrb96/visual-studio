@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "historyId": "18d15aed-b157-4a98-957e-12933d435871",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "assets/gpu_alpha.png": {
+      "hash": "3bd6e6e9fd36dc43724ad85862f2a5c7f6d0186e81d785744f2aca31abeeb303",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\18d15aed-b157-4a98-957e-12933d435871\\blobs\\3b\\3bd6e6e9fd36dc43724ad85862f2a5c7f6d0186e81d785744f2aca31abeeb303"
+    },
+    "hyperframes.json": {
+      "hash": "52ce9ff0625ba0dcb57631e1f1be2ba5b5c877df7b6563a999d5d3c1ff9b86a2",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\18d15aed-b157-4a98-957e-12933d435871\\blobs\\52\\52ce9ff0625ba0dcb57631e1f1be2ba5b5c877df7b6563a999d5d3c1ff9b86a2"
+    },
+    "index.html": {
+      "hash": "ae5228005d367b42931cddd5adc9dcbf2497ab6e60965881e9b1eaa3a57a841a",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\18d15aed-b157-4a98-957e-12933d435871\\blobs\\ae\\ae5228005d367b42931cddd5adc9dcbf2497ab6e60965881e9b1eaa3a57a841a"
+    },
+    "meta.json": {
+      "hash": "ff4b85fed3156d901454d1b0615183717f4e60d96c8c86d8c72f16c04775e816",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\18d15aed-b157-4a98-957e-12933d435871\\blobs\\ff\\ff4b85fed3156d901454d1b0615183717f4e60d96c8c86d8c72f16c04775e816"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "6bc20c14-33e7-40de-b70d-f26124b7434e",
+      "completedAt": 1796879806244,
+      "output": "c:\\Users\\Vaio\\Desktop\\Motions\\projects\\teste_hardware_rtx_gpu\\output.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
+}

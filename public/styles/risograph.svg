@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <pattern id="risoDots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="6" cy="6" r="2.2" fill="#ec4899" opacity="0.3"/>
+    </pattern>
+    <pattern id="risoBlueDots" width="12" height="12" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="2.2" fill="#2563eb" opacity="0.25"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="600" fill="#faf5e8"/>
+  <rect width="800" height="600" fill="url(#risoDots)"/>
+  <rect width="800" height="600" fill="url(#risoBlueDots)"/>
+
+  <!-- Camada Azul com registro deslocado -->
+  <g transform="translate(138, 98) rotate(-1 400 300)">
+    <rect x="0" y="0" width="520" height="380" rx="12" fill="none" stroke="#2563eb" stroke-width="6"/>
+    <text x="40" y="190" font-family="Georgia, serif" font-size="78" font-weight="900" fill="#2563eb">RISOGRAPH</text>
+  </g>
+
+  <!-- Camada Rosa Fluorescente sobreposta (Multiplicação de tintas) -->
+  <g transform="translate(144, 106) rotate(1 400 300)">
+    <rect x="0" y="0" width="520" height="380" rx="12" fill="#faf5e8" fill-opacity="0.85" stroke="#ec4899" stroke-width="6"/>
+
+    <rect x="35" y="40" width="180" height="34" fill="#ec4899"/>
+    <text x="50" y="63" font-family="Georgia, serif" font-size="15" font-weight="900" fill="#ffffff">PRINT STUDIO • GRAVURA</text>
+
+    <text x="35" y="180" font-family="Georgia, serif" font-size="78" font-weight="900" fill="#ec4899" letter-spacing="-1">RISOGRAPH</text>
+    <text x="35" y="230" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#2563eb">TINTAS VIBRANTES &amp; TEXTURA</text>
+
+    <circle cx="440" cy="280" r="45" fill="#f59e0b" fill-opacity="0.8"/>
+    <circle cx="410" cy="280" r="45" fill="#ec4899" fill-opacity="0.8" style="mix-blend-mode: multiply;"/>
+
+    <line x1="35" y1="285" x2="340" y2="285" stroke="#ec4899" stroke-width="4"/>
+    <text x="35" y="325" font-family="Georgia, serif" font-size="17" font-weight="700" fill="#475569">Impressão artística e granulação real</text>
+  </g>
+</svg>

@@ -1,0 +1,19 @@
+{
+  "project_id": "incomtec_manaus_30min",
+  "lang": "pt-br",
+  "voice": "pm_alex",
+  "speed": 1.08,
+  "beats": [
+    { "id": "s01_hook", "text": "Precisando de equipamento de informática agora?", "pause_after_sec": 0.15 },
+    { "id": "s02_tension", "text": "Mas a entrega demora dias.", "pause_after_sec": 0.15 },
+    { "id": "s03_thesis", "text": "Esperar uma semana por um cabo ou SSD trava o seu trabalho.", "pause_after_sec": 0.15 },
+    { "id": "s04_contrast", "text": "É só dor de cabeça.", "pause_after_sec": 0.15 },
+    { "id": "s05_value", "text": "Na Incomtec, o seu pedido sai na hora.", "pause_after_sec": 0.15 },
+    { "id": "s06_note", "text": "Entrega em 30 minutos em Manaus, direto da loja.", "pause_after_sec": 0.18 },
+    { "id": "s07_truth", "text": "Você não precisa esperar o frete de fora. A gente entrega hoje.", "pause_after_sec": 0.18 },
+    { "id": "s08_proof", "text": "Loja online Incomtec, estoque real em Manaus.", "pause_after_sec": 0.15 },
+    { "id": "s09_reframe", "text": "Notebook, periféricos ou peças de TI.", "pause_after_sec": 0.15 },
+    { "id": "s10_punch", "text": "Em 30 minutos na sua mão.", "pause_after_sec": 0.15 },
+    { "id": "s11_cta", "text": "Peça agora na Incomtec.", "pause_after_sec": 0.35 }
+  ]
+}

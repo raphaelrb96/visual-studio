@@ -3,240 +3,294 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Film,
-  Clock,
+  Zap,
   Sparkles,
-  ArrowRight,
-  Play,
-  Download,
-  Trash2,
-  ExternalLink,
-  PlusCircle,
+  Layers,
+  FolderOpen,
+  Building2,
   Video,
-  CheckCircle2,
-  AlertCircle,
+  ArrowRight,
+  Copy,
+  Check,
+  Trash2,
   Loader2,
+  Plus,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
-import { getUserVideos, getUserCredits, deleteDocument, VideoRecord, UserCredits } from '@/app/lib/firestore';
+import {
+  PromptProjectRecord,
+  deletePromptProject,
+  listMediaAssets,
+  listPromptProjects,
+} from '@/app/lib/videoturbo-db';
+import { subscribeUserBrands } from '@/lib/brands-db';
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const [videos, setVideos] = useState<VideoRecord[]>([]);
-  const [credits, setCredits] = useState<UserCredits | null>(null);
-  const [loading, setLoading] = useState(true);
+  const userId = user?.uid || 'public_workspace';
 
-  const loadData = async () => {
-    if (!user) return;
-    try {
-      setLoading(true);
-      const [userVids, userCreds] = await Promise.all([
-        getUserVideos(user.uid),
-        getUserCredits(user.uid),
-      ]);
-      setVideos(userVids);
-      setCredits(userCreds);
-    } catch (err) {
-      console.error('Erro ao carregar dashboard:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [loading, setLoading] = useState(true);
+  const [projects, setProjects] = useState<PromptProjectRecord[]>([]);
+  const [mediaCount, setMediaCount] = useState(0);
+  const [stylesCount, setStylesCount] = useState(0);
+  const [videosCount, setVideosCount] = useState(0);
+  const [brandsCount, setBrandsCount] = useState(0);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadData();
-  }, [user]);
+    if (!user?.uid) return;
+    const unsub = subscribeUserBrands(user.uid, (list) => setBrandsCount(list.length));
+    return () => unsub();
+  }, [user?.uid]);
 
-  const handleDeleteVideo = async (id: string) => {
-    if (!confirm('Deseja realmente excluir este vídeo?')) return;
-    try {
-      await deleteDocument('videos', id);
-      setVideos((prev) => prev.filter((v) => v.id !== id));
-    } catch (err) {
-      alert('Erro ao excluir vídeo');
-    }
+  useEffect(() => {
+    setLoading(true);
+    Promise.all([
+      listPromptProjects(userId).catch(() => []),
+      listMediaAssets(userId).catch(() => []),
+      fetch('/api/studio/styles').then((r) => r.json()).catch(() => ({ styles: [] })),
+      fetch('/api/studio/videos').then((r) => r.json()).catch(() => ({ videos: [] })),
+    ])
+      .then(([projList, mediaList, stylesData, videosData]) => {
+        setProjects(projList);
+        setMediaCount(mediaList.length);
+        setStylesCount(Array.isArray(stylesData?.styles) ? stylesData.styles.length : 0);
+        setVideosCount(Array.isArray(videosData?.videos) ? videosData.videos.length : 0);
+      })
+      .finally(() => setLoading(false));
+  }, [userId]);
+
+  const handleCopyPrompt = (proj: PromptProjectRecord) => {
+    navigator.clipboard.writeText(proj.promptText);
+    setCopiedId(proj.id);
+    setTimeout(() => setCopiedId(null), 1600);
   };
 
-  const readyCount = videos.filter((v) => v.status === 'ready').length;
-  const processingCount = videos.filter((v) => v.status === 'processing').length;
+  const handleDeleteProject = async (id: string) => {
+    if (!confirm('Remover este prompt salvo?')) return;
+    try {
+      await deletePromptProject(id);
+      setProjects((prev) => prev.filter((p) => p.id !== id));
+    } catch {}
+  };
 
   return (
-    <div className="space-y-8">
-      {/* Banner de Boas-Vindas */}
-      <div className="relative overflow-hidden rounded-3xl p-8 md:p-10 bg-gradient-to-r from-indigo-950 via-slate-900 to-[#0e1628] border border-indigo-500/20 shadow-2xl">
-        <div className="absolute -right-10 -bottom-10 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 max-w-2xl space-y-4">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/30 text-indigo-300 text-xs font-bold tracking-wide">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Painel de Produção em Tempo Real</span>
+    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-8">
+      {/* Hero Banner */}
+      <div className="p-7 rounded-3xl bg-gradient-to-br from-indigo-950/70 via-[#0d1528] to-[#090d18] border border-indigo-500/30 flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-xl">
+        <div className="space-y-2 max-w-2xl">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 text-xs font-bold">
+            <Zap className="w-3.5 h-3.5 fill-cyan-400" />
+            <span>VideoTurbo • Estúdio Conectado ao Firebase</span>
           </div>
-          <h1 className="text-2xl md:text-4xl font-black text-white tracking-tight leading-tight">
-            Olá, {user?.displayName || 'Criador'}! Vamos gerar novos vídeos hoje?
+          <h1 className="text-3xl font-black tracking-tight text-white">
+            Olá, {user?.displayName || 'Criador'} — pronto para produzir?
           </h1>
-          <p className="text-sm md:text-base text-slate-300 leading-relaxed">
-            Seu saldo atual:{' '}
-            <strong className="text-white">
-              {credits ? `${credits.availableCredits} de ${credits.totalCredits} vídeos restantes` : 'Carregando...'}
-            </strong>{' '}
-            neste mês.
+          <p className="text-sm text-slate-300 leading-relaxed">
+            Gerencie suas marcas, suba mídias na nuvem, escolha modelos em prévia 9:16 e monte prompts completos para gerar seus vídeos.
           </p>
-          <div className="pt-2 flex flex-wrap items-center gap-3">
-            <Link
-              href="/create"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-bold text-sm shadow-xl shadow-indigo-600/30 transition-all hover:scale-105 active:scale-95"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>Gerar Novo Vídeo</span>
-            </Link>
-            <Link
-              href="/videos"
-              className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700 text-slate-200 font-semibold text-sm transition-all"
-            >
-              <span>Ver Meus Vídeos</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-3 shrink-0">
+          <Link
+            href="/create"
+            className="px-5 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:brightness-110 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-indigo-600/25"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Novo Prompt de Vídeo</span>
+          </Link>
+          <Link
+            href="/media"
+            className="px-5 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-200 font-bold text-sm flex items-center gap-2"
+          >
+            <FolderOpen className="w-4 h-4 text-cyan-400" />
+            <span>Subir Mídias</span>
+          </Link>
         </div>
       </div>
 
-      {/* Cards de Métricas Reais */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">
-        <div className="glass-panel rounded-2xl p-5 border border-white/10">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Total Produzido</span>
-            <Film className="w-4 h-4 text-indigo-400" />
-          </div>
-          <p className="text-2xl font-black text-white">{videos.length}</p>
-          <span className="text-[11px] text-slate-500 mt-1 block">Vídeos gerados na conta</span>
-        </div>
-
-        <div className="glass-panel rounded-2xl p-5 border border-white/10">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Prontos para Download</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-          </div>
-          <p className="text-2xl font-black text-white">{readyCount}</p>
-          <span className="text-[11px] text-emerald-400 mt-1 block">Disponíveis em 1080p Full HD</span>
-        </div>
-
-        <div className="glass-panel rounded-2xl p-5 border border-white/10">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Na Fila de Render</span>
-            <Clock className="w-4 h-4 text-cyan-400" />
-          </div>
-          <p className="text-2xl font-black text-white">{processingCount}</p>
-          <span className="text-[11px] text-slate-500 mt-1 block">Processando na nuvem</span>
-        </div>
-
-        <div className="glass-panel rounded-2xl p-5 border border-white/10">
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Créditos Restantes</span>
-            <Sparkles className="w-4 h-4 text-amber-400" />
-          </div>
-          <p className="text-2xl font-black text-white">
-            {credits ? credits.availableCredits : '...'}
-          </p>
-          <span className="text-[11px] text-amber-400/90 mt-1 block">
-            Plano: {credits?.plan === 'free' ? 'Gratuito (Teste)' : credits?.plan || 'Ativo'}
-          </span>
-        </div>
+      {/* KPIs Reais */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          {
+            label: 'Prompts Salvos',
+            value: projects.length,
+            href: '/create',
+            icon: Sparkles,
+            color: 'text-cyan-400 bg-cyan-500/15',
+          },
+          {
+            label: 'Mídias na Biblioteca',
+            value: mediaCount,
+            href: '/media',
+            icon: FolderOpen,
+            color: 'text-indigo-400 bg-indigo-500/15',
+          },
+          {
+            label: 'Modelos & Estilos',
+            value: stylesCount,
+            href: '/templates',
+            icon: Layers,
+            color: 'text-amber-400 bg-amber-500/15',
+          },
+          {
+            label: 'Vídeos Prontos',
+            value: videosCount,
+            href: '/videos',
+            icon: Video,
+            color: 'text-emerald-400 bg-emerald-500/15',
+          },
+        ].map((kpi) => {
+          const Icon = kpi.icon;
+          return (
+            <Link
+              key={kpi.label}
+              href={kpi.href}
+              className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 hover:border-slate-600 transition-all flex items-center justify-between gap-3"
+            >
+              <div>
+                <p className="text-xs font-semibold text-slate-400">{kpi.label}</p>
+                <p className="text-2xl font-black text-white mt-1">
+                  {loading ? '—' : kpi.value}
+                </p>
+              </div>
+              <div className={`w-11 h-11 rounded-xl flex items-center justify-center ${kpi.color}`}>
+                <Icon className="w-5 h-5" />
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
-      {/* Lista de Vídeos Recentes (Dados Reais do Firestore) */}
+      {/* Atalhos Rápidos */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Link
+          href="/templates"
+          className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 hover:border-cyan-500/40 transition-all group space-y-1.5"
+        >
+          <div className="flex items-center justify-between text-white font-extrabold text-sm group-hover:text-cyan-300">
+            <span className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-cyan-400" />
+              Modelos em Prévia Reels
+            </span>
+            <ArrowRight className="w-4 h-4 opacity-50 group-hover:opacity-100" />
+          </div>
+          <p className="text-xs text-slate-400">
+            Assista aos modelos reais em 9:16 antes de começar seu roteiro.
+          </p>
+        </Link>
+
+        <Link
+          href="/brands"
+          className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 hover:border-indigo-500/40 transition-all group space-y-1.5"
+        >
+          <div className="flex items-center justify-between text-white font-extrabold text-sm group-hover:text-indigo-300">
+            <span className="flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-indigo-400" />
+              Marcas ({brandsCount})
+            </span>
+            <ArrowRight className="w-4 h-4 opacity-50 group-hover:opacity-100" />
+          </div>
+          <p className="text-xs text-slate-400">
+            Paletas, vozes e regras prontas para aplicar em 1 clique.
+          </p>
+        </Link>
+
+        <Link
+          href="/media"
+          className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 hover:border-emerald-500/40 transition-all group space-y-1.5"
+        >
+          <div className="flex items-center justify-between text-white font-extrabold text-sm group-hover:text-emerald-300">
+            <span className="flex items-center gap-2">
+              <FolderOpen className="w-4 h-4 text-emerald-400" />
+              Biblioteca de Mídias
+            </span>
+            <ArrowRight className="w-4 h-4 opacity-50 group-hover:opacity-100" />
+          </div>
+          <p className="text-xs text-slate-400">
+            Guarde fotos de produtos, logos e trilhas direto no Firebase Storage.
+          </p>
+        </Link>
+      </div>
+
+      {/* Prompts / Projetos Recentes do Firestore */}
       <div className="space-y-4">
         <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg md:text-xl font-black text-white tracking-tight flex items-center gap-2">
-              <Video className="w-5 h-5 text-indigo-400" />
-              <span>Vídeos Recentes</span>
-            </h2>
-            <p className="text-xs text-slate-400">Vídeos gerados e salvos no seu perfil</p>
-          </div>
+          <h2 className="text-lg font-black text-white">Prompts Salvos Recentemente</h2>
           <Link
-            href="/videos"
-            className="text-xs font-bold text-indigo-400 hover:text-indigo-300 flex items-center gap-1 transition-colors"
+            href="/create"
+            className="text-xs font-bold text-cyan-400 hover:underline inline-flex items-center gap-1"
           >
-            <span>Ver todos</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <Plus className="w-3.5 h-3.5" />
+            <span>Criar novo</span>
           </Link>
         </div>
 
         {loading ? (
-          <div className="glass-panel rounded-3xl p-12 text-center flex flex-col items-center justify-center">
-            <Loader2 className="w-8 h-8 text-indigo-500 animate-spin mb-3" />
-            <p className="text-sm text-slate-400 font-medium">Carregando seus vídeos...</p>
+          <div className="flex items-center gap-2 text-slate-400 text-sm py-8">
+            <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
+            <span>Buscando projetos no banco de dados...</span>
           </div>
-        ) : videos.length === 0 ? (
-          <div className="glass-panel rounded-3xl p-12 text-center border border-dashed border-slate-700/80">
-            <div className="w-16 h-16 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 mx-auto flex items-center justify-center mb-4">
-              <Film className="w-8 h-8" />
-            </div>
-            <h3 className="text-lg font-bold text-white mb-1">Nenhum vídeo gerado ainda</h3>
-            <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto mb-6">
-              Você ainda não gerou vídeos na sua conta. Escolha um modelo e gere seu primeiro vídeo em segundos!
+        ) : projects.length === 0 ? (
+          <div className="p-10 rounded-2xl bg-[#0c111e] border border-slate-800 text-center space-y-3">
+            <p className="text-sm font-bold text-white">Nenhum prompt salvo no banco ainda</p>
+            <p className="text-xs text-slate-400 max-w-md mx-auto">
+              Abra o Gerador de Prompt, configure seu vídeo e clique em &quot;Salvar no Banco&quot; para manter seu histórico aqui.
             </p>
             <Link
               href="/create"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow-lg shadow-indigo-600/30 transition-all hover:scale-105"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold"
             >
-              <PlusCircle className="w-4 h-4" />
-              <span>Criar Meu Primeiro Vídeo</span>
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Criar meu primeiro prompt</span>
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {videos.slice(0, 6).map((video) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {projects.map((proj) => (
               <div
-                key={video.id}
-                className="glass-panel rounded-2xl overflow-hidden border border-white/10 hover:border-indigo-500/40 transition-all group flex flex-col justify-between"
+                key={proj.id}
+                className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 flex flex-col justify-between gap-4"
               >
-                <div className="p-5">
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">
-                      {video.format || '9:16'}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded-md bg-indigo-500/15 text-cyan-300 text-[10px] font-bold">
+                      {proj.styleName}
                     </span>
-                    <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                        video.status === 'ready'
-                          ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                          : video.status === 'processing'
-                          ? 'bg-amber-500/15 text-amber-400 border border-amber-500/30 animate-pulse'
-                          : 'bg-slate-700 text-slate-300'
-                      }`}
-                    >
-                      {video.status === 'ready' ? 'Pronto' : video.status === 'processing' ? 'Processando' : 'Rascunho'}
+                    <span className="text-[10px] font-mono text-slate-500">
+                      {proj.durationSec}s • {proj.mode === 'auto' ? 'Automático' : 'Manual'}
                     </span>
                   </div>
-
-                  <h3 className="text-sm font-bold text-white line-clamp-2 mb-1 group-hover:text-indigo-300 transition-colors">
-                    {video.title || 'Vídeo sem título'}
-                  </h3>
-                  <p className="text-xs text-slate-400">{video.preset || 'Estilo Dinâmico'}</p>
+                  <h3 className="text-sm font-extrabold text-white line-clamp-1">{proj.title}</h3>
+                  <p className="text-xs text-slate-400 line-clamp-2 font-mono">
+                    {proj.promptText}
+                  </p>
                 </div>
 
-                <div className="p-4 bg-slate-900/60 border-t border-slate-800 flex items-center justify-between text-xs">
-                  <span className="text-[11px] text-slate-500">
-                    {video.createdAt ? new Date(video.createdAt).toLocaleDateString('pt-BR') : 'Hoje'}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {video.videoUrl && (
-                      <a
-                        href={video.videoUrl}
-                        download
-                        className="p-1.5 rounded-lg bg-indigo-600/20 text-indigo-400 hover:bg-indigo-600 hover:text-white transition-colors"
-                        title="Baixar MP4"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </a>
+                <div className="flex items-center gap-2 pt-3 border-t border-slate-800/80">
+                  <button
+                    onClick={() => handleCopyPrompt(proj)}
+                    className="flex-1 py-1.5 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5"
+                  >
+                    {copiedId === proj.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        <span>Copiado!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copiar Prompt</span>
+                      </>
                     )}
-                    <button
-                      onClick={() => handleDeleteVideo(video.id)}
-                      className="p-1.5 rounded-lg bg-slate-800 text-slate-400 hover:bg-rose-500/20 hover:text-rose-400 transition-colors"
-                      title="Excluir"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
+                  </button>
+                  <button
+                    onClick={() => handleDeleteProject(proj.id)}
+                    className="p-1.5 rounded-lg bg-slate-900 hover:bg-rose-950/60 border border-slate-800 text-slate-400 hover:text-rose-400"
+                    title="Excluir"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             ))}

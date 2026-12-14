@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <!-- Gradiente escarlate profundo dramático -->
+    <radialGradient id="rojoBg" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#7f1d1d"/>
+      <stop offset="55%" stop-color="#280505"/>
+      <stop offset="100%" stop-color="#050101"/>
+    </radialGradient>
+    <filter id="rojoRelief" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="-8" dy="-8" stdDeviation="10" flood-color="#ef4444" flood-opacity="0.35"/>
+      <feDropShadow dx="14" dy="14" stdDeviation="12" flood-color="#000000" flood-opacity="0.9"/>
+    </filter>
+  </defs>
+  <rect width="800" height="600" fill="url(#rojoBg)"/>
+
+  <!-- Iluminação lateral dramática escarlate -->
+  <circle cx="100" cy="120" r="280" fill="#dc2626" opacity="0.15" filter="blur(60px)"/>
+
+  <!-- Card em Alto Relevo Escultural Escarlate -->
+  <g transform="translate(120, 90)">
+    <!-- Molde esculpido com sombra clara na borda superior-esquerda e sombra preta inferior-direita -->
+    <rect x="0" y="0" width="560" height="400" rx="36" fill="#1b0303" stroke="#b91c1c" stroke-width="4" filter="url(#rojoRelief)"/>
+
+    <rect x="45" y="45" width="200" height="34" rx="17" fill="#ef4444" fill-opacity="0.2" stroke="#ef4444" stroke-width="2"/>
+    <text x="65" y="68" font-family="Georgia, serif" font-size="14" font-weight="900" fill="#fca5a5" letter-spacing="2">DRAMA • ESCULTURAL</text>
+
+    <text x="45" y="175" font-family="Georgia, serif" font-size="64" font-weight="900" fill="#ffffff" letter-spacing="-1">RELIEVE ROJO</text>
+    <text x="45" y="225" font-family="Georgia, serif" font-size="24" font-weight="700" fill="#f87171">ALTO RELEVO &amp; CARMESIM</text>
+
+    <!-- Barra em alto relevo com chanfro -->
+    <rect x="45" y="270" width="470" height="12" rx="6" fill="#000000"/>
+    <rect x="45" y="270" width="360" height="12" rx="6" fill="#ef4444"/>
+
+    <text x="45" y="325" font-family="Georgia, serif" font-size="18" font-style="italic" fill="#fecaca">
+      Luz lateral, contraste extremo e atmosfera cinematográfica
+    </text>
+  </g>
+</svg>

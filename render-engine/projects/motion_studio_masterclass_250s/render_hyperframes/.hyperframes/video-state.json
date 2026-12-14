@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "historyId": "548ce287-fade-448c-96be-ea592326e8d2",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "assets/brain_alpha.png": {
+      "hash": "fae602df1041e2eb4543fcba5ec52cbb5f3a562714f8f0071034e1e45d6f7452",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\548ce287-fade-448c-96be-ea592326e8d2\\blobs\\fa\\fae602df1041e2eb4543fcba5ec52cbb5f3a562714f8f0071034e1e45d6f7452"
+    },
+    "assets/mouse_alpha.png": {
+      "hash": "4cb5bc17ba4691193eb3f043cbd22f1606e6321ea73f47cba62e859e089089b7",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\548ce287-fade-448c-96be-ea592326e8d2\\blobs\\4c\\4cb5bc17ba4691193eb3f043cbd22f1606e6321ea73f47cba62e859e089089b7"
+    },
+    "hyperframes.json": {
+      "hash": "212ec45603d24dc7d80c2fc8911c3fa0476b7ec0334d412db5ff241baf034bc7",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\548ce287-fade-448c-96be-ea592326e8d2\\blobs\\21\\212ec45603d24dc7d80c2fc8911c3fa0476b7ec0334d412db5ff241baf034bc7"
+    },
+    "index.html": {
+      "hash": "32b8d6690564f5d95d3af0a580dbf722bf6c369625c87e2128586677478960dd",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\548ce287-fade-448c-96be-ea592326e8d2\\blobs\\32\\32b8d6690564f5d95d3af0a580dbf722bf6c369625c87e2128586677478960dd"
+    },
+    "meta.json": {
+      "hash": "51c3fa9e4fd7ce5add002e86173e5a3353d316918ced5b5d98322de6ce3bbdc4",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\548ce287-fade-448c-96be-ea592326e8d2\\blobs\\51\\51c3fa9e4fd7ce5add002e86173e5a3353d316918ced5b5d98322de6ce3bbdc4"
+    },
+    "assets/narration_mix.wav": {
+      "hash": "e2dd394701d8b67b0cd888c2d9453312efb6b4940317fd646bba72e966953102",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\548ce287-fade-448c-96be-ea592326e8d2\\blobs\\e2\\e2dd394701d8b67b0cd888c2d9453312efb6b4940317fd646bba72e966953102"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "f8cd849a-70f9-4038-8820-f06c3a94bac0",
+      "completedAt": 1797039464030,
+      "output": "c:\\Users\\Vaio\\Desktop\\Motions\\projects\\motion_studio_masterclass_250s\\output.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
+}

@@ -1,0 +1,537 @@
+{
+  "engine": "hyperframes",
+  "style_id": "industrial-kinetic-collage",
+  "tokens": {
+    "style_id": "industrial-kinetic-collage",
+    "version": "2.0.0",
+    "canvas": {
+      "width": 720,
+      "height": 1280,
+      "aspect_ratio": "9:16",
+      "fps": 24,
+      "total_frames": 240,
+      "duration_sec": 10
+    },
+    "colors": {
+      "surface": {
+        "primary_dark": {
+          "hex": "#0F1415",
+          "area_pct": 51.6,
+          "role": "Primary moody studio backdrop (cool teal-slate H:190)"
+        },
+        "secondary_dark": {
+          "hex": "#2A3131",
+          "area_pct": 9.1,
+          "role": "Ambient shadow midtone / vignette"
+        },
+        "metallic_mid": {
+          "hex": "#504C49",
+          "area_pct": 4.28,
+          "role": "Hardware / structural midtone"
+        },
+        "collage_paper": {
+          "hex": "#ECEBE9",
+          "area_pct": 12.19,
+          "role": "Brutalist exploded-view warm grunge paper surface"
+        },
+        "collage_paper_shade": {
+          "hex": "#CFCBC7",
+          "area_pct": 3.97,
+          "role": "Paper texture grain and fold shadows"
+        },
+        "collage_ink": {
+          "hex": "#201F1D",
+          "area_pct": 5.93,
+          "role": "Brutalist graphic marks, hazard stripes, debris"
+        },
+        "outro_void": {
+          "hex": "#020201",
+          "area_pct": 61.26,
+          "role": "Pure black end-card canvas"
+        }
+      },
+      "accent": {
+        "hero": {
+          "hex": "#E6A336",
+          "area_pct": 4.16,
+          "overridable": true,
+          "role": "Primary brand accent color"
+        },
+        "hero_glow": {
+          "hex": "#F5BE54",
+          "area_pct": 1.25,
+          "overridable": true,
+          "role": "Saber energy streak core and specular flare"
+        },
+        "hero_mid": {
+          "hex": "#CA8526",
+          "area_pct": 2.47,
+          "overridable": true,
+          "role": "Shaded brand accent"
+        },
+        "hero_deep": {
+          "hex": "#A2671E",
+          "area_pct": 1.07,
+          "overridable": true,
+          "role": "Deep warm accent shade"
+        },
+        "outro_display": {
+          "hex": "#EEAC20",
+          "area_pct": 14.59,
+          "overridable": true,
+          "role": "Massive end-card display typography fill"
+        }
+      },
+      "typography_color": {
+        "primary_light": "#F8F9F9",
+        "outline_stroke": "rgba(255, 255, 255, 0.78)",
+        "invert_ink": "#0F1010"
+      },
+      "fx": {
+        "invert_bg": "#E4E5E5",
+        "invert_subject_primary": "#317BAE",
+        "invert_subject_light": "#5F92B2",
+        "glitch_cyan": "#5FF0D0",
+        "glitch_yellow": "#F5E042"
+      }
+    },
+    "typography": {
+      "display_primary": {
+        "family_stack": [
+          "Montserrat",
+          "Neue Haas Grotesk Display",
+          "Inter",
+          "sans-serif"
+        ],
+        "weight": 900,
+        "style": "italic",
+        "skew_x_deg": -10,
+        "transform": "uppercase",
+        "tracking": "-0.02em",
+        "line_height": 0.92,
+        "outline_stroke_px": 1.8
+      },
+      "display_outro": {
+        "family_stack": [
+          "Bebas Neue",
+          "Anton",
+          "Impact",
+          "sans-serif"
+        ],
+        "weight": 900,
+        "style": "normal",
+        "transform": "uppercase",
+        "tracking": "0.02em",
+        "line_height": 0.85
+      },
+      "hud_micro": {
+        "family_stack": [
+          "JetBrains Mono",
+          "Space Mono",
+          "monospace"
+        ],
+        "weight": 600,
+        "size_px": 13,
+        "tracking": "0.14em"
+      }
+    },
+    "overlays_and_materials": {
+      "cinema_frame_radius_px": 28,
+      "film_dust_blend": "screen",
+      "collage_drop_shadow": "6px 10px 14px rgba(0, 0, 0, 0.22)",
+      "hud_elements": [
+        "corner_counter",
+        "vertical_year_tag",
+        "chevrons_>>>",
+        "crosshair_+",
+        "dot_grid_4x4",
+        "diagonal_hazard_stripes"
+      ]
+    }
+  },
+  "motion": {
+    "style_id": "industrial-kinetic-collage",
+    "fps": 24,
+    "cadence": {
+      "profile": "high-energy-beat-synced",
+      "avg_cut_duration_sec": 0.909,
+      "min_impact_hit_frames": 4,
+      "avg_motion_mafd": 8.4,
+      "peak_scd_score": 59.09
+    },
+    "curves": {
+      "whip_slam_in": {
+        "type": "cubic-bezier",
+        "points": [
+          0.16,
+          1,
+          0.3,
+          1
+        ],
+        "css": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "duration_frames": 5,
+        "use": "Horizontal text whip-in, scale slams, abrupt settles"
+      },
+      "pop_overshoot": {
+        "type": "cubic-bezier",
+        "points": [
+          0.34,
+          1.56,
+          0.64,
+          1
+        ],
+        "css": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+        "duration_frames": 8,
+        "use": "Exploded-view cutout burst, stat echo scale recoil"
+      },
+      "speed_ramp_spin": {
+        "type": "cubic-bezier",
+        "points": [
+          0.76,
+          0,
+          0.24,
+          1
+        ],
+        "css": "cubic-bezier(0.76, 0, 0.24, 1)",
+        "duration_frames": 18,
+        "use": "360-degree subject turntable spin accelerating into hard cut"
+      },
+      "impact_strobe": {
+        "type": "steps",
+        "css": "steps(1, end)",
+        "duration_frames": 4,
+        "use": "RGB Invert flashes, 1-2f hue strobes, white block glitches"
+      }
+    },
+    "transitions": [
+      {
+        "id": "whip_blur_x",
+        "duration_frames": 4,
+        "blur_px": 72,
+        "axis": "X"
+      },
+      {
+        "id": "block_glitch_white",
+        "duration_frames": 5,
+        "bars": 8,
+        "displacement_px": 24
+      },
+      {
+        "id": "rgb_invert_punch",
+        "duration_frames": 4,
+        "filter": "invert(100%)"
+      },
+      {
+        "id": "hard_mode_flip",
+        "duration_frames": 1,
+        "modes": [
+          "dark_studio",
+          "grunge_paper"
+        ]
+      },
+      {
+        "id": "hue_strobe_subject",
+        "duration_frames": 2,
+        "hue_rotate_deg": 185
+      },
+      {
+        "id": "radial_tunnel_zoom",
+        "duration_frames": 3,
+        "zoom_scale": 2.4,
+        "blur": "radial"
+      },
+      {
+        "id": "liquid_swirl_outro",
+        "duration_frames": 4,
+        "angle_deg": 180
+      }
+    ],
+    "audio_sync": {
+      "required": true,
+      "style": "Cinematic dark bass drops + metallic whooshes + shutter/glitch transients",
+      "reference_transient_frames": [
+        29,
+        66,
+        71,
+        74,
+        100,
+        123,
+        125,
+        138,
+        172,
+        180,
+        182,
+        209,
+        225,
+        237,
+        239
+      ],
+      "snap_tolerance_frames": 1
+    }
+  },
+  "logic": {
+    "style_id": "industrial-kinetic-collage",
+    "fps": 24,
+    "total_frames": 240,
+    "scenes": [
+      {
+        "id": "s01_macro_saber_intro",
+        "frame_start": 1,
+        "frame_end": 14,
+        "duration_frames": 14,
+        "mode": "dark_studio",
+        "curve": "whip_slam_in",
+        "z_layers": [
+          "L0:dark_studio_bokeh",
+          "L1:saber_ribbon_back({{accent.hero_glow}})",
+          "L2:roto_subject({{subject_macro_alpha}})",
+          "L3:saber_ribbon_front({{accent.hero_glow}})+sparks",
+          "L4:micro_glitch_bars"
+        ],
+        "variables_used": [
+          "subject_macro_alpha",
+          "accent_override"
+        ]
+      },
+      {
+        "id": "s02_roto_brand_sandwich",
+        "frame_start": 15,
+        "frame_end": 37,
+        "duration_frames": 23,
+        "mode": "dark_studio",
+        "curve": "whip_slam_in",
+        "exit_transition": "whip_blur_x",
+        "z_layers": [
+          "L0:dark_studio_bokeh",
+          "L1:solid_type_center({{brand_name}})",
+          "L2:outline_echo_stack({{brand_name}}, copies=2)",
+          "L3:roto_subject({{subject_hero_alpha}})"
+        ],
+        "variables_used": [
+          "brand_name",
+          "subject_hero_alpha"
+        ]
+      },
+      {
+        "id": "s03_metric_glitch_slam",
+        "frame_start": 38,
+        "frame_end": 60,
+        "duration_frames": 23,
+        "mode": "dark_studio",
+        "curve": "whip_slam_in",
+        "fx": [
+          "scale_ramp_1.0_to_2.4",
+          "block_glitch_white@F49-F53"
+        ],
+        "z_layers": [
+          "L0:subject_detail_pan({{subject_detail_media}})",
+          "L1:solid_type_front({{metric_primary}})",
+          "L2:hud_crosshairs_plus"
+        ],
+        "variables_used": [
+          "metric_primary",
+          "subject_detail_media"
+        ]
+      },
+      {
+        "id": "s04_turntable_ghost_echo",
+        "frame_start": 61,
+        "frame_end": 88,
+        "duration_frames": 28,
+        "mode": "dark_studio",
+        "curve": "speed_ramp_spin",
+        "fx": [
+          "echo_ghost_clones(count=3,delay_f=2)@F73-F79"
+        ],
+        "z_layers": [
+          "L0:dark_studio_bokeh",
+          "L1:ghost_clones({{subject_spin_alpha}})",
+          "L2:roto_subject({{subject_spin_alpha}})",
+          "L3:cinema_rounded_frame+film_dust_screen"
+        ],
+        "variables_used": [
+          "subject_spin_alpha"
+        ]
+      },
+      {
+        "id": "s05_invert_impact_hit",
+        "frame_start": 89,
+        "frame_end": 92,
+        "duration_frames": 4,
+        "mode": "rgb_invert",
+        "curve": "impact_strobe",
+        "fx": [
+          "rgb_invert_punch"
+        ],
+        "z_layers": [
+          "L0:inverted_subject_frame",
+          "L1:solid_black_italic_type({{flash_keyword}})"
+        ],
+        "variables_used": [
+          "flash_keyword"
+        ]
+      },
+      {
+        "id": "s06_levitation_keyword_whip",
+        "frame_start": 93,
+        "frame_end": 110,
+        "duration_frames": 18,
+        "mode": "dark_studio",
+        "curve": "whip_slam_in",
+        "enter_transition": "whip_blur_x",
+        "z_layers": [
+          "L0:dark_studio_floor+contact_shadow",
+          "L1:roto_subject_levitating({{subject_hero_alpha}})",
+          "L2:solid_white_italic_type({{float_keyword}})"
+        ],
+        "variables_used": [
+          "float_keyword",
+          "subject_hero_alpha"
+        ]
+      },
+      {
+        "id": "s07_brutalist_exploded_collage",
+        "frame_start": 111,
+        "frame_end": 132,
+        "duration_frames": 22,
+        "mode": "grunge_paper",
+        "curve": "pop_overshoot",
+        "enter_transition": "hard_mode_flip",
+        "fx": [
+          "radial_part_explosion",
+          "red_tint_pulse@F121"
+        ],
+        "z_layers": [
+          "L0:grunge_paper_texture({{surface.collage_paper}})",
+          "L1:brutalist_marks(x, chevrons, hazard_stripes, dot_grid_4x4, corner_brackets)",
+          "L2:debris_shards_motion_blur",
+          "L3:exploded_cutout_parts({{exploded_parts[]}})+drop_shadow"
+        ],
+        "variables_used": [
+          "exploded_parts"
+        ]
+      },
+      {
+        "id": "s08_action_detail_ignition",
+        "frame_start": 133,
+        "frame_end": 150,
+        "duration_frames": 18,
+        "mode": "dark_studio",
+        "curve": "whip_slam_in",
+        "enter_transition": "hard_mode_flip",
+        "z_layers": [
+          "L0:action_clip({{action_media}})",
+          "L1:warm_specular_flare({{accent.hero_glow}})@F145-F149"
+        ],
+        "variables_used": [
+          "action_media"
+        ]
+      },
+      {
+        "id": "s09_second_invert_punch",
+        "frame_start": 151,
+        "frame_end": 155,
+        "duration_frames": 5,
+        "mode": "rgb_invert",
+        "curve": "impact_strobe",
+        "fx": [
+          "rgb_invert_punch"
+        ],
+        "z_layers": [
+          "L0:inverted_action_freeze"
+        ],
+        "variables_used": [
+          "action_media"
+        ]
+      },
+      {
+        "id": "s10_metric_echo_explosion",
+        "frame_start": 156,
+        "frame_end": 177,
+        "duration_frames": 22,
+        "mode": "dark_studio",
+        "curve": "pop_overshoot",
+        "fx": [
+          "scale_burst_0.6_to_1.8_recoil"
+        ],
+        "z_layers": [
+          "L0:dark_studio_bokeh",
+          "L1:roto_subject({{subject_hero_alpha}})",
+          "L2:massive_solid_plus_outline_stack({{metric_secondary}})"
+        ],
+        "variables_used": [
+          "metric_secondary",
+          "subject_hero_alpha"
+        ]
+      },
+      {
+        "id": "s11_hue_strobe_hud_sandwich",
+        "frame_start": 178,
+        "frame_end": 216,
+        "duration_frames": 39,
+        "mode": "dark_studio",
+        "curve": "whip_slam_in",
+        "fx": [
+          "hue_strobe_subject@F189",
+          "hue_strobe_subject@F201",
+          "whip_blur_x@F205"
+        ],
+        "z_layers": [
+          "L0:dark_studio_bokeh",
+          "L1:solid_white_type_behind({{hero_title_line1}} / {{hero_title_line2}})",
+          "L2:roto_subject({{subject_hero_alpha}})",
+          "L3:hollow_outline_type_in_front({{hero_title_line1}} / {{hero_title_line2}})",
+          "L4:cinema_rounded_frame+film_dust_screen+hud_telemetry({{hud_code}})"
+        ],
+        "variables_used": [
+          "hero_title_line1",
+          "hero_title_line2",
+          "hud_code",
+          "subject_hero_alpha"
+        ]
+      },
+      {
+        "id": "s12_tunnel_hero_outro",
+        "frame_start": 217,
+        "frame_end": 240,
+        "duration_frames": 24,
+        "mode": "outro_void",
+        "curve": "whip_slam_in",
+        "enter_transition": "radial_tunnel_zoom",
+        "exit_transition": "liquid_swirl_outro",
+        "z_layers": [
+          "L0:outro_void_black",
+          "L1:giant_accent_condensed_split({{hero_title_line1}}, {{hero_title_line2}})+mirrored_echo",
+          "L2:roto_subject_macro({{subject_macro_alpha}})",
+          "L3:chevrons_>>>"
+        ],
+        "variables_used": [
+          "hero_title_line1",
+          "hero_title_line2",
+          "subject_macro_alpha"
+        ]
+      }
+    ]
+  },
+  "variables": {
+    "brand_name": "SYNAPSE",
+    "metric_primary": "1200 OPS/S",
+    "flash_keyword": "AUTONOMO",
+    "float_keyword": "SEM CODIGO",
+    "metric_secondary": "99.9% SLA",
+    "hero_title_line1": "SYNAPSE",
+    "hero_title_line2": "ENGINE",
+    "hud_code": "09/2026",
+    "accent_override": "#FF5A1F",
+    "surface_dark_override": "#0B0F14",
+    "subject_hero_alpha": "assets/ai_chip_alpha.png",
+    "subject_macro_alpha": "assets/ai_chip_macro.png",
+    "exploded_parts": [
+      "assets/layer_ui.png",
+      "assets/layer_core.png",
+      "assets/layer_api.png",
+      "assets/layer_gpu.png"
+    ],
+    "audio_track": "assets/cyber_bass.mp3"
+  }
+}

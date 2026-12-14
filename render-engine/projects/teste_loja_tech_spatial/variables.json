@@ -1,0 +1,19 @@
+{
+  "project_id": "teste_loja_tech_spatial",
+  "project_name": "KOVA TECH — Loja Online de Informática",
+  "style_id": "spatial-3d-editorial-ui",
+  "target_engine": "hyperframes",
+  "theme": "Loja Online Minimalista de Periféricos e Hardware de Informática",
+  "variables": {
+    "app_brand": "KOVA TECH",
+    "feed_item_1": "Setup Minimalista · 2026",
+    "center_showcase_title": "Kova 65 Pro",
+    "detail_card_label": "Studio ANC · R$ 1.890",
+    "wall_mid_override": "#A9A196",
+    "glow_override": "#F9E4B8",
+    "breakout_prop_top": "assets/headphones_alpha.png",
+    "breakout_prop_bottom": "assets/keyboard_alpha.png",
+    "orbit_cards": ["SSD 4TB NVMe", "Mouse 49g", "Monitor 5K", "Hub USB4", "4.9 ★ Review", "Frete Express"]
+  },
+  "updated_at": "2026-12-10T05:12:00.000Z"
+}

@@ -41,8 +41,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (u: any) => {
+    const unsubscribe = onAuthStateChanged(auth, async (u: any) => {
       setUser(u);
+      if (!u) {
+        // Limpa cookie antigo/inválido caso não haja usuário autenticado no Firebase atual
+        fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+      }
       setLoading(false);
     });
     return () => unsubscribe();

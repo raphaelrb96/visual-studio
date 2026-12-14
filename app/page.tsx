@@ -33,8 +33,8 @@ export default function Home() {
               </div>
             </div>
             <div>
-              <span className="text-lg sm:text-xl font-black tracking-tight text-white block">Visual Studio</span>
-              <span className="text-[10px] text-cyan-400 font-bold uppercase tracking-wider block -mt-0.5">Gerador de Vídeos em 1 Clique</span>
+              <span className="text-lg sm:text-xl font-black tracking-tight text-white block">VideoTurbo</span>
+              <span className="text-[10px] text-cyan-400 font-bold uppercase tracking-wider block -mt-0.5">Estúdio Criativo de Vídeos</span>
             </div>
           </Link>
 
@@ -56,7 +56,7 @@ export default function Home() {
               href="/register"
               className="group relative inline-flex items-center gap-2 px-4 py-2.5 sm:px-5 sm:py-3 rounded-xl bg-gradient-to-r from-indigo-600 via-purple-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white font-bold text-xs sm:text-sm shadow-xl shadow-indigo-600/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <span>Gerar Vídeo Grátis</span>
+              <span>Começar Grátis</span>
               <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
             </Link>
           </div>

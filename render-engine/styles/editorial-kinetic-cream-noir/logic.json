@@ -1,0 +1,165 @@
+{
+  "style_id": "editorial-kinetic-cream-noir",
+  "fps": 25,
+  "total_frames": 445,
+  "scenes": [
+    {
+      "id": "s01_hook_cutout_cream",
+      "frame_start": 1,
+      "frame_end": 41,
+      "duration_frames": 41,
+      "mode": "editorial_cream",
+      "curve": "word_blur_pop",
+      "exit_transition": "dim_fade_to_noir",
+      "z_layers": [
+        "L0:cream_canvas(#F9F5EE)+subtle_5x5_dot_grid",
+        "L1:print_marks(barcode_top_right, hd_4k_seal_bottom)",
+        "L2:cutout_prop_left({{hook_prop_alpha}})+drop_shadow",
+        "L3:kinetic_copy({{hook_setup}} + crimson:{{hook_emphasis}})+fluttering_micro_icon"
+      ],
+      "variables_used": ["hook_setup", "hook_emphasis", "hook_prop_alpha"]
+    },
+    {
+      "id": "s02_halftone_tension_noir",
+      "frame_start": 42,
+      "frame_end": 80,
+      "duration_frames": 39,
+      "mode": "noir_void",
+      "curve": "word_blur_pop",
+      "z_layers": [
+        "L0:noir_void(#050405)",
+        "L1:halftone_dot_silhouette_torso",
+        "L2:glowing_white_circle_head+kinetic_copy({{tension_setup}} + crimson:{{tension_emphasis}})",
+        "L3:bloom_blurred_footer_words({{tension_subtext}})"
+      ],
+      "variables_used": ["tension_setup", "tension_emphasis", "tension_subtext"]
+    },
+    {
+      "id": "s03_glowing_noir_thesis",
+      "frame_start": 81,
+      "frame_end": 128,
+      "duration_frames": 48,
+      "mode": "noir_void",
+      "curve": "word_blur_pop",
+      "z_layers": [
+        "L0:noir_void(#050405)",
+        "L1:centered_glowing_copy({{thesis_line1_setup}} + neon_crimson:{{thesis_line1_emphasis}} -> {{thesis_line2_setup}} + neon_crimson:{{thesis_line2_emphasis}})"
+      ],
+      "variables_used": ["thesis_line1_setup", "thesis_line1_emphasis", "thesis_line2_setup", "thesis_line2_emphasis"]
+    },
+    {
+      "id": "s04_ribbon_icon_contrast",
+      "frame_start": 129,
+      "frame_end": 152,
+      "duration_frames": 24,
+      "mode": "editorial_cream",
+      "curve": "prop_bounce_pop",
+      "z_layers": [
+        "L0:cream_canvas(#F9F5EE)+curved_gray_s_ribbon(#B9B6B2)",
+        "L1:peripheral_blurred_icon_clones",
+        "L2:hero_3d_icon_center({{contrast_icon}})",
+        "L3:tilted_kinetic_copy({{contrast_setup}} + crimson:{{contrast_emphasis}})"
+      ],
+      "variables_used": ["contrast_setup", "contrast_emphasis", "contrast_icon"]
+    },
+    {
+      "id": "s05_noir_3d_value_object",
+      "frame_start": 153,
+      "frame_end": 192,
+      "duration_frames": 40,
+      "mode": "noir_void",
+      "curve": "object_float_drift",
+      "z_layers": [
+        "L0:noir_void(#050405)+faint_dot_grid",
+        "L1:floating_3d_cutout({{value_prop_alpha}})",
+        "L2:glowing_copy_top_bottom({{value_top}} + crimson:{{value_emphasis}} / {{value_bottom}})"
+      ],
+      "variables_used": ["value_top", "value_emphasis", "value_bottom", "value_prop_alpha"]
+    },
+    {
+      "id": "s06_pinned_checklist_note",
+      "frame_start": 193,
+      "frame_end": 240,
+      "duration_frames": 48,
+      "mode": "editorial_cream",
+      "curve": "prop_bounce_pop",
+      "z_layers": [
+        "L0:cream_canvas(#F9F5EE)+curved_gray_s_ribbon(#B9B6B2)",
+        "L1:gray_note_card(#8F8E8F)+3d_crimson_pushpin+drop_shadow",
+        "L2:staggered_icon_bullets({{note_title}}, {{note_bullet_1}}, {{note_bullet_2}}, {{note_bullet_3}})"
+      ],
+      "variables_used": ["note_title", "note_bullet_1", "note_bullet_2", "note_bullet_3"]
+    },
+    {
+      "id": "s07_radial_ripple_statement",
+      "frame_start": 241,
+      "frame_end": 320,
+      "duration_frames": 80,
+      "mode": "editorial_cream",
+      "curve": "iris_circle_wipe",
+      "fx": ["radial_crimson_ripple@F255-F268"],
+      "z_layers": [
+        "L0:cream_canvas_to_blush_ripple(#ECD6CE)",
+        "L1:platform_wordmark({{platform_name}}) + subline({{platform_myth}})",
+        "L2:clean_cream_punchline({{truth_setup}} + crimson:{{truth_emphasis}})"
+      ],
+      "variables_used": ["platform_name", "platform_myth", "truth_setup", "truth_emphasis"]
+    },
+    {
+      "id": "s08_iris_wipe_proof_card",
+      "frame_start": 321,
+      "frame_end": 360,
+      "duration_frames": 40,
+      "mode": "noir_void",
+      "curve": "iris_circle_wipe",
+      "enter_transition": "black_circle_iris_wipe",
+      "z_layers": [
+        "L0:noir_void(#050405)",
+        "L1:floating_dark_social_profile_card({{brand_handle}}, {{brand_bio}}, {{stat_badge}})"
+      ],
+      "variables_used": ["brand_handle", "brand_bio", "stat_badge"]
+    },
+    {
+      "id": "s09_taped_cutout_reframe",
+      "frame_start": 361,
+      "frame_end": 392,
+      "duration_frames": 32,
+      "mode": "editorial_cream",
+      "curve": "word_blur_pop",
+      "z_layers": [
+        "L0:cream_canvas(#F9F5EE)+hd_4k_seal_top",
+        "L1:tilted_photo_cutout({{reframe_prop_alpha}})+beige_masking_tape_strip",
+        "L2:stacked_copy({{reframe_setup}} + crimson:{{reframe_emphasis}})"
+      ],
+      "variables_used": ["reframe_setup", "reframe_emphasis", "reframe_prop_alpha"]
+    },
+    {
+      "id": "s10_ribbon_punch_emoji",
+      "frame_start": 393,
+      "frame_end": 408,
+      "duration_frames": 16,
+      "mode": "editorial_cream",
+      "curve": "prop_bounce_pop",
+      "z_layers": [
+        "L0:cream_canvas(#F9F5EE)+curved_gray_s_ribbon",
+        "L1:kinetic_copy({{punch_setup}} + crimson:{{punch_emphasis}})",
+        "L2:overlapping_3d_icon({{punch_icon}})"
+      ],
+      "variables_used": ["punch_setup", "punch_emphasis", "punch_icon"]
+    },
+    {
+      "id": "s11_iris_wipe_noir_cta",
+      "frame_start": 409,
+      "frame_end": 445,
+      "duration_frames": 37,
+      "mode": "noir_void",
+      "curve": "iris_circle_wipe",
+      "enter_transition": "black_circle_iris_wipe",
+      "z_layers": [
+        "L0:noir_void(#050405)",
+        "L1:glowing_cta_line1({{cta_line1}}) -> glowing_cta_line2({{cta_line2}})"
+      ],
+      "variables_used": ["cta_line1", "cta_line2"]
+    }
+  ]
+}

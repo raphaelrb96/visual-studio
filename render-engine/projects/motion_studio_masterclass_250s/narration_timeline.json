@@ -1,0 +1,140 @@
+{
+  "total_duration_sec": 249.088,
+  "beats": [
+    {
+      "id": "b01_hook",
+      "title": "MOTION STUDIO",
+      "sub": "ENGENHARIA DE VÍDEO COM IA",
+      "spoken": "Você já imaginou transformar qualquer referência de vídeo em uma máquina escalável de produção profissional? Bem-vindo ao Motion Studio. Nos próximos quatro minutos, eu vou te mostrar tudo o que construímos, cada técnica, cada motor e cada camada que faz um vídeo sair do zero com acabamento de estúdio.",
+      "start_sec": 0.4,
+      "speech_sec": 16.865,
+      "end_sec": 17.44
+    },
+    {
+      "id": "b02_arch",
+      "title": "3 CAMADAS",
+      "sub": "ESTILO × VARIÁVEIS × MOTOR",
+      "spoken": "Tudo começa na nossa regra de ouro: a arquitetura em três camadas independentes. A primeira camada é o Style Pack, cem por cento agnóstico de tema. A segunda camada são as variáveis do projeto, onde entram o texto, as cores e os ativos. E a terceira camada é o motor de renderização. Assim, um mesmo estilo serve para dezenas de marcas diferentes.",
+      "start_sec": 17.615,
+      "speech_sec": 22.537,
+      "end_sec": 40.327
+    },
+    {
+      "id": "b03_extractor",
+      "title": "EXTRATOR DE ESTILO",
+      "sub": "ANÁLISE QUADRO A QUADRO",
+      "spoken": "Quando você envia um link de referência, a skill Design System Extractor baixa o vídeo em qualidade máxima, extrai cada frame em P.N.G., mede curvas de movimento, transições, luminância e paleta de cores exata em hexadecimal. Tudo vira um contrato estruturado em tokens, motion e logic.",
+      "start_sec": 40.502,
+      "speech_sec": 17.39,
+      "end_sec": 58.067
+    },
+    {
+      "id": "b04_public_db",
+      "title": "FONTES PÚBLICAS",
+      "sub": "ARCHIVE.ORG + OPENVERSE",
+      "spoken": "Antes de gastar qualquer recurso gerando imagens novas, nossa pipeline busca no mínimo seis referências visuais e B-rolls em bancos públicos gratuitos como o Internet Archive e o Openverse. Comerciais clássicos, texturas de filme trinta e cinco milímetros, grão analógico e trilhas em domínio público.",
+      "start_sec": 58.242,
+      "speech_sec": 17.314,
+      "end_sec": 75.732
+    },
+    {
+      "id": "b05_collage",
+      "title": "COLLAGE B-ROLLS",
+      "sub": "PROFUNDIDADE EM CAMADA L0",
+      "spoken": "Esses B-rolls entram na camada zero com modos de mesclagem, papel quadriculado, marcas brutalistas e movimento contínuo de câmera. Nada fica parado na tela. Cada cena respira com parallax e iluminação própria antes mesmo do objeto principal aparecer.",
+      "start_sec": 75.907,
+      "speech_sec": 15.507,
+      "end_sec": 91.588
+    },
+    {
+      "id": "b06_roto",
+      "title": "ROTOSCOPIA RGBA",
+      "sub": "RECORTES LIMPOS SEM HALO",
+      "spoken": "Para o assunto principal, usamos recortes com canal alfa transparente e remoção de halo verde com despill preciso. Isso permite criar o efeito sanduíche em camadas Z: texto sólido atrás do objeto, o produto recortado no meio, e o contorno tipográfico passando pela frente.",
+      "start_sec": 91.763,
+      "speech_sec": 16.069,
+      "end_sec": 108.007
+    },
+    {
+      "id": "b07_threejs",
+      "title": "THREE.JS 3D",
+      "sub": "WEBGL ESPACIAL NO VÍDEO",
+      "spoken": "E quando o projeto pede profundidade real, integramos o Three.J.S. direto na composição. Objetos tridimensionais, órbitas espaciais e iluminação dinâmica rodam em tempo real dentro do navegador e são capturados quadro a quadro com precisão absoluta.",
+      "start_sec": 108.182,
+      "speech_sec": 16.515,
+      "end_sec": 124.872
+    },
+    {
+      "id": "b08_type",
+      "title": "TIPOGRAFIA CINÉTICA",
+      "sub": "SERIF + SANS + MONO",
+      "spoken": "Na tipografia, combinamos fontes de impacto em itálico pesado com serifa editorial e telemetria monoespaçada. Cada palavra entra com curvas exponenciais, overshoots calculados e flashes de inversão R.G.B. de quatro frames para prender a atenção.",
+      "start_sec": 125.047,
+      "speech_sec": 14.996,
+      "end_sec": 140.219
+    },
+    {
+      "id": "b09_lyrics",
+      "title": "LEGENDA LYRICS",
+      "sub": "SAFE ZONE REELS & TIKTOK",
+      "spoken": "Aprendemos na prática que legenda minimalista no rodapé é coberta pelos botões das redes sociais. Por isso, posicionamos nossa legenda lyrics na zona segura, em blocos curtos de duas a quatro palavras, com destaque em âmbar e escala sincronizada palavra por palavra.",
+      "start_sec": 140.394,
+      "speech_sec": 15.764,
+      "end_sec": 156.332
+    },
+    {
+      "id": "b10_voice",
+      "title": "VOZ NATURAL PT-BR",
+      "sub": "NARRATIVA CONTÍNUA",
+      "spoken": "No áudio, abandonamos frases picotadas que soam artificiais. A skill Video Script Architect gera uma narrativa contínua em português do Brasil, aplicando regras de pronúncia para siglas como T.I., G.P.U. e S.S.D., além de suportar clonagem com F5-T.T.S., Voicebox e CosyVoice.",
+      "start_sec": 156.507,
+      "speech_sec": 18.85,
+      "end_sec": 175.532
+    },
+    {
+      "id": "b11_sfx",
+      "title": "SFX REAIS CC0",
+      "sub": "RISERS · SUB-DROPS · WHOOSH",
+      "spoken": "Abolimos beeps sintéticos. Integramos a biblioteca CC0 do Barty-Bart Motion Graphics com efeitos reais normalizados: risers antes dos impactos, sub-drops nas viradas de cena, whooshes orgânicos e cliques táteis alinhados ao frame exato da transição.",
+      "start_sec": 175.707,
+      "speech_sec": 15.776,
+      "end_sec": 191.658
+    },
+    {
+      "id": "b12_mix",
+      "title": "MIXAGEM -14 LUFS",
+      "sub": "SIDECHAIN DUCKING",
+      "spoken": "Na mixagem final via F.F.mpeg, aplicamos compressão sidechain: a trilha sonora abaixa automaticamente quando a voz entra e sobe nos respiros. A voz recebe equalização de presença e tudo é masterizado em menos quatorze L.U.F.S., o padrão das redes sociais.",
+      "start_sec": 191.833,
+      "speech_sec": 16.575,
+      "end_sec": 208.583
+    },
+    {
+      "id": "b13_engines",
+      "title": "MULTI-MOTOR",
+      "sub": "HYPERFRAMES · REMOTION · FFMPEG",
+      "spoken": "Nosso estúdio não depende de um único motor. Compilamos para HyperFrames, Remotion, Motion Canvas, Revideo e F.F.mpeg nativo, tudo gratuito e open-source, otimizado para rodar inclusive em máquinas com oito gigabytes de memória.",
+      "start_sec": 208.758,
+      "speech_sec": 14.583,
+      "end_sec": 223.516
+    },
+    {
+      "id": "b14_qa",
+      "title": "REVISÃO VISUAL",
+      "sub": "INSPEÇÃO QUADRO A QUADRO",
+      "spoken": "Nenhum vídeo é entregue no escuro. Antes de finalizar, o próprio agente abre o M.P.4 renderizado, inspeciona cada cena quadro a quadro, verifica margens, contraste, bordas de recorte e sincronismo de áudio.",
+      "start_sec": 223.691,
+      "speech_sec": 13.104,
+      "end_sec": 236.97
+    },
+    {
+      "id": "b15_outro",
+      "title": "MOTION STUDIO",
+      "sub": "ESCALA · QUALIDADE · ZERO CUSTO",
+      "spoken": "Esse é o nosso Motion Studio: da referência ao vídeo pronto, com design system, áudio de estúdio e código aberto. Agora é só escolher o estilo e criar o próximo.",
+      "start_sec": 237.145,
+      "speech_sec": 9.943,
+      "end_sec": 249.088
+    }
+  ]
+}

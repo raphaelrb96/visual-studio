@@ -1,0 +1,18 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Variables Contract — Tactical Dark Studio & Action Proof Showcase",
+  "type": "object",
+  "required": ["brand_name", "headline_hook", "feature_callout", "metric_primary", "cta_text"],
+  "properties": {
+    "brand_name": { "type": "string", "title": "Brand / Project Name", "default": "NOVA" },
+    "headline_hook": { "type": "string", "title": "Opening Hook Headline", "default": "BUILT FOR IMPACT" },
+    "feature_callout": { "type": "string", "title": "Activation / Detail Callout", "default": "INSTANT RESPONSE" },
+    "metric_primary": { "type": "string", "title": "Primary Proof Metric", "default": "100% POWER" },
+    "cta_text": { "type": "string", "title": "Final Call to Action", "default": "GET YOURS NOW" },
+    "accent_override": { "type": "string", "title": "Brand Accent HEX Override", "default": "#DBA523", "format": "color" },
+    "subject_hero_alpha": { "type": "string", "title": "Hero Subject Cutout (PNG/WebM)", "default": "assets/subject_hero.png" },
+    "subject_detail_alpha": { "type": "string", "title": "Detail / Close-Up Cutout (PNG/WebM)", "default": "assets/subject_detail.png" },
+    "subject_action_alpha": { "type": "string", "title": "Action Pose Cutout (PNG/WebM)", "default": "assets/subject_action.png" },
+    "action_broll_media": { "type": "string", "title": "Real-World Action B-Roll (MP4/JPG)", "default": "assets/action_broll.mp4" }
+  }
+}

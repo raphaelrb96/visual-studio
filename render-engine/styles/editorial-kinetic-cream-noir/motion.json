@@ -1,0 +1,49 @@
+{
+  "style_id": "editorial-kinetic-cream-noir",
+  "fps": 25,
+  "cadence": {
+    "profile": "voiceover-synced-editorial-explainer",
+    "avg_cut_duration_sec": 1.483,
+    "scene_count": 11,
+    "polarity_alternation": "cream <-> noir high-contrast rhythm"
+  },
+  "curves": {
+    "word_blur_pop": {
+      "type": "cubic-bezier",
+      "points": [0.16, 1, 0.3, 1],
+      "css": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "duration_frames": 5,
+      "use": "Word-by-word voiceover reveal (opacity 0->1, blur 8px->0, scale 0.92->1)"
+    },
+    "prop_bounce_pop": {
+      "type": "cubic-bezier",
+      "points": [0.34, 1.56, 0.64, 1],
+      "css": "cubic-bezier(0.34, 1.56, 0.64, 1)",
+      "duration_frames": 8,
+      "use": "3D emoji/icon pop, pinned note card drop, checklist item stagger"
+    },
+    "iris_circle_wipe": {
+      "type": "cubic-bezier",
+      "points": [0.76, 0, 0.24, 1],
+      "css": "cubic-bezier(0.76, 0, 0.24, 1)",
+      "duration_frames": 10,
+      "use": "Circular iris expansion transitioning cream <-> noir void (F257, F321, F409)"
+    },
+    "object_float_drift": {
+      "type": "sine",
+      "formula": "translateY(sin(t * 1.8) * 8px) rotate(sin(t * 1.1) * 3deg)",
+      "use": "Continuous tactile breathing on taped cutouts, floating 3D objects, and social UI proof cards"
+    }
+  },
+  "transitions": [
+    { "id": "dim_fade_to_noir", "frames": "F37-F44", "duration_frames": 8 },
+    { "id": "hard_polarity_flip", "frames": "F129, F153, F193, F361", "duration_frames": 1 },
+    { "id": "radial_crimson_ripple", "frames": "F255-F268", "duration_frames": 13, "color": "#ECD6CE" },
+    { "id": "black_circle_iris_wipe", "frames": "F321-F329, F409-F416", "duration_frames": 8, "shape": "circle(0% -> 100%)" }
+  ],
+  "audio_sync": {
+    "required": true,
+    "style": "Confident male/female voiceover + subtle lo-fi bass beat + crisp UI clicks, paper pops, and whooshes on every scene transition",
+    "sync_rule": "Stagger every kinetic word reveal to match exact spoken syllable timestamps; trigger polarity flips & iris wipes on sentence boundaries."
+  }
+}

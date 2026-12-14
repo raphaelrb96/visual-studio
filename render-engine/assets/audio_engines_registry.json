@@ -1,0 +1,19 @@
+{
+  "voice_tts": [
+    { "repo": "SWivid/F5-TTS", "license": "MIT", "commercial": true, "note": "Flow Matching PT-BR (firstpixel/F5-TTS-pt-br) + zero-shot cloning" },
+    { "repo": "FunAudioLLM/CosyVoice", "license": "Apache-2.0", "commercial": true, "note": "Multilingual tone & cross-lingual cloning" },
+    { "repo": "ResembleAI/chatterbox", "license": "MIT", "commercial": true, "note": "Conversational expressive TTS" },
+    { "repo": "hexgrad/kokoro", "license": "Apache-2.0", "commercial": true, "note": "82M lightweight CPU-friendly TTS" },
+    { "repo": "jamiepine/voicebox", "license": "MIT", "commercial": true, "note": "Local open-source voice cloning & TTS studio" },
+    { "repo": "fishaudio/fish-speech", "license": "Research", "commercial": false, "note": "High emotional naturalness (check weights license)" }
+  ],
+  "sfx_foley": [
+    { "repo": "Barty-Bart/motion-graphics", "license": "CC0", "commercial": true, "local_path": "assets/sfx_pack/motion-graphics", "note": "Normalized -3 dBFS whooshes, risers, impacts, clicks" },
+    { "repo": "hkchengrex/MMAudio", "license": "MIT/Weights", "commercial": false, "note": "Video-to-audio synchronized foley" },
+    { "repo": "declare-lab/TangoFlux", "license": "MIT/CC-BY-NC", "commercial": false, "note": "Fast 44.1kHz stereo text-to-audio SFX" }
+  ],
+  "music_bgm": [
+    { "repo": "ACE-Music/ACE-Step-1.5", "license": "MIT", "commercial": true, "note": "Local DiT+LLM full-length music & BGM" },
+    { "repo": "facebookresearch/audiocraft", "license": "MIT/CC-BY-NC", "commercial": false, "note": "MusicGen & AudioGen" }
+  ]
+}

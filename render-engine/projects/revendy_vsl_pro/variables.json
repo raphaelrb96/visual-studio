@@ -1,0 +1,53 @@
+{
+  "project_id": "revendy_vsl_pro",
+  "project_name": "Revendy VSL — Renda Sem Estoque, Ganhos e Metas",
+  "style_id": "hybrid-all-styles",
+  "styles_hybridized": [
+    "spatial-3d-editorial-ui",
+    "industrial-kinetic-collage",
+    "kinetic-grid-editorial-explainer",
+    "tactical-amber-roto-showcase"
+  ],
+  "briefing": {
+    "brand": "REVENDY",
+    "topic": "Plataforma de revenda online sem estoque com logística própria, comissões diretas, bônus diários e plano de carreira meritocrático",
+    "audience": "Pessoas buscando renda extra ou principal pelo celular + revendedores digitais",
+    "region": "Brasil (operações locais + entrega direta)",
+    "goal": "Vender / gerar conversão no WhatsApp",
+    "cta": "Clique no botão abaixo e libere seu acesso ao catálogo da Revendy"
+  },
+  "format": {
+    "duration_target_sec": 160,
+    "aspect_ratio": "9:16",
+    "width": 720,
+    "height": 1280,
+    "fps": 24,
+    "platform": "Reels, TikTok, Shorts e WhatsApp VSL",
+    "pace": "Dinâmico (evento visual a cada 2-3 segundos)",
+    "safe_zone_captions": true,
+    "endcard_logo": true
+  },
+  "palette": {
+    "obsidian": "#070A10",
+    "revendy_blue": "#1C75BC",
+    "electric_blue": "#3B82F6",
+    "pix_emerald": "#10B981",
+    "indicacao_purple": "#8B5CF6",
+    "bonus_gold": "#FACC15",
+    "paper_light": "#F4F3F0"
+  },
+  "audio": {
+    "voice": "pt-BR-ThalitaMultilingualNeural",
+    "rate": "+9%",
+    "tone": "Próximo, confiante e comercial",
+    "bgm_act1": "archive.org/FREE_background_music_dhalius/Director.mp3",
+    "bgm_act2": "archive.org/FREE_background_music_dhalius/BloodCity.mp3",
+    "sfx_pack": "Barty-Bart/motion-graphics (CC0: dings, whooshes, risers, impacts, pops, glitches, typing)",
+    "sidechain_ducking": true,
+    "loudnorm_lufs": -14
+  },
+  "render": {
+    "engine": "HyperFrames (--low-memory-mode)",
+    "visual_assets_count": 28
+  }
+}

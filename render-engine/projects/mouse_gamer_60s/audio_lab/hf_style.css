@@ -1,0 +1,70 @@
+    :root { --bg: #0F1415; --accent: #E6A336; --glow: #F5BE54; --paper: #ECEBE9; --ink: #201F1D; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 720px; height: 1280px; overflow: hidden; background: var(--bg); font-family: 'Montserrat', sans-serif; }
+    #root { position: relative; width: 720px; height: 1280px; overflow: hidden; background: radial-gradient(circle at 50% 42%, #1D2527 0%, #0F1415 68%); }
+
+    .cinema-matte { position: absolute; inset: 18px; border-radius: 30px; border: 2px solid rgba(255,255,255,0.12); pointer-events: none; z-index: 45; box-shadow: inset 0 0 80px rgba(0,0,0,0.45); }
+    .film-dust { position: absolute; inset: 0; width: 720px; height: 1280px; pointer-events: none; z-index: 46; mix-blend-mode: screen; opacity: 0.72; }
+    .hud-tl { position: absolute; top: 38px; left: 42px; font-family: 'JetBrains Mono', monospace; font-size: 16px; letter-spacing: 0.16em; color: rgba(255,255,255,0.75); z-index: 48; mix-blend-mode: difference; }
+    .hud-tr { position: absolute; top: 38px; right: 42px; font-family: 'JetBrains Mono', monospace; font-size: 14px; letter-spacing: 0.2em; color: rgba(255,255,255,0.6); writing-mode: vertical-rl; z-index: 48; mix-blend-mode: difference; }
+    .hud-br { position: absolute; bottom: 38px; right: 42px; font-family: 'JetBrains Mono', monospace; font-size: 18px; letter-spacing: 0.22em; color: var(--accent); z-index: 48; }
+
+    .scene { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0; overflow: hidden; }
+    .led-bokeh { position: absolute; top: 210px; left: 50%; transform: translateX(-50%); width: 340px; height: 22px; border-radius: 99px; background: rgba(236,235,233,0.88); filter: blur(14px); opacity: 0.58; }
+
+    .type-stack { display: flex; flex-direction: column; align-items: center; line-height: 0.87; font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: -0.02em; text-align: center; white-space: nowrap; }
+    .solid { color: #F8F9F9; }
+    .outline { color: transparent; -webkit-text-stroke: 2.4px rgba(255,255,255,0.84); }
+    .layer-back { position: relative; z-index: 3; }
+    .layer-subject { position: absolute; z-index: 6; display: flex; align-items: center; justify-content: center; width: 700px; height: 700px; }
+    .layer-front { position: absolute; z-index: 9; pointer-events: none; }
+    .subj { height: auto; object-fit: contain; filter: drop-shadow(0 36px 48px rgba(0,0,0,0.78)); }
+    .subj.inv { filter: invert(1) hue-rotate(180deg) contrast(1.15); }
+
+    .saber-front { position: absolute; width: 820px; height: 14px; border-radius: 99px; background: linear-gradient(90deg, transparent, #FFF8E1, var(--glow), var(--accent), transparent); box-shadow: 0 0 34px var(--glow), 0 0 74px var(--accent); z-index: 11; transform: rotate(-30deg); }
+    .spark { position: absolute; width: 14px; height: 4px; border-radius: 99px; background: var(--glow); box-shadow: 0 0 12px var(--accent); z-index: 12; }
+    .micro-bar { position: absolute; height: 6px; z-index: 20; }
+
+    .metric-hero { position: relative; z-index: 12; font-weight: 900; font-style: italic; color: #FFFFFF; text-transform: uppercase; text-shadow: 0 14px 36px rgba(0,0,0,0.75); letter-spacing: -0.03em; white-space: nowrap; text-align: center; }
+    .glitch-rect { position: absolute; background: #FFFFFF; opacity: 0; z-index: 22; }
+    .cross-plus { position: absolute; font-family: 'JetBrains Mono', monospace; font-size: 26px; color: rgba(255,255,255,0.7); z-index: 14; }
+    .hud-label { position: absolute; left: 0; right: 0; text-align: center; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 22px; letter-spacing: 0.18em; color: rgba(255,255,255,0.82); z-index: 13; text-transform: uppercase; }
+    .hud-label.amber { color: var(--accent); }
+
+    .invert .scene, .scene.invert { background: #E4E5E5; }
+    .invert-word { position: absolute; z-index: 14; font-weight: 900; font-style: italic; color: #0F1010; text-transform: uppercase; letter-spacing: -0.02em; white-space: nowrap; text-align: center; bottom: 210px; }
+
+    .paper-x { position: absolute; top: 82px; left: 56px; font-size: 62px; font-weight: 900; color: var(--ink); }
+    .paper-bracket { position: absolute; top: 54px; right: 52px; width: 120px; height: 120px; border-top: 4px solid var(--ink); border-right: 4px solid var(--ink); }
+    .paper-stripes { position: absolute; bottom: 86px; left: 52px; font-family: 'JetBrains Mono', monospace; font-size: 28px; font-weight: 900; letter-spacing: 2px; color: var(--ink); }
+    .paper-dots { position: absolute; bottom: 86px; right: 56px; font-family: 'JetBrains Mono', monospace; font-size: 22px; line-height: 1.1; color: var(--ink); opacity: 0.72; }
+    .paper-accent-x { position: absolute; bottom: 150px; left: 54px; width: 72px; height: 22px; background: var(--accent); transform: rotate(42deg); }
+    .paper-title { position: absolute; top: 155px; z-index: 10; display: flex; flex-direction: column; align-items: center; text-align: center; white-space: nowrap; }
+    .paper-title strong { font-weight: 900; font-style: italic; color: var(--ink); line-height: 0.92; text-transform: uppercase; }
+    .paper-title span { font-size: 46px; font-weight: 900; font-style: italic; color: var(--accent); margin-top: 6px; }
+    .spec-shard { position: absolute; padding: 18px 26px; border-radius: 14px; background: #201F1D; color: #FFFFFF; font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 700; border-left: 8px solid var(--accent); box-shadow: 10px 16px 26px rgba(0,0,0,0.24); z-index: 12; white-space: nowrap; }
+    .debris { position: absolute; background: #201F1D; border-radius: 3px; filter: blur(1.5px); z-index: 7; }
+    .red-pulse { position: absolute; inset: 0; background: rgba(215, 45, 35, 0.28); mix-blend-mode: multiply; opacity: 0; z-index: 25; }
+
+    .ghost { position: absolute; opacity: 0.35; filter: blur(1.5px); }
+    .big-outline { position: absolute; bottom: 150px; left: 0; right: 0; text-align: center; font-weight: 900; font-style: italic; text-transform: uppercase; color: transparent; -webkit-text-stroke: 2.4px rgba(255,255,255,0.8); z-index: 10; white-space: nowrap; letter-spacing: -0.02em; }
+
+    .floor-shadow { position: absolute; bottom: 270px; left: 50%; margin-left: -230px; width: 460px; height: 54px; border-radius: 50%; background: radial-gradient(ellipse, rgba(0,0,0,0.85), transparent 70%); z-index: 2; }
+    .levit-word { position: absolute; top: 250px; z-index: 4; font-weight: 900; font-style: italic; color: #F8F9F9; text-transform: uppercase; letter-spacing: -0.02em; white-space: nowrap; text-shadow: 0 14px 36px rgba(0,0,0,0.75); }
+
+    .stat-stack { position: absolute; top: 150px; left: 0; right: 0; height: 260px; display: flex; align-items: center; justify-content: center; z-index: 3; }
+    .stat-solid { position: absolute; font-weight: 900; font-style: italic; color: #F8F9F9; text-transform: uppercase; letter-spacing: -0.03em; white-space: nowrap; line-height: 1; }
+    .stat-echo { position: absolute; font-weight: 900; font-style: italic; color: transparent; -webkit-text-stroke: 2px rgba(230,163,54,0.75); text-transform: uppercase; letter-spacing: -0.03em; white-space: nowrap; line-height: 1; }
+
+    .ex-title { position: absolute; top: 120px; left: 56px; font-weight: 900; font-style: italic; font-size: 68px; color: var(--accent); text-transform: uppercase; z-index: 10; letter-spacing: -0.02em; }
+    .ex-part { position: absolute; width: auto; z-index: 6; filter: drop-shadow(0 18px 24px rgba(0,0,0,0.7)); }
+    .ex-label { position: absolute; left: 500px; z-index: 9; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 16px; letter-spacing: 0.1em; color: #F8F9F9; border-left: 4px solid var(--accent); padding: 4px 0 4px 10px; white-space: nowrap; }
+
+    .check-row { position: absolute; left: 56px; right: 56px; z-index: 10; display: flex; align-items: center; gap: 22px; padding: 22px 26px; background: #201F1D; color: #fff; border-radius: 16px; border-left: 10px solid var(--accent); box-shadow: 10px 16px 26px rgba(0,0,0,0.24); font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 700; letter-spacing: 0.04em; }
+    .check-box { display: inline-grid; place-items: center; width: 54px; height: 54px; border-radius: 10px; background: var(--accent); color: #201F1D; font-size: 40px; font-weight: 900; }
+
+    .outro-wrap { display: flex; flex-direction: column; align-items: center; justify-content: space-between; height: 920px; width: 100%; z-index: 4; }
+    .outro-word { font-family: 'Bebas Neue', sans-serif; font-size: 215px; line-height: 0.82; color: #EEAC20; letter-spacing: 0.03em; text-shadow: 0 18px 40px rgba(238,172,32,0.24); }
+    .outro-echo { font-family: 'Bebas Neue', sans-serif; font-size: 215px; line-height: 0.82; color: transparent; -webkit-text-stroke: 2px rgba(238,172,32,0.35); margin-top: -120px; }
+    .outro-cta { position: absolute; bottom: 120px; left: 0; right: 0; text-align: center; z-index: 12; font-family: 'JetBrains Mono', monospace; font-weight: 700; font-size: 24px; letter-spacing: 0.24em; color: #F8F9F9; }
+    .chev { position: absolute; bottom: 70px; left: 0; right: 0; text-align: center; font-family: 'JetBrains Mono', monospace; font-size: 26px; color: #EEAC20; letter-spacing: 0.3em; z-index: 12; }

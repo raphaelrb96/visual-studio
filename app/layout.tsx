@@ -3,8 +3,8 @@ import './globals.css';
 import { AuthProvider } from './lib/AuthContext';
 
 export const metadata: Metadata = {
-  title: 'Visual Studio | Video as Code SaaS',
-  description: 'Micro-SaaS headless e modular de Motion Graphics programatico em 9:16 e 16:9.',
+  title: 'VideoTurbo | Estúdio de Produção de Vídeos',
+  description: 'Plataforma modular de planejamento, identidade visual, biblioteca de mídias e geração de prompts para vídeos profissionais.',
 };
 
 export default function RootLayout({

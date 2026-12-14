@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "historyId": "ba5f5e2f-2eed-4467-92a3-23e1b6c06f05",
+  "currentRevision": "de9ed604-98eb-4987-a83e-0430a89e037d",
+  "pendingChanges": false,
+  "files": {
+    "assets/brain_alpha.png": {
+      "hash": "fae602df1041e2eb4543fcba5ec52cbb5f3a562714f8f0071034e1e45d6f7452",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\fa\\fae602df1041e2eb4543fcba5ec52cbb5f3a562714f8f0071034e1e45d6f7452"
+    },
+    "assets/target_alpha.png": {
+      "hash": "6e2614d9862a0131fe424c14761d3a90655958c0480badd24ee70c94f363a5ab",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\6e\\6e2614d9862a0131fe424c14761d3a90655958c0480badd24ee70c94f363a5ab"
+    },
+    "hyperframes.json": {
+      "hash": "7a05cda8d9a7e5ce566bc72984c974e6a28b5d592e80fbe223cdb44e9cfa8b65",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\7a\\7a05cda8d9a7e5ce566bc72984c974e6a28b5d592e80fbe223cdb44e9cfa8b65"
+    },
+    "index.html": {
+      "hash": "0bce5c9025505773f0330b1aea14f9828af8edb39f955c05d7a0a4d9f3cefbf3",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\0b\\0bce5c9025505773f0330b1aea14f9828af8edb39f955c05d7a0a4d9f3cefbf3"
+    },
+    "meta.json": {
+      "hash": "7f0d83e91b1020335954ea45ec13f4726cce30a115f9ae30bac53d8f1e0936f7",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\7f\\7f0d83e91b1020335954ea45ec13f4726cce30a115f9ae30bac53d8f1e0936f7"
+    },
+    "assets/narration_mix.wav": {
+      "hash": "ce3f703380bfe0e14c966207b8efd6840149d0fc5df1b8af8b38f9cb06f08b5a",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\ce\\ce3f703380bfe0e14c966207b8efd6840149d0fc5df1b8af8b38f9cb06f08b5a"
+    }
+  },
+  "revisions": {
+    "de9ed604-98eb-4987-a83e-0430a89e037d": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797031772224,
+      "endedAt": 1797031772234,
+      "files": {
+        "assets/narration_mix.wav": {
+          "before": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\dd\\ddf842168eab8b2ff79eb2584f4233d26a2d4375a469a1dd4dd32f2c603acb7f",
+          "after": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\ce\\ce3f703380bfe0e14c966207b8efd6840149d0fc5df1b8af8b38f9cb06f08b5a"
+        },
+        "index.html": {
+          "before": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\f4\\f4c6d5a2c42446d5858c14e0d45c24d1671e47b61bf873fcba6477828f844fdf",
+          "after": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\ba5f5e2f-2eed-4467-92a3-23e1b6c06f05\\blobs\\0b\\0bce5c9025505773f0330b1aea14f9828af8edb39f955c05d7a0a4d9f3cefbf3"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "25066076-0dda-4400-b554-b890e9d87d86",
+      "completedAt": 1797031832025,
+      "output": "c:\\Users\\Vaio\\Desktop\\Motions\\projects\\kinetic_grid_decisoes_ptbr\\output.mp4",
+      "status": "completed",
+      "revision": "de9ed604-98eb-4987-a83e-0430a89e037d"
+    },
+    "retainedRevisions": [
+      "de9ed604-98eb-4987-a83e-0430a89e037d"
+    ]
+  },
+  "pendingArtifactCleanup": []
+}

@@ -1,0 +1,34 @@
+{
+  "style_id": "tactical-amber-roto-showcase",
+  "fps": 30,
+  "cadence": {
+    "profile": "tactical-dolly-to-action-proof",
+    "avg_cut_duration_sec": 2.5,
+    "scenes_count": 4
+  },
+  "curves": {
+    "dolly_push_in": {
+      "type": "cubic-bezier",
+      "points": [0.22, 1, 0.36, 1],
+      "css": "cubic-bezier(0.22, 1, 0.36, 1)",
+      "use": "Smooth studio camera push-in on hero subject"
+    },
+    "whip_slide_x": {
+      "type": "cubic-bezier",
+      "points": [0.76, 0, 0.24, 1],
+      "css": "cubic-bezier(0.76, 0, 0.24, 1)",
+      "duration_frames": 10,
+      "use": "Horizontal whip-slide transition from studio to action proof"
+    },
+    "hero_pullback": {
+      "type": "cubic-bezier",
+      "points": [0.16, 1, 0.3, 1],
+      "css": "cubic-bezier(0.16, 1, 0.3, 1)",
+      "use": "Final hero lift & pull-back settle"
+    }
+  },
+  "audio_sync": {
+    "required": true,
+    "style": "Deep cinematic bass swell + mechanical activation click + real-world foley"
+  }
+}

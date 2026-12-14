@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <linearGradient id="animeBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#05030f"/>
+    </linearGradient>
+    <filter id="vhsGlow">
+      <feGaussianBlur stdDeviation="6" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+  <rect width="800" height="600" fill="url(#animeBg)"/>
+
+  <!-- Speedlines cinéticas anos 90 -->
+  <g stroke="#38bdf8" stroke-width="2" opacity="0.45">
+    <line x1="400" y1="260" x2="20" y2="20"/>
+    <line x1="400" y1="260" x2="160" y2="10"/>
+    <line x1="400" y1="260" x2="310" y2="5"/>
+    <line x1="400" y1="260" x2="490" y2="5"/>
+    <line x1="400" y1="260" x2="640" y2="10"/>
+    <line x1="400" y1="260" x2="780" y2="20"/>
+    <line x1="400" y1="260" x2="790" y2="160"/>
+    <line x1="400" y1="260" x2="790" y2="340"/>
+    <line x1="400" y1="260" x2="780" y2="540"/>
+    <line x1="400" y1="260" x2="10" y2="180"/>
+    <line x1="400" y1="260" x2="10" y2="360"/>
+    <line x1="400" y1="260" x2="20" y2="540"/>
+  </g>
+
+  <!-- Painel Mecha Diagonal -->
+  <g transform="rotate(-3 400 300)">
+    <polygon points="120,90 680,130 650,470 90,430" fill="#0c0a24" stroke="#f43f5e" stroke-width="4" filter="url(#vhsGlow)"/>
+
+    <!-- Barra de Alerta Diagonal -->
+    <rect x="135" y="145" width="220" height="34" fill="#f43f5e"/>
+    <text x="150" y="168" font-family="system-ui, sans-serif" font-size="16" font-weight="900" fill="#ffffff" letter-spacing="2">90s CEL-SHADING</text>
+
+    <text x="135" y="270" font-family="system-ui, Impact, sans-serif" font-size="78" font-weight="900" fill="#fde047" stroke="#000000" stroke-width="3" filter="url(#vhsGlow)">RETRO ANIME</text>
+    <text x="135" y="325" font-family="system-ui, sans-serif" font-size="24" font-weight="900" fill="#38bdf8">ESTÉTICA VHS &amp; SPEEDLINES</text>
+
+    <!-- Indicador de gravação VHS -->
+    <circle cx="150" cy="385" r="8" fill="#ef4444"/>
+    <text x="170" y="392" font-family="monospace" font-size="18" font-weight="700" fill="#ffffff">REC ● PLAY [SP] 00:24:18</text>
+  </g>
+</svg>

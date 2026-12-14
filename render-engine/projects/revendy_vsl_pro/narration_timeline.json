@@ -1,0 +1,266 @@
+{
+  "total_duration_sec": 148.667,
+  "act4_start_sec": 101.586,
+  "beats": [
+    {
+      "id": "b01_hook1",
+      "act": 1,
+      "sfx": "impact",
+      "spoken": "Se você tem um celular na mão e acesso à internet,",
+      "caption": "Se você tem um CELULAR e internet,",
+      "start_sec": 0.25,
+      "speech_sec": 2.561,
+      "end_sec": 2.871
+    },
+    {
+      "id": "b02_hook2",
+      "act": 1,
+      "sfx": "whoosh",
+      "spoken": "você já tem toda a estrutura pra criar uma nova fonte de renda trabalhando de casa.",
+      "caption": "você já pode lucrar DE CASA.",
+      "start_sec": 2.931,
+      "speech_sec": 3.963,
+      "end_sec": 6.954
+    },
+    {
+      "id": "b03_hook3",
+      "act": 1,
+      "sfx": "punch",
+      "spoken": "Sem gastar um centavo com estoque, sem alugar ponto comercial e sem depender de chefe.",
+      "caption": "SEM ESTOQUE · SEM ALUGUEL · SEM CHEFE",
+      "start_sec": 7.014,
+      "speech_sec": 4.441,
+      "end_sec": 11.515
+    },
+    {
+      "id": "b04_brand",
+      "act": 1,
+      "sfx": "riser_impact",
+      "spoken": "Essa é a Revêndi: a plataforma de revenda online com estoque físico pronto e logística própria.",
+      "caption": "REVENDY · Estoque físico e logística própria",
+      "start_sec": 11.575,
+      "speech_sec": 5.403,
+      "end_sec": 17.038
+    },
+    {
+      "id": "b05_scroll",
+      "act": 2,
+      "sfx": "swipe",
+      "spoken": "Enquanto a maioria perde horas rolando o feed das redes sociais,",
+      "caption": "Enquanto muitos só rolam o feed,",
+      "start_sec": 17.098,
+      "speech_sec": 3.286,
+      "end_sec": 20.443
+    },
+    {
+      "id": "b06_profit",
+      "act": 2,
+      "sfx": "ding",
+      "spoken": "nossos revendedores usam esse mesmo tempo pra lucrar todos os dias. Funciona em três passos simples.",
+      "caption": "nossos revendedores LUCRAM TODO DIA em 3 passos:",
+      "start_sec": 20.503,
+      "speech_sec": 5.964,
+      "end_sec": 26.527
+    },
+    {
+      "id": "b07_step1a",
+      "act": 2,
+      "sfx": "pop",
+      "spoken": "Passo um: você acessa o nosso catálogo com produtos de giro rápido e alta demanda.",
+      "caption": "PASSO 1: Catálogo de giro rápido",
+      "start_sec": 26.587,
+      "speech_sec": 4.461,
+      "end_sec": 31.109
+    },
+    {
+      "id": "b08_step1b",
+      "act": 2,
+      "sfx": "typing",
+      "spoken": "Controles personalizados, caixas de som potentes, karaokê portátil — tudo já com criativos e textos prontos.",
+      "caption": "Criativos e textos PRONTOS pra postar",
+      "start_sec": 31.169,
+      "speech_sec": 6.298,
+      "end_sec": 37.527
+    },
+    {
+      "id": "b09_step2a",
+      "act": 2,
+      "sfx": "whoosh",
+      "spoken": "Passo dois: você divulga no seu WhatsApp, Facebook Marketplace, Ó-Éle-Xis ou Instagram.",
+      "caption": "PASSO 2: WhatsApp, Marketplace, OLX e Instagram",
+      "start_sec": 37.587,
+      "speech_sec": 5.573,
+      "end_sec": 43.22
+    },
+    {
+      "id": "b10_step2b",
+      "act": 2,
+      "sfx": "pop",
+      "spoken": "Responde o cliente e fecha o pedido direto pelo celular, com o seu link de compra.",
+      "caption": "Fecha o pedido direto pelo CELULAR",
+      "start_sec": 43.28,
+      "speech_sec": 4.124,
+      "end_sec": 47.464
+    },
+    {
+      "id": "b11_step3a",
+      "act": 2,
+      "sfx": "glitch",
+      "spoken": "Passo três: você repassa o pedido pra nossa equipe. A gente separa, embala e entrega na porta do cliente.",
+      "caption": "PASSO 3: ENTREGA POR NOSSA CONTA",
+      "start_sec": 47.524,
+      "speech_sec": 6.199,
+      "end_sec": 53.783
+    },
+    {
+      "id": "b12_step3b",
+      "act": 2,
+      "sfx": "ding",
+      "spoken": "Nós cuidamos até da cobrança. Assim que o pedido é entregue, a sua comissão cai limpa na sua conta.",
+      "caption": "Pedido entregue → COMISSÃO LIMPA NO PIX",
+      "start_sec": 53.843,
+      "speech_sec": 5.256,
+      "end_sec": 59.159
+    },
+    {
+      "id": "b13_comm",
+      "act": 3,
+      "sfx": "ding",
+      "spoken": "Entenda fácil como funcionam seus ganhos. Primeiro: Comissão de Vendas.",
+      "caption": "1. COMISSÃO DE VENDAS",
+      "start_sec": 59.219,
+      "speech_sec": 4.477,
+      "end_sec": 63.756
+    },
+    {
+      "id": "b14_comm_val",
+      "act": 3,
+      "sfx": "pop",
+      "spoken": "É o seu lucro direto por cada produto que você vende no catálogo, com média de vinte reais por venda entregue.",
+      "caption": "Média de R$ 20,00 por venda entregue",
+      "start_sec": 63.816,
+      "speech_sec": 5.546,
+      "end_sec": 69.422
+    },
+    {
+      "id": "b15_bonus_intro",
+      "act": 3,
+      "sfx": "riser_impact",
+      "spoken": "Segundo: Bônus Diário de Vendas. Dinheiro extra além da comissão quando você bate metas no mesmo dia.",
+      "caption": "2. BÔNUS DIÁRIO DE VENDAS",
+      "start_sec": 69.482,
+      "speech_sec": 6.14,
+      "end_sec": 75.682
+    },
+    {
+      "id": "b16_bronze_prata",
+      "act": 3,
+      "sfx": "pop",
+      "spoken": "Quatro vendas no dia liberam mais vinte reais na Meta Bronze. Sete vendas liberam mais cinquenta reais na Prata.",
+      "caption": "4 vendas: +R$ 20 · 7 vendas: +R$ 50",
+      "start_sec": 75.742,
+      "speech_sec": 6.259,
+      "end_sec": 82.061
+    },
+    {
+      "id": "b17_ouro_diamante",
+      "act": 3,
+      "sfx": "ding",
+      "spoken": "Doze vendas dão cem reais extras na Ouro. E vinte vendas no dia liberam duzentos reais no Pix na Meta Diamante!",
+      "caption": "12 vendas: +R$ 100 · 20 vendas: +R$ 200 NO PIX!",
+      "start_sec": 82.121,
+      "speech_sec": 6.563,
+      "end_sec": 88.744
+    },
+    {
+      "id": "b18_objection",
+      "act": 3,
+      "sfx": "whoosh",
+      "spoken": "Aqui o jogo é de resultado e autonomia. Não importa se você já anuncia na internet ou se vai fazer sua primeira venda hoje.",
+      "caption": "Do zero ou experiente: RESULTADO E AUTONOMIA",
+      "start_sec": 88.804,
+      "speech_sec": 7.022,
+      "end_sec": 95.886
+    },
+    {
+      "id": "b19_support",
+      "act": 3,
+      "sfx": "typing",
+      "spoken": "Nós entregamos o guia passo a passo validado e o suporte completo pra você destravar suas vendas no seu horário.",
+      "caption": "Guia passo a passo + SUPORTE COMPLETO",
+      "start_sec": 95.946,
+      "speech_sec": 5.521,
+      "end_sec": 101.526
+    },
+    {
+      "id": "b20_scale_intro",
+      "act": 4,
+      "sfx": "riser_impact",
+      "spoken": "E tem mais: pra quem se destaca e bate metas como revendedor, nós abrimos uma segunda porta exclusiva por mérito.",
+      "caption": "ESCALA POR MÉRITO · Plano de Carreira",
+      "start_sec": 101.586,
+      "speech_sec": 5.93,
+      "end_sec": 107.576
+    },
+    {
+      "id": "b21_manager",
+      "act": 4,
+      "sfx": "punch",
+      "spoken": "Os melhores são selecionados pra se tornarem Gerentes Recrutadores, montando, treinando e liderando sua própria equipe.",
+      "caption": "GERENTE RECRUTADOR · Lidere seu time",
+      "start_sec": 107.636,
+      "speech_sec": 6.289,
+      "end_sec": 113.986
+    },
+    {
+      "id": "b22_new_reg",
+      "act": 4,
+      "sfx": "pop",
+      "spoken": "Veja a diferença nos ganhos de indicação. Novo Cadastro é quem cria conta grátis pelo seu link, mesmo sem vendas.",
+      "caption": "NOVO CADASTRO · Conta grátis pelo seu link",
+      "start_sec": 114.046,
+      "speech_sec": 6.357,
+      "end_sec": 120.463
+    },
+    {
+      "id": "b23_weekly_bonus",
+      "act": 4,
+      "sfx": "ding",
+      "spoken": "Batendo metas semanais de dez, vinte, cinquenta ou cem cadastros reais em sete dias, você resgata prêmios extras no Pix.",
+      "caption": "BÔNUS SEMANAL NO PIX · 10, 20, 50 ou 100 cadastros",
+      "start_sec": 120.523,
+      "speech_sec": 6.995,
+      "end_sec": 127.579
+    },
+    {
+      "id": "b24_active_seller",
+      "act": 4,
+      "sfx": "ding",
+      "spoken": "Já o Vendedor Ativo é o indicado que completou cinco vendas válidas. Concluiu? Cai vinte e cinco reais de Comissão de Indicação na hora!",
+      "caption": "VENDEDOR ATIVO (5 vendas) → +R$ 25,00 NA HORA!",
+      "start_sec": 127.639,
+      "speech_sec": 7.926,
+      "end_sec": 135.624
+    },
+    {
+      "id": "b25_cta1",
+      "act": 5,
+      "sfx": "riser_impact",
+      "spoken": "Se você tem fome de crescer e quer começar a lucrar ainda hoje sem arriscar seu dinheiro com estoque,",
+      "caption": "Comece a lucrar HOJE · SEM RISCO DE ESTOQUE",
+      "start_sec": 135.684,
+      "speech_sec": 4.355,
+      "end_sec": 140.099
+    },
+    {
+      "id": "b26_cta2",
+      "act": 5,
+      "sfx": "ding",
+      "spoken": "clique no botão aqui embaixo pra liberar seu acesso ao catálogo da Revêndi e ao passo a passo inicial. Te vejo do lado de dentro!",
+      "caption": "CLIQUE NO BOTÃO · Te vejo na REVENDY!",
+      "start_sec": 140.159,
+      "speech_sec": 6.708,
+      "end_sec": 148.667
+    }
+  ]
+}

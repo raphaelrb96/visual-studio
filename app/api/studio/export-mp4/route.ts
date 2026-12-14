@@ -6,6 +6,26 @@ import path from 'path';
 import os from 'os';
 import { EdgeTTS } from 'node-edge-tts';
 
+// Polyfill defensivo para resolver incompatibilidade do Webpack com bufferutil
+try {
+  // @ts-ignore
+  const bu = require('bufferutil');
+  if (bu && typeof bu.mask !== 'function') {
+    bu.mask = function (source: any, mask: any, output: any, offset: number, length: number) {
+      for (let i = 0; i < length; i++) {
+        output[offset + i] = source[i] ^ mask[i & 3];
+      }
+    };
+    bu.unmask = function (buffer: any, mask: any) {
+      for (let i = 0; i < buffer.length; i++) {
+        buffer[i] ^= mask[i & 3];
+      }
+    };
+  }
+} catch {
+  // bufferutil ausente
+}
+
 const execFileAsync = promisify(execFile);
 
 /**

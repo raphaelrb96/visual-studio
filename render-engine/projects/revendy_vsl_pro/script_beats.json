@@ -1,0 +1,44 @@
+{
+  "project_id": "revendy_vsl_pro",
+  "lang": "pt-BR",
+  "voice": "pt-BR-ThalitaMultilingualNeural",
+  "rate": "+9%",
+  "beats": [
+    { "id": "b01_hook1", "act": 1, "sfx": "impact", "spoken": "Se você tem um celular na mão e acesso à internet,", "caption": "Se você tem um CELULAR e internet," },
+    { "id": "b02_hook2", "act": 1, "sfx": "whoosh", "spoken": "você já tem toda a estrutura pra criar uma nova fonte de renda trabalhando de casa.", "caption": "você já pode lucrar DE CASA." },
+    { "id": "b03_hook3", "act": 1, "sfx": "punch", "spoken": "Sem gastar um centavo com estoque, sem alugar ponto comercial e sem depender de chefe.", "caption": "SEM ESTOQUE · SEM ALUGUEL · SEM CHEFE" },
+    { "id": "b04_brand", "act": 1, "sfx": "riser_impact", "spoken": "Essa é a Revêndi: a plataforma de revenda online com estoque físico pronto e logística própria.", "caption": "REVENDY · Estoque físico e logística própria" },
+
+    { "id": "b05_scroll", "act": 2, "sfx": "swipe", "spoken": "Enquanto a maioria perde horas rolando o feed das redes sociais,", "caption": "Enquanto muitos só rolam o feed," },
+    { "id": "b06_profit", "act": 2, "sfx": "ding", "spoken": "nossos revendedores usam esse mesmo tempo pra lucrar todos os dias. Funciona em três passos simples.", "caption": "nossos revendedores LUCRAM TODO DIA em 3 passos:" },
+
+    { "id": "b07_step1a", "act": 2, "sfx": "pop", "spoken": "Passo um: você acessa o nosso catálogo com produtos de giro rápido e alta demanda.", "caption": "PASSO 1: Catálogo de giro rápido" },
+    { "id": "b08_step1b", "act": 2, "sfx": "typing", "spoken": "Controles personalizados, caixas de som potentes, karaokê portátil — tudo já com criativos e textos prontos.", "caption": "Criativos e textos PRONTOS pra postar" },
+
+    { "id": "b09_step2a", "act": 2, "sfx": "whoosh", "spoken": "Passo dois: você divulga no seu WhatsApp, Facebook Marketplace, Ó-Éle-Xis ou Instagram.", "caption": "PASSO 2: WhatsApp, Marketplace, OLX e Instagram" },
+    { "id": "b10_step2b", "act": 2, "sfx": "pop", "spoken": "Responde o cliente e fecha o pedido direto pelo celular, com o seu link de compra.", "caption": "Fecha o pedido direto pelo CELULAR" },
+
+    { "id": "b11_step3a", "act": 2, "sfx": "glitch", "spoken": "Passo três: você repassa o pedido pra nossa equipe. A gente separa, embala e entrega na porta do cliente.", "caption": "PASSO 3: ENTREGA POR NOSSA CONTA" },
+    { "id": "b12_step3b", "act": 2, "sfx": "ding", "spoken": "Nós cuidamos até da cobrança. Assim que o pedido é entregue, a sua comissão cai limpa na sua conta.", "caption": "Pedido entregue → COMISSÃO LIMPA NO PIX" },
+
+    { "id": "b13_comm", "act": 3, "sfx": "ding", "spoken": "Entenda fácil como funcionam seus ganhos. Primeiro: Comissão de Vendas.", "caption": "1. COMISSÃO DE VENDAS" },
+    { "id": "b14_comm_val", "act": 3, "sfx": "pop", "spoken": "É o seu lucro direto por cada produto que você vende no catálogo, com média de vinte reais por venda entregue.", "caption": "Média de R$ 20,00 por venda entregue" },
+
+    { "id": "b15_bonus_intro", "act": 3, "sfx": "riser_impact", "spoken": "Segundo: Bônus Diário de Vendas. Dinheiro extra além da comissão quando você bate metas no mesmo dia.", "caption": "2. BÔNUS DIÁRIO DE VENDAS" },
+    { "id": "b16_bronze_prata", "act": 3, "sfx": "pop", "spoken": "Quatro vendas no dia liberam mais vinte reais na Meta Bronze. Sete vendas liberam mais cinquenta reais na Prata.", "caption": "4 vendas: +R$ 20 · 7 vendas: +R$ 50" },
+    { "id": "b17_ouro_diamante", "act": 3, "sfx": "ding", "spoken": "Doze vendas dão cem reais extras na Ouro. E vinte vendas no dia liberam duzentos reais no Pix na Meta Diamante!", "caption": "12 vendas: +R$ 100 · 20 vendas: +R$ 200 NO PIX!" },
+
+    { "id": "b18_objection", "act": 3, "sfx": "whoosh", "spoken": "Aqui o jogo é de resultado e autonomia. Não importa se você já anuncia na internet ou se vai fazer sua primeira venda hoje.", "caption": "Do zero ou experiente: RESULTADO E AUTONOMIA" },
+    { "id": "b19_support", "act": 3, "sfx": "typing", "spoken": "Nós entregamos o guia passo a passo validado e o suporte completo pra você destravar suas vendas no seu horário.", "caption": "Guia passo a passo + SUPORTE COMPLETO" },
+
+    { "id": "b20_scale_intro", "act": 4, "sfx": "riser_impact", "spoken": "E tem mais: pra quem se destaca e bate metas como revendedor, nós abrimos uma segunda porta exclusiva por mérito.", "caption": "ESCALA POR MÉRITO · Plano de Carreira" },
+    { "id": "b21_manager", "act": 4, "sfx": "punch", "spoken": "Os melhores são selecionados pra se tornarem Gerentes Recrutadores, montando, treinando e liderando sua própria equipe.", "caption": "GERENTE RECRUTADOR · Lidere seu time" },
+
+    { "id": "b22_new_reg", "act": 4, "sfx": "pop", "spoken": "Veja a diferença nos ganhos de indicação. Novo Cadastro é quem cria conta grátis pelo seu link, mesmo sem vendas.", "caption": "NOVO CADASTRO · Conta grátis pelo seu link" },
+    { "id": "b23_weekly_bonus", "act": 4, "sfx": "ding", "spoken": "Batendo metas semanais de dez, vinte, cinquenta ou cem cadastros reais em sete dias, você resgata prêmios extras no Pix.", "caption": "BÔNUS SEMANAL NO PIX · 10, 20, 50 ou 100 cadastros" },
+    { "id": "b24_active_seller", "act": 4, "sfx": "ding", "spoken": "Já o Vendedor Ativo é o indicado que completou cinco vendas válidas. Concluiu? Cai vinte e cinco reais de Comissão de Indicação na hora!", "caption": "VENDEDOR ATIVO (5 vendas) → +R$ 25,00 NA HORA!" },
+
+    { "id": "b25_cta1", "act": 5, "sfx": "riser_impact", "spoken": "Se você tem fome de crescer e quer começar a lucrar ainda hoje sem arriscar seu dinheiro com estoque,", "caption": "Comece a lucrar HOJE · SEM RISCO DE ESTOQUE" },
+    { "id": "b26_cta2", "act": 5, "sfx": "ding", "spoken": "clique no botão aqui embaixo pra liberar seu acesso ao catálogo da Revêndi e ao passo a passo inicial. Te vejo do lado de dentro!", "caption": "CLIQUE NO BOTÃO · Te vejo na REVENDY!" }
+  ]
+}

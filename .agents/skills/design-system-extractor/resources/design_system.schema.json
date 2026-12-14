@@ -1,0 +1,72 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Motion & Visual Design System",
+  "type": "object",
+  "required": ["id", "name", "source", "technical", "colors", "typography", "rotoscoping_and_compositing", "motion_physics", "scene_storyboard"],
+  "properties": {
+    "id": { "type": "string", "description": "Lowercase hyphenated identifier for this extracted design system" },
+    "name": { "type": "string", "description": "Human-readable archetype name" },
+    "source": {
+      "type": "object",
+      "properties": {
+        "short_url": { "type": "string" },
+        "resolved_url": { "type": "string" },
+        "local_video": { "type": "string" },
+        "frames_dir": { "type": "string" },
+        "sheets_dir": { "type": "string" }
+      }
+    },
+    "technical": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "aspect_ratio": { "type": "string" },
+        "fps": { "type": "number" },
+        "total_frames": { "type": "integer" },
+        "duration_sec": { "type": "number" },
+        "has_audio": { "type": "boolean" },
+        "avg_cut_duration_sec": { "type": "number" },
+        "cadence_profile": { "type": "string" }
+      }
+    },
+    "colors": {
+      "type": "object",
+      "properties": {
+        "surfaces": { "type": "object" },
+        "accents": { "type": "object" },
+        "fx_palettes": { "type": "object" },
+        "harmony_rule": { "type": "string" }
+      }
+    },
+    "typography": { "type": "object" },
+    "lighting_and_materials": { "type": "object" },
+    "rotoscoping_and_compositing": {
+      "type": "object",
+      "properties": {
+        "z_layer_sandwich": { "type": "array", "items": { "type": "string" } },
+        "cutout_techniques": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "motion_physics": {
+      "type": "object",
+      "properties": {
+        "curves": { "type": "object" },
+        "transitions": { "type": "array", "items": { "type": "object" } }
+      }
+    },
+    "audio_sync": { "type": "object" },
+    "scene_storyboard": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scene": { "type": "integer" },
+          "frames": { "type": "string" },
+          "time": { "type": "string" },
+          "beat": { "type": "string" }
+        }
+      }
+    }
+  }
+}

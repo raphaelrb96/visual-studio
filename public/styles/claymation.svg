@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <defs>
+    <filter id="clayFilter" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="16" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+  <rect width="800" height="600" fill="#292524"/>
+
+  <!-- Placas de argila moldada sobrepostas com cantos macios (Claymorphism) -->
+  <g transform="translate(130, 90)">
+    <!-- Camada de argila verde pastel atrás -->
+    <rect x="50" y="50" width="480" height="340" rx="60" fill="#10b981" filter="url(#clayFilter)"/>
+    
+    <!-- Camada de argila terracota frontal com sombra interna simulando massinha macia -->
+    <rect x="0" y="0" width="520" height="380" rx="54" fill="#fb923c" filter="url(#clayFilter)"/>
+    <ellipse cx="260" cy="30" rx="220" ry="14" fill="#fed7aa" opacity="0.4"/>
+
+    <!-- Pílula de massinha amarela -->
+    <rect x="45" y="45" width="220" height="44" rx="22" fill="#fde047"/>
+    <ellipse cx="155" cy="55" rx="90" ry="6" fill="#ffffff" opacity="0.5"/>
+    <text x="75" y="73" font-family="system-ui, sans-serif" font-size="16" font-weight="900" fill="#78350f">STOP-MOTION 3D</text>
+
+    <text x="45" y="180" font-family="system-ui, sans-serif" font-size="64" font-weight="900" fill="#ffffff" letter-spacing="-1">CLAYMATION</text>
+    <text x="45" y="230" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#fef08a">MASSINHA MODELADA TÁTIL</text>
+
+    <!-- Bolinhas de argila decorativas -->
+    <circle cx="430" cy="270" r="32" fill="#f472b6" filter="url(#clayFilter)"/>
+    <ellipse cx="424" cy="256" rx="14" ry="7" fill="#ffffff" opacity="0.5"/>
+
+    <circle cx="360" cy="310" r="22" fill="#38bdf8" filter="url(#clayFilter)"/>
+    <ellipse cx="356" cy="302" rx="9" ry="4" fill="#ffffff" opacity="0.5"/>
+
+    <rect x="45" y="280" width="260" height="42" rx="21" fill="#44403c"/>
+    <text x="70" y="307" font-family="system-ui, sans-serif" font-size="16" font-weight="800" fill="#fdba74">CANTOS ULTRA SUAVES</text>
+  </g>
+</svg>

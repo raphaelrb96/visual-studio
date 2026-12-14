@@ -1,0 +1,65 @@
+{
+  "style_id": "tactical-amber-roto-showcase",
+  "fps": 30,
+  "total_frames": 302,
+  "scenes": [
+    {
+      "id": "s01_studio_dolly_hero",
+      "frame_start": 1,
+      "frame_end": 84,
+      "duration_frames": 84,
+      "mode": "studio_dark",
+      "curve": "dolly_push_in",
+      "z_layers": [
+        "L0:studio_slate_vignette({{surface.studio_slate}})",
+        "L1:roto_subject({{subject_hero_alpha}})",
+        "L2:headline_hook({{headline_hook}})"
+      ],
+      "variables_used": ["subject_hero_alpha", "headline_hook", "accent_override"]
+    },
+    {
+      "id": "s02_interaction_activation",
+      "frame_start": 85,
+      "frame_end": 144,
+      "duration_frames": 60,
+      "mode": "studio_dark",
+      "curve": "dolly_push_in",
+      "exit_transition": "whip_slide_x",
+      "z_layers": [
+        "L0:studio_slate_vignette({{surface.studio_slate}})",
+        "L1:roto_subject_detail({{subject_detail_alpha}})",
+        "L2:activation_glow({{accent.hero_glow}})",
+        "L3:feature_callout({{feature_callout}})"
+      ],
+      "variables_used": ["subject_detail_alpha", "feature_callout"]
+    },
+    {
+      "id": "s03_real_world_action_proof",
+      "frame_start": 145,
+      "frame_end": 246,
+      "duration_frames": 102,
+      "mode": "environment_action",
+      "curve": "whip_slide_x",
+      "z_layers": [
+        "L0:action_broll({{action_broll_media}})",
+        "L1:roto_subject_action({{subject_action_alpha}})",
+        "L2:metric_badge({{metric_primary}})"
+      ],
+      "variables_used": ["action_broll_media", "subject_action_alpha", "metric_primary"]
+    },
+    {
+      "id": "s04_hero_pullback_cta",
+      "frame_start": 247,
+      "frame_end": 302,
+      "duration_frames": 56,
+      "mode": "environment_action",
+      "curve": "hero_pullback",
+      "z_layers": [
+        "L0:action_broll({{action_broll_media}})",
+        "L1:roto_subject_hero({{subject_hero_alpha}})",
+        "L2:brand_and_cta({{brand_name}}, {{cta_text}})"
+      ],
+      "variables_used": ["subject_hero_alpha", "brand_name", "cta_text"]
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="100%" height="100%">
+  <rect width="800" height="600" fill="#1e40af"/>
+
+  <!-- Pinos / Studs decorativos superiores -->
+  <g fill="#1d4ed8" opacity="0.6">
+    <circle cx="100" cy="80" r="30"/><circle cx="220" cy="80" r="30"/>
+    <circle cx="340" cy="80" r="30"/><circle cx="460" cy="80" r="30"/>
+    <circle cx="580" cy="80" r="30"/><circle cx="700" cy="80" r="30"/>
+  </g>
+
+  <!-- Peça Lego Vermelha Gigante -->
+  <g transform="translate(140, 150)">
+    <!-- Studs no topo da peça -->
+    <rect x="40" y="0" width="80" height="25" rx="8" fill="#b91c1c"/>
+    <rect x="40" y="0" width="80" height="18" rx="8" fill="#ef4444"/>
+    <rect x="180" y="0" width="80" height="25" rx="8" fill="#b91c1c"/>
+    <rect x="180" y="0" width="80" height="18" rx="8" fill="#ef4444"/>
+    <rect x="320" y="0" width="80" height="25" rx="8" fill="#b91c1c"/>
+    <rect x="320" y="0" width="80" height="18" rx="8" fill="#ef4444"/>
+    <rect x="440" y="0" width="80" height="25" rx="8" fill="#b91c1c"/>
+    <rect x="440" y="0" width="80" height="18" rx="8" fill="#ef4444"/>
+
+    <!-- Bloco Principal com profundidade e brilho plástico -->
+    <rect x="10" y="20" width="520" height="300" rx="12" fill="#7f1d1d"/>
+    <rect x="0" y="16" width="510" height="290" rx="12" fill="#dc2626"/>
+    <rect x="0" y="16" width="510" height="270" rx="12" fill="#ef4444"/>
+    <line x1="10" y1="26" x2="500" y2="26" stroke="#ffffff" stroke-width="6" opacity="0.4" stroke-linecap="round"/>
+
+    <!-- Conteúdo no tijolo -->
+    <rect x="35" y="60" width="160" height="34" rx="8" fill="#facc15"/>
+    <text x="50" y="84" font-family="system-ui, sans-serif" font-size="16" font-weight="900" fill="#000000">MODULAR BRICK</text>
+
+    <text x="35" y="175" font-family="system-ui, sans-serif" font-size="64" font-weight="900" fill="#ffffff" letter-spacing="-1">LEGO STYLE</text>
+    <text x="35" y="225" font-family="system-ui, sans-serif" font-size="24" font-weight="800" fill="#fef08a">BLOCOS 3D • ENCAIXES &amp; CORES</text>
+
+    <!-- Mini tijolo amarelo de suporte -->
+    <rect x="35" y="255" width="220" height="30" rx="6" fill="#ca8a04"/>
+    <rect x="35" y="250" width="216" height="26" rx="6" fill="#facc15"/>
+    <text x="50" y="268" font-family="system-ui, sans-serif" font-size="14" font-weight="900" fill="#000000">PLÁSTICO ABS BRILHANTE</text>
+  </g>
+</svg>
