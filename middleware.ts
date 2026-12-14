@@ -18,6 +18,8 @@ const PROTECTED_PREFIXES = [
   '/media',
   '/brands',
   '/skills',
+  '/engine',
+  '/planning',
 ];
 
 // Páginas públicas que redirecionam para dashboard se já autenticado

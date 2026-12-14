@@ -45,7 +45,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
 
 > **Regra de Telemetria**: A cada etapa (\`downloading_assets\`, \`tts_audio\`, \`compiling\`, \`rendering\`, \`qa_check\`, \`done\`, \`failed\`), envie um POST JSON para \`LOG_ENDPOINT\` com \`jobToken\`:
 \`\`\`powershell
-curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"rendering\\",\\"progress\\":50,\\"step\\":\\"Renderizando frames\\",\\"level\\":\\"CMD\\",\\"command\\":\\"npx hyperframes render\\"}"
+curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"rendering\\",\\"progress\\":50,\\"step\\":\\"Renderizando frames\\",\\"level\\":\\"CMD\\",\\"command\\":\\"npx hyperframes render\\"}"
 \`\`\`
 
 ## [MANIFEST / ASSETS NECESSÁRIOS]

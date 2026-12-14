@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Play,
@@ -9,29 +9,58 @@ import {
   Loader2,
   X,
   Sparkles,
+  Video,
 } from 'lucide-react';
-import type { RenderedVideoItem } from '@/app/api/studio/videos/route';
+import { useAuth } from '@/app/lib/AuthContext';
+import { subscribeUserBrands } from '@/lib/brands-db';
+import { RenderedVideoRecord, subscribeRenderedVideos } from '@/lib/job-queue-db';
 
 export default function VideosPage() {
-  const [videos, setVideos] = useState<RenderedVideoItem[]>([]);
+  const { user } = useAuth();
+  const [brandIds, setBrandIds] = useState<string[]>([]);
+  const [videos, setVideos] = useState<RenderedVideoRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [activeVideo, setActiveVideo] = useState<RenderedVideoItem | null>(null);
+  const [activeVideo, setActiveVideo] = useState<RenderedVideoRecord | null>(null);
 
   useEffect(() => {
-    fetch('/api/studio/videos')
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data?.videos)) {
-          setVideos(data.videos);
-        }
-      })
-      .catch((err) => console.error('Erro ao carregar vídeos:', err))
-      .finally(() => setLoading(false));
-  }, []);
+    if (!user?.uid || user?.isAnonymous) {
+      setBrandIds([]);
+      setVideos([]);
+      setLoading(false);
+      return;
+    }
 
-  const filtered = videos.filter((v) =>
-    `${v.title} ${v.styleLabel} ${v.id}`.toLowerCase().includes(search.toLowerCase())
+    const unsubBrands = subscribeUserBrands(user.uid, (list) => {
+      const ids = list.map((b) => b.id);
+      setBrandIds(ids);
+      if (ids.length === 0) {
+        setLoading(false);
+      }
+    });
+    return () => unsubBrands();
+  }, [user?.uid, user?.isAnonymous]);
+
+  useEffect(() => {
+    if (!user?.uid || user?.isAnonymous || brandIds.length === 0) {
+      return;
+    }
+    setLoading(true);
+    const unsub = subscribeRenderedVideos(user.uid, brandIds, (list) => {
+      setVideos(list.filter((v) => Boolean(v.outputUrl)));
+      setLoading(false);
+    });
+    return () => unsub();
+  }, [user?.uid, user?.isAnonymous, brandIds]);
+
+  const filtered = useMemo(
+    () =>
+      videos.filter((v) =>
+        `${v.title} ${v.styleId} ${v.brandId} ${v.id}`
+          .toLowerCase()
+          .includes(search.toLowerCase())
+      ),
+    [videos, search]
   );
 
   return (
@@ -40,13 +69,15 @@ export default function VideosPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-black text-white tracking-tight">Meus Vídeos</h1>
+            <h1 className="text-2xl font-black text-white tracking-tight">
+              Vídeos Renderizados
+            </h1>
             <span className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-xs font-bold text-slate-300">
               {videos.length}
             </span>
           </div>
           <p className="text-xs text-slate-400 mt-1">
-            Passe o mouse para prévia instantânea ou clique em Assistir para player ampliado.
+            Vídeos concluídos em <code>users/{'{uid}'}/brands/{'{brandId}'}/videos</code>.
           </p>
         </div>
 
@@ -65,30 +96,38 @@ export default function VideosPage() {
       {loading ? (
         <div className="flex items-center justify-center py-20 gap-3 text-slate-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
-          <span>Carregando galeria de vídeos renderizados...</span>
+          <span>Carregando seus vídeos renderizados...</span>
         </div>
       ) : filtered.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0c111e] border border-slate-800 text-center text-slate-400 text-sm">
-          Nenhum vídeo encontrado em <code className="text-cyan-400">render-engine/projects/</code>.
+        <div className="p-12 rounded-2xl bg-[#0c111e] border border-slate-800 text-center space-y-3">
+          <Video className="w-10 h-10 text-slate-600 mx-auto" />
+          <p className="text-sm font-semibold text-white">
+            Nenhum vídeo renderizado na sua conta ainda
+          </p>
+          <p className="text-xs text-slate-400 max-w-md mx-auto">
+            Quando um job for finalizado com <code>outputUrl</code>, ele aparecerá automaticamente aqui.
+          </p>
+          <Link
+            href="/create"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold hover:bg-cyan-400 transition-colors"
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            Criar Novo Vídeo
+          </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
           {filtered.map((vid) => (
             <div
-              key={vid.id}
+              key={`${vid.brandId}_${vid.id}`}
               className="rounded-2xl bg-[#0c111e] border border-slate-800/90 hover:border-indigo-500/50 overflow-hidden flex flex-col justify-between transition-all group"
             >
-              {/* 9:16 Video Card */}
-              <div
-                className="relative aspect-[9/16] bg-black overflow-hidden cursor-pointer"
-                onClick={() => setActiveVideo(vid)}
-              >
+              <div className="relative aspect-[9/16] bg-black overflow-hidden">
                 <video
-                  src={vid.videoUrl}
+                  src={vid.outputUrl}
                   muted
                   loop
                   playsInline
-                  preload="metadata"
                   onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
                   onMouseLeave={(e) => {
                     e.currentTarget.pause();
@@ -96,50 +135,32 @@ export default function VideosPage() {
                   }}
                   className="w-full h-full object-cover"
                 />
-
-                <span className="absolute top-2.5 left-2.5 right-2.5 truncate px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur text-[10px] font-bold text-slate-200 border border-white/10">
-                  {vid.styleLabel}
-                </span>
-
                 <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setActiveVideo(vid);
-                  }}
-                  className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 hover:bg-indigo-600 text-white text-[11px] font-bold flex items-center gap-1 border border-white/10 transition-colors"
+                  onClick={() => setActiveVideo(vid)}
+                  className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity"
                 >
-                  <Play className="w-3 h-3 fill-current" />
-                  <span>Assistir</span>
+                  <span className="p-3 rounded-full bg-cyan-500 text-slate-950 shadow-lg">
+                    <Play className="w-5 h-5 fill-current" />
+                  </span>
                 </button>
               </div>
 
-              {/* Meta & Actions */}
-              <div className="p-3.5 space-y-3">
-                <div>
-                  <h2 className="text-xs font-extrabold text-white line-clamp-2 leading-snug">
-                    {vid.title}
-                  </h2>
-                  <p className="text-[10px] font-mono text-slate-400 mt-1">
-                    {vid.sizeLabel} • {vid.aspectRatio}
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <Link
-                    href={vid.styleId ? `/create?style=${encodeURIComponent(vid.styleId)}` : '/create'}
-                    className="py-1.5 px-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-[11px] font-bold text-slate-200 text-center transition-colors"
-                  >
-                    Usar Estilo
-                  </Link>
-                  <a
-                    href={vid.videoUrl}
-                    download={`${vid.id}.mp4`}
-                    className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-indigo-600 to-cyan-500 hover:brightness-110 text-[11px] font-bold text-white flex items-center justify-center gap-1"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>MP4</span>
-                  </a>
+              <div className="p-3.5 space-y-2">
+                <h3 className="text-sm font-bold text-white truncate">{vid.title}</h3>
+                <div className="flex items-center justify-between text-[11px] text-slate-400">
+                  <span className="truncate">
+                    {vid.brandId} • {vid.styleId}
+                  </span>
+                  {vid.outputUrl && (
+                    <a
+                      href={vid.outputUrl}
+                      download
+                      className="text-cyan-400 hover:text-cyan-300 flex items-center gap-1 shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      MP4
+                    </a>
+                  )}
                 </div>
               </div>
             </div>
@@ -147,52 +168,28 @@ export default function VideosPage() {
         </div>
       )}
 
-      {/* Modal Player Ampliado */}
-      {activeVideo && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setActiveVideo(null)}
-        >
-          <div
-            className="bg-[#0c111e] border border-slate-700 rounded-3xl max-w-lg w-full overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800">
-              <div className="min-w-0">
-                <h3 className="text-sm font-black text-white truncate">{activeVideo.title}</h3>
-                <p className="text-[11px] text-slate-400">{activeVideo.styleLabel} • {activeVideo.sizeLabel}</p>
-              </div>
+      {/* Modal Player */}
+      {activeVideo && activeVideo.outputUrl && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#0b101d] border border-slate-800 rounded-2xl max-w-lg w-full overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+              <h3 className="text-sm font-bold text-white truncate">
+                {activeVideo.title}
+              </h3>
               <button
                 onClick={() => setActiveVideo(null)}
-                className="p-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300"
+                className="p-1 text-slate-400 hover:text-white"
               >
-                <X className="w-4 h-4" />
+                <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="bg-black flex items-center justify-center">
+            <div className="bg-black flex justify-center">
               <video
-                src={activeVideo.videoUrl}
+                src={activeVideo.outputUrl}
                 controls
                 autoPlay
-                className="max-h-[70vh] w-full object-contain"
+                className="max-h-[75vh] w-auto"
               />
-            </div>
-            <div className="p-4 flex items-center justify-between gap-3 border-t border-slate-800">
-              <Link
-                href={activeVideo.styleId ? `/create?style=${encodeURIComponent(activeVideo.styleId)}` : '/create'}
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                <span>Criar com este Estilo</span>
-              </Link>
-              <a
-                href={activeVideo.videoUrl}
-                download={`${activeVideo.id}.mp4`}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-1.5"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Baixar MP4</span>
-              </a>
             </div>
           </div>
         </div>

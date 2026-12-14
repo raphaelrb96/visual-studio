@@ -12,6 +12,9 @@ import {
   Palette,
   Star,
   Activity,
+  FolderOpen,
+  CalendarClock,
+  Settings,
   Menu,
   X,
   LogOut,
@@ -30,8 +33,10 @@ import { RenderJobRecord } from '@/types/job-queue';
 const NAV_ITEMS = [
   { label: 'Hub', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Marcas & Brand Kits', href: '/brands', icon: Building2 },
-  { label: 'Estilos & Presets', href: '/presets', icon: Palette },
+  { label: 'Estilos & Presets', href: '/templates', icon: Palette },
+  { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Criar Vídeo', href: '/create', icon: Sparkles },
+  { label: 'Planejamento', href: '/planning', icon: CalendarClock },
   { label: 'Motor & Logs (Live)', href: '/engine', icon: Activity },
   { label: 'Vídeos Renderizados', href: '/videos', icon: Video },
   { label: 'Skills', href: '/skills', icon: Star },
@@ -250,13 +255,22 @@ export default function DashboardLayout({
                 <p className="text-[10px] text-slate-500 truncate">UID: {user.uid.slice(0, 8)}...</p>
               </div>
             )}
-            <button
-              onClick={() => signOut()}
-              title="Sair"
-              className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1">
+              <Link
+                href="/settings"
+                title="Configurações"
+                className="p-2 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-slate-800/70 transition-colors"
+              >
+                <Settings className="w-4 h-4" />
+              </Link>
+              <button
+                onClick={() => signOut()}
+                title="Sair"
+                className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
       </aside>

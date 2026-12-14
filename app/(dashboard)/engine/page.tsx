@@ -15,6 +15,7 @@ import {
   Play,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { subscribeUserBrands } from '@/lib/brands-db';
 import {
   cancelRenderJob,
   retryRenderJob,
@@ -50,6 +51,7 @@ const LEVEL_COLOR: Record<JobLogLevel, string> = {
 
 export default function EngineLogsPage() {
   const { user } = useAuth();
+  const [brandIds, setBrandIds] = useState<string[]>([]);
   const [jobs, setJobs] = useState<RenderJobRecord[]>([]);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
   const [logs, setLogs] = useState<JobLogEntry[]>([]);
@@ -59,14 +61,23 @@ export default function EngineLogsPage() {
 
   useEffect(() => {
     if (!user?.uid) return;
-    const unsub = subscribeUserJobs(user.uid, (list) => {
-      setJobs(list);
-      if (!selectedJobId && list.length > 0) {
-        setSelectedJobId(list[0].id);
-      }
+    const unsub = subscribeUserBrands(user.uid, (list) => {
+      setBrandIds(list.map((b) => b.id));
     });
     return () => unsub();
-  }, [user?.uid, selectedJobId]);
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid || brandIds.length === 0) {
+      setJobs([]);
+      return;
+    }
+    const unsub = subscribeUserJobs(user.uid, brandIds, (list) => {
+      setJobs(list);
+      setSelectedJobId((prev) => (!prev && list.length > 0 ? list[0].id : prev));
+    });
+    return () => unsub();
+  }, [user?.uid, brandIds]);
 
   const selectedJob = useMemo(
     () => jobs.find((j) => j.id === selectedJobId) || jobs[0] || null,
@@ -74,15 +85,20 @@ export default function EngineLogsPage() {
   );
 
   useEffect(() => {
-    if (!selectedJob?.id) {
+    if (!user?.uid || !selectedJob?.id || !selectedJob?.brandId) {
       setLogs([]);
       return;
     }
-    const unsub = subscribeJobLogs(selectedJob.id, (entries) => {
-      setLogs(entries);
-    });
+    const unsub = subscribeJobLogs(
+      user.uid,
+      selectedJob.brandId,
+      selectedJob.id,
+      (entries) => {
+        setLogs(entries);
+      }
+    );
     return () => unsub();
-  }, [selectedJob?.id]);
+  }, [user?.uid, selectedJob?.id, selectedJob?.brandId]);
 
   useEffect(() => {
     terminalEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -160,9 +176,9 @@ export default function EngineLogsPage() {
               </button>
             )}
 
-            {(selectedJob.status === 'failed' || selectedJob.status === 'cancelled') && (
+            {(selectedJob.status === 'failed' || selectedJob.status === 'cancelled') && user?.uid && (
               <button
-                onClick={() => retryRenderJob(selectedJob.id)}
+                onClick={() => retryRenderJob(user.uid, selectedJob.brandId, selectedJob.id)}
                 className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
@@ -172,9 +188,10 @@ export default function EngineLogsPage() {
 
             {selectedJob.status !== 'done' &&
               selectedJob.status !== 'failed' &&
-              selectedJob.status !== 'cancelled' && (
+              selectedJob.status !== 'cancelled' &&
+              user?.uid && (
                 <button
-                  onClick={() => cancelRenderJob(selectedJob.id)}
+                  onClick={() => cancelRenderJob(user.uid, selectedJob.brandId, selectedJob.id)}
                   className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-xs font-semibold text-rose-300 border border-rose-500/30 transition-colors"
                 >
                   <XCircle className="w-3.5 h-3.5" />

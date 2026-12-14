@@ -39,12 +39,12 @@ export default function BrandsPage() {
     if (!user?.uid) return;
     const unsub = subscribeUserBrands(user.uid, (list) => {
       setBrands(list);
-      if (list.length > 0 && !list.some((b) => b.id === selectedId)) {
-        setSelectedId(list[0].id);
-      }
+      setSelectedId((prev) =>
+        list.length > 0 && !list.some((b) => b.id === prev) ? list[0].id : prev
+      );
     });
     return () => unsub();
-  }, [user?.uid, selectedId]);
+  }, [user?.uid]);
 
   const brand = brands.find((b) => b.id === selectedId) || brands[0] || null;
 
@@ -114,7 +114,8 @@ export default function BrandsPage() {
   };
 
   const handleDeleteBrand = async (brandId: string) => {
-    await deleteUserBrand(brandId);
+    if (!user?.uid) return;
+    await deleteUserBrand(user.uid, brandId);
     if (selectedId === brandId) {
       setSelectedId('');
     }
@@ -310,35 +311,84 @@ export default function BrandsPage() {
                   </div>
                 </div>
 
-                {/* Preferências de Vídeo */}
+                {/* Preferências de Vídeo & Tipografia */}
                 <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 uppercase tracking-wider">
                     <Video className="w-4 h-4 text-cyan-400" />
                     Diretrizes de Vídeo
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                    <div>
-                      <span className="text-slate-500 block">Ritmo / Pacing</span>
-                      <span className="text-slate-200 font-medium">{brand.videoPrefs.pacing}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Estilo Aprovado</span>
-                      <span className="text-slate-200 font-medium">
-                        {brand.videoPrefs.approvedStyle}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Legendas</span>
-                      <span className="text-slate-200 font-medium">{brand.videoPrefs.subtitles}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">BGM / SFX</span>
-                      <span className="text-slate-200 font-medium">
-                        {brand.videoPrefs.bgm} • {brand.videoPrefs.sfx}
-                      </span>
+                  {(() => {
+                    const vp = (brand.videoPrefs || {}) as Record<string, unknown>;
+                    const transitions = (vp.transitions as { preferred?: string[] } | undefined)?.preferred;
+                    return (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        <div>
+                          <span className="text-slate-500 block">Duração Mínima de Cena</span>
+                          <span className="text-slate-200 font-medium">
+                            {vp.min_scene_duration_sec ? `${vp.min_scene_duration_sec}s` : String(vp.pacing || '—')}
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">Duração Ideal de Cena</span>
+                          <span className="text-slate-200 font-medium">
+                            {vp.ideal_scene_duration_sec ? String(vp.ideal_scene_duration_sec) : String(vp.approvedStyle || '—')}
+                          </span>
+                        </div>
+                        {Array.isArray(transitions) && transitions.length > 0 && (
+                          <div className="sm:col-span-2">
+                            <span className="text-slate-500 block mb-1">Transições Preferidas</span>
+                            <div className="flex flex-wrap gap-1.5">
+                              {transitions.map((t) => (
+                                <span
+                                  key={t}
+                                  className="px-2 py-0.5 rounded-md bg-slate-800 text-cyan-300 font-mono text-[11px]"
+                                >
+                                  {t}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {brand.typography && typeof brand.typography === 'object' && (
+                  <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-4">
+                    <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                      Tipografia
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      {Object.entries(brand.typography as unknown as Record<string, unknown>).map(
+                        ([role, val]) => {
+                          if (typeof val === 'string') {
+                            return (
+                              <div key={role} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
+                                <span className="text-slate-400 uppercase text-[10px] font-bold">{role}</span>
+                                <p className="text-white font-semibold mt-0.5">{val}</p>
+                              </div>
+                            );
+                          }
+                          const t = (val || {}) as { family?: string; weights?: number[]; tracking?: string; usage?: string };
+                          return (
+                            <div key={role} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
+                              <span className="text-cyan-400 uppercase text-[10px] font-bold">{role}</span>
+                              <p className="text-white font-semibold">{t.family || '—'}</p>
+                              {(t.weights || t.tracking) && (
+                                <p className="text-[11px] text-slate-400 font-mono">
+                                  {t.weights ? `Weights: ${t.weights.join(', ')}` : ''}
+                                  {t.tracking ? ` • Tracking: ${t.tracking}` : ''}
+                                </p>
+                              )}
+                              {t.usage && <p className="text-[11px] text-slate-500">{t.usage}</p>}
+                            </div>
+                          );
+                        }
+                      )}
                     </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Paleta & Comunicação */}
@@ -348,20 +398,44 @@ export default function BrandsPage() {
                     <Palette className="w-4 h-4 text-cyan-400" />
                     Paleta Oficial
                   </h3>
-                  <div className="space-y-2">
-                    {brand.colors.brand.map((c) => (
-                      <div key={c.hex + c.label} className="flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="w-5 h-5 rounded-md border border-white/10"
-                            style={{ backgroundColor: c.hex }}
-                          />
-                          <span className="text-slate-200">{c.label}</span>
-                        </div>
-                        <span className="font-mono text-slate-400">{c.hex}</span>
+                  {(['brand', 'accents', 'surfaces'] as const).map((groupKey) => {
+                    const rawGroup = (brand.colors as Record<string, unknown> | undefined)?.[groupKey];
+                    const items: Array<{ label: string; hex: string; usage?: string }> = Array.isArray(rawGroup)
+                      ? rawGroup.map((c: { label?: string; hex?: string }) => ({
+                          label: c.label || '',
+                          hex: c.hex || '#000000',
+                        }))
+                      : rawGroup && typeof rawGroup === 'object'
+                      ? Object.entries(rawGroup as Record<string, unknown>).map(([token, val]) => {
+                          if (typeof val === 'string') return { label: token, hex: val };
+                          const obj = (val || {}) as { hex?: string; usage?: string };
+                          return { label: token, hex: obj.hex || '#000000', usage: obj.usage };
+                        })
+                      : [];
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={groupKey} className="space-y-2">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                          {groupKey}
+                        </span>
+                        {items.map((c) => (
+                          <div key={groupKey + c.label + c.hex} className="flex items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="w-5 h-5 rounded-md border border-white/10 shrink-0"
+                                style={{ backgroundColor: c.hex }}
+                              />
+                              <div className="min-w-0">
+                                <span className="text-slate-200 block truncate">{c.label}</span>
+                                {c.usage && <span className="text-[10px] text-slate-500 block truncate">{c.usage}</span>}
+                              </div>
+                            </div>
+                            <span className="font-mono text-slate-400 shrink-0">{c.hex}</span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    );
+                  })}
                 </div>
 
                 <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-3 text-xs">
@@ -369,21 +443,42 @@ export default function BrandsPage() {
                     <MessageSquare className="w-4 h-4 text-cyan-400" />
                     Comunicação
                   </h3>
-                  <div>
-                    <span className="text-slate-500 block">Tom de Voz</span>
-                    <span className="text-slate-200">{brand.communication.tone}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">Canais</span>
-                    <span className="text-slate-200">{brand.communication.channels}</span>
-                  </div>
-                  <div>
-                    <span className="text-slate-500 block">CTA Padrão</span>
-                    <span className="text-cyan-300 font-semibold flex items-center gap-1 mt-0.5">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      {brand.communication.defaultCta}
-                    </span>
-                  </div>
+                  {(() => {
+                    const comm = (brand.communication || {}) as Record<string, unknown>;
+                    const toneObj = comm.toneOfVoice as { personality?: string[]; avoid?: string[] } | undefined;
+                    const channels = Array.isArray(comm.marketingChannels)
+                      ? comm.marketingChannels.join(', ')
+                      : String(comm.channels || '—');
+                    return (
+                      <>
+                        <div>
+                          <span className="text-slate-500 block">Tom de Voz</span>
+                          {toneObj?.personality ? (
+                            <span className="text-slate-200">{toneObj.personality.join(' • ')}</span>
+                          ) : (
+                            <span className="text-slate-200">{String(comm.tone || '—')}</span>
+                          )}
+                        </div>
+                        {toneObj?.avoid && toneObj.avoid.length > 0 && (
+                          <div>
+                            <span className="text-slate-500 block">Evitar</span>
+                            <span className="text-rose-300">{toneObj.avoid.join(' • ')}</span>
+                          </div>
+                        )}
+                        <div>
+                          <span className="text-slate-500 block">Canais</span>
+                          <span className="text-slate-200">{channels}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-500 block">CTA Padrão</span>
+                          <span className="text-cyan-300 font-semibold flex items-center gap-1 mt-0.5">
+                            <Sparkles className="w-3.5 h-3.5" />
+                            {String(comm.defaultCta || '—')}
+                          </span>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>

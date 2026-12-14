@@ -227,7 +227,7 @@ export default function PromptGeneratorPage() {
     return () => unsub();
   }, [user?.uid]);
 
-  const activeBrand: BrandKit | null = useMemo(
+  const activeBrand: UserBrandKit | null = useMemo(
     () => brands.find((b) => b.id === selectedBrandId) || null,
     [brands, selectedBrandId]
   );
@@ -237,19 +237,25 @@ export default function PromptGeneratorPage() {
     setSavedPreset(false);
     const b = brands.find((item) => item.id === brandId);
     if (!b) return;
-    setBrandOrTopic(`${b.name} — ${b.segment}`);
-    setMainMessage(b.tagline);
-    setAudience(b.communication.audience || '');
-    setRegion(b.communication.region || '');
-    setCtaText(b.communication.defaultCta);
-    setPronunciation(b.ttsPronunciation);
-    setPrimaryColor(b.colors.brand[0]?.hex || '');
-    setSecondaryColor(b.colors.surfaces[0]?.hex || '');
-    setTtsVoice(b.defaultVoice);
-    setBgmStyle(b.videoPrefs.bgm);
-    setSfxLevel(b.videoPrefs.sfx);
-    setFps(`${b.defaultFps} fps`);
-    setExtraNotes(`Proibido nesta marca: ${b.videoPrefs.forbidden}`);
+    setBrandOrTopic(`${b.name}${b.segment ? ` — ${b.segment}` : ''}`);
+    setMainMessage(b.tagline || '');
+    setAudience(b.communication?.audience || '');
+    setRegion(b.communication?.region || '');
+    setCtaText(b.communication?.defaultCta || '');
+    setPronunciation(b.ttsPronunciation || '');
+    setPrimaryColor(
+      (Array.isArray(b.colors?.brand) ? b.colors.brand[0]?.hex : undefined) ||
+        b.accentColor ||
+        ''
+    );
+    setSecondaryColor(
+      (Array.isArray(b.colors?.surfaces) ? b.colors.surfaces[0]?.hex : undefined) || ''
+    );
+    setTtsVoice(b.defaultVoice || '');
+    setBgmStyle(b.videoPrefs?.bgm || '');
+    setSfxLevel(b.videoPrefs?.sfx || '');
+    setFps(`${b.defaultFps || 30} fps`);
+    setExtraNotes(b.videoPrefs?.forbidden ? `Proibido nesta marca: ${b.videoPrefs.forbidden}` : '');
 
     try {
       const res = await fetch(`/api/studio/brands/preset?brandId=${encodeURIComponent(brandId)}`);
@@ -400,15 +406,15 @@ export default function PromptGeneratorPage() {
     );
 
     const brandEnrichmentBlock = activeBrand
-      ? `\n## BRAND KIT ATIVO: ${activeBrand.name} (${activeBrand.dirPath})
-- Paleta da Marca: ${activeBrand.colors.brand.map((c) => `${c.label} (${c.hex})`).join(', ')}
-- Cores Semânticas: ${activeBrand.colors.semantic.map((c) => `${c.label} (${c.hex})`).join(', ')}
-- Superfícies: ${activeBrand.colors.surfaces.map((c) => `${c.label} (${c.hex})`).join(', ')}
-- Tipografia: Display: ${activeBrand.typography.display} | Editorial: ${activeBrand.typography.editorial} | Body: ${activeBrand.typography.body} | Mono: ${activeBrand.typography.mono}
-- Ativos & Mídia da Marca: Consultar diretório ${activeBrand.dirPath}/ (logos, B-rolls, referências visuais e presets salvos)
-- Pronúncia TTS: ${activeBrand.ttsPronunciation}
-- CTA Padrão: ${activeBrand.communication.defaultCta}
-- Regras da Marca: ${activeBrand.videoPrefs.approvedStyle} | Proibido: ${activeBrand.videoPrefs.forbidden}`
+      ? `\n## BRAND KIT ATIVO: ${activeBrand.name} (${activeBrand.dirPath || activeBrand.brandKey || activeBrand.id})
+- Paleta da Marca: ${(Array.isArray(activeBrand.colors?.brand) ? activeBrand.colors.brand : []).map((c) => `${c.label} (${c.hex})`).join(', ') || activeBrand.accentColor || 'N/A'}
+- Cores Semânticas: ${(Array.isArray(activeBrand.colors?.semantic) ? activeBrand.colors.semantic : []).map((c) => `${c.label} (${c.hex})`).join(', ') || 'N/A'}
+- Superfícies: ${(Array.isArray(activeBrand.colors?.surfaces) ? activeBrand.colors.surfaces : []).map((c) => `${c.label} (${c.hex})`).join(', ') || 'N/A'}
+- Tipografia: Display: ${activeBrand.typography?.display || 'Inter'} | Editorial: ${activeBrand.typography?.editorial || 'Inter'} | Body: ${activeBrand.typography?.body || 'Inter'} | Mono: ${activeBrand.typography?.mono || 'JetBrains Mono'}
+- Ativos & Mídia da Marca: Consultar diretório ${activeBrand.dirPath || activeBrand.brandKey || activeBrand.id}/ (logos, B-rolls, referências visuais e presets salvos)
+- Pronúncia TTS: ${activeBrand.ttsPronunciation || activeBrand.name}
+- CTA Padrão: ${activeBrand.communication?.defaultCta || 'N/A'}
+- Regras da Marca: ${activeBrand.videoPrefs?.approvedStyle || 'N/A'} | Proibido: ${activeBrand.videoPrefs?.forbidden || 'N/A'}`
       : '';
 
     const styleInstruction = isAutoStyle

@@ -28,6 +28,8 @@ export async function POST(
 
     const body = await req.json();
     const {
+      uid,
+      brandId,
       jobToken,
       status,
       progress,
@@ -38,8 +40,11 @@ export async function POST(
       frame,
       totalFrames,
       outputUrl,
+      storagePath,
       errorMessage,
     } = body as {
+      uid?: string;
+      brandId?: string;
       jobToken?: string;
       status?: RenderJobStatus;
       progress?: number;
@@ -50,12 +55,26 @@ export async function POST(
       frame?: number;
       totalFrames?: number;
       outputUrl?: string;
+      storagePath?: string;
       errorMessage?: string;
     };
 
-    const jobRef = adminDb.collection('render_jobs').doc(jobId);
-    const jobSnap = await jobRef.get();
+    if (!uid || !brandId) {
+      return NextResponse.json(
+        { error: 'uid e brandId são obrigatórios' },
+        { status: 400 }
+      );
+    }
 
+    const jobRef = adminDb
+      .collection('users')
+      .doc(uid)
+      .collection('brands')
+      .doc(brandId)
+      .collection('jobs')
+      .doc(jobId);
+
+    const jobSnap = await jobRef.get();
     if (!jobSnap.exists) {
       return NextResponse.json({ error: 'Job não encontrado' }, { status: 404 });
     }
@@ -106,13 +125,38 @@ export async function POST(
 
     await jobRef.update(updatePayload);
 
+    if (status === 'done' && (outputUrl || jobData.outputUrl)) {
+      await adminDb
+        .collection('users')
+        .doc(uid)
+        .collection('brands')
+        .doc(brandId)
+        .collection('videos')
+        .doc(jobId)
+        .set(
+          {
+            jobId,
+            uid,
+            brandId,
+            styleId: jobData.styleId || '',
+            title: jobData.title || `Vídeo ${jobId}`,
+            outputUrl: (outputUrl || jobData.outputUrl).trim(),
+            storagePath: storagePath || null,
+            createdAt: now,
+            updatedAt: now,
+          },
+          { merge: true }
+        );
+    }
+
     if (message || command) {
       const logLevel: JobLogLevel =
         level && VALID_LEVELS.includes(level) ? level : command ? 'CMD' : 'INFO';
 
       await jobRef.collection('logs').add({
         jobId,
-        uid: jobData.uid || '',
+        uid,
+        brandId,
         level: logLevel,
         step: step || status || jobData.status || 'queued',
         message: message || command || '',
