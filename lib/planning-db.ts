@@ -25,6 +25,29 @@ export interface PlanPreflight {
   bootstrap_command?: string;
 }
 
+export type MicroSceneSfxRole =
+  | 'whoosh'
+  | 'pop'
+  | 'click'
+  | 'camera'
+  | 'money'
+  | 'notification'
+  | 'paper'
+  | 'confirm'
+  | 'swipe'
+  | 'maximize';
+
+export interface MicroScene1s {
+  offsetSec: number;
+  duration_sec: number;
+  visual_intent: string;
+  motion_fx: string;
+  transition: string;
+  sfxRole: MicroSceneSfxRole;
+  sfxVolume?: number;
+  on_screen_label?: string;
+}
+
 export interface PlanBeat {
   id?: string;
   act?: string;
@@ -34,6 +57,8 @@ export interface PlanBeat {
   visual_archetype?: string;
   asset_ref?: string;
   duration_hint_sec?: number;
+  micro_scenes_1s?: MicroScene1s[];
+  visual_cuts_2s?: Array<{ t: string; shot: string }>;
 }
 
 export interface PlanProductionConfig {
@@ -42,12 +67,26 @@ export interface PlanProductionConfig {
   resolution?: string;
   fps?: number;
   pace?: string;
+  target_cut_sec?: number;
+  max_static_hold_sec?: number;
   min_scene_duration_sec?: number;
+  target_scene_duration_sec?: number;
+  palette_lock?: string[];
   safe_zone_profile?: string;
   subtitle_style?: string;
   transitions?: string[];
-  narration?: { voice?: string; rate?: string; tone?: string };
-  audio?: { bgm_track_id?: string; sfx_profile?: string; lufs?: number };
+  narration?: { voice?: string; rate?: string; tone?: string; target_lufs?: number };
+  audio?: {
+    bgm_track_id?: string;
+    sfx_profile?: string;
+    sfx_volume_range?: [number, number];
+    lufs?: number;
+  };
+  contextual_media_rules?: {
+    strict_narrative_binding?: boolean;
+    forbid_abstract_scifi_3d?: boolean;
+    forbid_vintage_out_of_context?: boolean;
+  };
   delivery?: { engine?: string; visual_qa?: boolean };
 }
 
@@ -86,13 +125,29 @@ function normalizePlanDoc(
   raw: Record<string, unknown>
 ): PlannedJobRecord {
   const statusRaw = String(raw.status || 'ready').toLowerCase();
-  const status: PlannedJobStatus =
-    statusRaw === 'draft' ||
-    statusRaw === 'ready' ||
+  let status: PlannedJobStatus = 'ready';
+  if (
+    statusRaw === 'done' ||
+    statusRaw === 'completed' ||
+    statusRaw === 'finished' ||
+    statusRaw === 'rendered' ||
+    statusRaw === 'executed' ||
+    statusRaw === 'success' ||
+    Boolean(raw.outputUrl || raw.videoUrl || raw.output_url)
+  ) {
+    status = 'done';
+  } else if (
     statusRaw === 'dispatched' ||
-    statusRaw === 'done'
-      ? statusRaw
-      : 'ready';
+    statusRaw === 'queued' ||
+    statusRaw === 'running' ||
+    statusRaw === 'processing' ||
+    statusRaw === 'in_progress' ||
+    Boolean(raw.renderJobId)
+  ) {
+    status = 'dispatched';
+  } else if (statusRaw === 'draft') {
+    status = 'draft';
+  }
 
   return {
     id,

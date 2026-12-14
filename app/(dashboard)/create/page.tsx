@@ -132,8 +132,8 @@ export default function PromptGeneratorPage() {
   const [durationSec, setDurationSec] = useState<number>(30);
   const [aspectRatio, setAspectRatio] = useState('Vertical 9:16 (1080×1920)');
   const [platform, setPlatform] = useState('Reels, TikTok e Shorts');
-  const [fps, setFps] = useState('25 fps');
-  const [cutPacing, setCutPacing] = useState<'Calmo' | 'Dinâmico' | 'Frenético'>('Dinâmico');
+  const [fps, setFps] = useState('30 fps');
+  const [cutPacing, setCutPacing] = useState<'1.0s Micro-cuts' | 'Dinâmico' | 'Calmo'>('1.0s Micro-cuts');
   const [hookStyle, setHookStyle] = useState('Pergunta direta ao espectador');
   const [syncSubtitles, setSyncSubtitles] = useState(true);
   const [endCard, setEndCard] = useState(true);
@@ -338,13 +338,58 @@ export default function PromptGeneratorPage() {
     try {
       const title =
         brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Vídeo';
+      let favoriteAudios: Array<{
+        rawId: string;
+        cleanId: string;
+        filename: string;
+        category: string;
+        role: 'bgm' | 'whoosh' | 'pop' | 'click' | 'camera' | 'money' | 'notification' | 'paper' | 'confirm' | 'swipe' | 'maximize';
+        storageUrl: string;
+        localPath: string;
+        recommendedVolume: number;
+      }> = [];
+      if ((activeBrand?.favoriteAudioIds?.length || 0) > 0) {
+        try {
+          const res = await fetch(
+            `/api/studio/brands/${encodeURIComponent(targetBrand)}/favorites?uid=${encodeURIComponent(user.uid)}`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data?.favoriteAudios)) favoriteAudios = data.favoriteAudios;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const favoriteAssets = activeBrand?.favoriteAssets || [];
+      const favManifest = favoriteAssets
+        .filter((f) => f.url && /^https?:\/\//i.test(f.url))
+        .map((f) => ({
+          name: f.filename,
+          storageUrl: f.url!,
+          localPath: f.relative_path || `brands/${targetBrand}/assets/${f.filename}`,
+          required: true,
+        }));
+      const favAudioManifest = favoriteAudios.map((a) => ({
+        name: a.filename,
+        storageUrl: a.storageUrl,
+        localPath: a.localPath,
+        required: true,
+      }));
+      const seenLocal = new Set(planAssets.map((m) => m.localPath));
+      const mergedAssets = [
+        ...planAssets,
+        ...[...favManifest, ...favAudioManifest].filter((f) => !seenLocal.has(f.localPath)),
+      ];
+
       const { id: jobId, jobToken } = await createRenderJob({
         uid: user.uid,
         brandId: targetBrand,
         styleId: selectedStyleId,
         title,
         priority: loadedPlan?.priority || 'normal',
-        manifestAssets: planAssets,
+        manifestAssets: mergedAssets,
       });
 
       const localPrompt = buildLocalExecutionPrompt({
@@ -356,7 +401,9 @@ export default function PromptGeneratorPage() {
         projectId: activePlanId ? `plan_${activePlanId}` : `create_${jobId}`,
         title,
         briefing: generatedPrompt,
-        manifestAssets: planAssets,
+        manifestAssets: mergedAssets,
+        favoriteAssets,
+        favoriteAudios,
         preflight: planPreflight,
       });
 
@@ -1278,7 +1325,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                       <div className="space-y-1">
                         <label className="text-[11px] font-bold text-slate-300 block">Ritmo dos cortes</label>
                         <div className="flex gap-2">
-                          {(['Calmo', 'Dinâmico', 'Frenético'] as const).map((r) => (
+                          {(['1.0s Micro-cuts', 'Dinâmico', 'Calmo'] as const).map((r) => (
                             <button
                               key={r}
                               type="button"
@@ -1318,8 +1365,13 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                           onChange={(e) => setSyncSubtitles(e.target.checked)}
                           className="rounded accent-indigo-500"
                         />
-                        <span>Legendas na tela sincronizadas com a fala</span>
+                        <span>Legendas word-focus karaoke sincronizadas na paleta da marca</span>
                       </label>
+                      {activeBrand && (
+                        <p className="text-[11px] text-cyan-300 font-semibold">
+                          ★ {activeBrand.favoriteAudioIds?.length || 0} áudio(s)/SFX favoritos serão sincronizados em 1.0s
+                        </p>
+                      )}
                       <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
                         <input
                           type="checkbox"

@@ -18,6 +18,7 @@ import { db, storage } from '@/app/lib/firebase';
 import type { UserBrandKit } from '@/lib/brands-db';
 import type { PlanBeat, PlanStrategy } from '@/lib/planning-db';
 import type { JobManifestAsset } from '@/types/job-queue';
+import Select from '@/components/ui/Select';
 
 interface VaultAssetItem {
   id: string;
@@ -217,54 +218,45 @@ export default function BrandVaultPlanPanel({
             <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
               Pilar DOP
             </label>
-            <select
+            <Select
               value={strategy.pillar || ''}
-              onChange={(e) => onStrategyChange({ ...strategy, pillar: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
-            >
-              <option value="">Selecionar pilar...</option>
-              {PILLARS.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => onStrategyChange({ ...strategy, pillar: val })}
+              options={[
+                { value: '', label: 'Selecionar pilar...' },
+                ...PILLARS.map((p) => ({ value: p.id, label: p.label })),
+              ]}
+              className="w-full"
+            />
           </div>
 
           <div>
             <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
               Persona
             </label>
-            <select
+            <Select
               value={strategy.persona || ''}
-              onChange={(e) => onStrategyChange({ ...strategy, persona: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
-            >
-              <option value="">Selecionar persona...</option>
-              {PERSONAS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => onStrategyChange({ ...strategy, persona: val })}
+              options={[
+                { value: '', label: 'Selecionar persona...' },
+                ...PERSONAS.map((p) => ({ value: p, label: p })),
+              ]}
+              className="w-full"
+            />
           </div>
 
           <div>
             <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
               Etapa do Funil
             </label>
-            <select
+            <Select
               value={strategy.funnel_stage || ''}
-              onChange={(e) => onStrategyChange({ ...strategy, funnel_stage: e.target.value })}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
-            >
-              <option value="">Selecionar funil...</option>
-              {FUNNEL_STAGES.map((f) => (
-                <option key={f} value={f}>
-                  {f}
-                </option>
-              ))}
-            </select>
+              onChange={(val) => onStrategyChange({ ...strategy, funnel_stage: val })}
+              options={[
+                { value: '', label: 'Selecionar funil...' },
+                ...FUNNEL_STAGES.map((f) => ({ value: f, label: f })),
+              ]}
+              className="w-full"
+            />
           </div>
         </div>
 

@@ -2,15 +2,14 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useSearchParams } from 'next/navigation';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { deleteDoc, doc, onSnapshot } from 'firebase/firestore';
 import {
   Activity,
   ArrowLeft,
   Terminal,
-  Download,
-  RotateCcw,
   XCircle,
+  Trash2,
   Copy,
   Check,
   Clock,
@@ -19,20 +18,25 @@ import {
   Play,
   Loader2,
   Zap,
+  Layers,
 } from 'lucide-react';
 import { db } from '@/app/lib/firebase';
 import { useAuth } from '@/app/lib/AuthContext';
+import { subscribeUserBrands } from '@/lib/brands-db';
 import {
   cancelRenderJob,
-  retryRenderJob,
+  respondToJobApprovalGate,
   subscribeJobLogs,
+  subscribeUserJobs,
 } from '@/lib/job-queue-db';
 import {
+  ACTIVE_JOB_STATUSES,
   JOB_PIPELINE_STEPS,
   JobLogEntry,
   JobLogLevel,
   RenderJobRecord,
 } from '@/types/job-queue';
+import { buildSecureDispatchJson } from '@/lib/prompt-manifest';
 
 const LEVEL_COLOR: Record<JobLogLevel, string> = {
   INFO: 'text-slate-300',
@@ -41,7 +45,22 @@ const LEVEL_COLOR: Record<JobLogLevel, string> = {
   ERR: 'text-rose-400',
 };
 
+const PRIORITY_WEIGHT: Record<string, number> = {
+  high: 0,
+  normal: 1,
+  low: 2,
+};
+
+function getCreatedMs(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'object' && 'seconds' in (val as Record<string, unknown>)) {
+    return Number((val as { seconds: number }).seconds) * 1000;
+  }
+  return 0;
+}
+
 export default function JobDetailsPage() {
+  const router = useRouter();
   const params = useParams<{ jobId: string }>();
   const searchParams = useSearchParams();
   const jobId = params?.jobId;
@@ -49,11 +68,29 @@ export default function JobDetailsPage() {
 
   const { user } = useAuth();
   const [job, setJob] = useState<RenderJobRecord | null>(null);
+  const [allJobs, setAllJobs] = useState<RenderJobRecord[]>([]);
+  const [brandIds, setBrandIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [logs, setLogs] = useState<JobLogEntry[]>([]);
   const [levelFilter, setLevelFilter] = useState<'ALL' | JobLogLevel>('ALL');
-  const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [copiedJson, setCopiedJson] = useState(false);
+  const [approvalFeedback, setApprovalFeedback] = useState('');
+  const [approvalBusy, setApprovalBusy] = useState(false);
   const terminalEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = subscribeUserBrands(user.uid, (list) => {
+      setBrandIds(list.map((b) => b.id));
+    });
+    return () => unsub();
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!user?.uid || brandIds.length === 0) return;
+    const unsub = subscribeUserJobs(user.uid, brandIds, setAllJobs);
+    return () => unsub();
+  }, [user?.uid, brandIds]);
 
   useEffect(() => {
     if (!user?.uid || !brandId || !jobId) {
@@ -105,36 +142,55 @@ export default function JobDetailsPage() {
     return JOB_PIPELINE_STEPS.findIndex((s) => s.status === job.status);
   }, [job]);
 
-  const isPhaseZero = Boolean(job && job.status === 'queued' && logs.length === 0);
+  const queueContext = useMemo(() => {
+    const runningJob =
+      allJobs.find(
+        (j) =>
+          j.id !== jobId &&
+          ACTIVE_JOB_STATUSES.includes(j.status) &&
+          j.status !== 'queued'
+      ) || null;
 
-  const handleCopyPrompt = async () => {
-    if (!job?.promptText) return;
-    await navigator.clipboard.writeText(job.promptText);
-    setCopiedPrompt(true);
-    setTimeout(() => setCopiedPrompt(false), 2500);
+    const queuedList = [...allJobs]
+      .filter((j) => j.status === 'queued')
+      .sort((a, b) => {
+        const pw = (PRIORITY_WEIGHT[a.priority] ?? 1) - (PRIORITY_WEIGHT[b.priority] ?? 1);
+        if (pw !== 0) return pw;
+        return getCreatedMs(a.createdAt) - getCreatedMs(b.createdAt);
+      });
+
+    const queuePosition = queuedList.findIndex((j) => j.id === jobId) + 1;
+    const firstQueued = queuedList[0] || null;
+
+    return {
+      runningJob,
+      queuedCount: queuedList.length,
+      queuePosition,
+      firstQueued,
+    };
+  }, [allJobs, jobId]);
+
+  const isPhaseZero = Boolean(job && job.status === 'queued' && logs.length === 0);
+  const isActive = Boolean(job && ACTIVE_JOB_STATUSES.includes(job.status));
+
+  const handleCopyJobJson = async () => {
+    if (!job) return;
+    const jsonText = buildSecureDispatchJson({
+      uid: job.uid,
+      brandId: job.brandId,
+      jobId: job.id,
+      jobToken: job.jobToken,
+      executionMode: job.executionMode || 'turbo',
+    });
+    await navigator.clipboard.writeText(jsonText);
+    setCopiedJson(true);
+    setTimeout(() => setCopiedJson(false), 2500);
   };
 
-  const handleExportLogs = (format: 'txt' | 'json') => {
-    if (!job) return;
-    const content =
-      format === 'json'
-        ? JSON.stringify({ job, logs }, null, 2)
-        : logs
-            .map(
-              (l) =>
-                `[${l.level}] [${l.step}] ${l.command ? `$ ${l.command} | ` : ''}${l.message}`
-            )
-            .join('\n');
-
-    const blob = new Blob([content], {
-      type: format === 'json' ? 'application/json' : 'text/plain;charset=utf-8',
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `job-${job.id}-logs.${format}`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleDeleteJob = async () => {
+    if (!user?.uid || !job) return;
+    await deleteDoc(doc(db, 'users', user.uid, 'brands', job.brandId, 'jobs', job.id));
+    router.push('/engine');
   };
 
   if (loading) {
@@ -186,89 +242,189 @@ export default function JobDetailsPage() {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            {job.promptText && (
-              <button
-                onClick={handleCopyPrompt}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-xs font-bold text-white shadow-lg hover:opacity-95"
-              >
-                {copiedPrompt ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                {copiedPrompt ? 'Prompt Copiado!' : 'Copiar Prompt'}
-              </button>
-            )}
-
-            {(job.status === 'failed' || job.status === 'cancelled') && user?.uid && (
-              <button
-                onClick={() => retryRenderJob(user.uid, job.brandId, job.id)}
-                className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold text-white"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                Retry
-              </button>
-            )}
-
-            {job.status !== 'done' &&
-              job.status !== 'failed' &&
-              job.status !== 'cancelled' &&
-              user?.uid && (
-                <button
-                  onClick={() => cancelRenderJob(user.uid, job.brandId, job.id)}
-                  className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-xs font-semibold text-rose-300 border border-rose-500/30"
-                >
-                  <XCircle className="w-3.5 h-3.5" />
-                  Cancelar
-                </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={handleCopyJobJson}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-xs font-bold text-white shadow-lg hover:opacity-95"
+            >
+              {copiedJson ? (
+                <Check className="w-3.5 h-3.5" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
               )}
+              {copiedJson ? 'Copiado!' : 'Copiar JSON'}
+            </button>
 
-            <button
-              onClick={() => handleExportLogs('txt')}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700"
-            >
-              <Download className="w-3.5 h-3.5" />
-              .TXT
-            </button>
-            <button
-              onClick={() => handleExportLogs('json')}
-              className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 border border-slate-700"
-            >
-              <Download className="w-3.5 h-3.5" />
-              .JSON
-            </button>
+            {isActive && user?.uid ? (
+              <button
+                onClick={() => cancelRenderJob(user.uid, job.brandId, job.id)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-xs font-semibold text-rose-300 border border-rose-500/30"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+                Cancelar
+              </button>
+            ) : (
+              <button
+                onClick={handleDeleteJob}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/30 text-xs font-semibold text-rose-300 border border-rose-500/30"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Apagar
+              </button>
+            )}
           </div>
         </div>
       </div>
 
-      {/* ALERTA DE FASE ZERO: Guia de Ativação por Notificação */}
-      {isPhaseZero && (
-        <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-indigo-500/10 to-cyan-500/10 border border-amber-400/40 space-y-3">
-          <div className="flex items-start gap-3">
-            <div className="p-2 rounded-xl bg-amber-500/20 text-amber-300 shrink-0">
-              <Zap className="w-5 h-5" />
+      {/* PORTÃO DE APROVAÇÃO (MODO MANUAL) */}
+      {(job.status === 'awaiting_approval' || job.approvalGate?.decision === 'pending') &&
+        user?.uid && (
+          <div className="p-5 rounded-2xl bg-gradient-to-r from-amber-500/15 via-[#0b101d] to-indigo-950/40 border border-amber-400/50 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  Modo Manual • Aprovação Necessária
+                </span>
+                <h2 className="text-base font-black text-white mt-0.5">
+                  {job.approvalGate?.title || 'Aguardando sua aprovação para avançar'}
+                </h2>
+                {job.approvalGate?.summary && (
+                  <p className="text-xs text-slate-300 mt-1">{job.approvalGate.summary}</p>
+                )}
+              </div>
             </div>
-            <div className="space-y-1.5 flex-1">
-              <h2 className="text-sm font-black text-amber-200">
-                Fase Zero — Aguardando Ativação pela IA Local
-              </h2>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Nenhuma notificação foi recebida ainda para este trabalho. Para iniciar a produção:
-              </p>
-              <ol className="list-decimal list-inside text-xs text-slate-200 space-y-1">
-                <li>
-                  Clique em <strong>Copiar Prompt</strong> acima (ele já contém o <code>JOB_ID</code>, token e o manifest de assets).
-                </li>
-                <li>
-                  Cole o prompt na sua plataforma de IA local (Antigravity / Claude) dentro de <code>c:\Users\Vaio\Desktop\Motions</code>.
-                </li>
-                <li>
-                  Assim que a IA disparar a notificação inicial para o endpoint, este painel sairá da Fase Zero e exibirá cada etapa ao vivo.
-                </li>
-              </ol>
+
+            {job.approvalGate?.content && (
+              <div className="p-3.5 rounded-xl bg-black/50 border border-slate-800 max-h-60 overflow-y-auto">
+                <pre className="text-xs text-slate-200 whitespace-pre-wrap font-sans leading-relaxed">
+                  {job.approvalGate.content}
+                </pre>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="text"
+                value={approvalFeedback}
+                onChange={(e) => setApprovalFeedback(e.target.value)}
+                placeholder="Comentário ou ajuste opcional (caso peça revisão)..."
+                className="flex-1 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
+              />
+              <button
+                disabled={approvalBusy}
+                onClick={async () => {
+                  setApprovalBusy(true);
+                  try {
+                    await respondToJobApprovalGate(
+                      user.uid,
+                      job.brandId,
+                      job.id,
+                      'changes_requested',
+                      approvalFeedback
+                    );
+                    setApprovalFeedback('');
+                  } finally {
+                    setApprovalBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 border border-amber-500/30 disabled:opacity-50"
+              >
+                Solicitar Ajustes
+              </button>
+              <button
+                disabled={approvalBusy}
+                onClick={async () => {
+                  setApprovalBusy(true);
+                  try {
+                    await respondToJobApprovalGate(
+                      user.uid,
+                      job.brandId,
+                      job.id,
+                      'approved'
+                    );
+                  } finally {
+                    setApprovalBusy(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-cyan-500 text-xs font-bold text-white shadow-lg hover:opacity-95 disabled:opacity-50"
+              >
+                Aprovar e Continuar
+              </button>
             </div>
           </div>
+        )}
+
+      {/* CONTAINER HÍBRIDO DE FASE ZERO / STATUS DA FILA (Paleta Indigo/Cyan) */}
+      {isPhaseZero && (
+        <div className="p-5 rounded-2xl bg-gradient-to-r from-indigo-950/60 via-[#0b101d] to-cyan-950/40 border border-cyan-500/40 space-y-3">
+          {queueContext.runningJob ? (
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-300 shrink-0">
+                <Play className="w-5 h-5 animate-pulse" />
+              </div>
+              <div className="space-y-1.5 flex-1">
+                <h2 className="text-sm font-black text-cyan-200">
+                  Na Fila — Outro Trabalho Está em Execução Agora
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  O trabalho{' '}
+                  <Link
+                    href={`/engine/${queueContext.runningJob.id}?brandId=${encodeURIComponent(queueContext.runningJob.brandId)}`}
+                    className="text-cyan-300 font-bold underline hover:text-cyan-200"
+                  >
+                    {queueContext.runningJob.title}
+                  </Link>{' '}
+                  está em execução ({queueContext.runningJob.progress}%). Assim que ele terminar, a IA local puxará este trabalho automaticamente da fila.
+                </p>
+              </div>
+            </div>
+          ) : queueContext.queuePosition > 1 && queueContext.firstQueued ? (
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-indigo-500/20 text-indigo-300 shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div className="space-y-1.5 flex-1">
+                <h2 className="text-sm font-black text-indigo-200">
+                  Posição #{queueContext.queuePosition} na Fila ({queueContext.queuedCount} aguardando)
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Não há nenhum trabalho rodando no momento, mas{' '}
+                  <Link
+                    href={`/engine/${queueContext.firstQueued.id}?brandId=${encodeURIComponent(queueContext.firstQueued.brandId)}`}
+                    className="text-cyan-300 font-bold underline hover:text-cyan-200"
+                  >
+                    {queueContext.firstQueued.title}
+                  </Link>{' '}
+                  está na frente na fila. Se quiser iniciar por este trabalho aqui agora, clique em <strong>Copiar JSON</strong> e cole na sua IA local.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-cyan-500/15 text-cyan-300 shrink-0">
+                <Zap className="w-5 h-5" />
+              </div>
+              <div className="space-y-1.5 flex-1">
+                <h2 className="text-sm font-black text-cyan-200">
+                  Fase Zero — Pronto para Ativação ({queueContext.queuedCount} na fila)
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed">
+                  Este é o próximo trabalho da fila. Nenhuma notificação foi recebida ainda:
+                </p>
+                <ol className="list-decimal list-inside text-xs text-slate-200 space-y-1">
+                  <li>
+                    Clique em <strong>Copiar JSON</strong> acima.
+                  </li>
+                  <li>
+                    Cole o JSON na sua IA local dentro de <code>c:\Users\Vaio\Desktop\Motions</code>.
+                  </li>
+                  <li>
+                    Assim que a IA enviar a notificação inicial, os logs aparecerão aqui em tempo real e os próximos itens da fila serão puxados automaticamente.
+                  </li>
+                </ol>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -367,20 +523,80 @@ export default function JobDetailsPage() {
             </p>
           ) : (
             filteredLogs.map((log) => (
-              <div key={log.id} className="leading-relaxed break-words">
-                <span className="text-slate-500 mr-2">[{log.step}]</span>
-                <span className={`font-bold mr-2 ${LEVEL_COLOR[log.level]}`}>
-                  [{log.level}]
-                </span>
-                {log.command && (
-                  <span className="text-cyan-300 mr-2">$ {log.command}</span>
-                )}
-                <span className="text-slate-200">{log.message}</span>
-                {typeof log.frame === 'number' && (
-                  <span className="text-slate-500 ml-2">
-                    (frame {log.frame}
-                    {log.totalFrames ? `/${log.totalFrames}` : ''})
+              <div key={log.id} className="leading-relaxed break-words space-y-1.5">
+                <div>
+                  <span className="text-slate-500 mr-2">[{log.step}]</span>
+                  <span className={`font-bold mr-2 ${LEVEL_COLOR[log.level]}`}>
+                    [{log.level}]
                   </span>
+                  {log.command && (
+                    <span className="text-cyan-300 mr-2">$ {log.command}</span>
+                  )}
+                  <span className="text-slate-200">{log.message}</span>
+                  {typeof log.frame === 'number' && (
+                    <span className="text-slate-500 ml-2">
+                      (frame {log.frame}
+                      {log.totalFrames ? `/${log.totalFrames}` : ''})
+                    </span>
+                  )}
+                </div>
+
+                {log.details?.type === 'ai_image_input' && (
+                  <div className="ml-4 p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/30 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-cyan-300">
+                        Imagem IA {log.details.index}/{log.details.total}
+                      </span>
+                      <span className="text-[10px] text-slate-400">
+                        {log.details.localPath}
+                      </span>
+                    </div>
+                    {log.details.visualIntent && (
+                      <p className="text-[11px] text-indigo-200">
+                        Intenção: {log.details.visualIntent}
+                      </p>
+                    )}
+                    <p className="text-[11px] text-slate-300 font-sans">
+                      Prompt: {log.details.prompt}
+                    </p>
+                  </div>
+                )}
+
+                {log.details?.type === 'public_media_url' && (
+                  <div className="ml-4 p-2.5 rounded-xl bg-slate-900/80 border border-slate-700/80 space-y-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[10px] text-slate-400">
+                        Query: {log.details.query}
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          log.details.accepted
+                            ? 'bg-emerald-500/20 text-emerald-300'
+                            : 'bg-rose-500/20 text-rose-300'
+                        }`}
+                      >
+                        {log.details.accepted ? 'ACEITA' : 'DESCARTADA'}
+                      </span>
+                    </div>
+                    <a
+                      href={log.details.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] text-cyan-400 underline break-all block"
+                    >
+                      {log.details.url}
+                    </a>
+                    <p className="text-[11px] text-slate-300 font-sans">
+                      Motivo: {log.details.reason}
+                    </p>
+                  </div>
+                )}
+
+                {log.details?.type === 'favorite_audio_sync' && (
+                  <div className="ml-4 p-2.5 rounded-xl bg-violet-950/30 border border-violet-500/30 text-[11px] text-violet-200">
+                    ★ {log.details.totalFavorites} áudio(s)/SFX favoritos sincronizados —{' '}
+                    {log.details.rolesSummary}
+                  </div>
                 )}
               </div>
             ))

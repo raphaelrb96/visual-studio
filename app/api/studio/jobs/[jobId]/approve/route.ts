@@ -1,0 +1,135 @@
+import { NextRequest, NextResponse } from 'next/server';
+import admin, { adminDb } from '@/app/lib/firebase-admin';
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { jobId: string } }
+) {
+  try {
+    const { jobId } = params;
+    const { searchParams } = new URL(req.url);
+    const uid = searchParams.get('uid');
+    const brandId = searchParams.get('brandId');
+    const token =
+      searchParams.get('token') ||
+      req.headers.get('x-job-token') ||
+      '';
+
+    if (!uid || !brandId || !jobId) {
+      return NextResponse.json(
+        { error: 'uid, brandId e jobId são obrigatórios' },
+        { status: 400 }
+      );
+    }
+
+    const jobRef = adminDb
+      .collection('users')
+      .doc(uid)
+      .collection('brands')
+      .doc(brandId)
+      .collection('jobs')
+      .doc(jobId);
+
+    const snap = await jobRef.get();
+    if (!snap.exists) {
+      return NextResponse.json({ error: 'Job não encontrado' }, { status: 404 });
+    }
+
+    const data = snap.data() || {};
+    if (data.jobToken && token && data.jobToken !== token) {
+      return NextResponse.json({ error: 'jobToken inválido' }, { status: 401 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      jobId,
+      status: data.status,
+      executionMode: data.executionMode || 'turbo',
+      approvalGate: data.approvalGate || null,
+    });
+  } catch (err) {
+    console.error('[approve GET] error:', err);
+    return NextResponse.json(
+      { error: 'Erro ao consultar aprovação do job' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: { jobId: string } }
+) {
+  try {
+    const { jobId } = params;
+    const body = await req.json();
+    const { uid, brandId, decision, feedback, editedContent } = body as {
+      uid?: string;
+      brandId?: string;
+      decision?: 'approved' | 'changes_requested';
+      feedback?: string;
+      editedContent?: string;
+    };
+
+    if (!uid || !brandId || !jobId || !decision) {
+      return NextResponse.json(
+        { error: 'uid, brandId, jobId e decision são obrigatórios' },
+        { status: 400 }
+      );
+    }
+
+    const jobRef = adminDb
+      .collection('users')
+      .doc(uid)
+      .collection('brands')
+      .doc(brandId)
+      .collection('jobs')
+      .doc(jobId);
+
+    const snap = await jobRef.get();
+    if (!snap.exists) {
+      return NextResponse.json({ error: 'Job não encontrado' }, { status: 404 });
+    }
+
+    const data = snap.data() || {};
+    const now = admin.firestore.FieldValue.serverTimestamp();
+    const currentGate = data.approvalGate || {};
+
+    const updatedGate = {
+      ...currentGate,
+      decision,
+      feedback: feedback || '',
+      editedContent: editedContent ?? currentGate.content ?? '',
+      updatedAt: now,
+    };
+
+    const nextStepMsg =
+      decision === 'approved'
+        ? `Etapa "${currentGate.title || currentGate.stage}" aprovada pelo usuário`
+        : `Ajustes solicitados em "${currentGate.title || currentGate.stage}"`;
+
+    await jobRef.update({
+      approvalGate: updatedGate,
+      currentStep: nextStepMsg,
+      updatedAt: now,
+    });
+
+    await jobRef.collection('logs').add({
+      jobId,
+      uid,
+      brandId,
+      level: decision === 'approved' ? 'INFO' : 'WARN',
+      step: 'approval_gate',
+      message: feedback ? `${nextStepMsg} — ${feedback}` : nextStepMsg,
+      timestamp: now,
+    });
+
+    return NextResponse.json({ ok: true, approvalGate: updatedGate });
+  } catch (err) {
+    console.error('[approve POST] error:', err);
+    return NextResponse.json(
+      { error: 'Erro ao registrar decisão de aprovação' },
+      { status: 500 }
+    );
+  }
+}

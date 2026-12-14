@@ -49,6 +49,7 @@ export async function createRenderJob(input: {
   projectId?: string;
   planId?: string;
   scheduledFor?: string;
+  executionMode?: 'turbo' | 'manual';
   brandId: string;
   styleId: string;
   title: string;
@@ -64,6 +65,7 @@ export async function createRenderJob(input: {
       projectId: input.projectId || null,
       planId: input.planId || null,
       scheduledFor: input.scheduledFor || null,
+      executionMode: input.executionMode || 'turbo',
       brandId: input.brandId,
       styleId: input.styleId,
       title: input.title,
@@ -118,6 +120,26 @@ export async function retryRenderJob(
     currentStep: 'Reenfileirado para nova tentativa',
     errorMessage: null,
     finishedAt: null,
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function respondToJobApprovalGate(
+  uid: string,
+  brandId: string,
+  jobId: string,
+  decision: 'approved' | 'changes_requested',
+  feedback?: string
+): Promise<void> {
+  await updateDoc(doc(db, 'users', uid, 'brands', brandId, 'jobs', jobId), {
+    status: (decision === 'approved' ? 'compiling' : 'awaiting_approval') as RenderJobStatus,
+    'approvalGate.decision': decision,
+    'approvalGate.feedback': feedback || '',
+    'approvalGate.updatedAt': serverTimestamp(),
+    currentStep:
+      decision === 'approved'
+        ? 'Etapa aprovada pelo usuário — prosseguindo'
+        : 'Ajustes solicitados pelo usuário',
     updatedAt: serverTimestamp(),
   });
 }

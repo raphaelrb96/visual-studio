@@ -1,10 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
-import { JobLogLevel, RenderJobStatus } from '@/types/job-queue';
+import { JobLogLevel, RenderJobStatus, TelemetryDetails } from '@/types/job-queue';
 
 const VALID_STATUSES: RenderJobStatus[] = [
   'queued',
   'downloading_assets',
+  'script_generation',
+  'ai_media_generation',
+  'public_media_search',
+  'sound_search',
+  'awaiting_approval',
   'tts_audio',
   'compiling',
   'rendering',
@@ -15,6 +20,58 @@ const VALID_STATUSES: RenderJobStatus[] = [
 ];
 
 const VALID_LEVELS: JobLogLevel[] = ['INFO', 'CMD', 'WARN', 'ERR'];
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: { jobId: string } }
+) {
+  try {
+    const { jobId } = params;
+    const { searchParams } = new URL(req.url);
+    const uid = searchParams.get('uid');
+    const brandId = searchParams.get('brandId');
+    const jobToken = searchParams.get('jobToken');
+
+    if (!jobId || !uid || !brandId) {
+      return NextResponse.json(
+        { error: 'jobId, uid e brandId são obrigatórios' },
+        { status: 400 }
+      );
+    }
+
+    const jobSnap = await adminDb
+      .collection('users')
+      .doc(uid)
+      .collection('brands')
+      .doc(brandId)
+      .collection('jobs')
+      .doc(jobId)
+      .get();
+
+    if (!jobSnap.exists) {
+      return NextResponse.json({ error: 'Job não encontrado' }, { status: 404 });
+    }
+
+    const data = jobSnap.data() || {};
+    if (!jobToken || data.jobToken !== jobToken) {
+      return NextResponse.json({ error: 'jobToken inválido' }, { status: 401 });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      jobId,
+      status: data.status,
+      executionMode: data.executionMode || 'turbo',
+      approvalGate: data.approvalGate || null,
+    });
+  } catch (err) {
+    console.error('[telemetry GET] error:', err);
+    return NextResponse.json(
+      { error: 'Erro ao consultar status do job' },
+      { status: 500 }
+    );
+  }
+}
 
 export async function POST(
   req: NextRequest,
@@ -40,8 +97,15 @@ export async function POST(
       frame,
       totalFrames,
       outputUrl,
+      thumbnailUrl,
+      outputFilename,
       storagePath,
       errorMessage,
+      details,
+      approvalStage,
+      approvalTitle,
+      approvalSummary,
+      approvalContent,
     } = body as {
       uid?: string;
       brandId?: string;
@@ -55,8 +119,15 @@ export async function POST(
       frame?: number;
       totalFrames?: number;
       outputUrl?: string;
+      thumbnailUrl?: string;
+      outputFilename?: string;
       storagePath?: string;
       errorMessage?: string;
+      details?: TelemetryDetails;
+      approvalStage?: string;
+      approvalTitle?: string;
+      approvalSummary?: string;
+      approvalContent?: string;
     };
 
     if (!uid || !brandId) {
@@ -145,6 +216,29 @@ export async function POST(
       updatePayload.errorMessage = errorMessage.trim();
     }
 
+    if (typeof thumbnailUrl === 'string' && thumbnailUrl.trim()) {
+      updatePayload.thumbnailUrl = thumbnailUrl.trim();
+    }
+
+    if (typeof outputFilename === 'string' && outputFilename.trim()) {
+      updatePayload.outputFilename = outputFilename.trim();
+    }
+
+    if (typeof storagePath === 'string' && storagePath.trim()) {
+      updatePayload.storagePath = storagePath.trim();
+    }
+
+    if (status === 'awaiting_approval' && approvalStage) {
+      updatePayload.approvalGate = {
+        stage: approvalStage,
+        title: approvalTitle || approvalStage,
+        summary: approvalSummary || '',
+        content: approvalContent || '',
+        decision: 'pending',
+        updatedAt: now,
+      };
+    }
+
     await jobRef.update(updatePayload);
 
     if (status === 'done' && (updatePayload.outputUrl || jobData.outputUrl)) {
@@ -164,7 +258,9 @@ export async function POST(
             styleId: jobData.styleId || '',
             title: jobData.title || `Vídeo ${jobId}`,
             outputUrl: finalUrl,
-            storagePath: storagePath || null,
+            thumbnailUrl: updatePayload.thumbnailUrl || jobData.thumbnailUrl || null,
+            outputFilename: updatePayload.outputFilename || jobData.outputFilename || null,
+            storagePath: storagePath || jobData.storagePath || null,
             createdAt: now,
             updatedAt: now,
           },
@@ -172,7 +268,7 @@ export async function POST(
         );
     }
 
-    if (message || command) {
+    if (message || command || details) {
       const logLevel: JobLogLevel =
         level && VALID_LEVELS.includes(level) ? level : command ? 'CMD' : 'INFO';
 
@@ -184,6 +280,7 @@ export async function POST(
         step: step || status || jobData.status || 'queued',
         message: message || command || '',
         command: command || null,
+        details: details || null,
         frame: typeof frame === 'number' ? frame : null,
         totalFrames: typeof totalFrames === 'number' ? totalFrames : null,
         timestamp: now,

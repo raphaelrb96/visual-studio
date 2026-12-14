@@ -7,7 +7,6 @@ import {
   Send,
   Trash2,
   CheckCircle2,
-  Clock,
   Loader2,
   Eye,
   X,
@@ -23,9 +22,9 @@ import {
   Layers,
   Paperclip,
   Target,
-  Copy,
-  Check,
-  ShieldCheck,
+  Zap,
+  Sliders,
+  Volume2,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
@@ -36,14 +35,32 @@ import {
   subscribeScheduledJobsForBrands,
   updatePlannedJob,
 } from '@/lib/planning-db';
-import { createRenderJob, updateJobPromptText } from '@/lib/job-queue-db';
-import { buildLocalExecutionPrompt, buildSecureDispatchJson } from '@/lib/prompt-manifest';
+import {
+  createRenderJob,
+  subscribeRenderedVideos,
+  subscribeUserJobs,
+  updateJobPromptText,
+} from '@/lib/job-queue-db';
+import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
+import Select from '@/components/ui/Select';
 
-const STATUS_STYLE: Record<PlannedJobStatus, string> = {
-  draft: 'bg-slate-800 text-slate-300 border-slate-700',
-  ready: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
-  dispatched: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
-  done: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+const STATUS_META: Record<PlannedJobStatus, { label: string; badgeClass: string }> = {
+  draft: {
+    label: 'Rascunho',
+    badgeClass: 'bg-slate-800 text-slate-300 border-slate-700',
+  },
+  ready: {
+    label: 'Pronto',
+    badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+  },
+  dispatched: {
+    label: 'Na Fila',
+    badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+  },
+  done: {
+    label: 'Concluído',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  },
 };
 
 function serializeDocForView(raw?: Record<string, unknown>): string {
@@ -66,12 +83,16 @@ export default function PlanningPage() {
   const { user } = useAuth();
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'PENDING' | 'ALL' | 'DISPATCHED' | 'DONE'>('PENDING');
+  const [executionMode, setExecutionMode] = useState<'turbo' | 'manual'>('turbo');
   const [items, setItems] = useState<PlannedJobRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [selectedItem, setSelectedItem] = useState<PlannedJobRecord | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [doneJobIds, setDoneJobIds] = useState<Set<string>>(new Set());
+  const [doneTitles, setDoneTitles] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -99,17 +120,111 @@ export default function PlanningPage() {
       setItems(list);
       setLoading(false);
     });
-    return () => unsubPlan();
-  }, [user?.uid, brandKeys]);
+    const brandIds = Array.from(new Set(brands.map((b) => b.id).filter(Boolean)));
+    const unsubJobs = subscribeUserJobs(user.uid, brandIds, (jobs) => {
+      const ids = new Set<string>();
+      const titles = new Set<string>();
+      for (const j of jobs) {
+        if (j.status === 'done') {
+          ids.add(j.id);
+          if (j.title) titles.add(j.title.trim().toLowerCase());
+        }
+      }
+      setDoneJobIds(ids);
+      setDoneTitles((prev) => new Set([...Array.from(prev), ...Array.from(titles)]));
+    });
+    const unsubVideos = subscribeRenderedVideos(user.uid, brandIds, (videos) => {
+      setDoneTitles((prev) => {
+        const next = new Set(prev);
+        for (const v of videos) {
+          if (v.title) next.add(v.title.trim().toLowerCase());
+        }
+        return next;
+      });
+    });
+    return () => {
+      unsubPlan();
+      unsubJobs();
+      unsubVideos();
+    };
+  }, [user?.uid, brandKeys, brands]);
 
-  const [lastDispatchJson, setLastDispatchJson] = useState<string | null>(null);
-  const [copiedDispatch, setCopiedDispatch] = useState(false);
+  const resolvedItems = useMemo(() => {
+    return items.map((item) => {
+      if (
+        item.status !== 'done' &&
+        ((item.renderJobId && doneJobIds.has(item.renderJobId)) ||
+          (item.title && doneTitles.has(item.title.trim().toLowerCase())))
+      ) {
+        return { ...item, status: 'done' as PlannedJobStatus };
+      }
+      return item;
+    });
+  }, [items, doneJobIds, doneTitles]);
 
   const itemKey = (item: PlannedJobRecord) => `${item.brandId}::${item.id}`;
+  const isExecuted = (item: PlannedJobRecord) =>
+    item.status === 'dispatched' || item.status === 'done';
 
   const dispatchSingleItem = async (item: PlannedJobRecord) => {
     if (!user?.uid) return;
-    const assets = item.manifestAssets || [];
+    const brandObj = brands.find(
+      (b) => b.id === item.brandId || b.brandKey === item.brandId
+    );
+    const favoriteAssets = brandObj?.favoriteAssets || [];
+
+    // Resolve TODAS as mídias privadas da marca + áudios/SFX favoritos (favoriteAudioIds) via API
+    let favoriteAudios: Array<{
+      rawId: string;
+      cleanId: string;
+      filename: string;
+      category: string;
+      role: 'bgm' | 'whoosh' | 'pop' | 'click' | 'camera' | 'money' | 'notification' | 'paper' | 'confirm' | 'swipe' | 'maximize';
+      storageUrl: string;
+      localPath: string;
+      recommendedVolume: number;
+    }> = [];
+    let apiManifestAssets: Array<{
+      name: string;
+      storageUrl: string;
+      localPath: string;
+      required: boolean;
+    }> = [];
+
+    try {
+      const res = await fetch(
+        `/api/studio/brands/${encodeURIComponent(item.brandId)}/favorites?uid=${encodeURIComponent(user.uid)}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.favoriteAudios)) {
+          favoriteAudios = data.favoriteAudios;
+        }
+        if (Array.isArray(data?.manifestAssets)) {
+          apiManifestAssets = data.manifestAssets;
+        }
+      }
+    } catch (err) {
+      console.warn('[dispatchSingleItem] Erro ao resolver assets/favoritos da marca:', err);
+    }
+
+    // Mídias privadas da marca (TODAS) + ativos favoritados + áudios/SFX favoritos
+    const favManifest = favoriteAssets
+      .filter((f) => f.url && /^https?:\/\//i.test(f.url))
+      .map((f) => ({
+        name: f.filename,
+        storageUrl: f.url!,
+        localPath: f.relative_path || `brands/${item.brandId}/assets/${f.filename}`,
+        required: true,
+      }));
+
+    const seenPaths = new Set<string>();
+    const mergedAssets = [...apiManifestAssets, ...favManifest].filter((a) => {
+      if (seenPaths.has(a.localPath)) return false;
+      seenPaths.add(a.localPath);
+      return true;
+    });
+
     const { id: jobId, jobToken } = await createRenderJob({
       uid: user.uid,
       planId: item.id,
@@ -117,8 +232,9 @@ export default function PlanningPage() {
       brandId: item.brandId,
       styleId: item.styleId,
       title: item.title,
+      executionMode,
       priority: item.priority,
-      manifestAssets: assets,
+      manifestAssets: mergedAssets,
     });
 
     const promptText = buildLocalExecutionPrompt({
@@ -129,17 +245,14 @@ export default function PlanningPage() {
       styleId: item.styleId,
       projectId: `plan_${item.id}`,
       title: item.title,
-      briefing: item.generatedPrompt || item.idea,
-      manifestAssets: assets,
+      briefing: item.idea,
+      plan: item,
+      brand: brandObj,
+      executionMode,
+      manifestAssets: mergedAssets,
+      favoriteAssets,
+      favoriteAudios,
       preflight: item.preflight,
-    });
-
-    const dispatchJson = buildSecureDispatchJson({
-      uid: user.uid,
-      brandId: item.brandId,
-      jobId,
-      planId: item.id,
-      jobToken,
     });
 
     await updateJobPromptText(user.uid, item.brandId, jobId, promptText);
@@ -153,22 +266,41 @@ export default function PlanningPage() {
       },
       item.sourceCollection
     );
-    setLastDispatchJson((prev) => prev || dispatchJson);
   };
 
   const displayedItems = useMemo(() => {
-    if (selectedBrandFilter === 'ALL') return items;
-    return items.filter(
-      (i) => i.brandId.toLowerCase() === selectedBrandFilter.toLowerCase()
-    );
-  }, [items, selectedBrandFilter]);
+    return resolvedItems.filter((item) => {
+      if (
+        selectedBrandFilter !== 'ALL' &&
+        item.brandId.toLowerCase() !== selectedBrandFilter.toLowerCase()
+      ) {
+        return false;
+      }
+      if (statusFilter === 'PENDING') {
+        return item.status === 'draft' || item.status === 'ready';
+      }
+      if (statusFilter === 'DISPATCHED') {
+        return item.status === 'dispatched';
+      }
+      if (statusFilter === 'DONE') {
+        return item.status === 'done';
+      }
+      return true;
+    });
+  }, [resolvedItems, selectedBrandFilter, statusFilter]);
+
+  const selectableItems = useMemo(
+    () => displayedItems.filter((i) => !isExecuted(i)),
+    [displayedItems]
+  );
 
   const selectedItemsList = useMemo(
-    () => displayedItems.filter((i) => selectedIds.has(itemKey(i))),
-    [displayedItems, selectedIds]
+    () => selectableItems.filter((i) => selectedIds.has(itemKey(i))),
+    [selectableItems, selectedIds]
   );
 
   const toggleSelect = (item: PlannedJobRecord) => {
+    if (isExecuted(item)) return;
     const key = itemKey(item);
     setSelectedIds((prev) => {
       const next = new Set(prev);
@@ -179,30 +311,25 @@ export default function PlanningPage() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedItemsList.length === displayedItems.length && displayedItems.length > 0) {
+    if (
+      selectableItems.length > 0 &&
+      selectedItemsList.length === selectableItems.length
+    ) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(displayedItems.map(itemKey)));
+      setSelectedIds(new Set(selectableItems.map(itemKey)));
     }
   };
 
   const handleBulkStartJobs = async () => {
     if (!user?.uid || selectedItemsList.length === 0) return;
     setBulkBusy(true);
-    setLastDispatchJson(null);
     try {
-      const ordered = [...selectedItemsList].sort((a, b) => {
-        const aTime = a.scheduledFor ? Date.parse(a.scheduledFor.replace(' ', 'T')) : Number.MAX_SAFE_INTEGER;
-        const bTime = b.scheduledFor ? Date.parse(b.scheduledFor.replace(' ', 'T')) : Number.MAX_SAFE_INTEGER;
-        if (aTime !== bTime) return aTime - bTime;
-        return (a.order ?? 999) - (b.order ?? 999);
-      });
-      for (const item of ordered) {
-        if (item.status === 'draft' || item.status === 'ready') {
-          await dispatchSingleItem(item);
-        }
+      for (const item of selectedItemsList) {
+        await dispatchSingleItem(item);
       }
       setSelectedIds(new Set());
+      router.push('/engine');
     } finally {
       setBulkBusy(false);
     }
@@ -224,6 +351,7 @@ export default function PlanningPage() {
         }
       }
       setSelectedIds(new Set());
+      router.push('/engine');
     } finally {
       setBulkBusy(false);
     }
@@ -237,6 +365,7 @@ export default function PlanningPage() {
         await deletePlannedJob(user.uid, item.brandId, item.id, item.sourceCollection);
       }
       setSelectedIds(new Set());
+      router.push('/engine');
     } finally {
       setBulkBusy(false);
     }
@@ -260,7 +389,7 @@ export default function PlanningPage() {
   };
 
   const allSelected =
-    displayedItems.length > 0 && selectedItemsList.length === displayedItems.length;
+    selectableItems.length > 0 && selectedItemsList.length === selectableItems.length;
 
   return (
     <div className="p-6 md:p-10 max-w-6xl mx-auto space-y-6">
@@ -276,138 +405,140 @@ export default function PlanningPage() {
           </p>
         </div>
 
-        <button
-          onClick={() => setShowGuide(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 border border-slate-700 transition-colors shrink-0"
-        >
-          <BookOpen className="w-4 h-4 text-cyan-400" />
-          Guia de Execução
-        </button>
-      </div>
-
-      {lastDispatchJson && (
-        <div className="rounded-2xl border border-emerald-500/35 bg-emerald-950/20 p-4 space-y-3">
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
-              <ShieldCheck className="w-4 h-4" />
-              Comando JSON Autenticado (Fila Pronta para a IA)
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(lastDispatchJson);
-                  setCopiedDispatch(true);
-                  setTimeout(() => setCopiedDispatch(false), 2000);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 text-xs font-bold border border-emerald-500/40"
-              >
-                {copiedDispatch ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedDispatch ? 'Copiado!' : 'Copiar JSON'}
-              </button>
-              <button
-                onClick={() => setLastDispatchJson(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-          <pre className="text-[11px] font-mono text-emerald-100/90 bg-black/50 border border-slate-800 rounded-xl p-3 overflow-x-auto">
-            {lastDispatchJson}
-          </pre>
-        </div>
-      )}
-
-      {/* Filtro por Marca */}
-      {brands.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => setSelectedBrandFilter('ALL')}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all ${
-              selectedBrandFilter === 'ALL'
-                ? 'bg-slate-800 text-white border-cyan-500/50'
-                : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-white'
+        <div className="flex items-center gap-3 shrink-0">
+          {/* Switch Minimalista Turbo / Manual com ícones vetoriais (habilitado apenas com seleção) */}
+          <div
+            className={`inline-flex items-center p-1 rounded-xl bg-[#0b101d] border border-slate-800 transition-opacity ${
+              selectedItemsList.length === 0 || bulkBusy ? 'opacity-45' : ''
             }`}
           >
-            Todas ({items.length})
+            <button
+              type="button"
+              disabled={selectedItemsList.length === 0 || bulkBusy}
+              onClick={() => setExecutionMode('turbo')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:cursor-not-allowed ${
+                executionMode === 'turbo'
+                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+            >
+              <Zap className="w-3.5 h-3.5" />
+              Turbo
+            </button>
+            <button
+              type="button"
+              disabled={selectedItemsList.length === 0 || bulkBusy}
+              onClick={() => setExecutionMode('manual')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:cursor-not-allowed ${
+                executionMode === 'manual'
+                  ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
+                  : 'text-slate-400 hover:text-white border border-transparent'
+              }`}
+            >
+              <Sliders className="w-3.5 h-3.5" />
+              Manual
+            </button>
+          </div>
+
+          <button
+            onClick={handleBulkStartJobs}
+            disabled={selectedItemsList.length === 0 || bulkBusy}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 disabled:opacity-40 text-white text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
+          >
+            {bulkBusy ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Send className="w-4 h-4" />
+            )}
+            Iniciar Trabalho
           </button>
-          {brands.map((b) => {
-            const key = b.brandKey || b.id;
-            return (
-              <button
-                key={b.id}
-                onClick={() => setSelectedBrandFilter(key)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-all flex items-center gap-2 ${
-                  selectedBrandFilter === key
-                    ? 'bg-slate-800 text-white border-cyan-500/50'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-white'
-                }`}
-              >
-                <span
-                  className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: b.accentColor || '#1C75BC' }}
-                />
-                {b.name}
-              </button>
-            );
-          })}
         </div>
-      )}
+      </div>
 
-      {/* Container de Seleção em Massa & Ações */}
-      {displayedItems.length > 0 && (
-        <div className="p-3.5 rounded-2xl bg-[#0b101d] border border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={toggleSelectAll}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 transition-colors"
-            >
-              {allSelected ? (
-                <CheckSquare className="w-4 h-4 text-cyan-400" />
-              ) : (
-                <Square className="w-4 h-4 text-slate-500" />
-              )}
-              {allSelected ? 'Desmarcar Todos' : 'Selecionar Todos'}
-            </button>
-            <span className="text-xs text-slate-400">
-              <strong className="text-white">{selectedItemsList.length}</strong> selecionado(s)
-            </span>
-          </div>
+      {/* Container de Seleção em Massa, Filtros & Ações */}
+      <div className="p-3.5 rounded-2xl bg-[#0b101d] border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            onClick={toggleSelectAll}
+            disabled={selectableItems.length === 0}
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-xs font-bold text-slate-200 transition-colors"
+          >
+            {allSelected ? (
+              <CheckSquare className="w-4 h-4 text-cyan-400" />
+            ) : (
+              <Square className="w-4 h-4 text-slate-500" />
+            )}
+            {allSelected ? 'Desmarcar Todos' : 'Selecionar Todos'}
+          </button>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              onClick={handleBulkMarkReady}
-              disabled={selectedItemsList.length === 0 || bulkBusy}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-cyan-300 transition-colors"
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Marcar Prontos
-            </button>
+          {/* Seletor de Marca */}
+          <Select
+            size="sm"
+            value={selectedBrandFilter}
+            onChange={(val) => {
+              setSelectedBrandFilter(val);
+              setSelectedIds(new Set());
+            }}
+            options={[
+              { value: 'ALL', label: 'Todas as Marcas' },
+              ...brands.map((b) => ({
+                value: b.brandKey || b.id,
+                label: b.name,
+              })),
+            ]}
+            className="min-w-[155px]"
+          />
 
-            <button
-              onClick={handleBulkDelete}
-              disabled={selectedItemsList.length === 0 || bulkBusy}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 disabled:opacity-40 text-xs font-semibold text-rose-300 border border-rose-500/30 transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              Excluir
-            </button>
+          {/* Seletor de Filtro de Status */}
+          <Select
+            size="sm"
+            value={statusFilter}
+            onChange={(val) => {
+              setStatusFilter(val as typeof statusFilter);
+              setSelectedIds(new Set());
+            }}
+            options={[
+              { value: 'PENDING', label: 'Não Executados' },
+              { value: 'DISPATCHED', label: 'Na Fila / Em Produção' },
+              { value: 'DONE', label: 'Concluídos' },
+              { value: 'ALL', label: 'Todos os Status' },
+            ]}
+            className="min-w-[175px]"
+          />
 
-            <button
-              onClick={handleBulkStartJobs}
-              disabled={selectedItemsList.length === 0 || bulkBusy}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 disabled:opacity-40 text-white text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
-            >
-              {bulkBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Send className="w-4 h-4" />
-              )}
-              Iniciar Trabalho
-            </button>
-          </div>
+          <span className="text-xs text-slate-400 pl-1">
+            <strong className="text-white">{selectedItemsList.length}</strong> selecionado(s)
+          </span>
         </div>
-      )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={handleBulkMarkReady}
+            disabled={selectedItemsList.length === 0 || bulkBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-cyan-300 transition-colors"
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            Marcar Prontos
+          </button>
+
+          <button
+            onClick={handleBulkDelete}
+            disabled={selectedItemsList.length === 0 || bulkBusy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 disabled:opacity-40 text-xs font-semibold text-rose-300 border border-rose-500/30 transition-colors"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Excluir
+          </button>
+
+          <button
+            onClick={() => setShowGuide(true)}
+            title="Guia de Execução"
+            className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 transition-colors"
+          >
+            <BookOpen className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
       {/* Lista da Fila de Planejamento */}
       {loading ? (
@@ -417,17 +548,22 @@ export default function PlanningPage() {
         </div>
       ) : displayedItems.length === 0 ? (
         <div className="p-12 rounded-2xl bg-[#0b101d] border border-slate-800 text-center text-xs text-slate-500">
-          Nenhum planejamento encontrado para suas marcas.
+          Nenhum planejamento encontrado para os filtros selecionados.
         </div>
       ) : (
         <div className="space-y-3">
           {displayedItems.map((item, idx) => {
-            const isChecked = selectedIds.has(itemKey(item));
+            const disabled = isExecuted(item);
+            const isChecked = !disabled && selectedIds.has(itemKey(item));
+            const statusMeta = STATUS_META[item.status] || STATUS_META.ready;
+
             return (
               <div
                 key={`${item.brandId}_${item.id}`}
                 className={`p-4 rounded-2xl border transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                  isChecked
+                  disabled
+                    ? 'bg-[#080c16] border-slate-800/60 opacity-75'
+                    : isChecked
                     ? 'bg-indigo-950/30 border-cyan-500/50'
                     : 'bg-[#0b101d] border-slate-800 hover:border-slate-700'
                 }`}
@@ -435,8 +571,17 @@ export default function PlanningPage() {
                 <div className="flex items-start gap-3 min-w-0 flex-1">
                   <button
                     onClick={() => toggleSelect(item)}
-                    className="mt-0.5 text-slate-400 hover:text-cyan-400 shrink-0"
-                    title="Selecionar planejamento"
+                    disabled={disabled}
+                    className={`mt-0.5 shrink-0 ${
+                      disabled
+                        ? 'text-slate-700 cursor-not-allowed'
+                        : 'text-slate-400 hover:text-cyan-400'
+                    }`}
+                    title={
+                      disabled
+                        ? 'Planejamento já executado não pode ser selecionado'
+                        : 'Selecionar planejamento'
+                    }
                   >
                     {isChecked ? (
                       <CheckSquare className="w-5 h-5 text-cyan-400" />
@@ -455,11 +600,9 @@ export default function PlanningPage() {
                         {item.title}
                       </h3>
                       <span
-                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                          STATUS_STYLE[item.status]
-                        }`}
+                        className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${statusMeta.badgeClass}`}
                       >
-                        {item.status}
+                        {statusMeta.label}
                       </span>
                     </div>
                     {item.idea && (
@@ -479,12 +622,6 @@ export default function PlanningPage() {
                     <Eye className="w-3.5 h-3.5 text-cyan-400" />
                     Detalhes
                   </button>
-                  {item.status === 'dispatched' && (
-                    <span className="inline-flex items-center gap-1 text-xs text-indigo-300 px-2">
-                      <Clock className="w-3.5 h-3.5" />
-                      Na Fila
-                    </span>
-                  )}
                   {user?.uid && (
                     <button
                       onClick={() =>
@@ -528,8 +665,8 @@ export default function PlanningPage() {
                 </h3>
                 <ul className="list-disc list-inside space-y-1 text-slate-300">
                   <li>Clique em um card (ou em <strong>Detalhes</strong>) para conferir todo o roteiro e campos gerados.</li>
-                  <li>Use as caixas de seleção para marcar um ou vários planejamentos.</li>
-                  <li>Clique em <strong>Iniciar Trabalho</strong> na barra de ações em massa para transformar os itens selecionados em trabalhos na fila do motor.</li>
+                  <li>Use as caixas de seleção para marcar um ou vários planejamentos ainda não executados.</li>
+                  <li>Clique em <strong>Iniciar Trabalho</strong> na barra de ações em massa para transformar os itens selecionados em trabalhos na fila.</li>
                 </ul>
               </div>
 
@@ -541,7 +678,7 @@ export default function PlanningPage() {
                 <ul className="list-disc list-inside space-y-1 text-slate-300">
                   <li>Puxa o próximo trabalho enfileirado com seu prompt completo e bloco <code>[MANIFEST / ASSETS NECESSÁRIOS]</code>.</li>
                   <li>Baixa apenas os arquivos necessários do Storage para <code>c:\Users\Vaio\Desktop\Motions</code>.</li>
-                  <li>Executa TTS, compilação e renderização local (HyperFrames / Remotion / FFmpeg), enviando logs ao vivo para <strong>Motor & Logs (Live)</strong>.</li>
+                  <li>Executa TTS, compilação e renderização local, enviando logs ao vivo para <strong>Trabalhos</strong>.</li>
                   <li>Ao concluir e salvar o MP4 final, busca automaticamente o próximo trabalho da fila.</li>
                 </ul>
               </div>
@@ -566,10 +703,10 @@ export default function PlanningPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
                     className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                      STATUS_STYLE[selectedItem.status]
+                      (STATUS_META[selectedItem.status] || STATUS_META.ready).badgeClass
                     }`}
                   >
-                    {selectedItem.status}
+                    {(STATUS_META[selectedItem.status] || STATUS_META.ready).label}
                   </span>
                   <span className="text-[11px] font-semibold text-cyan-400">
                     {selectedItem.brandId}
@@ -593,31 +730,6 @@ export default function PlanningPage() {
 
             {/* Corpo Amigável */}
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
-              {/* Resumo / Ideia */}
-              {selectedItem.idea && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Ideia & Briefing
-                  </h3>
-                  <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
-                    {selectedItem.idea}
-                  </p>
-                </div>
-              )}
-
-              {/* Prompt / Roteiro Estruturado */}
-              {selectedItem.generatedPrompt && selectedItem.generatedPrompt !== selectedItem.idea && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
-                    Roteiro / Prompt Estruturado
-                  </h3>
-                  <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
-                    {selectedItem.generatedPrompt}
-                  </p>
-                </div>
-              )}
-
               {/* Agendamento & Entrega */}
               {(selectedItem.scheduledFor || selectedItem.outputFilename) && (
                 <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -705,7 +817,12 @@ export default function PlanningPage() {
                     {selectedItem.production_config.pace && (
                       <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
                         <span className="text-slate-500 block text-[10px] uppercase">Ritmo</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.production_config.pace}</span>
+                        <span className="text-cyan-300 font-semibold">
+                          {selectedItem.production_config.pace === 'dynamic_1s_microcuts' ||
+                          !selectedItem.production_config.pace
+                            ? '1.0s Micro-cuts'
+                            : selectedItem.production_config.pace}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -742,6 +859,39 @@ export default function PlanningPage() {
                             Legenda: {beat.caption}
                           </p>
                         )}
+                        {Array.isArray(beat.micro_scenes_1s) && beat.micro_scenes_1s.length > 0 && (
+                          <div className="pt-2 mt-2 border-t border-slate-800/80 space-y-1.5">
+                            {beat.micro_scenes_1s.map((ms, msIdx) => (
+                              <div
+                                key={msIdx}
+                                className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/70 space-y-1"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-bold">
+                                      +{ms.offsetSec.toFixed(1)}s
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 font-mono text-[10px] font-bold inline-flex items-center gap-1">
+                                      <Volume2 className="w-2.5 h-2.5" />
+                                      {ms.sfxRole}
+                                    </span>
+                                    <span className="text-[10px] font-mono text-slate-500">
+                                      {ms.motion_fx} • {ms.transition}
+                                    </span>
+                                  </div>
+                                  {ms.on_screen_label && (
+                                    <span className="text-[10px] font-bold text-emerald-300">
+                                      &ldquo;{ms.on_screen_label}&rdquo;
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-slate-300 leading-snug">
+                                  {ms.visual_intent}
+                                </p>
+                              </div>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -771,7 +921,32 @@ export default function PlanningPage() {
                 </div>
               )}
 
-              {/* Atributos & Metadados Amigáveis */}
+              {/* Resumo / Ideia */}
+              {selectedItem.idea && (
+                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    Ideia & Briefing
+                  </h3>
+                  <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
+                    {selectedItem.idea}
+                  </p>
+                </div>
+              )}
+
+              {/* Prompt / Roteiro Estruturado */}
+              {selectedItem.generatedPrompt && selectedItem.generatedPrompt !== selectedItem.idea && (
+                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                    Roteiro / Prompt Estruturado
+                  </h3>
+                  <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
+                    {selectedItem.generatedPrompt}
+                  </p>
+                </div>
+              )}
+
+              {/* Configurações Gerais */}
               <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5" />
@@ -786,62 +961,6 @@ export default function PlanningPage() {
                     <span className="text-slate-500 block text-[10px] uppercase">Marca</span>
                     <span className="text-slate-200 font-semibold">{selectedItem.brandId}</span>
                   </div>
-                  {selectedItem.rawDoc &&
-                    Object.entries(selectedItem.rawDoc)
-                      .filter(
-                        ([k, v]) =>
-                          ![
-                            'title',
-                            'name',
-                            'idea',
-                            'briefing',
-                            'description',
-                            'prompt',
-                            'generatedPrompt',
-                            'promptText',
-                            'status',
-                            'brandId',
-                            'brand_id',
-                            'styleId',
-                            'style_id',
-                            'priority',
-                            'uid',
-                            'userId',
-                            'order',
-                            'renderJobId',
-                            'sourceCollection',
-                            'scheduledFor',
-                            'outputFilename',
-                            'strategy',
-                            'production_config',
-                            'preflight',
-                            'manifestAssets',
-                            'vault_refs',
-                            'beats',
-                            'createdAt',
-                            'updatedAt',
-                            'created_at',
-                            'updated_at',
-                          ].includes(k) &&
-                          v !== null &&
-                          v !== undefined &&
-                          v !== ''
-                      )
-                      .map(([k, v]) => (
-                        <div
-                          key={k}
-                          className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80 sm:col-span-2"
-                        >
-                          <span className="text-slate-500 block text-[10px] uppercase">
-                            {k.replace(/_/g, ' ')}
-                          </span>
-                          <span className="text-slate-200 text-xs break-words whitespace-pre-wrap">
-                            {typeof v === 'object'
-                              ? serializeDocForView(v as Record<string, unknown>)
-                              : String(v)}
-                          </span>
-                        </div>
-                      ))}
                 </div>
               </div>
             </div>
@@ -856,11 +975,12 @@ export default function PlanningPage() {
                 Editar Plano
               </button>
 
-              {(selectedItem.status === 'ready' || selectedItem.status === 'draft') && (
+              {!isExecuted(selectedItem) && (
                 <button
                   onClick={async () => {
                     await dispatchSingleItem(selectedItem);
                     setSelectedItem(null);
+                    router.push('/engine');
                   }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
                 >

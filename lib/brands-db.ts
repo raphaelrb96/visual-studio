@@ -10,18 +10,57 @@ import {
 import { db } from '@/app/lib/firebase';
 import type { BrandKit } from '@/lib/brands-catalog';
 
+export interface BrandFavoriteAsset {
+  id: string;
+  scope: 'brand' | 'global';
+  fileType: 'image' | 'video' | 'music' | 'sfx' | '3d' | 'code';
+  filename: string;
+  groupLabel: string;
+  usageDescription: string;
+  storage_path?: string;
+  relative_path?: string;
+  url?: string;
+}
+
+export interface ResolvedFavoriteAudio {
+  rawId: string;
+  cleanId: string;
+  filename: string;
+  category: string;
+  role:
+    | 'bgm'
+    | 'whoosh'
+    | 'pop'
+    | 'click'
+    | 'camera'
+    | 'money'
+    | 'notification'
+    | 'paper'
+    | 'confirm'
+    | 'swipe'
+    | 'maximize';
+  storageUrl: string;
+  localPath: string;
+  recommendedVolume: number;
+}
+
 export interface UserBrandKit extends Partial<BrandKit> {
   id: string;
   brandKey?: string;
   name: string;
   dirPath?: string;
   accentColor?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+  palette?: Record<string, string>;
   segment?: string;
   tagline?: string;
   defaultVoice?: string;
   defaultFormat?: string;
   defaultFps?: number;
   ttsPronunciation?: string;
+  favoriteAudioIds?: string[];
+  favoriteAssets?: BrandFavoriteAsset[];
   uid?: string;
   createdAt?: unknown;
   updatedAt?: unknown;

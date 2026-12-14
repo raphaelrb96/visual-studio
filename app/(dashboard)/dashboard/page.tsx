@@ -24,6 +24,7 @@ import {
   listPromptProjects,
 } from '@/app/lib/videoturbo-db';
 import { subscribeUserBrands } from '@/lib/brands-db';
+import Workflow3DMap from '@/components/studio/Workflow3DMap';
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -108,6 +109,9 @@ export default function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Mapa Visual 3D das 10 Etapas */}
+      <Workflow3DMap />
 
       {/* KPIs Reais */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">

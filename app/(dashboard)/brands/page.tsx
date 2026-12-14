@@ -308,6 +308,12 @@ export default function BrandsPage() {
                         <span className="truncate">{brand.website}</span>
                       </div>
                     )}
+                    <div className="flex items-center gap-2 text-amber-300">
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        {brand.favoriteAudioIds?.length || 0} áudio(s)/SFX favorito(s)
+                      </span>
+                    </div>
                   </div>
                 </div>
 

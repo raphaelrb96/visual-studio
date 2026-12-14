@@ -60,3 +60,20 @@ Categorias atuais: `model-3d`, `audios` (trilhas) e `sons` (SFX).
 - Endpoint: `POST /api/studio/jobs/{jobId}/telemetry`
 - Payload obrigatório de roteamento: `{ uid, brandId, jobToken, status, progress, step, level, message, command, frame, totalFrames, outputUrl }`
 - Ao receber `status: "done"` com `outputUrl`, o endpoint também registra automaticamente o vídeo em `users/{uid}/brands/{brandId}/videos/{jobId}`.
+
+---
+
+## 5. Regras de Favoritos por Marca & Geração de Prompts
+- **Armazenamento dos Favoritos**:
+  - Salvos em `users/{uid}/brands/{brandId}.favoriteAssets[]` (array de `BrandFavoriteAsset` contendo `id`, `scope`, `fileType`, `filename`, `groupLabel`, `usageDescription`, `storage_path`, `relative_path`, `url`).
+  - Aplicável a **todos os tipos** (`image`, `video`, `music`, `sfx`, `3d`, `code`), tanto de `users/{uid}/brands/{brandId}/assets` quanto de `assets/{categoria}/items`.
+- **Prioridade na UI**:
+  - Itens favoritados aparecem sempre **no topo** de qualquer consulta/aba na Biblioteca de Mídia.
+- **Regra Estrita de Envio no Prompt (Privadas vs Globais)**:
+  - **Mídias Privadas/Exclusivas da Marca (`users/{uid}/brands/{brandId}/assets`)**: **SEMPRE enviar TODAS** no manifest do prompt com Signed URLs e caminhos relativos, para a IA decidir os melhores visuais exclusivos da marca em cada cena.
+  - **Mídias Globais (`assets/...` / `global_audio_assets`)**: **NUNCA** enviar URLs de mídias globais que **não** estejam marcadas como favoritas na marca (`favoriteAssets` globais + `favoriteAudioIds`).
+  - Todos os áudios/SFX favoritados são enviados com **descrição semântica detalhada de quando usar** (ex.: `camera`, `money`, `click`, `whoosh`, `pop`, `bgm`).
+- **Diretrizes de Roteiro & Sound Design no Prompt**:
+  - O motor de IA deve iniciar **remodelando e fazendo upgrade da narrativa**, encaixando marcações explícitas de efeitos sonoros e visuais.
+  - Aplicar **2 a 4 efeitos sonoros (SFX) por cena**, além de manter **trilha sonora contínua** (revezando apenas ao mudar o contexto narrativo).
+  - Buscar referências visuais e B-rolls em fontes públicas externas sempre que necessário.

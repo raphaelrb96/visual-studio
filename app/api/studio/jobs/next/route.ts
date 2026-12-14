@@ -1,5 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
+import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
+import {
+  resolveBrandFavoriteAudios,
+  signStoragePath,
+} from '@/lib/server/favorite-audio-resolver';
+import type { BrandFavoriteAsset, UserBrandKit } from '@/lib/brands-db';
+import type { PlannedJobRecord } from '@/lib/planning-db';
+import type { JobManifestAsset } from '@/types/job-queue';
 
 const PRIORITY_WEIGHT: Record<string, number> = {
   high: 0,
@@ -9,7 +17,8 @@ const PRIORITY_WEIGHT: Record<string, number> = {
 
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
+    const reqUrl = new URL(req.url);
+    const { searchParams } = reqUrl;
     const uid = searchParams.get('uid');
     const brandIdFilter = searchParams.get('brandId');
     const jobIdFilter = searchParams.get('jobId');
@@ -36,6 +45,9 @@ export async function GET(req: NextRequest) {
       .collection('brands')
       .get();
 
+    const brandDataMap = new Map<string, Record<string, unknown>>();
+    brandsSnap.docs.forEach((d) => brandDataMap.set(d.id, d.data() || {}));
+
     const brandIds = brandIdFilter
       ? [brandIdFilter]
       : brandsSnap.docs.map((d) => d.id);
@@ -45,12 +57,14 @@ export async function GET(req: NextRequest) {
       id: string;
       brandId: string;
       planId: string | null;
+      styleId: string;
       title: string;
       priority: string;
+      executionMode: 'turbo' | 'manual';
       jobToken: string;
       scheduledFor: string | null;
       promptText: string;
-      manifestAssets: unknown[];
+      manifestAssets: JobManifestAsset[];
       createdAtMs: number;
     }> = [];
 
@@ -90,12 +104,16 @@ export async function GET(req: NextRequest) {
           id: doc.id,
           brandId: bId,
           planId: data.planId ? String(data.planId) : null,
+          styleId: String(data.styleId || 'automatico'),
           title: String(data.title || doc.id),
           priority: String(data.priority || 'normal'),
+          executionMode: data.executionMode === 'manual' ? 'manual' : 'turbo',
           jobToken: String(data.jobToken || ''),
           scheduledFor: data.scheduledFor ? String(data.scheduledFor) : null,
           promptText: String(data.promptText || ''),
-          manifestAssets: Array.isArray(data.manifestAssets) ? data.manifestAssets : [],
+          manifestAssets: Array.isArray(data.manifestAssets)
+            ? (data.manifestAssets as JobManifestAsset[])
+            : [],
           createdAtMs,
         });
       }
@@ -103,8 +121,8 @@ export async function GET(req: NextRequest) {
 
     if (!tokenAuthorized) {
       return NextResponse.json(
-        { error: 'Token inválido ou não autorizado para este usuário/marca' },
-        { status: 401 }
+        { error: 'jobToken inválido ou não autorizado para este uid' },
+        { status: 403 }
       );
     }
 
@@ -116,11 +134,143 @@ export async function GET(req: NextRequest) {
       });
 
       const next = queuedJobs[0];
+
+      // Geração de prompt em tempo de execução com os favoritos atuais da marca (favoriteAssets + favoriteAudioIds)
+      const brandDoc = brandDataMap.get(next.brandId) || {};
+      const favoriteAssets = Array.isArray(brandDoc.favoriteAssets)
+        ? (brandDoc.favoriteAssets as BrandFavoriteAsset[])
+        : [];
+      const favoriteAudioIds = Array.isArray(brandDoc.favoriteAudioIds)
+        ? (brandDoc.favoriteAudioIds as string[])
+        : [];
+      const favoriteAudios = await resolveBrandFavoriteAudios(
+        uid,
+        next.brandId,
+        favoriteAudioIds
+      );
+      const favoriteIdsSet = new Set([
+        ...favoriteAssets.map((f) => f.id),
+        ...favoriteAudios.map((a) => a.filename),
+      ]);
+
+      let briefing = next.promptText;
+      let loadedPlan: PlannedJobRecord | undefined;
+      let preflight:
+        | { required_cli?: string[]; required_npm?: string[]; bootstrap_command?: string }
+        | undefined;
+
+      if (next.planId) {
+        const planSnap = await adminDb
+          .collection('users')
+          .doc(uid)
+          .collection('brands')
+          .doc(next.brandId)
+          .collection('plans')
+          .doc(next.planId)
+          .get();
+        if (planSnap.exists) {
+          const planData = planSnap.data() || {};
+          loadedPlan = {
+            ...(planData as Omit<PlannedJobRecord, 'id' | 'uid'>),
+            id: planSnap.id,
+            uid,
+            brandId: next.brandId,
+          };
+          briefing = String(
+            planData.generatedPrompt || planData.idea || next.promptText || ''
+          );
+          if (planData.preflight) {
+            preflight = planData.preflight;
+          }
+        }
+      }
+
+      const favManifest: JobManifestAsset[] = favoriteAssets
+        .filter((f) => f.url && /^https?:\/\//i.test(f.url))
+        .map((f) => ({
+          name: f.filename,
+          storageUrl: f.url!,
+          localPath: f.relative_path || `brands/${next.brandId}/assets/${f.filename}`,
+          required: true,
+        }));
+
+      const favAudioManifest: JobManifestAsset[] = favoriteAudios.map((a) => ({
+        name: a.filename,
+        storageUrl: a.storageUrl,
+        localPath: a.localPath,
+        required: true,
+      }));
+
+      // Todas as mídias privadas da marca (sempre enviadas)
+      const brandAssetsSnap = await adminDb
+        .collection('users')
+        .doc(uid)
+        .collection('brands')
+        .doc(next.brandId)
+        .collection('assets')
+        .get();
+
+      const privateBrandManifest: JobManifestAsset[] = (
+        await Promise.all(
+          brandAssetsSnap.docs.map(async (d) => {
+            const data = d.data() || {};
+            const filename = String(data.filename || d.id);
+            const rawUrl = String(data.url || data.gs_url || data.storage_path || '');
+            const signedUrl = await signStoragePath(rawUrl);
+            if (!signedUrl) return null;
+            return {
+              name: filename,
+              storageUrl: signedUrl,
+              localPath: String(
+                data.relative_path || `brands/${next.brandId}/assets/${filename}`
+              ),
+              required: true,
+            };
+          })
+        )
+      ).filter((x): x is JobManifestAsset => Boolean(x));
+
+      const jobManifest = next.manifestAssets.filter(
+        (m) => !m.storageUrl.includes('/global/') || favoriteIdsSet.has(m.name)
+      );
+      const seenLocal = new Set(jobManifest.map((m) => m.localPath));
+      const mergedAssets = [...jobManifest];
+      for (const item of [...privateBrandManifest, ...favManifest, ...favAudioManifest]) {
+        if (!seenLocal.has(item.localPath)) {
+          seenLocal.add(item.localPath);
+          mergedAssets.push(item);
+        }
+      }
+
+      const runtimePrompt = buildLocalExecutionPrompt({
+        jobId: next.id,
+        jobToken: next.jobToken,
+        uid,
+        brandId: next.brandId,
+        styleId: next.styleId,
+        projectId: next.planId ? `plan_${next.planId}` : `job_${next.id}`,
+        title: next.title,
+        briefing,
+        plan: loadedPlan,
+        brand: { ...(brandDoc as Omit<UserBrandKit, 'id'>), id: next.brandId },
+        executionMode: next.executionMode,
+        manifestAssets: mergedAssets,
+        favoriteAssets,
+        favoriteAudios,
+        preflight,
+        appUrl: reqUrl.origin,
+      });
+
       return NextResponse.json({
         hasNext: true,
         source: 'jobs',
         remainingInQueue: queuedJobs.length,
-        job: next,
+        job: {
+          ...next,
+          manifestAssets: mergedAssets,
+          favoriteAudios,
+          promptText: runtimePrompt,
+        },
       });
     }
 
