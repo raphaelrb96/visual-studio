@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   Sparkles,
   Sliders,
@@ -21,6 +21,9 @@ import {
   CheckCircle2,
   Package,
   Save,
+  Send,
+  Layers,
+  Paperclip,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { savePromptProject } from '@/app/lib/videoturbo-db';
@@ -31,6 +34,19 @@ import {
 } from '@/lib/effect-presets';
 import { BrandKit } from '@/lib/brands-catalog';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
+import {
+  createPlannedJob,
+  getPlannedJobById,
+  PlanBeat,
+  PlannedJobRecord,
+  PlanPreflight,
+  PlanStrategy,
+  updatePlannedJob,
+} from '@/lib/planning-db';
+import BrandVaultPlanPanel from '@/components/studio/BrandVaultPlanPanel';
+import { createRenderJob, updateJobPromptText } from '@/lib/job-queue-db';
+import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
+import type { JobManifestAsset } from '@/types/job-queue';
 
 const SKILL_PILLS = [
   '/motion-style-replicator',
@@ -69,9 +85,12 @@ type AccordionKey =
   | 'delivery';
 
 export default function PromptGeneratorPage() {
+  const router = useRouter();
+  const params = useParams<{ planId?: string }>();
+  const activePlanId = params?.planId;
   const searchParams = useSearchParams();
   const urlStyle = searchParams.get('style');
-  const urlBrand = searchParams.get('brand');
+  const urlBrand = searchParams.get('brand') || searchParams.get('brandId');
 
   const [styles, setStyles] = useState<RegistryStyleEntry[]>([]);
   const [loadingStyles, setLoadingStyles] = useState(true);
@@ -149,6 +168,215 @@ export default function PromptGeneratorPage() {
   const [copied, setCopied] = useState(false);
   const [savingDb, setSavingDb] = useState(false);
   const [savedDb, setSavedDb] = useState(false);
+
+  // Estado do Planejamento (v2.0.0) quando aberto em /create/[planId]
+  const [loadedPlan, setLoadedPlan] = useState<PlannedJobRecord | null>(null);
+  const [planAssets, setPlanAssets] = useState<JobManifestAsset[]>([]);
+  const [planBeats, setPlanBeats] = useState<PlanBeat[]>([]);
+  const [planPreflight, setPlanPreflight] = useState<PlanPreflight | undefined>(undefined);
+  const [strategy, setStrategy] = useState<PlanStrategy>({});
+  const [scheduledFor, setScheduledFor] = useState('');
+  const [outputFilename, setOutputFilename] = useState('');
+  const [savingPlan, setSavingPlan] = useState(false);
+  const [savedPlan, setSavedPlan] = useState(false);
+  const [executingJob, setExecutingJob] = useState(false);
+
+  // Pre-preenche o formulário a partir do sessionStorage ou do Firestore (/create/[planId])
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem('vt_create_prefill');
+        if (raw) {
+          const data = JSON.parse(raw) as {
+            brandId?: string;
+            styleId?: string;
+            title?: string;
+            idea?: string;
+            prompt?: string;
+            cta?: string;
+            voice?: string;
+            durationSec?: number;
+          };
+          if (data.brandId) setSelectedBrandId(data.brandId);
+          if (data.styleId) setSelectedStyleId(data.styleId);
+          if (data.title) setBrandOrTopic(data.title);
+          if (data.idea || data.prompt) {
+            const text = data.idea || data.prompt || '';
+            setAutoSummary(text);
+            setMainMessage(text);
+          }
+          if (data.cta) setCtaText(data.cta);
+          if (data.voice) setTtsVoice(data.voice);
+          if (typeof data.durationSec === 'number') setDurationSec(data.durationSec);
+          window.sessionStorage.removeItem('vt_create_prefill');
+        }
+      } catch {
+        // ignore invalid prefill
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!activePlanId || !user?.uid || !urlBrand) return;
+    let cancelled = false;
+    getPlannedJobById(user.uid, urlBrand, activePlanId).then((plan) => {
+      if (cancelled || !plan) return;
+      setLoadedPlan(plan);
+      setSelectedBrandId(plan.brandId);
+      if (plan.styleId) setSelectedStyleId(plan.styleId);
+      if (plan.title) setBrandOrTopic(plan.title);
+
+      const beatsScript =
+        plan.beats && plan.beats.length > 0
+          ? plan.beats
+              .map(
+                (b, idx) =>
+                  `[Cena ${idx + 1} - ${b.act || 'Cena'} (${b.duration_hint_sec || 4}s)]\nNarração: ${b.spoken || ''}\nLegenda: ${b.caption || ''}\nVisual: ${b.visual_archetype || ''}`
+              )
+              .join('\n\n')
+          : '';
+
+      const richText = beatsScript || plan.generatedPrompt || plan.idea || '';
+      if (richText) {
+        setAutoSummary(richText);
+        setMainMessage(richText);
+      }
+
+      if (plan.production_config) {
+        const pc = plan.production_config;
+        if (typeof pc.duration_sec === 'number') setDurationSec(pc.duration_sec);
+        if (pc.aspect_ratio) setAspectRatio(pc.aspect_ratio);
+        if (typeof pc.fps === 'number') setFps(`${pc.fps} fps`);
+        if (pc.narration?.voice) setTtsVoice(pc.narration.voice);
+        if (pc.audio?.bgm_track_id) setBgmStyle(pc.audio.bgm_track_id);
+        if (pc.audio?.sfx_profile) setSfxLevel(pc.audio.sfx_profile);
+      }
+
+      if (plan.manifestAssets) setPlanAssets(plan.manifestAssets);
+      if (plan.beats) setPlanBeats(plan.beats);
+      if (plan.preflight) setPlanPreflight(plan.preflight);
+      if (plan.strategy) setStrategy(plan.strategy);
+      if (plan.scheduledFor) setScheduledFor(plan.scheduledFor);
+      if (plan.outputFilename) setOutputFilename(plan.outputFilename);
+
+      const rawPresets = (plan.vault_refs as { presets?: unknown } | undefined)?.presets;
+      if (Array.isArray(rawPresets) && rawPresets.length > 0) {
+        setSelectedPresets(rawPresets.map((p) => String(p)));
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activePlanId, user?.uid, urlBrand]);
+
+  const handleSavePlanning = async () => {
+    if (!user?.uid) return;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!targetBrand) {
+      alert('Selecione uma marca antes de salvar o planejamento.');
+      return;
+    }
+
+    setSavingPlan(true);
+    try {
+      const title =
+        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Plano';
+      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
+
+      if (activePlanId && loadedPlan) {
+        await updatePlannedJob(
+          user.uid,
+          loadedPlan.brandId,
+          activePlanId,
+          {
+            title,
+            idea,
+            generatedPrompt: generatedPrompt,
+            styleId: selectedStyleId,
+            strategy,
+            scheduledFor: scheduledFor || undefined,
+            outputFilename: outputFilename || undefined,
+            manifestAssets: planAssets,
+            beats: planBeats,
+          },
+          loadedPlan.sourceCollection
+        );
+      } else {
+        await createPlannedJob(user.uid, {
+          brandId: targetBrand,
+          styleId: selectedStyleId,
+          title,
+          idea,
+          generatedPrompt,
+          priority: 'normal',
+          order: 99,
+          status: 'ready',
+          strategy,
+          scheduledFor: scheduledFor || undefined,
+          outputFilename: outputFilename || undefined,
+          manifestAssets: planAssets,
+          preflight: planPreflight,
+          beats: planBeats,
+        });
+      }
+      setSavedPlan(true);
+      setTimeout(() => setSavedPlan(false), 2200);
+    } finally {
+      setSavingPlan(false);
+    }
+  };
+
+  const handleExecuteJob = async () => {
+    if (!user?.uid) return;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!targetBrand) {
+      alert('Selecione uma marca para iniciar o trabalho.');
+      return;
+    }
+
+    setExecutingJob(true);
+    try {
+      const title =
+        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Vídeo';
+      const { id: jobId, jobToken } = await createRenderJob({
+        uid: user.uid,
+        brandId: targetBrand,
+        styleId: selectedStyleId,
+        title,
+        priority: loadedPlan?.priority || 'normal',
+        manifestAssets: planAssets,
+      });
+
+      const localPrompt = buildLocalExecutionPrompt({
+        jobId,
+        jobToken,
+        uid: user.uid,
+        brandId: targetBrand,
+        styleId: selectedStyleId,
+        projectId: activePlanId ? `plan_${activePlanId}` : `create_${jobId}`,
+        title,
+        briefing: generatedPrompt,
+        manifestAssets: planAssets,
+        preflight: planPreflight,
+      });
+
+      await updateJobPromptText(user.uid, targetBrand, jobId, localPrompt);
+
+      if (activePlanId && loadedPlan) {
+        await updatePlannedJob(
+          user.uid,
+          loadedPlan.brandId,
+          activePlanId,
+          { status: 'dispatched', renderJobId: jobId },
+          loadedPlan.sourceCollection
+        );
+      }
+
+      router.push('/engine');
+    } finally {
+      setExecutingJob(false);
+    }
+  };
 
   const handleSaveToDb = async () => {
     setSavingDb(true);
@@ -1411,6 +1639,23 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
             </div>
           )}
+
+          {/* Painel Orientado ao Brand Kit & Vault (DOP, Anexos, Beats) */}
+          <BrandVaultPlanPanel
+            uid={user?.uid}
+            activeBrand={activeBrand}
+            topicTitle={brandOrTopic}
+            strategy={strategy}
+            onStrategyChange={setStrategy}
+            scheduledFor={scheduledFor}
+            onScheduledForChange={setScheduledFor}
+            outputFilename={outputFilename}
+            onOutputFilenameChange={setOutputFilename}
+            manifestAssets={planAssets}
+            onManifestAssetsChange={setPlanAssets}
+            beats={planBeats}
+            onBeatsChange={setPlanBeats}
+          />
         </div>
 
         {/* Right Sticky Panel: Estilo Escolhido + Pedido Pronto para Copiar (5 cols) */}
@@ -1533,6 +1778,56 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 <span>Pacote</span>
               </button>
             </div>
+
+            {/* Ações Principais: Salvar Planejamento & Executar Trabalho */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <button
+                type="button"
+                disabled={savingPlan}
+                onClick={handleSavePlanning}
+                className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-300 text-xs font-black flex items-center justify-center gap-2 transition-colors"
+              >
+                {savingPlan ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : savedPlan ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{savedPlan ? 'Planejamento Salvo!' : 'Salvar Planejamento'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={executingJob}
+                onClick={handleExecuteJob}
+                className="py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:brightness-110 text-white text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 transition-all"
+              >
+                {executingJob ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span>{executingJob ? 'Iniciando...' : 'Executar Trabalho'}</span>
+              </button>
+            </div>
+
+            {(planBeats.length > 0 || planAssets.length > 0) && (
+              <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2 text-xs">
+                {planBeats.length > 0 && (
+                  <div className="flex items-center gap-2 text-indigo-300 font-semibold">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Roteiro decupado: {planBeats.length} cenas carregadas</span>
+                  </div>
+                )}
+                {planAssets.length > 0 && (
+                  <div className="flex items-center gap-2 text-amber-300 font-semibold">
+                    <Paperclip className="w-3.5 h-3.5" />
+                    <span>Anexos vinculados: {planAssets.length} arquivo(s) no manifest</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <button
               type="button"

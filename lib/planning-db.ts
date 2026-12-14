@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   addDoc,
   updateDoc,
   deleteDoc,
@@ -8,9 +9,47 @@ import {
   serverTimestamp,
 } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
-import { JobPriority } from '@/types/job-queue';
+import { JobManifestAsset, JobPriority } from '@/types/job-queue';
 
 export type PlannedJobStatus = 'draft' | 'ready' | 'dispatched' | 'done';
+
+export interface PlanStrategy {
+  pillar?: string;
+  persona?: string;
+  funnel_stage?: string;
+}
+
+export interface PlanPreflight {
+  required_cli?: string[];
+  required_npm?: string[];
+  bootstrap_command?: string;
+}
+
+export interface PlanBeat {
+  id?: string;
+  act?: string;
+  sfx?: string;
+  spoken?: string;
+  caption?: string;
+  visual_archetype?: string;
+  asset_ref?: string;
+  duration_hint_sec?: number;
+}
+
+export interface PlanProductionConfig {
+  duration_sec?: number;
+  aspect_ratio?: string;
+  resolution?: string;
+  fps?: number;
+  pace?: string;
+  min_scene_duration_sec?: number;
+  safe_zone_profile?: string;
+  subtitle_style?: string;
+  transitions?: string[];
+  narration?: { voice?: string; rate?: string; tone?: string };
+  audio?: { bgm_track_id?: string; sfx_profile?: string; lufs?: number };
+  delivery?: { engine?: string; visual_qa?: boolean };
+}
 
 export interface PlannedJobRecord {
   id: string;
@@ -26,6 +65,15 @@ export interface PlannedJobRecord {
   status: PlannedJobStatus;
   renderJobId?: string;
   sourceCollection?: 'plans' | 'scheduled_jobs';
+  scheduledFor?: string;
+  outputFilename?: string;
+  strategy?: PlanStrategy;
+  production_config?: PlanProductionConfig;
+  preflight?: PlanPreflight;
+  manifestAssets?: JobManifestAsset[];
+  vault_refs?: Record<string, unknown>;
+  beats?: PlanBeat[];
+  rawDoc?: Record<string, unknown>;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -69,6 +117,17 @@ function normalizePlanDoc(
     status,
     renderJobId: raw.renderJobId ? String(raw.renderJobId) : undefined,
     sourceCollection,
+    scheduledFor: raw.scheduledFor ? String(raw.scheduledFor) : undefined,
+    outputFilename: raw.outputFilename ? String(raw.outputFilename) : undefined,
+    strategy: (raw.strategy as PlanStrategy) || undefined,
+    production_config: (raw.production_config as PlanProductionConfig) || undefined,
+    preflight: (raw.preflight as PlanPreflight) || undefined,
+    manifestAssets: Array.isArray(raw.manifestAssets)
+      ? (raw.manifestAssets as JobManifestAsset[])
+      : undefined,
+    vault_refs: (raw.vault_refs as Record<string, unknown>) || undefined,
+    beats: Array.isArray(raw.beats) ? (raw.beats as PlanBeat[]) : undefined,
+    rawDoc: raw,
     createdAt: raw.createdAt || raw.created_at,
     updatedAt: raw.updatedAt || raw.updated_at,
   };
@@ -123,6 +182,26 @@ export function subscribeScheduledJobsForBrands(
   return () => {
     unsubs.forEach((u) => u());
   };
+}
+
+export async function getPlannedJobById(
+  uid: string,
+  brandId: string,
+  planId: string
+): Promise<PlannedJobRecord | null> {
+  for (const subcol of ['plans', 'scheduled_jobs'] as const) {
+    const snap = await getDoc(doc(db, 'users', uid, 'brands', brandId, subcol, planId));
+    if (snap.exists()) {
+      return normalizePlanDoc(
+        snap.id,
+        uid,
+        brandId,
+        subcol,
+        snap.data() as Record<string, unknown>
+      );
+    }
+  }
+  return null;
 }
 
 export async function createPlannedJob(

@@ -116,7 +116,29 @@ export async function POST(
     }
 
     if (typeof outputUrl === 'string' && outputUrl.trim()) {
-      updatePayload.outputUrl = outputUrl.trim();
+      let resolvedUrl = outputUrl.trim();
+      if (
+        resolvedUrl.startsWith('https://storage.googleapis.com/') &&
+        !resolvedUrl.includes('Signature=')
+      ) {
+        try {
+          const withoutPrefix = resolvedUrl.replace('https://storage.googleapis.com/', '');
+          const slashIdx = withoutPrefix.indexOf('/');
+          if (slashIdx > 0) {
+            const bucketName = withoutPrefix.slice(0, slashIdx);
+            const objectPath = decodeURIComponent(withoutPrefix.slice(slashIdx + 1));
+            const [signed] = await admin
+              .storage()
+              .bucket(bucketName)
+              .file(objectPath)
+              .getSignedUrl({ action: 'read', expires: '2030-12-31' });
+            resolvedUrl = signed;
+          }
+        } catch (signErr) {
+          console.warn('[telemetry POST] failed to auto-sign outputUrl:', signErr);
+        }
+      }
+      updatePayload.outputUrl = resolvedUrl;
     }
 
     if (typeof errorMessage === 'string' && errorMessage.trim()) {
@@ -125,7 +147,8 @@ export async function POST(
 
     await jobRef.update(updatePayload);
 
-    if (status === 'done' && (outputUrl || jobData.outputUrl)) {
+    if (status === 'done' && (updatePayload.outputUrl || jobData.outputUrl)) {
+      const finalUrl = String(updatePayload.outputUrl || jobData.outputUrl).trim();
       await adminDb
         .collection('users')
         .doc(uid)
@@ -140,7 +163,7 @@ export async function POST(
             brandId,
             styleId: jobData.styleId || '',
             title: jobData.title || `Vídeo ${jobId}`,
-            outputUrl: (outputUrl || jobData.outputUrl).trim(),
+            outputUrl: finalUrl,
             storagePath: storagePath || null,
             createdAt: now,
             updatedAt: now,

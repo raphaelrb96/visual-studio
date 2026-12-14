@@ -47,6 +47,8 @@ export function generateJobToken(): string {
 export async function createRenderJob(input: {
   uid: string;
   projectId?: string;
+  planId?: string;
+  scheduledFor?: string;
   brandId: string;
   styleId: string;
   title: string;
@@ -60,6 +62,8 @@ export async function createRenderJob(input: {
     {
       uid: input.uid,
       projectId: input.projectId || null,
+      planId: input.planId || null,
+      scheduledFor: input.scheduledFor || null,
       brandId: input.brandId,
       styleId: input.styleId,
       title: input.title,

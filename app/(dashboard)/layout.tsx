@@ -37,7 +37,7 @@ const NAV_ITEMS = [
   { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Criar Vídeo', href: '/create', icon: Sparkles },
   { label: 'Planejamento', href: '/planning', icon: CalendarClock },
-  { label: 'Motor & Logs (Live)', href: '/engine', icon: Activity },
+  { label: 'Trabalhos', href: '/engine', icon: Activity },
   { label: 'Vídeos Renderizados', href: '/videos', icon: Video },
   { label: 'Skills', href: '/skills', icon: Star },
 ];
