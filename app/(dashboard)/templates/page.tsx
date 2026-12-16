@@ -1,82 +1,309 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Layers,
-  Sparkles,
+  Clapperboard,
   Play,
+  Pause,
+  RotateCcw,
   Loader2,
   X,
-  ArrowRight,
-  Wand2,
-  Copy,
+  Palette,
+  Layers,
+  Clock,
+  Sparkles,
   Check,
-  Camera,
-  Sun,
+  ArrowRight,
+  SkipForward,
   Volume2,
+  VolumeX,
 } from 'lucide-react';
-import type { RegistryStyleEntry } from '@/lib/style-registry';
-import { buildEffectExtractorPrompt } from '@/lib/prompt-manifest';
+import { resolveModelSceneMediaQuery, type VideoModelRecord, type VideoModelScene } from '@/lib/video-models';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
+import EffectStageFrame, { type EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
+import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 
-interface LibraryEffectItem {
-  id: string;
-  name: string;
-  category?: string;
-  description?: string;
-  whenToUse?: string;
-  durationSec?: number;
-  energyLevel?: string;
-  camera?: { movement?: string };
-  lighting?: { style?: string };
-  environment?: { backdropType?: string };
-  audio?: { suggestedSfx?: string };
-  htmlTemplate?: string;
-  cssTemplate?: string;
-  gsapTimeline?: string;
-  source?: string;
+function escapeHtmlSafe(str: string): string {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-export default function TemplatesPage() {
-  const [styles, setStyles] = useState<RegistryStyleEntry[]>([]);
-  const [effects, setEffects] = useState<LibraryEffectItem[]>([]);
+function injectModelSceneCopy(rawHtml?: string, scene?: VideoModelScene | null): string {
+  if (!rawHtml || !scene) return rawHtml || '';
+  let html = rawHtml;
+  const headline = escapeHtmlSafe(scene.headline || scene.title || '');
+  const kicker = escapeHtmlSafe((scene.act || 'IA').toUpperCase());
+  const caption = scene.caption ? escapeHtmlSafe(scene.caption) : '';
+
+  if (headline) {
+    html = html.replace(/<h1([^>]*)>[\s\S]*?<\/h1>/i, `<h1$1>${headline}</h1>`);
+    html = html.replace(/<strong([^>]*)>[\s\S]*?<\/strong>/i, `<strong$1>${headline}</strong>`);
+    html = html.replace(/@suamarca/gi, headline.startsWith('@') ? headline : '@videoturbo');
+  }
+  if (kicker) {
+    html = html.replace(/<small([^>]*)>[^<]{2,32}<\/small>/i, `<small$1>${kicker} · VÍDEO IA</small>`);
+  }
+  if (caption) {
+    html = html.replace(/<p([^>]*)>[^<]{4,90}<\/p>/i, `<p$1>${caption}</p>`);
+  }
+  return html;
+}
+
+const ACT_BADGE: Record<string, string> = {
+  hook: 'bg-rose-500/20 text-rose-300 border-rose-500/40',
+  tension: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  demo: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
+  proof: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+  climax: 'bg-violet-500/20 text-violet-300 border-violet-500/40',
+  cta: 'bg-gold-500/20 text-gold-300 border-gold-500/40',
+};
+
+export default function VideoModelsPage() {
+  const [models, setModels] = useState<VideoModelRecord[]>([]);
+  const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
+  const [effects, setEffects] = useState<VideoEffectItem[]>([]);
+  const [globalAudioById, setGlobalAudioById] = useState<Record<string, GlobalAudioAssetInfo>>({});
+  const [globalAudioByRole, setGlobalAudioByRole] = useState<Record<string, GlobalAudioAssetInfo>>({});
   const [loading, setLoading] = useState(true);
-  const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
-  const [modalStyle, setModalStyle] = useState<RegistryStyleEntry | null>(null);
-  const [previewEffect, setPreviewEffect] = useState<LibraryEffectItem | null>(null);
-  const [showExtractor, setShowExtractor] = useState(false);
-  const [refUrl, setRefUrl] = useState('');
-  const [refNotes, setRefNotes] = useState('');
-  const [copiedExt, setCopiedExt] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [durationFilter, setDurationFilter] = useState<string>('Todos');
 
-  useEffect(() => {
+  // Active 60s Model Player State
+  const [activeModel, setActiveModel] = useState<VideoModelRecord | null>(null);
+  const [selectedStyleId, setSelectedStyleId] = useState<string>('neon-line');
+  const [sceneIdx, setSceneIdx] = useState(0);
+  const [sceneTime, setSceneTime] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [muted, setMuted] = useState(false);
+  const [stageReady, setStageReady] = useState(false);
+  const [mediaCache, setMediaCache] = useState<Record<string, string[]>>({});
+  const fetchedQueriesRef = useRef<Set<string>>(new Set());
+
+  const stageRef = useRef<EffectStageFrameHandle | null>(null);
+  const firedCuesRef = useRef<Set<number>>(new Set());
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const decodedCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
+
+  const loadAll = () => {
+    setLoading(true);
     Promise.all([
-      fetch('/api/studio/styles').then((r) => r.json()).catch(() => ({})),
-      fetch('/api/studio/effects').then((r) => r.json()).catch(() => ({})),
+      fetch('/api/studio/models').then((r) => r.json()),
+      fetch('/api/studio/styles').then((r) => r.json()),
+      fetch('/api/studio/effects').then((r) => r.json()),
     ])
-      .then(([stylesData, effectsData]) => {
-        if (Array.isArray(stylesData?.styles)) setStyles(stylesData.styles);
-        if (Array.isArray(effectsData?.effects)) setEffects(effectsData.effects);
+      .then(([mData, sData, eData]) => {
+        if (Array.isArray(mData?.models)) setModels(mData.models);
+        if (Array.isArray(sData?.styles)) setStyles(sData.styles);
+        if (Array.isArray(eData?.effects)) setEffects(eData.effects);
+        if (eData?.globalAudioById) setGlobalAudioById(eData.globalAudioById);
+        if (eData?.globalAudioByRole) setGlobalAudioByRole(eData.globalAudioByRole);
       })
+      .catch((err) => console.error('Erro ao carregar modelos:', err))
       .finally(() => setLoading(false));
-  }, []);
-
-  const extractorPrompt = buildEffectExtractorPrompt({
-    referenceUrl: refUrl.trim() || 'https://pin.it/... ou caminho local do vídeo',
-    notes: refNotes.trim() || undefined,
-  });
-
-  const handleCopyExtractor = async () => {
-    await navigator.clipboard.writeText(extractorPrompt);
-    setCopiedExt(true);
-    setTimeout(() => setCopiedExt(false), 2500);
   };
 
-  const categories = ['Todos', ...Array.from(new Set(styles.map((s) => s.category)))];
-  const filtered =
-    selectedCategory === 'Todos'
-      ? styles
-      : styles.filter((s) => s.category === selectedCategory);
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  const effectsMap = useMemo(() => new Map(effects.map((e) => [e.id, e])), [effects]);
+  const stylesMap = useMemo(() => new Map(styles.map((s) => [s.id, s])), [styles]);
+
+  const activeStyle = useMemo(
+    () => stylesMap.get(selectedStyleId) || styles[0] || null,
+    [stylesMap, selectedStyleId, styles]
+  );
+
+  const activeScene = activeModel?.scenes[sceneIdx] || null;
+  const activeEffect = activeScene ? effectsMap.get(activeScene.effectId) || null : null;
+
+  const ensureMediaForQuery = useCallback((query: string) => {
+    const q = query.trim();
+    if (!q || fetchedQueriesRef.current.has(q)) return;
+    fetchedQueriesRef.current.add(q);
+    fetch(`/api/media/search?query=${encodeURIComponent(q)}&kind=photo&limit=4`)
+      .then((r) => r.json())
+      .then((data) => {
+        const urls = Array.isArray(data?.results)
+          ? data.results
+              .map((item: { thumb?: string; url?: string }) => item.thumb || item.url)
+              .filter((u: unknown): u is string => typeof u === 'string' && u.startsWith('http'))
+          : [];
+        if (urls.length > 0) {
+          setMediaCache((prev) => ({ ...prev, [q]: urls }));
+        }
+      })
+      .catch(() => {
+        // graceful fallback to built-in draft media slot
+      });
+  }, []);
+
+  // Prefetch cover scene photos for the 6 model cards
+  useEffect(() => {
+    for (const m of models) {
+      if (m.scenes[0]) {
+        ensureMediaForQuery(resolveModelSceneMediaQuery(m.scenes[0]));
+      }
+    }
+  }, [models, ensureMediaForQuery]);
+
+  // Prefetch active scene + next 2 scenes inside the sequential model player
+  useEffect(() => {
+    if (!activeModel) return;
+    for (let offset = 0; offset <= 2; offset++) {
+      const sc = activeModel.scenes[sceneIdx + offset];
+      if (sc) ensureMediaForQuery(resolveModelSceneMediaQuery(sc));
+    }
+  }, [activeModel, sceneIdx, ensureMediaForQuery]);
+
+  const buildMediaOverrides = useCallback(
+    (scene?: VideoModelScene | null): Record<string, string> | null => {
+      if (!scene) return null;
+      const q = resolveModelSceneMediaQuery(scene);
+      const urls = mediaCache[q];
+      if (!urls || urls.length === 0) return null;
+      return {
+        hero: urls[0],
+        bg: urls[0],
+        'card-1': urls[0],
+        'card-2': urls[1 % urls.length],
+        'card-3': urls[2 % urls.length],
+      };
+    },
+    [mediaCache]
+  );
+
+  const playCueUrl = useCallback(
+    async (url: string, vol = 0.38, maxDur?: number) => {
+      if (muted || typeof window === 'undefined') return;
+      try {
+        if (!audioCtxRef.current) {
+          const Ctor =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (Ctor) audioCtxRef.current = new Ctor();
+        }
+        const ctx = audioCtxRef.current;
+        if (!ctx) return;
+        if (ctx.state === 'suspended') await ctx.resume();
+
+        let buf = decodedCacheRef.current.get(url);
+        if (!buf) {
+          const res = await fetch(url);
+          if (!res.ok) return;
+          const ab = await res.arrayBuffer();
+          buf = await ctx.decodeAudioData(ab.slice(0));
+          decodedCacheRef.current.set(url, buf);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const g = ctx.createGain();
+        g.gain.value = Math.min(1, Math.max(0.12, vol));
+        src.connect(g);
+        g.connect(ctx.destination);
+        src.start(0, 0, maxDur && maxDur > 0.05 ? Math.min(buf.duration, maxDur) : buf.duration);
+      } catch {
+        // ignore audio errors
+      }
+    },
+    [muted]
+  );
+
+  // Sequential 60s Master Clock driving each 5s scene + auto-advance
+  useEffect(() => {
+    if (!activeModel || !activeScene || !activeEffect || !stageReady || !isPlaying) return;
+    const dur = activeScene.durationSec || 5;
+    firedCuesRef.current = new Set();
+    const startMs = performance.now() - sceneTime * 1000;
+    let rafId = 0;
+
+    const cues = activeEffect.audio?.sfxCues || [];
+
+    const tick = (now: number) => {
+      const elapsed = (now - startMs) / 1000;
+      if (elapsed >= dur) {
+        if (sceneIdx + 1 < activeModel.scenes.length) {
+          setStageReady(false);
+          setSceneTime(0);
+          setSceneIdx((idx) => idx + 1);
+        } else {
+          setSceneTime(dur);
+          setIsPlaying(false);
+        }
+        return;
+      }
+
+      setSceneTime(elapsed);
+      stageRef.current?.seek(elapsed);
+
+      cues.forEach((cue, idx) => {
+        if (elapsed >= cue.offsetSec && !firedCuesRef.current.has(idx)) {
+          firedCuesRef.current.add(idx);
+          const asset =
+            (cue.sfxAssetId && globalAudioById[cue.sfxAssetId]) ||
+            globalAudioByRole[(cue.sfxRole || '').toLowerCase()];
+          if (asset?.url) {
+            void playCueUrl(asset.url, cue.vol ?? 0.38, cue.maxDurationSec);
+          }
+        }
+      });
+
+      rafId = window.requestAnimationFrame(tick);
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeModel, activeScene, activeEffect, stageReady, isPlaying, sceneIdx, globalAudioById, globalAudioByRole, playCueUrl]);
+
+  const handleOpenModel = (m: VideoModelRecord) => {
+    setActiveModel(m);
+    setSelectedStyleId(m.defaultStyleId);
+    setSceneIdx(0);
+    setSceneTime(0);
+    setStageReady(false);
+    setIsPlaying(true);
+  };
+
+  const handleJumpToScene = (idx: number) => {
+    setStageReady(false);
+    setSceneIdx(idx);
+    setSceneTime(0);
+    setIsPlaying(true);
+  };
+
+  const handleStyleChange = (newStyleId: string) => {
+    setStageReady(false);
+    setSelectedStyleId(newStyleId);
+    setSceneTime(0);
+    setIsPlaying(true);
+  };
+
+  const handleSeedModels = async () => {
+    setSyncing(true);
+    try {
+      await fetch('/api/studio/models', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'seed_models' }),
+      });
+      loadAll();
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  const totalElapsedSec = activeScene ? activeScene.startSec + sceneTime : 0;
+  const durationOptions = ['Todos', '30s', '45s', '60s', '75s', '90s'];
+  const filteredModels = useMemo(() => {
+    if (durationFilter === 'Todos') return models;
+    const sec = parseInt(durationFilter, 10);
+    return models.filter((m) => m.totalDurationSec === sec);
+  }, [models, durationFilter]);
 
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-7">
@@ -84,372 +311,348 @@ export default function TemplatesPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 text-xs font-bold mb-2">
-            <Layers className="w-3.5 h-3.5" />
-            <span>Modelos Prontos do VideoTurbo</span>
+            <Clapperboard className="w-3.5 h-3.5" />
+            <span>Modelos Compostos • Estilo + Sequência de Efeitos</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Modelos e Estilos
+            Modelos de Vídeo
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Passe o mouse para assistir em tela cheia no formato Reels/Stories ou clique para ampliar.
+          <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
+            Cada modelo combina um <strong>Tema & Estilo Visual</strong> aplicado sobre uma sequência encadeada de <strong>Efeitos Visuais</strong>. Todas as prévias demonstram o tema padrão <em>Geração de Vídeos com IA</em> e permitem trocar o estilo ao vivo.
           </p>
         </div>
 
-        <Link
-          href="/create"
-          className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black font-bold text-xs flex items-center gap-2 shadow-lg shadow-gold-600/25 self-start"
-        >
-          <Sparkles className="w-4 h-4" />
-          <span>Ir para Gerador de Prompt</span>
-        </Link>
-      </div>
-
-      {/* Card Extrair Efeitos Visuais via Motor Local */}
-      <div className="p-5 rounded-2xl bg-gradient-to-r from-[#0d0d0d] via-[#0a0a0a] to-[#080808] border border-gold-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <Wand2 className="w-4 h-4 text-gold-400" />
-            <h2 className="text-sm font-black text-white">
-              Extrator de Efeitos Visuais Atômicos (Schema v2.0)
-            </h2>
-          </div>
-          <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
-            Suba a URL de qualquer vídeo de referência para o motor detectar cada efeito visual (câmera, iluminação, ambiente, sujeito 2D/3D e GSAP) e cadastrar automaticamente na sua Biblioteca de Efeitos via <code className="text-gold-300">POST /api/studio/effects</code>.
-          </p>
-        </div>
         <button
           type="button"
-          onClick={() => setShowExtractor(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 shrink-0"
+          onClick={handleSeedModels}
+          disabled={syncing}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs self-start disabled:opacity-50"
         >
-          <Wand2 className="w-4 h-4" />
-          Extrair Efeitos de Vídeo
+          {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
+          <span>{syncing ? 'Sincronizando...' : 'Sincronizar Modelos no Banco'}</span>
         </button>
       </div>
 
-      {/* Biblioteca de Efeitos Visuais Extraídos / Runtime (Schema v2.0) */}
-      {effects.length > 0 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <h2 className="text-sm font-black uppercase tracking-wider text-gold-400 flex items-center gap-2">
-              <Sparkles className="w-4 h-4" />
-              Biblioteca de Efeitos Visuais ({effects.length})
-            </h2>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {effects.map((fx) => (
-              <div
-                key={fx.id}
-                className="p-4 rounded-2xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-500/40 transition-all flex flex-col justify-between gap-3"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-sm font-bold text-white">{fx.name}</h3>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gold-500/15 text-gold-300 border border-gold-500/30 shrink-0">
-                      {fx.category || 'motion'}
-                    </span>
-                  </div>
-                  {fx.description && (
-                    <p className="text-xs text-zinc-400 line-clamp-2">{fx.description}</p>
-                  )}
-                  <div className="flex flex-wrap gap-1.5 text-[10px] font-mono text-zinc-300">
-                    {fx.camera?.movement && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-                        <Camera className="w-3 h-3 text-gold-400" />
-                        {fx.camera.movement}
-                      </span>
-                    )}
-                    {fx.lighting?.style && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-                        <Sun className="w-3 h-3 text-gold-400" />
-                        {fx.lighting.style}
-                      </span>
-                    )}
-                    {fx.audio?.suggestedSfx && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800">
-                        <Volume2 className="w-3 h-3 text-gold-400" />
-                        {fx.audio.suggestedSfx}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {fx.htmlTemplate && (
-                  <button
-                    type="button"
-                    onClick={() => setPreviewEffect(fx)}
-                    className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-gold-300 border border-zinc-800"
-                  >
-                    <Play className="w-3.5 h-3.5" />
-                    Preview ao Vivo
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Filtro de Categorias */}
+      {/* Filtros de Duração (30s a 90s) */}
       <div className="flex flex-wrap gap-2">
-        {categories.map((cat) => (
+        {durationOptions.map((opt) => (
           <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
+            key={opt}
+            type="button"
+            onClick={() => setDurationFilter(opt)}
             className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all ${
-              selectedCategory === cat
-                ? 'bg-gold-600 text-black shadow-md shadow-gold-600/20'
+              durationFilter === opt
+                ? 'bg-gold-600 text-black'
                 : 'bg-[#0a0a0a] text-zinc-400 border border-zinc-800 hover:text-white'
             }`}
           >
-            {cat}
+            {opt}
           </button>
         ))}
       </div>
 
-      {/* Grade Imersiva 9:16 (Estilo Reels / Stories) */}
+      {/* Lista de Modelos */}
       {loading ? (
         <div className="flex items-center justify-center py-20 text-zinc-400 gap-3 text-sm">
           <Loader2 className="w-5 h-5 animate-spin text-gold-400" />
-          <span>Carregando prévias em vídeo...</span>
+          <span>Carregando Modelos de Vídeo...</span>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
-          {filtered.map((style) => (
-            <div
-              key={style.id}
-              className="group relative aspect-[9/16] rounded-3xl overflow-hidden bg-black border border-zinc-800 hover:border-gold-400 shadow-xl transition-all flex flex-col justify-end"
-            >
-              {/* Vídeo tela cheia 9:16 */}
-              {style.preview_video ? (
-                <video
-                  src={style.preview_video}
-                  muted
-                  loop
-                  playsInline
-                  preload="metadata"
-                  onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.pause();
-                    e.currentTarget.currentTime = 0;
-                  }}
-                  onClick={() => setModalStyle(style)}
-                  className="absolute inset-0 w-full h-full object-cover cursor-pointer transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-              ) : (
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-zinc-500 gap-2 bg-zinc-950">
-                  <Play className="w-8 h-8 opacity-40" />
-                  <span className="text-xs">Sem prévia</span>
-                </div>
-              )}
-
-              {/* Gradientes superior e inferior */}
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/75 to-transparent" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-black/95 via-black/65 to-transparent" />
-
-              {/* Badges no topo */}
-              <div className="absolute top-3 left-3 right-3 flex items-center justify-between gap-2 z-10">
-                <span className="px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-[10px] font-bold text-gold-300 border border-white/10 truncate">
-                  {style.category}
-                </span>
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {filteredModels.map((m) => {
+            const defStyle = stylesMap.get(m.defaultStyleId) || null;
+            const firstScene = m.scenes[0] || null;
+            const firstFx = firstScene ? effectsMap.get(firstScene.effectId) || null : null;
+            return (
+              <div
+                key={m.id}
+                className="rounded-3xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/70 transition-all overflow-hidden grid grid-cols-1 sm:grid-cols-[200px_1fr]"
+              >
+                {/* Preview Ao Vivo da Cena 1 vestida com o Estilo Padrão + Copy Real */}
                 <button
                   type="button"
-                  onClick={() => setModalStyle(style)}
-                  title="Assistir ampliado"
-                  className="p-1.5 rounded-full bg-black/65 hover:bg-gold-600 backdrop-blur-md text-black border border-white/10 transition-colors"
+                  onClick={() => handleOpenModel(m)}
+                  className="relative aspect-[9/16] sm:aspect-auto sm:h-full min-h-[290px] bg-[#070B14] border-b sm:border-b-0 sm:border-r border-zinc-800 overflow-hidden group"
                 >
-                  <Play className="w-3.5 h-3.5 fill-current" />
+                  {firstFx ? (
+                    <EffectStageFrame
+                      effectId={firstFx.id}
+                      name={m.name}
+                      durationSec={firstFx.durationSec || 5}
+                      htmlTemplate={injectModelSceneCopy(firstFx.htmlTemplate, firstScene)}
+                      cssTemplate={firstFx.cssTemplate}
+                      gsapTimeline={firstFx.gsapTimeline}
+                      activeStyle={defStyle}
+                      mediaOverrides={buildMediaOverrides(firstScene)}
+                      mode="loop"
+                    />
+                  ) : null}
+                  <div className="absolute inset-x-3 bottom-3">
+                    <div className="px-3 py-2 rounded-xl bg-gold-500 text-black text-[11px] font-black flex items-center justify-center gap-1.5 shadow-xl group-hover:scale-[1.02] transition-transform">
+                      <Play className="w-3.5 h-3.5 fill-black" />
+                      <span>Assistir Prévia {m.totalDurationSec}s</span>
+                    </div>
+                  </div>
+                </button>
+
+                {/* Detalhes do Modelo */}
+                <div className="p-5 flex flex-col justify-between gap-4">
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[10px] font-bold text-gold-300">
+                        <Clock className="w-3 h-3" />
+                        {m.pacingLabel}
+                      </span>
+                      {defStyle && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[10px] font-bold text-violet-300">
+                          <Palette className="w-3 h-3" />
+                          {defStyle.name}
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <h2 className="text-base font-black text-white">{m.name}</h2>
+                      <p className="text-xs text-zinc-400 mt-1 leading-relaxed">{m.description}</p>
+                    </div>
+
+                    {/* Mini Sequência das 12 Cenas */}
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold uppercase text-zinc-500 block">
+                        Sequência ({m.scenes.length} Efeitos Encadeados • Prévia: {m.previewTopic})
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {m.scenes.map((sc) => (
+                          <span
+                            key={sc.order}
+                            className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[9px] font-mono text-zinc-300"
+                          >
+                            {sc.order}. {sc.effectId}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenModel(m)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white"
+                    >
+                      <Play className="w-3.5 h-3.5 text-gold-400" />
+                      <span>Player {m.totalDurationSec}s + Trocar Estilo</span>
+                    </button>
+                    <Link
+                      href={`/create?model=${encodeURIComponent(m.id)}&style=${encodeURIComponent(m.defaultStyleId)}`}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-black hover:opacity-95"
+                    >
+                      <span>Usar Modelo</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal Player Sequencial 60s com Troca de Estilo ao Vivo */}
+      {activeModel && activeScene && activeEffect && (
+        <div
+          className="fixed inset-0 z-50 bg-black/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          onClick={() => {
+            setIsPlaying(false);
+            setActiveModel(null);
+          }}
+        >
+          <div
+            className="w-full max-w-6xl bg-[#0a0a0a] border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[94vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header Player */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-zinc-800 bg-[#0d0d10]">
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
+                    Prévia Modelo {activeModel.totalDurationSec}s • Tema: {activeModel.previewTopic}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-zinc-300">
+                    Cena {sceneIdx + 1}/{activeModel.scenes.length} • {totalElapsedSec.toFixed(1)}s / {activeModel.totalDurationSec}s
+                  </span>
+                </div>
+                <h3 className="text-base font-black text-white">{activeModel.name}</h3>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMuted((m) => !m)}
+                  className="p-2 rounded-xl bg-zinc-900 text-zinc-300 hover:text-white border border-zinc-800"
+                >
+                  {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPlaying((p) => !p)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white"
+                >
+                  {isPlaying ? <Pause className="w-3.5 h-3.5 text-gold-400" /> : <Play className="w-3.5 h-3.5 text-gold-400" />}
+                  <span>{isPlaying ? 'Pausar' : 'Continuar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleJumpToScene((sceneIdx + 1) % activeModel.scenes.length)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white"
+                >
+                  <SkipForward className="w-3.5 h-3.5 text-sky-400" />
+                  <span>Próx. Cena</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleJumpToScene(0)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold-500 text-black text-xs font-black"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reiniciar 60s</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsPlaying(false);
+                    setActiveModel(null);
+                  }}
+                  className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
+                >
+                  <X className="w-4 h-4" />
                 </button>
               </div>
+            </div>
 
-              {/* Conteúdo sobreposto na base */}
-              <div className="relative z-10 p-4 space-y-3">
-                <div className="space-y-1">
-                  <h2 className="text-base font-black text-white leading-tight drop-shadow">
-                    {style.name}
-                  </h2>
-                  <p className="text-[11px] text-zinc-300 line-clamp-2 leading-snug">
-                    {style.description}
-                  </p>
+            {/* Body Player */}
+            <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
+              {/* Palco 9:16 + Legenda da Cena Atual */}
+              <div className="flex flex-col items-center gap-3">
+                <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#070B14] border border-zinc-800 shadow-2xl relative">
+                  <EffectStageFrame
+                    ref={stageRef}
+                    effectId={activeEffect.id}
+                    name={activeEffect.name}
+                    durationSec={activeScene.durationSec}
+                    htmlTemplate={injectModelSceneCopy(activeEffect.htmlTemplate, activeScene)}
+                    cssTemplate={activeEffect.cssTemplate}
+                    gsapTimeline={activeEffect.gsapTimeline}
+                    activeStyle={activeStyle}
+                    mediaOverrides={buildMediaOverrides(activeScene)}
+                    mode="controlled"
+                    playKey={sceneIdx}
+                    onReady={() => setStageReady(true)}
+                  />
+                  {/* Legenda Karaoke Simulada da Prévia IA */}
+                  <div className="absolute inset-x-3 bottom-3 p-2.5 rounded-xl bg-black/75 backdrop-blur-md border border-white/15 pointer-events-none">
+                    <p className="text-[11px] font-bold text-white text-center leading-snug">
+                      “{activeScene.narrationText}”
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Controles de Estilo + Timeline das 12 Cenas */}
+              <div className="space-y-4 min-w-0">
+                {/* Seletor de Tema & Estilo ao Vivo */}
+                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
+                      <Palette className="w-3.5 h-3.5" />
+                      Tema & Estilo Aplicado a Todas as {activeModel.scenes.length} Cenas
+                    </span>
+                    <p className="text-[11px] text-zinc-400 mt-0.5">
+                      Troque o estilo abaixo para vestir os {activeModel.scenes.length} efeitos deste modelo sem distorcer layouts nem imagens.
+                    </p>
+                  </div>
+                  <select
+                    value={selectedStyleId}
+                    onChange={(e) => handleStyleChange(e.target.value)}
+                    className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-gold-500/40 text-xs font-bold text-white focus:outline-none focus:border-gold-400 min-w-[220px]"
+                  >
+                    {styles.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name} ({st.family})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
-                <Link
-                  href={`/create?style=${encodeURIComponent(style.id)}`}
-                  className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-lg shadow-gold-950/60"
-                >
-                  <span>Usar este Estilo</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                {/* Progresso Global 60s */}
+                <div className="p-4 rounded-2xl bg-[#07090F] border border-zinc-800 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-zinc-200">
+                    <span className="flex items-center gap-1.5">
+                      <Layers className="w-3.5 h-3.5 text-gold-400" />
+                      Timeline Encadeada ({activeModel.totalDurationSec}s • {activeModel.scenes.length} Efeitos)
+                    </span>
+                    <span className="font-mono text-gold-400">
+                      {totalElapsedSec.toFixed(1)}s / {activeModel.totalDurationSec}s
+                    </span>
+                  </div>
 
-      {/* Modal Player Fullscreen 9:16 */}
-      {modalStyle && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setModalStyle(null)}
-        >
-          <div
-            className="bg-[#0a0a0a] border border-zinc-700 rounded-3xl max-w-md w-full overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-800">
-              <div className="min-w-0">
-                <h3 className="text-sm font-black text-white truncate">{modalStyle.name}</h3>
-                <p className="text-[11px] text-zinc-400">{modalStyle.category}</p>
-              </div>
-              <button
-                onClick={() => setModalStyle(null)}
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="bg-black flex items-center justify-center">
-              {modalStyle.preview_video && (
-                <video
-                  src={modalStyle.preview_video}
-                  controls
-                  autoPlay
-                  loop
-                  className="max-h-[68vh] w-full object-contain"
-                />
-              )}
-            </div>
-            <div className="p-4 flex items-center justify-between gap-3 border-t border-zinc-800">
-              <p className="text-[11px] text-zinc-400 line-clamp-2 flex-1">
-                {modalStyle.description}
-              </p>
-              <Link
-                href={`/create?style=${encodeURIComponent(modalStyle.id)}`}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shrink-0"
-              >
-                Usar Estilo
-              </Link>
-            </div>
-          </div>
-        </div>
-      )}
+                  <div className="h-2 rounded-full bg-zinc-900 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-gold-500 to-emerald-400 transition-all duration-100"
+                      style={{ width: `${Math.min(100, (totalElapsedSec / activeModel.totalDurationSec) * 100)}%` }}
+                    />
+                  </div>
 
-      {/* Modal Lateral: Extrator de Efeitos Visuais */}
-      {showExtractor && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end"
-          onClick={() => setShowExtractor(false)}
-        >
-          <aside
-            className="w-full max-w-2xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-800">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
-                  Extrator de Efeitos • Schema v2.0
-                </span>
-                <h2 className="text-base font-black text-white flex items-center gap-2 mt-0.5">
-                  <Wand2 className="w-4 h-4 text-gold-400" />
-                  Extrair Efeitos de Vídeo de Referência
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowExtractor(false)}
-                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
+                  {/* Grid Clicável das 12 Cenas */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+                    {activeModel.scenes.map((sc, idx) => {
+                      const isCurrent = idx === sceneIdx;
+                      return (
+                        <button
+                          key={sc.order}
+                          type="button"
+                          onClick={() => handleJumpToScene(idx)}
+                          className={`text-left p-2.5 rounded-xl border transition-all ${
+                            isCurrent
+                              ? 'bg-gold-500/15 border-gold-400 shadow-[0_0_16px_rgba(251,191,36,0.16)]'
+                              : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-[10px] font-mono font-bold text-zinc-400">
+                              {sc.startSec}s–{sc.startSec + sc.durationSec}s
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase border ${
+                                ACT_BADGE[sc.act] || 'bg-zinc-800 text-zinc-300 border-zinc-700'
+                              }`}
+                            >
+                              {sc.act}
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold text-white mt-1 truncate">
+                            {sc.order}. {sc.title}
+                          </div>
+                          <div className="text-[10px] font-mono text-sky-400 truncate mt-0.5">
+                            {sc.effectId}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            <div className="p-6 overflow-y-auto space-y-4 flex-1">
-              <div>
-                <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1.5">
-                  URL ou Caminho do Vídeo de Referência
-                </label>
-                <input
-                  type="text"
-                  value={refUrl}
-                  onChange={(e) => setRefUrl(e.target.value)}
-                  placeholder="https://pin.it/... ou URL MP4 / Archive.org"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
-                />
+                {/* CTA Usar Modelo */}
+                <div className="flex justify-end">
+                  <Link
+                    href={`/create?model=${encodeURIComponent(activeModel.id)}&style=${encodeURIComponent(selectedStyleId)}`}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Criar Vídeo com este Modelo + {activeStyle?.name}</span>
+                  </Link>
+                </div>
               </div>
-
-              <div>
-                <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1.5">
-                  Observações / Foco da Extração (opcional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={refNotes}
-                  onChange={(e) => setRefNotes(e.target.value)}
-                  placeholder="Ex.: Foque nos movimentos de câmera 3D, transições de íris e entrada dos cards..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
-                />
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
-                  Prompt de Extração (Schema v2.0 + POST /api/studio/effects)
-                </span>
-                <pre className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap max-h-80 overflow-y-auto">
-                  {extractorPrompt}
-                </pre>
-              </div>
-            </div>
-
-            <div className="px-6 py-4 border-t border-zinc-800 bg-[#0a0a0a] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setShowExtractor(false)}
-                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300"
-              >
-                Fechar
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyExtractor}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95"
-              >
-                {copiedExt ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copiedExt ? 'Prompt Copiado!' : 'Copiar Prompt Extrator'}
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
-
-      {/* Modal Preview ao Vivo de Efeito */}
-      {previewEffect && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={() => setPreviewEffect(null)}
-        >
-          <div
-            className="w-full max-w-md bg-[#0a0a0a] border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between p-4 border-b border-zinc-800">
-              <div>
-                <h3 className="text-sm font-bold text-white">{previewEffect.name}</h3>
-                <p className="text-[11px] text-zinc-400">{previewEffect.whenToUse || previewEffect.category}</p>
-              </div>
-              <button
-                onClick={() => setPreviewEffect(null)}
-                className="p-1.5 rounded-lg hover:bg-zinc-800 text-zinc-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="aspect-[9/16] max-h-[70vh] w-full bg-black">
-              <iframe
-                title={previewEffect.name}
-                sandbox="allow-scripts"
-                className="w-full h-full border-0"
-                srcDoc={`<!DOCTYPE html><html><head><meta charset="UTF-8"><script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script><style>html,body{margin:0;width:100%;height:100%;background:#070B14;color:#fff;display:flex;align-items:center;justify-content:center;font-family:sans-serif;overflow:hidden;}${previewEffect.cssTemplate || ''}</style></head><body><div id="fx-root">${previewEffect.htmlTemplate || ''}</div><script>const tl=gsap.timeline({repeat:-1,repeatDelay:0.8});const palette={primary:'#1C75BC',accent:'#3B82F6',highlight:'#38BDF8',pixAccent:'#10B981'};try{new Function('tl','el','t0','dur','palette','gsap',${JSON.stringify(previewEffect.gsapTimeline || '')})(tl,document.getElementById('fx-root'),0,${previewEffect.durationSec || 5},palette,gsap);}catch(e){console.error(e);}</script></body></html>`}
-              />
             </div>
           </div>
         </div>

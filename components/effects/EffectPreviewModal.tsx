@@ -24,6 +24,7 @@ export interface SfxCue {
   sfxAssetId?: string;
   label?: string;
   vol?: number;
+  maxDurationSec?: number;
 }
 
 export interface TimelineLayerItem {
@@ -243,6 +244,66 @@ function deriveTimelineLayers(fx: VideoEffectItem, duration: number): TimelineLa
   return layers;
 }
 
+interface DecodedSfxEntry {
+  buffer: AudioBuffer;
+  trimStartSec: number;
+}
+
+let sharedAudioCtx: AudioContext | null = null;
+const decodedAudioCache = new Map<string, DecodedSfxEntry>();
+
+function getAudioCtx(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  if (!sharedAudioCtx) {
+    const Ctor =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    sharedAudioCtx = new Ctor();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    void sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+function findLeadingSilenceSec(buffer: AudioBuffer): number {
+  try {
+    const ch = buffer.getChannelData(0);
+    const threshold = 0.012;
+    const maxScan = Math.min(ch.length, Math.floor(buffer.sampleRate * 0.4));
+    for (let i = 0; i < maxScan; i += 4) {
+      if (Math.abs(ch[i]) >= threshold) {
+        return Math.max(0, (i - Math.floor(buffer.sampleRate * 0.004)) / buffer.sampleRate);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+}
+
+async function loadDecodedSfx(url: string): Promise<DecodedSfxEntry | null> {
+  const existing = decodedAudioCache.get(url);
+  if (existing) return existing;
+  const ctx = getAudioCtx();
+  if (!ctx) return null;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const arrayBuf = await res.arrayBuffer();
+    const audioBuf = await ctx.decodeAudioData(arrayBuf.slice(0));
+    const entry: DecodedSfxEntry = {
+      buffer: audioBuf,
+      trimStartSec: findLeadingSilenceSec(audioBuf),
+    };
+    decodedAudioCache.set(url, entry);
+    return entry;
+  } catch {
+    return null;
+  }
+}
+
 export default function EffectPreviewModal({
   effect,
   globalAudioById,
@@ -264,7 +325,22 @@ export default function EffectPreviewModal({
 
   const playTimeRef = useRef(0);
   const firedCuesRef = useRef<Set<number>>(new Set());
-  const audioPoolRef = useRef<Map<string, HTMLAudioElement>>(new Map());
+  const activeSourcesRef = useRef<Set<AudioBufferSourceNode>>(new Set());
+
+  const stopAllActiveAudio = useCallback(() => {
+    activeSourcesRef.current.forEach((src) => {
+      try {
+        src.stop();
+      } catch {
+        // already stopped
+      }
+    });
+    activeSourcesRef.current.clear();
+  }, []);
+
+  useEffect(() => {
+    return () => stopAllActiveAudio();
+  }, [stopAllActiveAudio]);
 
   const sfxCues: SfxCue[] = useMemo(() => {
     if (Array.isArray(effect.audio?.sfxCues) && effect.audio!.sfxCues!.length > 0) {
@@ -293,11 +369,10 @@ export default function EffectPreviewModal({
 
   const layers = useMemo(() => deriveTimelineLayers(effect, duration), [effect, duration]);
 
-  // Preload real global audio URLs BEFORE starting master clock (max 450ms wait)
+  // Decode ALL real global audio buffers into RAM BEFORE starting master clock (zero latency)
   useEffect(() => {
     let cancelled = false;
     setAudioReady(false);
-    const pool = audioPoolRef.current;
     const urls = Array.from(new Set(resolvedCues.map((c) => c.asset?.url).filter(Boolean) as string[]));
 
     if (urls.length === 0) {
@@ -307,28 +382,9 @@ export default function EffectPreviewModal({
 
     const timeout = window.setTimeout(() => {
       if (!cancelled) setAudioReady(true);
-    }, 450);
+    }, 2400);
 
-    Promise.all(
-      urls.map(
-        (url) =>
-          new Promise<void>((resolve) => {
-            if (pool.has(url)) {
-              resolve();
-              return;
-            }
-            const audio = new Audio(url);
-            audio.preload = 'auto';
-            const done = () => {
-              pool.set(url, audio);
-              resolve();
-            };
-            audio.addEventListener('canplaythrough', done, { once: true });
-            audio.addEventListener('error', done, { once: true });
-            audio.load();
-          })
-      )
-    ).then(() => {
+    Promise.all(urls.map((url) => loadDecodedSfx(url))).then(() => {
       window.clearTimeout(timeout);
       if (!cancelled) setAudioReady(true);
     });
@@ -343,16 +399,41 @@ export default function EffectPreviewModal({
     (cue: (typeof resolvedCues)[number], idx?: number) => {
       if (typeof idx === 'number') setLastTriggeredCueIdx(idx);
       if (muted) return;
-      const vol = Math.min(1, Math.max(0.15, cue.vol ?? 0.4));
+      const vol = Math.min(1, Math.max(0.15, cue.vol ?? 0.42));
       if (cue.asset?.url) {
-        try {
-          const cached = audioPoolRef.current.get(cue.asset.url);
-          const audio = cached ? (cached.cloneNode(true) as HTMLAudioElement) : new Audio(cue.asset.url);
-          audio.volume = vol;
-          void audio.play().catch(() => playSynthSfxFallback(cue.sfxRole, vol));
-          return;
-        } catch {
-          // fallback below
+        const decoded = decodedAudioCache.get(cue.asset.url);
+        const ctx = getAudioCtx();
+        if (decoded && ctx) {
+          try {
+            const src = ctx.createBufferSource();
+            src.buffer = decoded.buffer;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(vol, ctx.currentTime);
+            src.connect(gain);
+            gain.connect(ctx.destination);
+
+            const avail = Math.max(0.05, decoded.buffer.duration - decoded.trimStartSec);
+            const capDur =
+              cue.maxDurationSec && cue.maxDurationSec > 0.05
+                ? Math.min(avail, cue.maxDurationSec)
+                : cue.sfxRole === 'typing'
+                  ? Math.min(avail, 1.35)
+                  : avail;
+
+            if (capDur < avail && capDur > 0.12) {
+              gain.gain.setValueAtTime(vol, ctx.currentTime + capDur - 0.08);
+              gain.gain.linearRampToValueAtTime(0.001, ctx.currentTime + capDur);
+            }
+
+            activeSourcesRef.current.add(src);
+            src.onended = () => {
+              activeSourcesRef.current.delete(src);
+            };
+            src.start(0, decoded.trimStartSec, capDur);
+            return;
+          } catch {
+            // fallback below
+          }
         }
       }
       playSynthSfxFallback(cue.sfxRole, vol);
@@ -362,7 +443,10 @@ export default function EffectPreviewModal({
 
   // MASTER CLOCK: only runs when stageReady && audioReady && isPlaying && !isScrubbing
   useEffect(() => {
-    if (!stageReady || !audioReady || !isPlaying || isScrubbing) return;
+    if (!stageReady || !audioReady || !isPlaying || isScrubbing) {
+      if (!isPlaying || isScrubbing) stopAllActiveAudio();
+      return;
+    }
 
     const resumeFrom = playTimeRef.current >= duration - 0.03 ? 0 : playTimeRef.current;
     if (resumeFrom === 0) {
@@ -455,6 +539,7 @@ export default function EffectPreviewModal({
   }, [isScrubbing, handleScrubFromPointer]);
 
   const handleReplay = () => {
+    stopAllActiveAudio();
     firedCuesRef.current = new Set();
     setLastTriggeredCueIdx(null);
     playTimeRef.current = 0;

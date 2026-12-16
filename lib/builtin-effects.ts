@@ -4,6 +4,7 @@ export interface BuiltinSfxCue {
   sfxAssetId?: string;
   label?: string;
   vol?: number;
+  maxDurationSec?: number;
 }
 
 export interface BuiltinTimelineLayer {
@@ -16,6 +17,13 @@ export interface BuiltinTimelineLayer {
   detail?: string;
 }
 
+export interface BuiltinMediaSlotDef {
+  slot: string;
+  aspectRatio: string;
+  kind: 'photo' | 'sticker' | 'broll';
+  label: string;
+}
+
 export interface BuiltinEffectDef {
   id: string;
   name: string;
@@ -24,6 +32,8 @@ export interface BuiltinEffectDef {
   whenToUse: string;
   durationSec: number;
   energyLevel: 'low' | 'medium' | 'high';
+  supportsMedia?: boolean;
+  mediaSlots?: BuiltinMediaSlotDef[];
   camera: { movement: string };
   lighting: { style: string };
   environment: { backdropType: string };
@@ -39,12 +49,27 @@ export interface BuiltinEffectDef {
 export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
   {
     "id": "orbit",
-    "name": "/orbit — Órbita 3D",
+    "name": "/orbit — Órbita 3D com Foto Central",
     "category": "3D & Ecossistema",
-    "description": "Núcleo luminoso central em 360×640 cercado por 4 satélites em órbita dupla com entrada sincronizada a cada pop.",
-    "whenToUse": "Apresentar ecossistema completo, plataforma integrada ou 4 pilares orbitando o produto.",
+    "description": "Núcleo fotográfico central em 360×640 cercado por anéis duplos e 4 satélites em órbita sincronizados com pop.",
+    "whenToUse": "Apresentar ecossistema completo, plataforma integrada ou 4 pilares orbitando um visual central.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "1:1",
+        "kind": "photo",
+        "label": "Foto Central"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Orbital"
+      }
+    ],
     "camera": {
       "movement": "orbit"
     },
@@ -56,9 +81,9 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-grid",
+        "L0:bg-photo",
         "L1:orbit-rings",
-        "L2:core-hub",
+        "L2:photo-core",
         "L3:satellites-4x"
       ]
     },
@@ -67,96 +92,87 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.12,
-          "sfxRole": "money",
-          "sfxAssetId": "assets_audio_sfx_money_mixkit_1993_coins_chime_ogg",
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
           "label": "Núcleo + Anéis",
           "vol": 0.36
         },
         {
           "offsetSec": 0.55,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Satélite PIX",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Satélite 01",
           "vol": 0.36
         },
         {
           "offsetSec": 0.85,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Satélite APP",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Satélite 02",
           "vol": 0.36
         },
         {
           "offsetSec": 1.15,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Satélite IA",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Satélite 03",
           "vol": 0.36
         },
         {
           "offsetSec": 1.45,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Satélite 100%",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Satélite 04",
           "vol": 0.4
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "cam",
-        "label": "Câmera Orbit",
-        "kind": "camera",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Rotação orbital contínua"
-      },
-      {
-        "id": "l0",
-        "label": "L0 · Grid Espacial",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Radial azul profundo"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Anéis Duplos",
-        "kind": "lighting",
-        "startSec": 0.12,
-        "endSec": 5,
-        "detail": "286px + 196px"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Núcleo SISTEMA",
+        "label": "L1 · Anéis + Foto Núcleo",
         "kind": "subject",
         "startSec": 0.12,
         "endSec": 5,
-        "detail": "108px esfera neon"
+        "detail": "Slot hero 1:1"
       },
       {
-        "id": "l3",
-        "label": "L3 · 4 Satélites",
+        "id": "l2",
+        "label": "L2 · 4 Satélites Órbita",
         "kind": "typography",
         "startSec": 0.55,
         "endSec": 5,
         "detail": "Stagger 0.30s exato"
       }
     ],
-    "htmlTemplate": "<div class=\"b19-root\"><div class=\"b19-stage\"><div class=\"ring r1\"></div><div class=\"ring r2\"></div><div class=\"core\"><small>HUB</small><b>SISTEMA</b></div><div class=\"sat s1\">⚡ PIX</div><div class=\"sat s2\">📱 APP</div><div class=\"sat s3\">🤖 IA</div><div class=\"sat s4\">✓ 100%</div></div></div>",
-    "cssTemplate": ".b19-root{width:360px;height:640px;background:radial-gradient(circle,#0F1E3A,#040711 76%);display:flex;align-items:center;justify-content:center}.b19-stage{position:relative;width:316px;height:360px;display:flex;align-items:center;justify-content:center}.b19-stage .ring{position:absolute;border-radius:50%}.b19-stage .r1{width:286px;height:286px;border:1.5px dashed rgba(56,189,248,0.5)}.b19-stage .r2{width:194px;height:194px;border:1.5px solid rgba(59,130,246,0.45)}.b19-stage .core{position:relative;z-index:3;width:108px;height:108px;border-radius:50%;background:linear-gradient(135deg,#1C75BC,#3B82F6);border:2px solid #7DD3FC;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 38px rgba(56,189,248,0.5)}.b19-stage .core small{font-size:9px;font-weight:800;letter-spacing:0.16em;color:#BAE6FD}.b19-stage .core b{font-size:15px;font-weight:900;color:#fff;margin-top:2px}.b19-stage .sat{position:absolute;z-index:4;padding:8px 16px;border-radius:999px;background:#0F172A;border:1.5px solid #38BDF8;font-size:12px;font-weight:800;color:#F8FAFC;box-shadow:0 12px 24px rgba(0,0,0,0.6)}.b19-stage .s1{top:16px;left:114px}.b19-stage .s2{right:4px;top:160px}.b19-stage .s3{bottom:16px;left:118px}.b19-stage .s4{left:4px;top:160px}",
-    "gsapTimeline": "tl.from('.b19-stage .ring',{scale:0.3,opacity:0,stagger:0.06,duration:0.42,ease:'power2.out'},0.12);tl.from('.b19-stage .core',{scale:0.3,opacity:0,duration:0.42,ease:'back.out(1.7)'},0.12);tl.to('.b19-stage .r1',{rotation:180,duration:4.8,ease:'none'},0.12);tl.to('.b19-stage .r2',{rotation:-150,duration:4.8,ease:'none'},0.12);tl.from('.b19-stage .s1',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},0.55);tl.from('.b19-stage .s2',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},0.85);tl.from('.b19-stage .s3',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},1.15);tl.from('.b19-stage .s4',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},1.45);",
+    "htmlTemplate": "<div class=\"fx-stage b19-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b19-stage\"><div class=\"ring r1\"></div><div class=\"ring r2\"></div><div class=\"fx-card b19-core\"><div class=\"fx-media-box b19-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2002%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><strong>SISTEMA</strong></div><div class=\"fx-pill sat s1\">⚡ PIX</div><div class=\"fx-pill sat s2\">📱 APP</div><div class=\"fx-pill sat s3\">🤖 IA</div><div class=\"fx-pill sat s4\">✓ 100%</div></div></div>",
+    "cssTemplate": ".b19-stage{position:relative;z-index:3;width:316px;height:410px;display:flex;align-items:center;justify-content:center}.b19-stage .ring{position:absolute;border-radius:50%;pointer-events:none}.b19-stage .r1{width:292px;height:292px;border:1.5px dashed var(--st-border)}.b19-stage .r2{width:206px;height:206px;border:1.5px solid var(--st-accent);opacity:0.45}.b19-core{position:relative;z-index:3;width:136px;padding:7px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.b19-pic{width:120px;height:102px}.b19-core strong{font-size:13px;font-weight:900;letter-spacing:0.06em}.b19-stage .sat{position:absolute;z-index:4;padding:7px 14px;font-size:11px}.b19-stage .s1{top:14px;left:114px}.b19-stage .s2{right:4px;top:186px}.b19-stage .s3{bottom:14px;left:114px}.b19-stage .s4{left:4px;top:186px}",
+    "gsapTimeline": "tl.from('.b19-stage .ring',{scale:0.3,opacity:0,stagger:0.06,duration:0.42,ease:'power2.out'},0.12);tl.from('.b19-core',{scale:0.4,opacity:0,duration:0.42,ease:'back.out(1.7)'},0.12);tl.to('.b19-stage .r1',{rotation:180,duration:4.8,ease:'none'},0.12);tl.to('.b19-stage .r2',{rotation:-150,duration:4.8,ease:'none'},0.12);tl.from('.b19-stage .s1',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},0.55);tl.from('.b19-stage .s2',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},0.85);tl.from('.b19-stage .s3',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},1.15);tl.from('.b19-stage .s4',{scale:0,opacity:0,duration:0.32,ease:'back.out(1.8)'},1.45);",
     "source": "builtin"
   },
   {
     "id": "spotlight",
-    "name": "/spotlight — Holofote de Palavra",
+    "name": "/spotlight — Holofote sobre Foto & Palavra",
     "category": "Tipografia & Destaque",
-    "description": "Feixe cônico de holofote teatral acende de cima para baixo iluminando a palavra-chave dourada com partículas.",
-    "whenToUse": "Enfatizar promessa principal, palavra de ouro ou número decisivo.",
+    "description": "Feixe cônico teatral ilumina uma moldura fotográfica hero e a palavra-chave principal abaixo.",
+    "whenToUse": "Enfatizar promessa principal, produto em destaque ou número decisivo com clima de palco.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Iluminada"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Palco"
+      }
+    ],
     "camera": {
       "movement": "dolly-in"
     },
@@ -168,9 +184,9 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:noir-stage",
+        "L0:bg-photo",
         "L1:spotlight-beam",
-        "L2:kicker-pill",
+        "L2:hero-photo",
         "L3:hero-word"
       ]
     },
@@ -179,32 +195,24 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.14,
-          "sfxRole": "paper",
-          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
           "label": "Feixe de Luz",
           "vol": 0.36
         },
         {
           "offsetSec": 0.55,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Palavra Iluminada",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Foto + Palavra",
           "vol": 0.44
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Palco Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Preto teatral"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Cone de Luz Ouro",
+        "label": "L1 · Cone de Holofote",
         "kind": "lighting",
         "startSec": 0.14,
         "endSec": 5,
@@ -212,34 +220,41 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       },
       {
         "id": "l2",
-        "label": "L2 · Kicker DESTAQUE",
-        "kind": "overlay",
-        "startSec": 0.3,
-        "endSec": 5,
-        "detail": "Badge âmbar"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Palavra RESULTADO",
-        "kind": "typography",
+        "label": "L2 · Foto Hero + Título",
+        "kind": "subject",
         "startSec": 0.55,
         "endSec": 5,
-        "detail": "Glow dourado intenso"
+        "detail": "Slot hero iluminado"
       }
     ],
-    "htmlTemplate": "<div class=\"b20-root\"><div class=\"b20-beam\"></div><div class=\"b20-floor\"></div><div class=\"b20-content\"><span class=\"k\">★ FOCO TOTAL</span><strong>RESULTADO</strong><small>Clareza máxima no ponto-chave</small></div></div>",
-    "cssTemplate": ".b20-root{position:relative;width:360px;height:640px;background:#03050B;display:flex;align-items:center;justify-content:center;overflow:hidden}.b20-beam{position:absolute;top:-40px;width:300px;height:480px;background:linear-gradient(180deg,rgba(251,191,36,0.38),rgba(251,191,36,0.03) 85%,transparent);clip-path:polygon(38% 0%,62% 0%,100% 100%,0% 100%);filter:blur(8px)}.b20-floor{position:absolute;bottom:140px;width:240px;height:44px;border-radius:50%;background:radial-gradient(circle,rgba(251,191,36,0.35),transparent 72%);filter:blur(6px)}.b20-content{position:relative;z-index:3;text-align:center;padding:24px}.b20-content .k{display:inline-block;padding:6px 14px;border-radius:999px;background:rgba(251,191,36,0.16);border:1px solid rgba(251,191,36,0.5);font-size:10px;font-weight:900;letter-spacing:0.2em;color:#FCD34D}.b20-content strong{display:block;font-size:44px;font-weight:900;letter-spacing:-0.03em;color:#FFFFFF;margin-top:16px;text-shadow:0 0 34px rgba(251,191,36,0.75)}.b20-content small{display:block;font-size:12px;color:#CBD5E1;margin-top:10px;font-weight:600}",
-    "gsapTimeline": "tl.from('.b20-beam,.b20-floor',{opacity:0,scaleY:0.3,transformOrigin:'top center',duration:0.45,ease:'power3.out'},0.14);tl.from('.b20-content .k',{y:-14,opacity:0,duration:0.3},0.30);tl.from('.b20-content strong',{y:28,scale:0.78,opacity:0,duration:0.44,ease:'back.out(1.7)'},0.55);tl.from('.b20-content small',{opacity:0,y:10,duration:0.35},0.78);",
+    "htmlTemplate": "<div class=\"fx-stage b20-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b20-beam\"></div><div class=\"b20-content\"><span class=\"fx-pill b20-k\">★ FOCO TOTAL</span><div class=\"fx-media-box b20-pic\"><span class=\"fx-media-tag\" data-draft-only=\"1\">DESTAQUE</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><strong class=\"fx-title b20-word\">RESULTADO</strong><small class=\"fx-muted\">Clareza máxima no ponto-chave</small></div></div>",
+    "cssTemplate": ".b20-beam{position:absolute;top:-30px;width:320px;height:480px;background:linear-gradient(180deg,var(--st-accent),transparent 85%);opacity:0.28;clip-path:polygon(38% 0%,62% 0%,100% 100%,0% 100%);filter:blur(10px);z-index:2;pointer-events:none}.b20-content{position:relative;z-index:4;width:312px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}.b20-k{padding:6px 14px;font-size:10px;letter-spacing:0.18em}.b20-pic{width:100%;height:190px}.b20-word{display:block;font-size:38px;font-weight:900;line-height:1.05}.b20-content small{font-size:12px;font-weight:700}",
+    "gsapTimeline": "tl.from('.b20-beam',{opacity:0,scaleY:0.3,transformOrigin:'top center',duration:0.45,ease:'power3.out'},0.14);tl.from('.b20-k',{y:-14,opacity:0,duration:0.3},0.28);tl.from('.b20-pic',{scale:0.86,y:20,opacity:0,duration:0.42,ease:'back.out(1.6)'},0.48);tl.from('.b20-word',{y:24,scale:0.82,opacity:0,duration:0.44,ease:'back.out(1.7)'},0.62);tl.from('.b20-content small',{opacity:0,y:10,duration:0.32},0.85);",
     "source": "builtin"
   },
   {
     "id": "backdrop-word",
-    "name": "/backdrop-word — Palavra Gigante Atrás",
+    "name": "/backdrop-word — Palavra Gigante Atrás da Foto",
     "category": "Atrás de você",
-    "description": "Tipografia monumental translúcida no fundo Z com card vidro frontal flutuando em parallax sem bloquear a leitura.",
-    "whenToUse": "Criar sensação de profundidade editorial (Z-depth sandwich) atrás de um card ou sujeito.",
+    "description": "Tipografia monumental translúcida atrás de um card fotográfico frontal em parallax Z-depth sandwich.",
+    "whenToUse": "Criar profundidade editorial (texto gigante atrás + foto nítida na frente).",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto Frontal Z2"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
       "movement": "parallax"
     },
@@ -251,9 +266,9 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-canvas",
+        "L0:bg-photo",
         "L1:giant-word-z1",
-        "L2:front-glass-card"
+        "L2:front-photo-card"
       ]
     },
     "audio": {
@@ -261,67 +276,72 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.12,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
           "label": "Palavra Gigante Z1",
           "vol": 0.36
         },
         {
           "offsetSec": 0.62,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Card Frontal Z2",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Card Foto Z2",
           "vol": 0.38
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "cam",
-        "label": "Câmera Parallax Z",
-        "kind": "camera",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Deriva oposta Z1/Z2"
-      },
-      {
-        "id": "l0",
-        "label": "L0 · Studio Azul",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo escuro profundo"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Texto ESCALA",
+        "label": "L1 · Palavra Gigante Z1",
         "kind": "typography",
         "startSec": 0.12,
         "endSec": 5,
-        "detail": "84px stroke/translúcido"
+        "detail": "Parallax horizontal"
       },
       {
         "id": "l2",
-        "label": "L2 · Card Frontal 3D",
+        "label": "L2 · Card Foto Frontal Z2",
         "kind": "subject",
         "startSec": 0.62,
         "endSec": 5,
-        "detail": "Elevação + sombra"
+        "detail": "Slot hero em destaque"
       }
     ],
-    "htmlTemplate": "<div class=\"b21-root\"><div class=\"b21-giant\">ESCALA</div><div class=\"b21-card\"><small>CAMADA FRONTAL · Z2</small><strong>Profundidade Real</strong><p>Texto gigante atrás + foco nítido na frente</p></div></div>",
-    "cssTemplate": ".b21-root{position:relative;width:360px;height:640px;background:radial-gradient(circle,#0E1B33,#030712 78%);display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden}.b21-giant{position:absolute;top:185px;font-size:78px;font-weight:900;letter-spacing:-0.05em;color:rgba(56,189,248,0.18);-webkit-text-stroke:1.5px rgba(56,189,248,0.38);user-select:none;white-space:nowrap}.b21-card{position:relative;z-index:3;margin-top:70px;width:296px;padding:26px 22px;border-radius:24px;background:rgba(15,23,42,0.92);border:1.5px solid #38BDF8;backdrop-filter:blur(12px);box-shadow:0 28px 56px rgba(0,0,0,0.7);text-align:center}.b21-card small{display:block;font-size:10px;font-weight:800;letter-spacing:0.18em;color:#38BDF8}.b21-card strong{display:block;font-size:24px;font-weight:900;color:#fff;margin-top:8px}.b21-card p{margin:8px 0 0;font-size:12px;color:#94A3B8;font-weight:600}",
-    "gsapTimeline": "tl.from('.b21-giant',{scale:1.35,opacity:0,duration:0.52,ease:'power3.out'},0.12);tl.from('.b21-card',{y:44,scale:0.9,opacity:0,duration:0.44,ease:'back.out(1.6)'},0.62);tl.to('.b21-giant',{x:-16,duration:3.8,ease:'sine.inOut'},0.7);tl.to('.b21-card',{x:8,duration:3.8,ease:'sine.inOut'},0.7);",
+    "htmlTemplate": "<div class=\"fx-stage b21-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b21-giant\">ESCALA</div><div class=\"fx-card b21-card\"><div class=\"fx-media-box b21-pic\"><span class=\"fx-media-tag\" data-draft-only=\"1\">Z-DEPTH</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><small>CAMADA FRONTAL · Z2</small><strong>Profundidade Real</strong><p>Texto gigante atrás + imagem nítida na frente</p></div></div>",
+    "cssTemplate": ".b21-giant{position:absolute;top:116px;z-index:2;font-size:80px;font-weight:900;letter-spacing:-0.05em;color:var(--st-accent);opacity:0.22;user-select:none;white-space:nowrap;font-family:var(--st-font-display)}.b21-card{margin-top:64px;width:304px;padding:14px;text-align:center;display:flex;flex-direction:column;gap:8px}.b21-pic{width:100%;height:186px}.b21-card small{font-size:9.5px;font-weight:900;letter-spacing:0.16em}.b21-card strong{font-size:22px;font-weight:900}.b21-card p{margin:0;font-size:11.5px;opacity:0.8}",
+    "gsapTimeline": "tl.from('.b21-giant',{scale:1.3,opacity:0,duration:0.52,ease:'power3.out'},0.12);tl.from('.b21-card',{y:44,scale:0.9,opacity:0,duration:0.44,ease:'back.out(1.6)'},0.62);tl.to('.b21-giant',{x:-18,duration:3.8,ease:'sine.inOut'},0.7);tl.to('.b21-card',{x:8,duration:3.8,ease:'sine.inOut'},0.7);",
     "source": "builtin"
   },
   {
     "id": "lineup",
-    "name": "/lineup — Fila em Perspectiva",
+    "name": "/lineup — Fila de 3 Fotos em Perspectiva",
     "category": "Movimento",
-    "description": "Três cards verticais entram em cascata da esquerda para a direita com o pilar central iluminado em destaque.",
-    "whenToUse": "Comparar 3 planos, 3 pilares estratégicos ou 3 etapas lado a lado.",
+    "description": "Três cards verticais fotográficos entram em cascata com o pilar central elevado em destaque.",
+    "whenToUse": "Comparar 3 planos, 3 produtos, 3 pilares ou 3 etapas visuais lado a lado.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "card-1",
+        "aspectRatio": "3:4",
+        "kind": "photo",
+        "label": "Pilar 01"
+      },
+      {
+        "slot": "hero",
+        "aspectRatio": "3:4",
+        "kind": "photo",
+        "label": "Pilar 02 Destaque"
+      },
+      {
+        "slot": "card-3",
+        "aspectRatio": "3:4",
+        "kind": "photo",
+        "label": "Pilar 03"
+      }
+    ],
     "camera": {
       "movement": "pan"
     },
@@ -333,7 +353,7 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-grid",
+        "L0:bg-photo",
         "L1:card-01",
         "L2:card-02-hero",
         "L3:card-03"
@@ -344,22 +364,22 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.22,
-          "sfxRole": "camera",
-          "sfxAssetId": "assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg",
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
           "label": "Pilar 01",
           "vol": 0.36
         },
         {
           "offsetSec": 0.55,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
           "label": "Pilar 02 Destaque",
           "vol": 0.4
         },
         {
           "offsetSec": 0.88,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
           "label": "Pilar 03",
           "vol": 0.36
         }
@@ -367,367 +387,399 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Grid sutil"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Card 01 (Atrair)",
+        "label": "L1 · Pilar Foto 01",
         "kind": "subject",
         "startSec": 0.22,
         "endSec": 5,
-        "detail": "Slide-up"
+        "detail": "Slot card-1"
       },
       {
         "id": "l2",
-        "label": "L2 · Card 02 (Converter)",
+        "label": "L2 · Pilar Hero 02",
         "kind": "subject",
         "startSec": 0.55,
         "endSec": 5,
-        "detail": "Hero azul elevado"
+        "detail": "Slot hero central"
       },
       {
         "id": "l3",
-        "label": "L3 · Card 03 (Escalar)",
+        "label": "L3 · Pilar Foto 03",
         "kind": "subject",
         "startSec": 0.88,
         "endSec": 5,
-        "detail": "Slide-up"
+        "detail": "Slot card-3"
       }
     ],
-    "htmlTemplate": "<div class=\"b22-root\"><div class=\"b22-head\">3 PILARES DO MÉTODO</div><div class=\"b22-row\"><div class=\"c c1\"><b>01</b><span>ATRAIR</span></div><div class=\"c c2\"><b>02</b><span>VENDER</span><small>FOCO</small></div><div class=\"c c3\"><b>03</b><span>RETER</span></div></div></div>",
-    "cssTemplate": ".b22-root{width:360px;height:640px;background:radial-gradient(circle,#0F172A,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;padding:20px}.b22-head{font-size:11px;font-weight:900;letter-spacing:0.2em;color:#7DD3FC}.b22-row{width:320px;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;align-items:center}.b22-row .c{height:168px;border-radius:18px;background:#0E1629;border:1.5px solid rgba(56,189,248,0.35);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}.b22-row .c2{height:196px;background:linear-gradient(155deg,#1C75BC,#2563EB);border:2px solid #7DD3FC;box-shadow:0 20px 40px rgba(37,99,235,0.45)}.b22-row b{font-size:28px;font-weight:900;color:#fff}.b22-row span{font-size:11px;font-weight:800;letter-spacing:0.1em;color:#CBD5E1}.b22-row small{padding:3px 8px;border-radius:999px;background:#020617;color:#38BDF8;font-size:9px;font-weight:900}",
-    "gsapTimeline": "tl.from('.b22-row .c1',{y:44,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.22);tl.from('.b22-row .c2',{y:52,scale:0.88,opacity:0,duration:0.40,ease:'back.out(1.7)'},0.55);tl.from('.b22-row .c3',{y:44,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.88);",
+    "htmlTemplate": "<div class=\"fx-stage b22-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b22-wrap\"><span class=\"fx-pill b22-head\">COMPARATIVO 3 PILARES</span><div class=\"b22-row\"><div class=\"fx-card b22-c c1\"><div class=\"fx-media-box b22-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-1\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23047857%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2001%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>01 · BASE</b></div><div class=\"fx-card b22-c c2\"><div class=\"fx-media-box b22-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20320%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2250%25%22%20cy%3D%2232%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2334D399%22%20stop-opacity%3D%220.38%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.10)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22106%22%20x2%3D%22240%22%20y2%3D%22106%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22213%22%20x2%3D%22240%22%20y2%3D%22213%22%2F%3E%20%3Cline%20x1%3D%2280%22%20y1%3D%220%22%20x2%3D%2280%22%20y2%3D%22320%22%2F%3E%20%3Cline%20x1%3D%22160%22%20y1%3D%220%22%20x2%3D%22160%22%20y2%3D%22320%22%2F%3E%20%3C%2Fg%3E%20%3Ccircle%20cx%3D%22120%22%20cy%3D%22112%22%20r%3D%2234%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%2F%3E%20%3Cpath%20d%3D%22M56%20266%20C56%20204%2082%20174%20120%20174%20C158%20174%20184%20204%20184%20266%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M16%2030%20V16%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%2016%20H224%20V30%22%2F%3E%20%3Cpath%20d%3D%22M16%20290%20V304%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%20304%20H224%20V290%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2248%22%20y%3D%22144%22%20width%3D%22144%22%20height%3D%2234%22%20rx%3D%2217%22%20fill%3D%22rgba(2%2C6%2C23%2C0.75)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22120%22%20y%3D%22165%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20HERO%20%C2%B7%203%3A4%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><span class=\"fx-pill b22-hi\">★ PRO</span><b>02 · IDEAL</b></div><div class=\"fx-card b22-c c3\"><div class=\"fx-media-box b22-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-3\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%237C3AED%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2003%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>03 · PLUS</b></div></div></div></div>",
+    "cssTemplate": ".b22-wrap{position:relative;z-index:3;width:322px;display:flex;flex-direction:column;align-items:center;gap:18px}.b22-head{padding:5px 14px;font-size:10px;letter-spacing:0.14em}.b22-row{width:100%;display:grid;grid-template-columns:1fr 1.18fr 1fr;gap:8px;align-items:center}.b22-c{padding:7px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.b22-c.c2{transform:translateY(-10px);border-width:2px!important;border-color:var(--st-accent)!important}.b22-pic{width:100%;height:146px}.b22-c.c2 .b22-pic{height:178px}.b22-hi{padding:2px 9px;font-size:8.5px}.b22-c b{font-size:10.5px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b22-c.c1',{x:-40,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.22);tl.from('.b22-c.c2',{y:34,scale:0.86,opacity:0,duration:0.42,ease:'back.out(1.7)'},0.55);tl.from('.b22-c.c3',{x:40,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.88);",
     "source": "builtin"
   },
   {
     "id": "led-sign",
-    "name": "/led-sign — Letreiro LED Neon",
+    "name": "/led-sign — Letreiro Neon + Foto Noturna",
     "category": "Na tela",
-    "description": "Painel de transmissão LED neon laranja com indicador pulsante AO VIVO, ondas de sinal e contador de audiência.",
-    "whenToUse": "Avisos urgentes, status em tempo real, lives ou alertas quentes.",
+    "description": "Placa luminosa estilo letreiro neon sobre fotografia real com cintilação controlada e texto em destaque.",
+    "whenToUse": "Avisos chamativos, ofertas ao vivo, abertura estilo vitrine urbana ou destaque noturno.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Cenário"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Urbano"
+      }
+    ],
     "camera": {
-      "movement": "zoom-punch"
+      "movement": "subtle-push"
     },
     "lighting": {
-      "style": "rim-neon"
+      "style": "neon-glow"
     },
     "environment": {
       "backdropType": "dark-studio"
     },
     "motion": {
       "zLayers": [
-        "L0:dark-brick",
-        "L1:neon-halo",
-        "L2:led-panel",
-        "L3:live-metrics"
+        "L0:bg-photo",
+        "L1:photo-frame",
+        "L2:led-banner"
       ]
     },
     "audio": {
-      "suggestedSfx": "notification",
+      "suggestedSfx": "ding",
       "sfxCues": [
         {
           "offsetSec": 0.16,
           "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1490_fast_whoosh_ogg",
-          "label": "Liga Neon LED",
-          "vol": 0.42
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Painel Entra",
+          "vol": 0.34
         },
         {
-          "offsetSec": 0.85,
-          "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Status Ativo",
-          "vol": 0.36
+          "offsetSec": 0.55,
+          "sfxRole": "ding",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-glass-001_ogg",
+          "label": "Neon Acende",
+          "vol": 0.42
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Fundo Noturno",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Halo âmbar/laranja"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Letreiro LED",
-        "kind": "lighting",
+        "label": "L1 · Foto Cenário",
+        "kind": "subject",
         "startSec": 0.16,
         "endSec": 5,
-        "detail": "Flicker + pulso neon"
+        "detail": "Slot hero 16:9"
       },
       {
         "id": "l2",
-        "label": "L2 · Sub-card Sinal",
+        "label": "L2 · Letreiro LED",
         "kind": "typography",
-        "startSec": 0.85,
+        "startSec": 0.55,
         "endSec": 5,
-        "detail": "Transmissão ativa"
+        "detail": "Acendimento flicker"
       }
     ],
-    "htmlTemplate": "<div class=\"b23-root\"><div class=\"b23-halo\"></div><div class=\"b23-sign\"><div class=\"row\"><span class=\"dot\"></span><b>AO VIVO AGORA</b></div><small>SINAL DE ALTA PRIORIDADE</small></div><div class=\"b23-sub\">⚡ Atualização em tempo real</div></div>",
-    "cssTemplate": ".b23-root{position:relative;width:360px;height:640px;background:radial-gradient(circle,#1F1209,#050507 76%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px}.b23-halo{position:absolute;width:280px;height:180px;border-radius:50%;background:radial-gradient(circle,rgba(249,115,22,0.35),transparent 72%);filter:blur(18px)}.b23-sign{position:relative;z-index:2;width:304px;padding:26px 20px;border-radius:22px;border:2.5px solid #F97316;background:rgba(24,12,6,0.92);text-align:center;box-shadow:0 0 36px rgba(249,115,22,0.45),inset 0 0 18px rgba(249,115,22,0.2)}.b23-sign .row{display:flex;align-items:center;justify-content:center;gap:12px}.b23-sign .dot{width:14px;height:14px;border-radius:50%;background:#F97316;box-shadow:0 0 14px #F97316}.b23-sign b{font-size:23px;font-weight:900;color:#FFEDD5;letter-spacing:0.06em}.b23-sign small{display:block;margin-top:10px;font-size:10px;font-weight:800;letter-spacing:0.18em;color:#FB923C}.b23-sub{position:relative;z-index:2;padding:10px 18px;border-radius:999px;background:#18181B;border:1px solid #3F3F46;font-size:12px;font-weight:700;color:#E4E4E7}",
-    "gsapTimeline": "tl.from('.b23-sign',{scale:0.75,opacity:0,duration:0.36,ease:'back.out(1.7)'},0.16);tl.to('.b23-sign .dot',{opacity:0.2,repeat:8,yoyo:true,duration:0.28},0.45);tl.from('.b23-sub',{y:16,opacity:0,duration:0.34,ease:'back.out(1.5)'},0.85);",
+    "htmlTemplate": "<div class=\"fx-stage b23-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b23-sign\"><div class=\"fx-media-box b23-pic\"><span class=\"fx-media-tag\">● AO VIVO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"b23-led\"><small>DESTAQUE ATIVO</small><strong>NOVIDADE NO AR</strong></div></div></div>",
+    "cssTemplate": ".b23-sign{width:316px;padding:14px;display:flex;flex-direction:column;gap:14px}.b23-pic{width:100%;height:186px}.b23-led{padding:16px 12px;border-radius:14px;border:2px solid var(--st-accent);text-align:center;box-shadow:0 0 24px rgba(56,189,248,0.28);background:var(--st-surface-alt)}.b23-led small{display:block;font-size:9.5px;font-weight:900;letter-spacing:0.2em;color:var(--st-accent)!important;opacity:1!important}.b23-led strong{display:block;font-size:26px;font-weight:900;margin-top:4px}",
+    "gsapTimeline": "tl.from('.b23-sign',{scale:0.9,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.16);tl.from('.b23-led',{opacity:0,duration:0.08},0.55).to('.b23-led',{opacity:0.35,duration:0.06},0.64).to('.b23-led',{opacity:1,duration:0.14},0.71);",
     "source": "builtin"
   },
   {
     "id": "huge-strike",
-    "name": "/huge-strike — Riscar Erro Gigante",
+    "name": "/huge-strike — Riscar Erro + Novo Caminho",
     "category": "Visual",
-    "description": "Método antigo é riscado com barra vermelha luminosa em 0.75s e substituído abaixo pela nova solução verde.",
-    "whenToUse": "Quebrar objeção eliminando o jeito antigo/caro antes de revelar o novo método.",
+    "description": "Mostra o jeito antigo riscado em vermelho e revela abaixo o card fotográfico da solução certa.",
+    "whenToUse": "Quebrar mitos, rejeitar o método antigo e apresentar imediatamente a solução correta.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Solução Certa"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
-      "movement": "zoom-punch"
+      "movement": "punch-zoom"
     },
     "lighting": {
-      "style": "dramatic-noir"
+      "style": "dramatic-rim"
     },
     "environment": {
       "backdropType": "dark-studio"
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
-        "L1:old-word",
-        "L2:red-strike",
-        "L3:new-solution"
+        "L0:bg-photo",
+        "L1:old-way-strike",
+        "L2:new-photo-solution"
       ]
     },
     "audio": {
-      "suggestedSfx": "swipe",
+      "suggestedSfx": "impact",
       "sfxCues": [
         {
-          "offsetSec": 0.15,
-          "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Texto Antigo",
-          "vol": 0.35
-        },
-        {
-          "offsetSec": 0.75,
-          "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1490_fast_whoosh_ogg",
+          "offsetSec": 0.45,
+          "sfxRole": "impact",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_impact_kenney-impact-impactpunch-heavy-000_ogg",
           "label": "Risco Vermelho",
           "vol": 0.44
         },
         {
-          "offsetSec": 1.35,
+          "offsetSec": 1.05,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Novo Jeito",
-          "vol": 0.4
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Solução Nova",
+          "vol": 0.42
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Noir",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Contraste dramático"
-      },
-      {
         "id": "l1",
-        "label": "L1 · \"JEITO ANTIGO\"",
+        "label": "L1 · Mito Riscado",
         "kind": "typography",
-        "startSec": 0.15,
+        "startSec": 0.12,
         "endSec": 5,
-        "detail": "Texto cinza"
+        "detail": "Strike vermelho 0.45s"
       },
       {
         "id": "l2",
-        "label": "L2 · Corte Vermelho",
-        "kind": "overlay",
-        "startSec": 0.75,
-        "endSec": 5,
-        "detail": "ScaleX 0→1 rápido"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Card Solução",
+        "label": "L2 · Card Foto Solução",
         "kind": "subject",
-        "startSec": 1.35,
+        "startSec": 1.05,
         "endSec": 5,
-        "detail": "Badge esmeralda"
+        "detail": "Slot hero 16:9"
       }
     ],
-    "htmlTemplate": "<div class=\"b24-root\"><div class=\"b24-old\"><span>JEITO ANTIGO</span><div class=\"strike\"></div></div><div class=\"b24-new\"><small>AGORA</small><strong>10x Mais Rápido ✓</strong></div></div>",
-    "cssTemplate": ".b24-root{width:360px;height:640px;background:radial-gradient(circle,#18181B,#030712 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;padding:24px}.b24-old{position:relative;padding:8px 14px}.b24-old span{font-size:34px;font-weight:900;color:#94A3B8;letter-spacing:-0.02em}.b24-old .strike{position:absolute;left:0;right:0;top:50%;height:10px;margin-top:-5px;border-radius:999px;background:#EF4444;box-shadow:0 0 24px rgba(239,68,68,0.8);transform-origin:left center}.b24-new{width:288px;padding:20px;border-radius:20px;background:rgba(16,185,129,0.15);border:2px solid #10B981;text-align:center}.b24-new small{display:block;font-size:10px;font-weight:900;letter-spacing:0.2em;color:#6EE7B7}.b24-new strong{display:block;font-size:22px;font-weight:900;color:#fff;margin-top:6px}",
-    "gsapTimeline": "tl.from('.b24-old span',{scale:0.85,opacity:0,duration:0.32,ease:'back.out(1.5)'},0.15);tl.from('.b24-old .strike',{scaleX:0,duration:0.28,ease:'power4.out'},0.75);tl.to('.b24-old span',{opacity:0.45,duration:0.2},0.85);tl.from('.b24-new',{y:26,scale:0.9,opacity:0,duration:0.40,ease:'back.out(1.7)'},1.35);",
+    "htmlTemplate": "<div class=\"fx-stage b24-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b24-wrap\"><div class=\"fx-card b24-old\"><span>JEITO ANTIGO</span><div class=\"b24-line\"></div></div><div class=\"fx-card b24-new\"><div class=\"fx-media-box b24-pic\"><span class=\"fx-media-tag\">JEITO CERTO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><strong>MÉTODO MODERNO</strong></div></div></div>",
+    "cssTemplate": ".b24-wrap{position:relative;z-index:3;width:314px;display:flex;flex-direction:column;gap:16px}.b24-old{position:relative;padding:18px;text-align:center}.b24-old span{font-size:24px;font-weight:900;opacity:0.78}.b24-line{position:absolute;left:16px;right:16px;top:50%;height:5px;border-radius:99px;background:#EF4444;transform:scaleX(0) rotate(-3deg);transform-origin:left}.b24-new{padding:12px;display:flex;flex-direction:column;gap:10px;text-align:center}.b24-pic{width:100%;height:178px}.b24-new strong{font-size:21px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b24-old',{y:-20,opacity:0,duration:0.32},0.12);tl.to('.b24-line',{scaleX:1,duration:0.26,ease:'power3.out'},0.45);tl.to('.b24-old',{opacity:0.48,duration:0.25},0.72);tl.from('.b24-new',{y:34,scale:0.88,opacity:0,duration:0.42,ease:'back.out(1.6)'},1.05);",
     "source": "builtin"
   },
   {
     "id": "locked-on",
-    "name": "/locked-on — Mira Travada",
+    "name": "/locked-on — Mira Travada na Foto",
     "category": "Na tela",
-    "description": "Mira tática HUD se aproxima e trava no alvo central em 0.65s com cantoneiras verdes e som de obturador.",
-    "whenToUse": "Travar a atenção exatamente no objetivo, público-alvo ou métrica principal.",
+    "description": "Mira telescópica de câmera trava exatamente sobre o sujeito fotográfico central com clique de foco.",
+    "whenToUse": "Destacar alvo exato, cliente ideal, produto-estrela ou foco cirúrgico.",
     "durationSec": 5,
-    "energyLevel": "medium",
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "3:4",
+        "kind": "photo",
+        "label": "Foto Alvo Travado"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Escuro"
+      }
+    ],
     "camera": {
-      "movement": "dolly-in"
+      "movement": "zoom-punch"
     },
     "lighting": {
-      "style": "rim-neon"
+      "style": "rim-light"
     },
     "environment": {
       "backdropType": "dark-studio"
     },
     "motion": {
       "zLayers": [
-        "L0:hud-grid",
-        "L1:reticle-brackets",
-        "L2:target-core"
+        "L0:bg-photo",
+        "L1:target-photo",
+        "L2:reticle-lock",
+        "L3:locked-badge"
       ]
     },
     "audio": {
       "suggestedSfx": "camera",
       "sfxCues": [
         {
-          "offsetSec": 0.15,
-          "sfxRole": "riser",
-          "sfxAssetId": "assets_audio_sfx_riser_mixkit_790_cinematic_trailer_riser_ogg",
+          "offsetSec": 0.16,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_transition_fs-786514-swoosh-v2_ogg",
           "label": "Busca Alvo",
           "vol": 0.34
         },
         {
-          "offsetSec": 0.65,
+          "offsetSec": 0.72,
           "sfxRole": "camera",
           "sfxAssetId": "assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg",
-          "label": "Trava Mira",
-          "vol": 0.42
+          "label": "Foco Travado",
+          "vol": 0.44
+        },
+        {
+          "offsetSec": 1.05,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Alvo Confirmado",
+          "vol": 0.38
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Radar Grid",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Eixos cruzados"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Cantoneiras HUD",
-        "kind": "overlay",
-        "startSec": 0.15,
+        "label": "L1 · Foto Alvo 3:4",
+        "kind": "subject",
+        "startSec": 0.16,
         "endSec": 5,
-        "detail": "Fecha e trava em 0.65s"
+        "detail": "Slot hero"
       },
       {
         "id": "l2",
-        "label": "L2 · Card Alvo",
-        "kind": "subject",
-        "startSec": 0.65,
+        "label": "L2 · Mira Reticle",
+        "kind": "overlay",
+        "startSec": 0.45,
         "endSec": 5,
-        "detail": "Glow esmeralda"
+        "detail": "Lock 0.72s"
       }
     ],
-    "htmlTemplate": "<div class=\"b25-root\"><div class=\"b25-hud\"><i class=\"tl\"></i><i class=\"tr\"></i><i class=\"bl\"></i><i class=\"br\"></i><div class=\"b25-box\"><span>● LOCKED ON</span><strong>Alvo Confirmado</strong><small>Precisão 99.8%</small></div></div></div>",
-    "cssTemplate": ".b25-root{width:360px;height:640px;background:radial-gradient(circle,#052E16,#020617 76%);display:flex;align-items:center;justify-content:center}.b25-hud{position:relative;width:292px;height:250px;display:flex;align-items:center;justify-content:center}.b25-hud i{position:absolute;width:28px;height:28px;border:3px solid #10B981}.b25-hud .tl{top:0;left:0;border-right:0;border-bottom:0}.b25-hud .tr{top:0;right:0;border-left:0;border-bottom:0}.b25-hud .bl{bottom:0;left:0;border-right:0;border-top:0}.b25-hud .br{bottom:0;right:0;border-left:0;border-top:0}.b25-box{width:244px;padding:24px 18px;border-radius:20px;background:rgba(16,185,129,0.14);border:1.5px solid rgba(16,185,129,0.6);text-align:center;box-shadow:0 0 36px rgba(16,185,129,0.28)}.b25-box span{display:inline-block;padding:4px 12px;border-radius:999px;background:#10B981;color:#022C22;font-size:10px;font-weight:900;letter-spacing:0.14em}.b25-box strong{display:block;font-size:22px;font-weight:900;color:#fff;margin-top:12px}.b25-box small{display:block;font-size:11px;color:#6EE7B7;margin-top:6px;font-weight:700}",
-    "gsapTimeline": "tl.from('.b25-hud',{scale:1.45,opacity:0,duration:0.48,ease:'power3.out'},0.15);tl.from('.b25-box',{scale:0.75,opacity:0,duration:0.35,ease:'back.out(1.8)'},0.65);",
+    "htmlTemplate": "<div class=\"fx-stage b25-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b25-box\"><div class=\"fx-media-box b25-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20320%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2250%25%22%20cy%3D%2232%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2334D399%22%20stop-opacity%3D%220.38%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.10)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22106%22%20x2%3D%22240%22%20y2%3D%22106%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22213%22%20x2%3D%22240%22%20y2%3D%22213%22%2F%3E%20%3Cline%20x1%3D%2280%22%20y1%3D%220%22%20x2%3D%2280%22%20y2%3D%22320%22%2F%3E%20%3Cline%20x1%3D%22160%22%20y1%3D%220%22%20x2%3D%22160%22%20y2%3D%22320%22%2F%3E%20%3C%2Fg%3E%20%3Ccircle%20cx%3D%22120%22%20cy%3D%22112%22%20r%3D%2234%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%2F%3E%20%3Cpath%20d%3D%22M56%20266%20C56%20204%2082%20174%20120%20174%20C158%20174%20184%20204%20184%20266%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M16%2030%20V16%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%2016%20H224%20V30%22%2F%3E%20%3Cpath%20d%3D%22M16%20290%20V304%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%20304%20H224%20V290%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2248%22%20y%3D%22144%22%20width%3D%22144%22%20height%3D%2234%22%20rx%3D%2217%22%20fill%3D%22rgba(2%2C6%2C23%2C0.75)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22120%22%20y%3D%22165%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20HERO%20%C2%B7%203%3A4%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"b25-reticle\"><i></i></div></div><span class=\"fx-pill b25-tag\">◉ FOCO TRAVADO</span><strong>ALVO EXATO</strong></div></div>",
+    "cssTemplate": ".b25-box{width:302px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}.b25-pic{width:100%;height:282px}.b25-reticle{position:absolute;inset:24px;border:2.5px dashed var(--st-accent);border-radius:18px;display:flex;align-items:center;justify-content:center;pointer-events:none}.b25-reticle i{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--st-accent);display:block}.b25-tag{padding:5px 14px;font-size:10px;letter-spacing:0.14em}.b25-box strong{font-size:22px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b25-box',{scale:0.9,opacity:0,duration:0.38,ease:'power3.out'},0.16);tl.from('.b25-reticle',{scale:1.45,opacity:0,rotation:18,duration:0.38,ease:'power3.out'},0.45);tl.to('.b25-reticle',{scale:0.94,duration:0.14,yoyo:true,repeat:1},0.72);tl.from('.b25-tag',{y:12,opacity:0,duration:0.3,ease:'back.out(1.7)'},1.05);",
     "source": "builtin"
   },
   {
     "id": "rabbit-hole",
-    "name": "/rabbit-hole — Túnel de Profundidade",
+    "name": "/rabbit-hole — Túnel 3D até a Foto",
     "category": "Movimento",
-    "description": "Quatro portais concêntricos 3D se abrem em profundidade criando túnel infinito até o núcleo luminoso.",
-    "whenToUse": "Transições de mergulho profundo em um assunto, bastidores ou revelação técnica.",
+    "description": "Molduras concêntricas de profundidade puxam o olhar até a fotografia central com imersão cinematográfica.",
+    "whenToUse": "Introduzir um segredo, mergulho profundo no assunto ou transição envolvente.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto Núcleo Túnel"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Túnel"
+      }
+    ],
     "camera": {
       "movement": "dolly-in"
     },
     "lighting": {
-      "style": "ambient-glow"
+      "style": "portal-glow"
     },
     "environment": {
       "backdropType": "dark-studio"
     },
     "motion": {
       "zLayers": [
-        "L0:void",
-        "L1:outer-portals",
-        "L2:inner-portals",
-        "L3:core-badge"
+        "L0:bg-photo",
+        "L1:tunnel-frames",
+        "L2:core-photo-card"
       ]
     },
     "audio": {
-      "suggestedSfx": "whoosh",
+      "suggestedSfx": "riser",
       "sfxCues": [
         {
-          "offsetSec": 0.12,
-          "sfxRole": "click",
-          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+          "offsetSec": 0.14,
+          "sfxRole": "riser",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_riser_fs-685256-riser-sound-effect-short-wav_ogg",
           "label": "Mergulho Túnel",
-          "vol": 0.38
+          "vol": 0.36,
+          "maxDurationSec": 1
         },
         {
-          "offsetSec": 0.75,
+          "offsetSec": 0.95,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Núcleo Revelado",
-          "vol": 0.4
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Foto Revelada",
+          "vol": 0.42
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "cam",
-        "label": "Câmera Dolly Tunnel",
-        "kind": "camera",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Zoom contínuo 1.0→1.15"
-      },
-      {
         "id": "l1",
-        "label": "L1 · 4 Portais 3D",
-        "kind": "subject",
-        "startSec": 0.12,
+        "label": "L1 · Molduras Túnel 3x",
+        "kind": "lighting",
+        "startSec": 0.14,
         "endSec": 5,
-        "detail": "Stagger concêntrico"
+        "detail": "Profundidade concêntrica"
       },
       {
         "id": "l2",
-        "label": "L2 · Núcleo IMERSÃO",
-        "kind": "typography",
-        "startSec": 0.75,
+        "label": "L2 · Foto Central",
+        "kind": "subject",
+        "startSec": 0.55,
         "endSec": 5,
-        "detail": "Centro iluminado"
+        "detail": "Slot hero 4:3"
       }
     ],
-    "htmlTemplate": "<div class=\"b26-root\"><div class=\"b26-tunnel\"><div class=\"p p1\"></div><div class=\"p p2\"></div><div class=\"p p3\"></div><div class=\"core\"><span>NÍVEL PRO</span><b>IMERSÃO</b></div></div></div>",
-    "cssTemplate": ".b26-root{width:360px;height:640px;background:#020617;display:flex;align-items:center;justify-content:center;overflow:hidden}.b26-tunnel{position:relative;width:310px;height:310px;display:flex;align-items:center;justify-content:center}.b26-tunnel .p{position:absolute;border-radius:38px;border:2px solid #38BDF8}.b26-tunnel .p1{width:300px;height:300px;opacity:0.22}.b26-tunnel .p2{width:236px;height:236px;opacity:0.42}.b26-tunnel .p3{width:174px;height:174px;opacity:0.68}.b26-tunnel .core{position:relative;z-index:3;width:122px;height:122px;border-radius:26px;background:linear-gradient(135deg,#1C75BC,#3B82F6);border:2px solid #BAE6FD;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 0 38px rgba(56,189,248,0.55)}.b26-tunnel .core span{font-size:8px;font-weight:800;letter-spacing:0.16em;color:#DBEAFE}.b26-tunnel .core b{font-size:16px;font-weight:900;color:#fff;margin-top:4px}",
-    "gsapTimeline": "tl.from('.b26-tunnel .p',{scale:0.25,opacity:0,stagger:0.14,duration:0.48,ease:'power3.out'},0.12);tl.from('.b26-tunnel .core',{scale:0,opacity:0,duration:0.42,ease:'back.out(1.7)'},0.75);tl.to('.b26-tunnel',{scale:1.14,duration:3.8,ease:'sine.inOut'},0.8);",
+    "htmlTemplate": "<div class=\"fx-stage b26-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b26-f f1\"></div><div class=\"b26-f f2\"></div><div class=\"fx-card b26-card\"><div class=\"fx-media-box b26-pic\"><span class=\"fx-media-tag\" data-draft-only=\"1\">IMERSÃO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><small>POR DENTRO DO PROCESSO</small><strong>IMERSÃO TOTAL</strong></div></div>",
+    "cssTemplate": ".b26-f{position:absolute;z-index:2;border:2px solid var(--st-accent);border-radius:var(--st-radius);pointer-events:none;opacity:0.35}.b26-f.f1{width:334px;height:470px}.b26-f.f2{width:316px;height:410px;opacity:0.55}.b26-card{width:292px;padding:12px;display:flex;flex-direction:column;gap:9px;text-align:center}.b26-pic{width:100%;height:192px}.b26-card small{font-size:9px;font-weight:900;letter-spacing:0.16em}.b26-card strong{font-size:22px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b26-f',{scale:0.4,opacity:0,stagger:0.12,duration:0.65,ease:'power3.out'},0.14);tl.from('.b26-card',{scale:0.5,opacity:0,duration:0.55,ease:'back.out(1.6)'},0.48);tl.to('.b26-f.f1',{scale:1.06,duration:3.5,ease:'sine.inOut'},1.0);",
     "source": "builtin"
   },
   {
     "id": "phone-fan",
-    "name": "/phone-fan — Leque 3D de Telas",
+    "name": "/phone-fan — Leque 3D de 3 Telas Reais",
     "category": "3D & UI",
-    "description": "Três telas mobile se abrem em leque 3D espaçado em 360×640 mantendo a tela central em primeiro plano nítido.",
-    "whenToUse": "Exibir múltiplas telas do app, catálogo de modelos ou variações visuais.",
+    "description": "Três telas mobile com fotos distintas abrem em leque 3D (-14°, 0°, +14°) exibindo variedade visual instantânea.",
+    "whenToUse": "Exibir 3 exemplos, 3 telas de app, 3 estilos ou portfólio visual em leque.",
     "durationSec": 5,
-    "energyLevel": "medium",
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "card-1",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Tela Esquerda"
+      },
+      {
+        "slot": "hero",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Tela Central"
+      },
+      {
+        "slot": "card-3",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Tela Direita"
+      }
+    ],
     "camera": {
-      "movement": "orbit"
+      "movement": "dolly-in"
     },
     "lighting": {
       "style": "studio-softbox"
@@ -737,69 +789,84 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-aura",
-        "L1:side-screens",
-        "L2:center-hero-screen"
+        "L0:bg-photo",
+        "L1:screen-left-right",
+        "L2:screen-center",
+        "L3:title-pill"
       ]
     },
     "audio": {
       "suggestedSfx": "swipe",
       "sfxCues": [
         {
-          "offsetSec": 0.14,
-          "sfxRole": "camera",
-          "sfxAssetId": "assets_audio_sfx_camera_mixkit_1133_camera_shutter_click_ogg",
+          "offsetSec": 0.16,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
           "label": "Tela Central",
           "vol": 0.36
         },
         {
-          "offsetSec": 0.52,
-          "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1491_arrow_whoosh_ogg",
-          "label": "Abre Leque 3D",
-          "vol": 0.4
+          "offsetSec": 0.58,
+          "sfxRole": "swipe",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_transition_fs-702773-swipe-wav_ogg",
+          "label": "Leque Abre 3x",
+          "vol": 0.42
+        },
+        {
+          "offsetSec": 1.08,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Título Leque",
+          "vol": 0.38
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Azul",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Glow central"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Tela Hero Centro",
+        "label": "L1 · Tela Central",
         "kind": "subject",
-        "startSec": 0.14,
+        "startSec": 0.16,
         "endSec": 5,
-        "detail": "Z-index topo"
+        "detail": "Slot hero"
       },
       {
         "id": "l2",
-        "label": "L2 · Leque Lateral Esq/Dir",
+        "label": "L2 · Leque Lateral",
         "kind": "subject",
-        "startSec": 0.52,
+        "startSec": 0.58,
         "endSec": 5,
-        "detail": "Abre ±84px e ±14°"
+        "detail": "Slots card-1 & card-3"
       }
     ],
-    "htmlTemplate": "<div class=\"b27-root\"><div class=\"b27-title\">CATÁLOGO DE TELAS</div><div class=\"b27-fan\"><div class=\"sc s-left\"><small>TELA 01</small><b>FEED</b></div><div class=\"sc s-mid\"><small>PRINCIPAL</small><b>CHECKOUT</b><span>✓ PIX</span></div><div class=\"sc s-right\"><small>TELA 03</small><b>PAINEL</b></div></div></div>",
-    "cssTemplate": ".b27-root{width:360px;height:640px;background:radial-gradient(circle,#0F1E38,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px}.b27-title{font-size:10px;font-weight:900;letter-spacing:0.2em;color:#7DD3FC}.b27-fan{position:relative;width:320px;height:260px;display:flex;align-items:center;justify-content:center}.b27-fan .sc{position:absolute;width:136px;height:216px;border-radius:22px;background:#0F172A;border:1.5px solid rgba(56,189,248,0.45);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;box-shadow:0 22px 44px rgba(0,0,0,0.65)}.b27-fan .s-mid{z-index:4;width:148px;height:234px;background:linear-gradient(155deg,#1C75BC,#0F172A);border:2px solid #7DD3FC}.b27-fan small{font-size:9px;font-weight:800;letter-spacing:0.14em;color:#93C5FD}.b27-fan b{font-size:17px;font-weight:900;color:#fff}.b27-fan span{padding:4px 10px;border-radius:999px;background:#10B981;color:#022C22;font-size:10px;font-weight:900}",
-    "gsapTimeline": "tl.from('.b27-fan .s-mid',{y:34,scale:0.84,opacity:0,duration:0.40,ease:'back.out(1.5)'},0.14);tl.fromTo('.b27-fan .s-left',{x:0,rotation:0,opacity:0},{x:-82,rotation:-14,scale:0.9,opacity:1,duration:0.46,ease:'back.out(1.5)'},0.52);tl.fromTo('.b27-fan .s-right',{x:0,rotation:0,opacity:0},{x:82,rotation:14,scale:0.9,opacity:1,duration:0.46,ease:'back.out(1.5)'},0.52);",
+    "htmlTemplate": "<div class=\"fx-stage b27-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b27-fan\"><div class=\"fx-card b27-ph p1\"><div class=\"fx-media-box b27-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-1\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23047857%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2001%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div></div><div class=\"fx-card b27-ph p3\"><div class=\"fx-media-box b27-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-3\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%237C3AED%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2003%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div></div><div class=\"fx-card b27-ph p2\"><div class=\"fx-media-box b27-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20320%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2250%25%22%20cy%3D%2232%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2334D399%22%20stop-opacity%3D%220.38%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.10)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22106%22%20x2%3D%22240%22%20y2%3D%22106%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22213%22%20x2%3D%22240%22%20y2%3D%22213%22%2F%3E%20%3Cline%20x1%3D%2280%22%20y1%3D%220%22%20x2%3D%2280%22%20y2%3D%22320%22%2F%3E%20%3Cline%20x1%3D%22160%22%20y1%3D%220%22%20x2%3D%22160%22%20y2%3D%22320%22%2F%3E%20%3C%2Fg%3E%20%3Ccircle%20cx%3D%22120%22%20cy%3D%22112%22%20r%3D%2234%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%2F%3E%20%3Cpath%20d%3D%22M56%20266%20C56%20204%2082%20174%20120%20174%20C158%20174%20184%20204%20184%20266%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M16%2030%20V16%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%2016%20H224%20V30%22%2F%3E%20%3Cpath%20d%3D%22M16%20290%20V304%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%20304%20H224%20V290%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2248%22%20y%3D%22144%22%20width%3D%22144%22%20height%3D%2234%22%20rx%3D%2217%22%20fill%3D%22rgba(2%2C6%2C23%2C0.75)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22120%22%20y%3D%22165%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20HERO%20%C2%B7%203%3A4%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div></div></div><div class=\"fx-pill b27-title\">MÚLTIPLOS VISUAIS</div></div>",
+    "cssTemplate": ".b27-root{gap:24px}.b27-fan{position:relative;z-index:3;width:316px;height:286px;display:flex;align-items:center;justify-content:center}.b27-ph{position:absolute;width:146px;height:254px;padding:6px;border-radius:22px!important}.b27-pic{width:100%;height:100%;border-radius:16px!important}.b27-ph.p2{z-index:4}.b27-ph.p1{z-index:2}.b27-ph.p3{z-index:2}.b27-title{position:relative;z-index:4;padding:9px 20px;font-size:13px;letter-spacing:0.1em}",
+    "gsapTimeline": "tl.from('.b27-ph.p2',{y:40,scale:0.82,opacity:0,duration:0.4,ease:'back.out(1.6)'},0.16);tl.fromTo('.b27-ph.p1',{x:0,rotation:0,opacity:0},{x:-78,y:12,rotation:-13,opacity:1,duration:0.46,ease:'back.out(1.5)'},0.58);tl.fromTo('.b27-ph.p3',{x:0,rotation:0,opacity:0},{x:78,y:12,rotation:13,opacity:1,duration:0.46,ease:'back.out(1.5)'},0.58);tl.from('.b27-title',{y:16,opacity:0,duration:0.32,ease:'back.out(1.6)'},1.08);",
     "source": "builtin"
   },
   {
     "id": "swipe",
-    "name": "/swipe — Deslize Rápido",
+    "name": "/swipe — Carrossel de Fotos Deslizante",
     "category": "Transição",
-    "description": "Card anterior desliza para fora enquanto o novo card entra em velocidade com rastro luminoso e paginação.",
-    "whenToUse": "Mudar de tópico, avançar carrossel ou demonstrar fluidez de navegação.",
+    "description": "Card fotográfico anterior desliza para fora enquanto o novo card com foto real entra com paginação limpa.",
+    "whenToUse": "Mudar de tópico, avançar carrossel antes/depois ou trocar de cena visual.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "card-1",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Antes"
+      },
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Depois (Ativa)"
+      }
+    ],
     "camera": {
       "movement": "pan"
     },
@@ -811,10 +878,10 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-grid",
-        "L1:prev-card",
-        "L2:next-card",
-        "L3:dots-indicator"
+        "L0:bg-photo",
+        "L1:prev-photo-card",
+        "L2:next-photo-card",
+        "L3:dots"
       ]
     },
     "audio": {
@@ -822,15 +889,15 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.45,
-          "sfxRole": "paper",
-          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
+          "sfxRole": "swipe",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_transition_fs-702773-swipe-wav_ogg",
           "label": "Swipe Lateral",
           "vol": 0.42
         },
         {
           "offsetSec": 0.95,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
           "label": "Trava Card 02",
           "vol": 0.36
         }
@@ -838,51 +905,50 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Canvas Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo carrossel"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Card 01 Sai",
+        "label": "L1 · Foto Card 01 Sai",
         "kind": "subject",
         "startSec": 0,
         "endSec": 0.85,
-        "detail": "Slide para esquerda"
+        "detail": "Slot card-1"
       },
       {
         "id": "l2",
-        "label": "L2 · Card 02 Entra",
+        "label": "L2 · Foto Card 02 Entra",
         "kind": "subject",
         "startSec": 0.45,
         "endSec": 5,
-        "detail": "Slide da direita"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Paginação Dots",
-        "kind": "overlay",
-        "startSec": 0.95,
-        "endSec": 5,
-        "detail": "Indicador ativo"
+        "detail": "Slot hero ativo"
       }
     ],
-    "htmlTemplate": "<div class=\"b28-root\"><div class=\"b28-track\"><div class=\"card old\"><small>PASSO 01</small><b>Antes</b></div><div class=\"card cur\"><small>PASSO 02 · ATIVO</small><strong>Próximo Nível →</strong><p>Transição limpa sem corte seco</p></div></div><div class=\"b28-dots\"><i></i><i class=\"on\"></i><i></i></div></div>",
-    "cssTemplate": ".b28-root{width:360px;height:640px;background:radial-gradient(circle,#0F172A,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;overflow:hidden}.b28-track{position:relative;width:304px;height:210px;display:flex;align-items:center;justify-content:center}.b28-track .card{position:absolute;width:296px;padding:28px 22px;border-radius:24px;text-align:center}.b28-track .old{background:#0F172A;border:1.5px solid #334155;color:#94A3B8}.b28-track .cur{background:linear-gradient(135deg,#1C75BC,#2563EB);border:2px solid #7DD3FC;color:#fff;box-shadow:0 24px 48px rgba(37,99,235,0.45)}.b28-track small{display:block;font-size:10px;font-weight:800;letter-spacing:0.18em;opacity:0.85}.b28-track strong,.b28-track b{display:block;font-size:24px;font-weight:900;margin-top:8px}.b28-track p{margin:8px 0 0;font-size:12px;color:#DBEAFE}.b28-dots{display:flex;gap:8px}.b28-dots i{width:8px;height:8px;border-radius:999px;background:#334155;display:block}.b28-dots i.on{width:24px;background:#38BDF8}",
-    "gsapTimeline": "tl.set('.b28-track .cur',{x:340,opacity:0});tl.to('.b28-track .old',{x:-340,rotate:-6,opacity:0,duration:0.42,ease:'power3.in'},0.45);tl.to('.b28-track .cur',{x:0,opacity:1,duration:0.46,ease:'back.out(1.4)'},0.48);tl.from('.b28-dots i.on',{scaleX:0.4,duration:0.25},0.95);",
+    "htmlTemplate": "<div class=\"fx-stage b28-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b28-track\"><div class=\"fx-card b28-c old\"><div class=\"fx-media-box b28-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-1\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23047857%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2001%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>Antes</b></div><div class=\"fx-card b28-c cur\"><div class=\"fx-media-box b28-pic\"><span class=\"fx-media-tag\">ATIVO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><strong>Próximo Nível →</strong><p>Transição limpa com imagem real</p></div></div><div class=\"b28-dots\"><i></i><i class=\"on\"></i><i></i></div></div>",
+    "cssTemplate": ".b28-root{gap:20px}.b28-track{position:relative;z-index:3;width:312px;height:282px;display:flex;align-items:center;justify-content:center}.b28-c{position:absolute;width:304px;padding:12px;text-align:center;display:flex;flex-direction:column;gap:9px}.b28-pic{width:100%;height:170px}.b28-c strong,.b28-c b{font-size:21px;font-weight:900}.b28-c p{margin:0;font-size:11.5px;opacity:0.8}.b28-dots{position:relative;z-index:3;display:flex;gap:8px}.b28-dots i{width:8px;height:8px;border-radius:999px;background:var(--st-border);display:block}.b28-dots i.on{width:26px;background:var(--st-accent)}",
+    "gsapTimeline": "tl.set('.b28-c.cur',{x:340,opacity:0});tl.to('.b28-c.old',{x:-340,rotate:-6,opacity:0,duration:0.42,ease:'power3.in'},0.45);tl.to('.b28-c.cur',{x:0,opacity:1,duration:0.46,ease:'back.out(1.4)'},0.48);tl.from('.b28-dots i.on',{scaleX:0.4,duration:0.25},0.95);",
     "source": "builtin"
   },
   {
     "id": "tap",
-    "name": "/tap — Clique com Micro-Zoom",
+    "name": "/tap — Card Visual + Clique CTA",
     "category": "Na tela",
-    "description": "Botão CTA premium recebe toque com cursor, compressão tátil, onda ripple concêntrica e confirmação.",
-    "whenToUse": "Sempre que a locução pedir para clicar, tocar, ativar ou confirmar.",
+    "description": "Card de oferta com imagem hero acima e botão CTA com compressão tátil, onda ripple e confirmação.",
+    "whenToUse": "Sempre que a locução pedir para clicar, tocar, ativar ou testar agora.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Imagem Oferta/CTA"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
       "movement": "zoom-punch"
     },
@@ -894,10 +960,10 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
-        "L1:ripple-ring",
-        "L2:cta-button",
-        "L3:finger-cursor"
+        "L0:bg-photo",
+        "L1:photo-card",
+        "L2:cta-tap",
+        "L3:ripple-confirm"
       ]
     },
     "audio": {
@@ -905,22 +971,22 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.15,
-          "sfxRole": "notification",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2354_message_pop_alert_ogg",
-          "label": "Botão Entra",
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_transition_fs-786514-swoosh-v2_ogg",
+          "label": "Card CTA Entra",
           "vol": 0.34
         },
         {
           "offsetSec": 0.78,
           "sfxRole": "click",
-          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_fs788933_ogg",
           "label": "Toque Tátil",
           "vol": 0.44
         },
         {
           "offsetSec": 1.05,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
           "label": "Ativado ✓",
           "vol": 0.38
         }
@@ -928,51 +994,50 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Dark",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo escuro limpo"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Botão Principal",
+        "label": "L1 · Foto + Botão CTA",
         "kind": "subject",
         "startSec": 0.15,
         "endSec": 5,
-        "detail": "Press scale 0.91 em 0.78s"
+        "detail": "Slot hero + botão"
       },
       {
         "id": "l2",
-        "label": "L2 · Onda Ripple",
+        "label": "L2 · Clique + Ripple",
         "kind": "lighting",
-        "startSec": 0.8,
-        "endSec": 1.5,
-        "detail": "Expansão radial ciano"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Badge Confirmado",
-        "kind": "typography",
-        "startSec": 1.05,
-        "endSec": 5,
-        "detail": "Status ativo"
+        "startSec": 0.78,
+        "endSec": 1.45,
+        "detail": "Compressão + onda"
       }
     ],
-    "htmlTemplate": "<div class=\"b29-root\"><div class=\"b29-stage\"><div class=\"ripple\"></div><div class=\"btn\"><span class=\"dot\"></span><b>Ativar Agora</b></div></div><div class=\"b29-ok\">✓ Ação confirmada com 1 toque</div></div>",
-    "cssTemplate": ".b29-root{width:360px;height:640px;background:radial-gradient(circle,#0E1A2F,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px}.b29-stage{position:relative;display:flex;align-items:center;justify-content:center}.b29-stage .ripple{position:absolute;width:240px;height:74px;border-radius:999px;border:2.5px solid #38BDF8;opacity:0}.b29-stage .btn{position:relative;z-index:2;padding:20px 36px;border-radius:999px;background:#FFFFFF;color:#0F172A;display:flex;align-items:center;gap:12px;box-shadow:0 22px 44px rgba(0,0,0,0.6)}.b29-stage .dot{width:14px;height:14px;border-radius:50%;background:#2563EB}.b29-stage b{font-size:19px;font-weight:900}.b29-ok{padding:9px 18px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid #10B981;color:#6EE7B7;font-size:12px;font-weight:800;opacity:0}",
-    "gsapTimeline": "tl.from('.b29-stage .btn',{y:24,opacity:0,duration:0.36,ease:'back.out(1.5)'},0.15);tl.to('.b29-stage .btn',{scale:0.9,duration:0.09},0.78).to('.b29-stage .btn',{scale:1,duration:0.24,ease:'back.out(2)'},0.88);tl.fromTo('.b29-stage .ripple',{scale:0.9,opacity:0.9},{scale:1.45,opacity:0,duration:0.55,ease:'power2.out'},0.80);tl.to('.b29-stage .dot',{backgroundColor:'#10B981',duration:0.15},0.88);tl.fromTo('.b29-ok',{y:12,opacity:0},{y:0,opacity:1,duration:0.34,ease:'back.out(1.6)'},1.05);",
+    "htmlTemplate": "<div class=\"fx-stage b29-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b29-card\"><div class=\"fx-media-box b29-pic\"><span class=\"fx-media-tag\" data-draft-only=\"1\">CLIQUE</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"b29-stage\"><div class=\"ripple\"></div><div class=\"fx-cta b29-btn\"><span class=\"dot\"></span><b>Ativar Agora</b></div></div><div class=\"b29-ok\">✓ Ação confirmada com 1 toque</div></div></div>",
+    "cssTemplate": ".b29-card{width:312px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:14px}.b29-pic{width:100%;height:178px}.b29-stage{position:relative;width:100%;display:flex;align-items:center;justify-content:center}.b29-stage .ripple{position:absolute;width:240px;height:54px;border-radius:999px;border:2.5px solid var(--st-accent);opacity:0;pointer-events:none}.b29-btn{position:relative;z-index:2;width:100%;padding:14px 20px;font-size:17px}.b29-btn .dot{width:11px;height:11px;border-radius:50%;background:var(--st-on-primary);opacity:0.9}.b29-ok{font-size:11.5px;font-weight:800;opacity:0}",
+    "gsapTimeline": "tl.from('.b29-card',{y:28,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.15);tl.to('.b29-btn',{scale:0.92,duration:0.09},0.78).to('.b29-btn',{scale:1,duration:0.24,ease:'back.out(2)'},0.88);tl.fromTo('.b29-stage .ripple',{scale:0.9,opacity:0.9},{scale:1.3,opacity:0,duration:0.52,ease:'power2.out'},0.80);tl.fromTo('.b29-ok',{y:10,opacity:0},{y:0,opacity:1,duration:0.34,ease:'back.out(1.6)'},1.05);",
     "source": "builtin"
   },
   {
     "id": "comment-box",
-    "name": "/comment-box — Caixa de Comentário / DM",
+    "name": "/comment-box — Pergunta Social + Foto Resposta",
     "category": "Na tela",
-    "description": "Card de pergunta social realista com avatar, selo verificado e resposta oficial encaixada abaixo sem colisão.",
-    "whenToUse": "Responder objeções reais da audiência, caixinha de perguntas ou prova social.",
+    "description": "Card de comentário real acompanhado de foto ilustrativa e resposta oficial da marca logo abaixo.",
+    "whenToUse": "Responder objeções reais da audiência, caixinha de perguntas ou prova social visual.",
     "durationSec": 5,
     "energyLevel": "low",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Contexto Resposta"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
       "movement": "subtle-parallax"
     },
@@ -984,9 +1049,9 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
+        "L0:bg-photo",
         "L1:question-card",
-        "L2:reply-pill"
+        "L2:photo-reply-card"
       ]
     },
     "audio": {
@@ -994,59 +1059,66 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.18,
-          "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1491_arrow_whoosh_ogg",
+          "sfxRole": "notification",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-001_ogg",
           "label": "Comentário Entra",
           "vol": 0.38
         },
         {
           "offsetSec": 0.95,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Resposta Oficial",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Resposta + Foto",
           "vol": 0.36
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo social"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Card Pergunta",
-        "kind": "subject",
+        "label": "L1 · Pergunta Social",
+        "kind": "typography",
         "startSec": 0.18,
         "endSec": 5,
-        "detail": "Balão branco limpo"
+        "detail": "Balão comentário"
       },
       {
         "id": "l2",
-        "label": "L2 · Resposta Criador",
-        "kind": "typography",
+        "label": "L2 · Foto + Resposta",
+        "kind": "subject",
         "startSec": 0.95,
         "endSec": 5,
-        "detail": "Card azul conectado"
+        "detail": "Slot hero 16:9"
       }
     ],
-    "htmlTemplate": "<div class=\"b30-root\"><div class=\"b30-q\"><div class=\"head\"><div class=\"av\">MC</div><div><b>@mariaclara</b><small>comentou há 2m</small></div></div><p>“Funciona mesmo pra quem está começando do zero?”</p></div><div class=\"b30-a\"><span>RESPOSTA</span><b>Sim! Em menos de 5 minutos você publica o primeiro.</b></div></div>",
-    "cssTemplate": ".b30-root{width:360px;height:640px;background:radial-gradient(circle,#111827,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px}.b30-q{width:312px;padding:20px;border-radius:22px;background:#FFFFFF;color:#0F172A;box-shadow:0 24px 48px rgba(0,0,0,0.55)}.b30-q .head{display:flex;align-items:center;gap:10px;margin-bottom:12px}.b30-q .av{width:38px;height:38px;border-radius:50%;background:#2563EB;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900}.b30-q b{display:block;font-size:13px;font-weight:900}.b30-q small{display:block;font-size:10px;color:#64748B}.b30-q p{margin:0;font-size:15px;font-weight:800;line-height:1.35}.b30-a{width:312px;padding:18px 20px;border-radius:20px;background:linear-gradient(135deg,#1C75BC,#2563EB);border:1.5px solid #7DD3FC;color:#fff}.b30-a span{display:inline-block;padding:3px 9px;border-radius:999px;background:rgba(2,6,23,0.4);font-size:9px;font-weight:900;letter-spacing:0.14em;margin-bottom:8px}.b30-a b{display:block;font-size:14px;line-height:1.35}",
-    "gsapTimeline": "tl.from('.b30-q',{y:30,scale:0.92,opacity:0,duration:0.42,ease:'back.out(1.6)'},0.18);tl.from('.b30-a',{y:24,opacity:0,duration:0.40,ease:'back.out(1.5)'},0.95);",
+    "htmlTemplate": "<div class=\"fx-stage b30-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b30-wrap\"><div class=\"fx-card b30-q\"><div class=\"head\"><div class=\"fx-pill av\">MC</div><div><b>@mariaclara</b><small>comentou há 2m</small></div></div><p>“Funciona mesmo pra quem quer resultado rápido?”</p></div><div class=\"fx-card b30-a\"><div class=\"fx-media-box b30-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><span class=\"fx-pill b30-tag\">RESPOSTA</span><strong>Sim! Em minutos já está no ar.</strong></div></div></div>",
+    "cssTemplate": ".b30-wrap{position:relative;z-index:3;width:316px;display:flex;flex-direction:column;gap:12px}.b30-q{padding:14px 16px}.b30-q .head{display:flex;align-items:center;gap:10px;margin-bottom:8px}.b30-q .av{width:34px;height:34px;padding:0;font-size:11px;flex-shrink:0}.b30-q b{display:block;font-size:12.5px;font-weight:900}.b30-q small{display:block;font-size:9.5px}.b30-q p{margin:0;font-size:13.5px;font-weight:800;line-height:1.3}.b30-a{padding:12px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}.b30-pic{width:100%;height:138px}.b30-tag{padding:3px 10px;font-size:9px;letter-spacing:0.14em}.b30-a strong{font-size:15px;font-weight:900;line-height:1.25}",
+    "gsapTimeline": "tl.from('.b30-q',{y:26,scale:0.92,opacity:0,duration:0.40,ease:'back.out(1.6)'},0.18);tl.from('.b30-a',{y:24,opacity:0,duration:0.42,ease:'back.out(1.5)'},0.95);",
     "source": "builtin"
   },
   {
     "id": "glass-widgets",
-    "name": "/glass-widgets — Cards Glassmorphism + Sheen",
+    "name": "/glass-widgets — Widgets Vidro + Foto",
     "category": "3D & UI",
-    "description": "Dois widgets translúcidos empilhados sobre luz ambiente com varredura especular sincronizada.",
-    "whenToUse": "Apresentar recursos de dashboard, métricas limpas ou módulos de tecnologia.",
+    "description": "Dois widgets vidro empilhados sobre imagem real em fundo com brilho especular diagonal.",
+    "whenToUse": "Apresentar recursos de dashboard, benefícios técnicos ou resumo visual limpo.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Widget Principal"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Aurora"
+      }
+    ],
     "camera": {
       "movement": "dolly-in"
     },
@@ -1058,10 +1130,10 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:aurora-bg",
+        "L0:bg-photo",
         "L1:widget-main",
         "L2:widget-sub",
-        "L3:sheen-sweep"
+        "L3:sheen"
       ]
     },
     "audio": {
@@ -1069,22 +1141,22 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.16,
-          "sfxRole": "money",
-          "sfxAssetId": "assets_audio_sfx_money_mixkit_1993_coins_chime_ogg",
-          "label": "Widget Principal",
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Widget Foto",
           "vol": 0.36
         },
         {
           "offsetSec": 0.55,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Widget Secundário",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Widget Status",
           "vol": 0.35
         },
         {
           "offsetSec": 0.95,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+          "sfxRole": "ding",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-glass-001_ogg",
           "label": "Reflexo Sheen",
           "vol": 0.38
         }
@@ -1092,53 +1164,60 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Luzes Fundo",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Orbs ciano/azul"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Widget 01",
+        "label": "L1 · Widget Fotográfico",
         "kind": "subject",
         "startSec": 0.16,
         "endSec": 5,
-        "detail": "Painel Inteligente"
+        "detail": "Slot hero 16:9"
       },
       {
         "id": "l2",
-        "label": "L2 · Widget 02",
+        "label": "L2 · Widget Status",
         "kind": "subject",
         "startSec": 0.55,
         "endSec": 5,
-        "detail": "Status Automático"
+        "detail": "Cartão inferior"
       },
       {
         "id": "l3",
-        "label": "L3 · Varredura Sheen",
+        "label": "L3 · Reflexo Sheen",
         "kind": "lighting",
         "startSec": 0.95,
-        "endSec": 1.75,
+        "endSec": 1.7,
         "detail": "Brilho diagonal"
       }
     ],
-    "htmlTemplate": "<div class=\"b31-root\"><div class=\"glow\"></div><div class=\"w w1\"><div class=\"bar\"></div><div><small>MÓDULO 01</small><strong>Painel Inteligente</strong></div><div class=\"sheen\"></div></div><div class=\"w w2\"><div class=\"bar g\"></div><div><small>MÓDULO 02</small><strong>Sincronia Real 60fps</strong></div></div></div>",
-    "cssTemplate": ".b31-root{position:relative;width:360px;height:640px;background:#050914;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;overflow:hidden}.b31-root .glow{position:absolute;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(56,189,248,0.34),transparent 70%);filter:blur(22px)}.b31-root .w{position:relative;z-index:2;width:312px;padding:20px;border-radius:22px;background:rgba(15,23,42,0.78);border:1.5px solid rgba(125,211,252,0.4);backdrop-filter:blur(16px);display:flex;align-items:center;gap:14px;box-shadow:0 22px 44px rgba(0,0,0,0.5);overflow:hidden}.b31-root .bar{width:6px;height:46px;border-radius:999px;background:linear-gradient(180deg,#38BDF8,#2563EB);flex-shrink:0}.b31-root .bar.g{background:linear-gradient(180deg,#34D399,#059669)}.b31-root small{display:block;font-size:10px;font-weight:800;letter-spacing:0.16em;color:#7DD3FC}.b31-root strong{display:block;font-size:18px;font-weight:900;color:#fff;margin-top:4px}.b31-root .sheen{position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,0.28) 50%,transparent 65%);transform:translateX(-120%)}",
-    "gsapTimeline": "tl.from('.b31-root .w1',{y:26,opacity:0,duration:0.40,ease:'back.out(1.5)'},0.16);tl.from('.b31-root .w2',{y:26,opacity:0,duration:0.40,ease:'back.out(1.5)'},0.55);tl.to('.b31-root .sheen',{x:'130%',duration:0.8,ease:'power2.inOut'},0.95);",
+    "htmlTemplate": "<div class=\"fx-stage b31-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b31-stack\"><div class=\"fx-card b31-w w1\"><div class=\"b31-sheen\"></div><div class=\"fx-media-box b31-pic\"><span class=\"fx-media-tag\">PAINEL ATIVO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><strong>Visual Inteligente</strong></div><div class=\"fx-card b31-w w2\"><div class=\"b31-row\"><span class=\"fx-pill b31-dot\">✓</span><div><b>Automação 100% Ativa</b><small>Qualidade constante em cada cena</small></div></div></div></div></div>",
+    "cssTemplate": ".b31-stack{position:relative;z-index:3;width:314px;display:flex;flex-direction:column;gap:12px}.b31-w{padding:12px;backdrop-filter:blur(12px)}.b31-pic{width:100%;height:166px;margin-bottom:10px}.b31-w strong{display:block;font-size:19px;font-weight:900}.b31-row{display:flex;align-items:center;gap:12px;padding:4px}.b31-dot{width:34px;height:34px;padding:0;font-size:14px;flex-shrink:0}.b31-row b{display:block;font-size:14px;font-weight:900}.b31-row small{display:block;font-size:11px;margin-top:2px}.b31-sheen{position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,0.28) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none;z-index:5}",
+    "gsapTimeline": "tl.from('.b31-w.w1',{y:30,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.16);tl.from('.b31-w.w2',{y:24,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.55);tl.to('.b31-sheen',{x:'130%',duration:0.75,ease:'power2.inOut'},0.95);",
     "source": "builtin"
   },
   {
     "id": "todo",
-    "name": "/todo — Checklist Progressivo",
+    "name": "/todo — Checklist Progressivo + Miniatura",
     "category": "Na tela",
-    "description": "Três tarefas entram nos tempos exatos 0.35s, 1.15s e 1.95s com confirmação sonora cravada em cada entrada.",
-    "whenToUse": "Explicar passo a passo curto de 3 etapas sem poluição visual.",
+    "description": "Lista de tarefas com foto no cabeçalho e 3 checkboxes que marcam um por um em sincronia exata.",
+    "whenToUse": "Explicar passo a passo prático ou plano de ação objetivo.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Cabeçalho"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
-      "movement": "subtle-parallax"
+      "movement": "subtle-push"
     },
     "lighting": {
       "style": "studio-softbox"
@@ -1148,345 +1227,334 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
-        "L1:step-1",
-        "L2:step-2",
-        "L3:step-3"
+        "L0:bg-photo",
+        "L1:todo-card",
+        "L2:check-1-to-3"
       ]
     },
     "audio": {
-      "suggestedSfx": "confirm",
+      "suggestedSfx": "pop",
       "sfxCues": [
         {
-          "offsetSec": 0.35,
-          "sfxRole": "paper",
-          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
-          "label": "Passo 1",
-          "vol": 0.38
-        },
-        {
-          "offsetSec": 1.15,
+          "offsetSec": 0.45,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Passo 2",
-          "vol": 0.38
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Check 01",
+          "vol": 0.36
         },
         {
-          "offsetSec": 1.95,
+          "offsetSec": 0.9,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Check 02",
+          "vol": 0.36
+        },
+        {
+          "offsetSec": 1.35,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Passo 3 Concluído",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Check 03 Completo",
           "vol": 0.42
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo limpo"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Passo 01",
+        "label": "L1 · Foto + Card Lista",
         "kind": "subject",
-        "startSec": 0.35,
+        "startSec": 0.12,
         "endSec": 5,
-        "detail": "Entrada 0.35s"
+        "detail": "Slot hero 16:9"
       },
       {
         "id": "l2",
-        "label": "L2 · Passo 02",
-        "kind": "subject",
-        "startSec": 1.15,
+        "label": "L2 · 3 Checks Progressivos",
+        "kind": "typography",
+        "startSec": 0.45,
         "endSec": 5,
-        "detail": "Entrada 1.15s"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Passo 03",
-        "kind": "subject",
-        "startSec": 1.95,
-        "endSec": 5,
-        "detail": "Entrada 1.95s"
+        "detail": "0.45 / 0.90 / 1.35s"
       }
     ],
-    "htmlTemplate": "<div class=\"b32-root\"><div class=\"b32-list\"><div class=\"k\">PASSO A PASSO</div><div class=\"row r1\"><span>1</span><b>Definir a Ideia</b><i>✓</i></div><div class=\"row r2\"><span>2</span><b>Sincronizar Efeitos</b><i>✓</i></div><div class=\"row r3\"><span>3</span><b>Exportar em 1080p</b><i>✓</i></div></div></div>",
-    "cssTemplate": ".b32-root{width:360px;height:640px;background:radial-gradient(circle,#0F172A,#020617 78%);display:flex;align-items:center;justify-content:center;padding:24px}.b32-list{width:312px;display:flex;flex-direction:column;gap:14px}.b32-list .k{font-size:10px;font-weight:900;letter-spacing:0.2em;color:#38BDF8;margin-bottom:4px}.b32-list .row{display:flex;align-items:center;gap:12px;padding:16px;border-radius:18px;background:#0E1629;border:1.5px solid rgba(56,189,248,0.35)}.b32-list span{width:28px;height:28px;border-radius:9px;background:#1E293B;color:#7DD3FC;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900}.b32-list b{flex:1;font-size:14px;font-weight:800;color:#F8FAFC}.b32-list i{font-style:normal;width:26px;height:26px;border-radius:50%;background:#10B981;color:#022C22;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:900}",
-    "gsapTimeline": "tl.from('.b32-list .r1',{x:-34,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.35);tl.from('.b32-list .r2',{x:-34,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.15);tl.from('.b32-list .r3',{x:-34,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.95);",
+    "htmlTemplate": "<div class=\"fx-stage b32-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b32-card\"><div class=\"fx-media-box b32-pic\"><span class=\"fx-media-tag\">PLANO DE AÇÃO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"b32-list\"><div class=\"fx-card-alt it i1\"><span class=\"fx-pill ck\">✓</span><b>Escolher o objetivo</b></div><div class=\"fx-card-alt it i2\"><span class=\"fx-pill ck\">✓</span><b>Aplicar visual e mídias</b></div><div class=\"fx-card-alt it i3\"><span class=\"fx-pill ck\">✓</span><b>Publicar com consistência</b></div></div></div></div>",
+    "cssTemplate": ".b32-card{width:314px;padding:14px;display:flex;flex-direction:column;gap:12px}.b32-pic{width:100%;height:142px}.b32-list{display:flex;flex-direction:column;gap:9px}.b32-list .it{display:flex;align-items:center;gap:10px;padding:11px 12px}.b32-list .ck{width:26px;height:26px;padding:0;font-size:12px;flex-shrink:0}.b32-list b{font-size:13.5px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b32-card',{y:28,opacity:0,duration:0.35},0.12);tl.from('.b32-list .i1',{x:-24,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.45);tl.from('.b32-list .i2',{x:-24,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.90);tl.from('.b32-list .i3',{x:-24,opacity:0,duration:0.32,ease:'back.out(1.6)'},1.35);",
     "source": "builtin"
   },
   {
     "id": "split-headline",
-    "name": "/split-headline — Título Partido",
+    "name": "/split-headline — Foto Split + Título Partido",
     "category": "Tipografia & Destaque",
-    "description": "Duas metades tipográficas entram de lados opostos com linha divisória central luminosa expandindo no encontro.",
-    "whenToUse": "Hooks de contraste forte nos primeiros segundos do vídeo.",
+    "description": "Divisão de tela dinâmica entre fotografia cinematográfica superior e headline de impacto inferior.",
+    "whenToUse": "Mudança de ato, gancho de tensão ou contraste entre visual e chamada forte.",
     "durationSec": 5,
     "energyLevel": "high",
-    "camera": {
-      "movement": "zoom-punch"
-    },
-    "lighting": {
-      "style": "ambient-glow"
-    },
-    "environment": {
-      "backdropType": "dark-studio"
-    },
-    "motion": {
-      "zLayers": [
-        "L0:dark-bg",
-        "L1:top-half",
-        "L2:divider-beam",
-        "L3:bottom-half"
-      ]
-    },
-    "audio": {
-      "suggestedSfx": "whoosh",
-      "sfxCues": [
-        {
-          "offsetSec": 0.14,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Bloco Superior",
-          "vol": 0.38
-        },
-        {
-          "offsetSec": 0.42,
-          "sfxRole": "impact",
-          "sfxAssetId": "assets_audio_sfx_impact_mixkit_1143_cinematic_whoosh_impact_ogg",
-          "label": "Encontro Central",
-          "vol": 0.44
-        }
-      ]
-    },
-    "timelineLayers": [
+    "supportsMedia": true,
+    "mediaSlots": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo alto contraste"
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Superior"
       },
       {
-        "id": "l1",
-        "label": "L1 · Topo (Esquerda→)",
-        "kind": "typography",
-        "startSec": 0.14,
-        "endSec": 5,
-        "detail": "PARE DE"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Base (←Direita)",
-        "kind": "typography",
-        "startSec": 0.42,
-        "endSec": 5,
-        "detail": "IMPROVISAR"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Feixe Divisor",
-        "kind": "lighting",
-        "startSec": 0.44,
-        "endSec": 5,
-        "detail": "Linha neon central"
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
       }
     ],
-    "htmlTemplate": "<div class=\"b33-root\"><div class=\"b33-box\"><div class=\"top\">PARE DE</div><div class=\"line\"></div><div class=\"bot\">IMPROVISAR</div></div></div>",
-    "cssTemplate": ".b33-root{width:360px;height:640px;background:radial-gradient(circle,#0F1E3A,#020617 78%);display:flex;align-items:center;justify-content:center;padding:24px}.b33-box{width:312px;text-align:center}.b33-box .top{font-size:26px;font-weight:900;letter-spacing:0.18em;color:#38BDF8}.b33-box .line{height:4px;border-radius:999px;background:linear-gradient(90deg,transparent,#38BDF8,transparent);margin:14px 0}.b33-box .bot{font-size:40px;font-weight:900;letter-spacing:-0.03em;color:#FFFFFF}",
-    "gsapTimeline": "tl.from('.b33-box .top',{x:-110,opacity:0,duration:0.36,ease:'power3.out'},0.14);tl.from('.b33-box .bot',{x:110,opacity:0,duration:0.38,ease:'back.out(1.6)'},0.42);tl.from('.b33-box .line',{scaleX:0,duration:0.35,ease:'power3.out'},0.44);",
-    "source": "builtin"
-  },
-  {
-    "id": "reject-stamp",
-    "name": "/reject-stamp — Carimbo de Alerta",
-    "category": "Visual",
-    "description": "Documento de fundo recebe impacto seco de carimbo vermelho BLOQUEADO em 0.45s com tremor de câmera.",
-    "whenToUse": "Alertar erro grave, conta bloqueada, mito falso ou prática proibida.",
-    "durationSec": 5,
-    "energyLevel": "high",
     "camera": {
-      "movement": "zoom-punch"
+      "movement": "punch-zoom"
     },
     "lighting": {
-      "style": "dramatic-noir"
+      "style": "dramatic-rim"
     },
     "environment": {
       "backdropType": "dark-studio"
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
-        "L1:file-card",
-        "L2:red-stamp"
+        "L0:bg-photo",
+        "L1:top-photo",
+        "L2:divider-bar",
+        "L3:bottom-headline"
       ]
     },
     "audio": {
       "suggestedSfx": "impact",
       "sfxCues": [
         {
-          "offsetSec": 0.12,
-          "sfxRole": "camera",
-          "sfxAssetId": "assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg",
-          "label": "Ficha Entra",
-          "vol": 0.34
+          "offsetSec": 0.14,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Corte Split",
+          "vol": 0.36
         },
         {
-          "offsetSec": 0.52,
+          "offsetSec": 0.56,
           "sfxRole": "impact",
-          "sfxAssetId": "assets_audio_sfx_impact_mixkit_1143_cinematic_whoosh_impact_ogg",
-          "label": "Impacto Carimbo",
-          "vol": 0.45
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_impact_fs-177242-cinematic-impact_ogg",
+          "label": "Impacto Título",
+          "vol": 0.44
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Noir Vermelho",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Halo de alerta"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Ficha sob Análise",
+        "label": "L1 · Bloco Foto Topo",
         "kind": "subject",
-        "startSec": 0.12,
+        "startSec": 0.14,
         "endSec": 5,
-        "detail": "Card escuro"
+        "detail": "Slot hero 16:9"
       },
       {
         "id": "l2",
-        "label": "L2 · Carimbo + Shake",
+        "label": "L2 · Bloco Título Base",
         "kind": "typography",
-        "startSec": 0.52,
+        "startSec": 0.56,
         "endSec": 5,
-        "detail": "Slam 2.5x → 1x"
+        "detail": "Slide oposto"
       }
     ],
-    "htmlTemplate": "<div class=\"b34-root\"><div class=\"b34-stage\"><div class=\"doc\"><small>STATUS DA TENTATIVA</small><b>Estratégia sem retenção</b><div class=\"ln\"></div><div class=\"ln s\"></div></div><div class=\"stamp\">BLOQUEADO</div></div></div>",
-    "cssTemplate": ".b34-root{width:360px;height:640px;background:radial-gradient(circle,#2A0A0E,#03050A 78%);display:flex;align-items:center;justify-content:center;padding:24px}.b34-stage{position:relative;width:304px;display:flex;align-items:center;justify-content:center}.b34-stage .doc{width:292px;padding:28px 22px;border-radius:22px;background:#0F172A;border:1.5px solid #334155}.b34-stage small{display:block;font-size:10px;font-weight:800;letter-spacing:0.14em;color:#94A3B8}.b34-stage b{display:block;font-size:17px;font-weight:800;color:#CBD5E1;margin:8px 0 16px}.b34-stage .ln{height:8px;border-radius:4px;background:#1E293B;margin-top:8px}.b34-stage .ln.s{width:65%}.b34-stage .stamp{position:absolute;padding:12px 24px;border:4px solid #EF4444;border-radius:12px;background:rgba(24,6,8,0.92);color:#EF4444;font-size:28px;font-weight:900;letter-spacing:0.12em;transform:rotate(-9deg);box-shadow:0 0 34px rgba(239,68,68,0.5)}",
-    "gsapTimeline": "tl.from('.b34-stage .doc',{y:26,opacity:0,duration:0.34,ease:'power2.out'},0.12);tl.from('.b34-stage .stamp',{scale:2.5,opacity:0,duration:0.22,ease:'power4.in'},0.52);tl.to('.b34-stage',{x:-6,duration:0.05,yoyo:true,repeat:3},0.72);",
+    "htmlTemplate": "<div class=\"fx-stage b33-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b33-wrap\"><div class=\"fx-card b33-top\"><div class=\"fx-media-box b33-pic\"><span class=\"fx-media-tag\" data-draft-only=\"1\">VIRADA</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div></div><div class=\"fx-bar b33-bar\"></div><div class=\"fx-card b33-bot\"><small>ATENÇÃO TOTAL</small><strong>NOVO PADRÃO</strong></div></div></div>",
+    "cssTemplate": ".b33-wrap{position:relative;z-index:3;width:316px;display:flex;flex-direction:column;gap:12px}.b33-top{padding:10px}.b33-pic{width:100%;height:192px}.b33-bar{width:100%;height:6px;border-radius:99px}.b33-bot{padding:22px 16px;text-align:center}.b33-bot small{display:block;font-size:10px;font-weight:900;letter-spacing:0.18em}.b33-bot strong{display:block;font-size:30px;font-weight:900;margin-top:4px;line-height:1.08}",
+    "gsapTimeline": "tl.from('.b33-top',{x:-120,opacity:0,duration:0.40,ease:'power3.out'},0.14);tl.from('.b33-bar',{scaleX:0,duration:0.32,ease:'power2.out'},0.42);tl.from('.b33-bot',{x:120,opacity:0,duration:0.42,ease:'back.out(1.4)'},0.56);",
     "source": "builtin"
   },
   {
-    "id": "tape-label",
-    "name": "/tape-label — Faixa Estilo Fita Adesiva",
+    "id": "reject-stamp",
+    "name": "/reject-stamp — Foto + Carimbo de Alerta",
     "category": "Visual",
-    "description": "Duas faixas amarelas estilo fita de isolamento cruzam o palco em ângulos opostos destacando o aviso central.",
-    "whenToUse": "Chamar atenção imediata para um aviso importante, segredo ou regra de ouro.",
+    "description": "Card fotográfico recebe carimbo físico diagonal de alerta com impacto pesado sincronizado no frame exato da colisão.",
+    "whenToUse": "Alertar sobre erro comum, desperdício de tempo ou prática proibida.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto do Erro / Alerta"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
-      "movement": "pan"
+      "movement": "shake-impact"
     },
     "lighting": {
-      "style": "dramatic-noir"
+      "style": "dramatic-rim"
     },
     "environment": {
       "backdropType": "dark-studio"
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
-        "L1:top-tape",
-        "L2:center-card",
-        "L3:bottom-tape"
+        "L0:bg-photo",
+        "L1:photo-card",
+        "L2:stamp-collision"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "impact",
+      "sfxCues": [
+        {
+          "offsetSec": 0.14,
+          "sfxRole": "paper",
+          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
+          "label": "Card Entra",
+          "vol": 0.34
+        },
+        {
+          "offsetSec": 0.86,
+          "sfxRole": "impact",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_impact_kenney-impact-impactpunch-heavy-000_ogg",
+          "label": "Batida Carimbo",
+          "vol": 0.46
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Foto Card",
+        "kind": "subject",
+        "startSec": 0.14,
+        "endSec": 5,
+        "detail": "Slot hero 4:3"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Carimbo Colisão",
+        "kind": "overlay",
+        "startSec": 0.6,
+        "endSec": 0.86,
+        "detail": "power4.in → impacto 0.86s"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage b34-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b34-card\"><div class=\"fx-media-box b34-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"b34-stamp\">PARE ISSO</div></div><small>ERRO COMUM</small><strong>NÃO FAÇA ASSIM</strong></div></div>",
+    "cssTemplate": ".b34-card{width:312px;padding:14px;display:flex;flex-direction:column;gap:10px;text-align:center}.b34-pic{width:100%;height:208px;display:flex;align-items:center;justify-content:center}.b34-stamp{position:absolute;z-index:5;padding:10px 20px;border:4px solid #EF4444;border-radius:10px;background:rgba(255,255,255,0.95);color:#EF4444;font-size:24px;font-weight:900;letter-spacing:0.12em;transform:rotate(-11deg);box-shadow:0 12px 26px rgba(0,0,0,0.45)}.b34-card small{font-size:10px;font-weight:900;letter-spacing:0.16em}.b34-card strong{font-size:22px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b34-card',{y:30,opacity:0,duration:0.35},0.14);tl.from('.b34-stamp',{scale:2.6,opacity:0,duration:0.26,ease:'power4.in'},0.60);tl.to('.b34-card',{x:-5,duration:0.05,yoyo:true,repeat:3},0.86);",
+    "source": "builtin"
+  },
+  {
+    "id": "tape-label",
+    "name": "/tape-label — Faixa Diagonal sobre Foto",
+    "category": "Visual",
+    "description": "Fotografia em destaque atravessada por faixa diagonal estilo fita adesiva editorial.",
+    "whenToUse": "Destacar aviso urgente, etiqueta de edição limitada ou alerta visual rápido.",
+    "durationSec": 5,
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "3:4",
+        "kind": "photo",
+        "label": "Foto Principal"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
+    "camera": {
+      "movement": "subtle-push"
+    },
+    "lighting": {
+      "style": "studio-softbox"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-photo",
+        "L1:photo-card",
+        "L2:diagonal-tape"
       ]
     },
     "audio": {
       "suggestedSfx": "paper",
       "sfxCues": [
         {
-          "offsetSec": 0.16,
+          "offsetSec": 0.14,
           "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1490_fast_whoosh_ogg",
-          "label": "Faixa Superior",
-          "vol": 0.38
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Foto Entra",
+          "vol": 0.34
         },
         {
-          "offsetSec": 0.48,
+          "offsetSec": 0.62,
           "sfxRole": "paper",
-          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
-          "label": "Faixa Inferior",
-          "vol": 0.38
-        },
-        {
-          "offsetSec": 0.8,
-          "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Aviso Central",
-          "vol": 0.38
+          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
+          "label": "Fita Cola",
+          "vol": 0.42
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Fundo Brutalista",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Preto fosco"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Fita Topo (-4°)",
-        "kind": "overlay",
-        "startSec": 0.16,
+        "label": "L1 · Foto Vertical",
+        "kind": "subject",
+        "startSec": 0.14,
         "endSec": 5,
-        "detail": "ATENÇÃO • REGRA"
+        "detail": "Slot hero 3:4"
       },
       {
         "id": "l2",
-        "label": "L2 · Fita Base (+3°)",
-        "kind": "overlay",
-        "startSec": 0.48,
-        "endSec": 5,
-        "detail": "LEIA COM CUIDADO"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Card Central",
+        "label": "L2 · Faixa Adesiva",
         "kind": "typography",
-        "startSec": 0.8,
+        "startSec": 0.62,
         "endSec": 5,
-        "detail": "Headline principal"
+        "detail": "Desliza em diagonal"
       }
     ],
-    "htmlTemplate": "<div class=\"b35-root\"><div class=\"tape t1\">⚠ ATENÇÃO • REGRA DE OURO • ATENÇÃO</div><div class=\"card\"><strong>Não pule esta etapa</strong></div><div class=\"tape t2\">LEIA ISSO • IMPACTO DIRETO • LEIA ISSO</div></div>",
-    "cssTemplate": ".b35-root{width:360px;height:640px;background:#07090E;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;overflow:hidden}.b35-root .tape{width:420px;padding:11px 0;background:#FBBF24;color:#090D16;font-size:12px;font-weight:900;letter-spacing:0.14em;text-align:center;box-shadow:0 12px 24px rgba(0,0,0,0.6)}.b35-root .t1{transform:rotate(-4deg)}.b35-root .t2{transform:rotate(3deg)}.b35-root .card{width:296px;padding:24px 20px;border-radius:20px;background:#111827;border:2px solid #FBBF24;text-align:center}.b35-root strong{font-size:24px;font-weight:900;color:#fff}",
-    "gsapTimeline": "tl.from('.b35-root .t1',{x:-380,duration:0.36,ease:'power3.out'},0.16);tl.from('.b35-root .t2',{x:380,duration:0.36,ease:'power3.out'},0.48);tl.from('.b35-root .card',{scale:0.82,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.80);",
+    "htmlTemplate": "<div class=\"fx-stage b35-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b35-card\"><div class=\"fx-media-box b35-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20320%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2250%25%22%20cy%3D%2232%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2334D399%22%20stop-opacity%3D%220.38%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.10)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22106%22%20x2%3D%22240%22%20y2%3D%22106%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22213%22%20x2%3D%22240%22%20y2%3D%22213%22%2F%3E%20%3Cline%20x1%3D%2280%22%20y1%3D%220%22%20x2%3D%2280%22%20y2%3D%22320%22%2F%3E%20%3Cline%20x1%3D%22160%22%20y1%3D%220%22%20x2%3D%22160%22%20y2%3D%22320%22%2F%3E%20%3C%2Fg%3E%20%3Ccircle%20cx%3D%22120%22%20cy%3D%22112%22%20r%3D%2234%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%2F%3E%20%3Cpath%20d%3D%22M56%20266%20C56%20204%2082%20174%20120%20174%20C158%20174%20184%20204%20184%20266%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M16%2030%20V16%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%2016%20H224%20V30%22%2F%3E%20%3Cpath%20d%3D%22M16%20290%20V304%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%20304%20H224%20V290%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2248%22%20y%3D%22144%22%20width%3D%22144%22%20height%3D%2234%22%20rx%3D%2217%22%20fill%3D%22rgba(2%2C6%2C23%2C0.75)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22120%22%20y%3D%22165%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20HERO%20%C2%B7%203%3A4%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"fx-pill b35-tape\">★ PONTO DE VIRADA ★</div><strong>ATENÇÃO AO DETALHE</strong></div></div>",
+    "cssTemplate": ".b35-card{width:304px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}.b35-pic{width:100%;height:262px}.b35-tape{width:106%;padding:10px 14px;font-size:13px;letter-spacing:0.12em;transform:rotate(-3deg);border-radius:8px!important;margin-top:-28px;z-index:5}.b35-card strong{font-size:20px;font-weight:900;padding-bottom:4px}",
+    "gsapTimeline": "tl.from('.b35-card',{scale:0.9,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.14);tl.from('.b35-tape',{x:-220,opacity:0,duration:0.42,ease:'power3.out'},0.62);",
     "source": "builtin"
   },
   {
     "id": "moody",
-    "name": "/moody — Atmosfera Editorial Escura",
+    "name": "/moody — Cinema Editorial Full-Bleed",
     "category": "Iluminação & Clima",
-    "description": "Iluminação cinematográfica suave com aspas editoriais e frase de reflexão revelada com elegância.",
-    "whenToUse": "Momentos de empatia, dor do cliente, pausa dramática ou reflexão.",
+    "description": "Fotografia atmosférica full-bleed com zoom lento cinematográfico e legenda editorial minimalista.",
+    "whenToUse": "Storytelling emocional, reflexão, bastidores ou abertura estilo documentário.",
     "durationSec": 5,
     "energyLevel": "low",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Foto Cinema Full-Bleed"
+      }
+    ],
     "camera": {
-      "movement": "dolly-in"
+      "movement": "slow-push"
     },
     "lighting": {
-      "style": "dramatic-noir"
+      "style": "moody-vignette"
     },
     "environment": {
-      "backdropType": "dark-studio"
+      "backdropType": "full-bleed-photo"
     },
     "motion": {
       "zLayers": [
-        "L0:noir-vignette",
-        "L1:soft-orb",
+        "L0:cinema-photo",
+        "L1:vignette-scrim",
         "L2:editorial-quote"
       ]
     },
@@ -1494,53 +1562,67 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "suggestedSfx": "whoosh",
       "sfxCues": [
         {
-          "offsetSec": 0.2,
-          "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Entrada Suave",
-          "vol": 0.3
+          "offsetSec": 0.16,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_transition_fs-786514-swoosh-v2_ogg",
+          "label": "Abertura Cinema",
+          "vol": 0.32
+        },
+        {
+          "offsetSec": 0.72,
+          "sfxRole": "ding",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_fs-349504-triangle-open-04_ogg",
+          "label": "Frase Editorial",
+          "vol": 0.36
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "cam",
-        "label": "Câmera Slow Push",
-        "kind": "camera",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Dolly lento dramático"
-      },
-      {
         "id": "l0",
-        "label": "L0 · Luz Difusa Azul",
-        "kind": "lighting",
+        "label": "L0 · Foto Cinema 9:16",
+        "kind": "backdrop",
         "startSec": 0,
         "endSec": 5,
-        "detail": "Respiração suave"
+        "detail": "Ken Burns lento"
       },
       {
         "id": "l1",
-        "label": "L1 · Citação Editorial",
+        "label": "L1 · Card Citação Editorial",
         "kind": "typography",
-        "startSec": 0.2,
+        "startSec": 0.65,
         "endSec": 5,
-        "detail": "Fade + elevação"
+        "detail": "Contraste garantido"
       }
     ],
-    "htmlTemplate": "<div class=\"b36-root\"><div class=\"orb\"></div><div class=\"quote\"><span>REFLEXÃO</span><p>“Quanto tempo você ainda vai perder editando tudo do zero?”</p><div class=\"line\"></div></div></div>",
-    "cssTemplate": ".b36-root{position:relative;width:360px;height:640px;background:#03060D;display:flex;align-items:center;justify-content:center;padding:32px;overflow:hidden}.b36-root .orb{position:absolute;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(28,117,188,0.28),transparent 72%);filter:blur(20px)}.b36-root .quote{position:relative;z-index:2;text-align:center}.b36-root span{font-size:10px;font-weight:800;letter-spacing:0.24em;color:#60A5FA}.b36-root p{margin:18px 0;font-size:24px;font-weight:800;line-height:1.35;color:#F1F5F9}.b36-root .line{width:56px;height:3px;border-radius:999px;background:#38BDF8;margin:0 auto}",
-    "gsapTimeline": "tl.from('.b36-root .orb',{scale:0.5,opacity:0,duration:1.0,ease:'power2.out'},0.05);tl.from('.b36-root .quote',{y:22,opacity:0,duration:0.75,ease:'power2.out'},0.20);tl.to('.b36-root .quote',{scale:1.04,duration:4.0,ease:'sine.inOut'},0.95);",
+    "htmlTemplate": "<div class=\"fx-stage b36-root\"><img class=\"b36-full\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20320%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2250%25%22%20cy%3D%2232%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2334D399%22%20stop-opacity%3D%220.38%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.10)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22106%22%20x2%3D%22240%22%20y2%3D%22106%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22213%22%20x2%3D%22240%22%20y2%3D%22213%22%2F%3E%20%3Cline%20x1%3D%2280%22%20y1%3D%220%22%20x2%3D%2280%22%20y2%3D%22320%22%2F%3E%20%3Cline%20x1%3D%22160%22%20y1%3D%220%22%20x2%3D%22160%22%20y2%3D%22320%22%2F%3E%20%3C%2Fg%3E%20%3Ccircle%20cx%3D%22120%22%20cy%3D%22112%22%20r%3D%2234%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%2F%3E%20%3Cpath%20d%3D%22M56%20266%20C56%20204%2082%20174%20120%20174%20C158%20174%20184%20204%20184%20266%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M16%2030%20V16%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%2016%20H224%20V30%22%2F%3E%20%3Cpath%20d%3D%22M16%20290%20V304%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%20304%20H224%20V290%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2248%22%20y%3D%22144%22%20width%3D%22144%22%20height%3D%2234%22%20rx%3D%2217%22%20fill%3D%22rgba(2%2C6%2C23%2C0.75)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22120%22%20y%3D%22165%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EFOTO%20HERO%20%C2%B7%203%3A4%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"b36-veil\"></div><div class=\"fx-card b36-box\"><small>HISTÓRIA REAL</small><strong>Cada detalhe muda o resultado final.</strong><p>Atmosfera cinematográfica com foco total na mensagem</p></div></div>",
+    "cssTemplate": ".b36-full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}.b36-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,0.18),rgba(2,6,23,0.78));z-index:1}.b36-box{width:308px;padding:22px 20px;margin-top:160px;display:flex;flex-direction:column;gap:8px}.b36-box small{font-size:9.5px;font-weight:900;letter-spacing:0.2em}.b36-box strong{font-size:23px;font-weight:900;line-height:1.18}.b36-box p{margin:0;font-size:12px;opacity:0.82}",
+    "gsapTimeline": "tl.to('.b36-full',{scale:1.1,duration:5,ease:'none'},0);tl.from('.b36-box',{y:34,opacity:0,duration:0.55,ease:'power3.out'},0.55);",
     "source": "builtin"
   },
   {
     "id": "cover-star",
-    "name": "/cover-star — Capa Estrela (Frame 0)",
+    "name": "/cover-star — Capa Pôster com Foto (Frame 0)",
     "category": "Tipografia & Destaque",
-    "description": "Pôster de capa impactante já visível para thumbnail, com estrela central, badge superior e headline de alta retenção.",
-    "whenToUse": "Frame inicial (0.0s–3.0s) garantindo capa/thumbnail limpa nos feeds.",
+    "description": "Pôster de capa impactante já visível no frame 0, combinando fotografia hero real, badge superior e headline de alta retenção.",
+    "whenToUse": "Frame inicial (0.0s–5.0s) garantindo capa/thumbnail realista e atraente nos feeds.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Capa Principal"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Poster"
+      }
+    ],
     "camera": {
       "movement": "zoom-punch"
     },
@@ -1552,10 +1634,10 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:poster-bg",
-        "L1:star-badge",
-        "L2:cover-headline",
-        "L3:cta-chip"
+        "L0:bg-photo",
+        "L1:cover-card-photo",
+        "L2:badge-pill",
+        "L3:cover-headline"
       ]
     },
     "audio": {
@@ -1563,15 +1645,15 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.08,
-          "sfxRole": "riser",
-          "sfxAssetId": "assets_audio_sfx_riser_mixkit_790_cinematic_trailer_riser_ogg",
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
           "label": "Selo Capa",
           "vol": 0.38
         },
         {
           "offsetSec": 0.38,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
           "label": "Headline Principal",
           "vol": 0.42
         }
@@ -1579,43 +1661,62 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Poster Radial",
-        "kind": "backdrop",
+        "id": "l1",
+        "label": "L1 · Foto Capa Hero",
+        "kind": "subject",
         "startSec": 0,
         "endSec": 5,
         "detail": "Pronto desde 0.0s"
       },
       {
-        "id": "l1",
-        "label": "L1 · Badge NOVO MÉTODO",
-        "kind": "overlay",
+        "id": "l2",
+        "label": "L2 · Selo + Headline",
+        "kind": "typography",
         "startSec": 0.08,
         "endSec": 5,
-        "detail": "Selo superior"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Headline Capa",
-        "kind": "typography",
-        "startSec": 0.38,
-        "endSec": 5,
-        "detail": "Domine em 5 Minutos"
+        "detail": "Capa de alta retenção"
       }
     ],
-    "htmlTemplate": "<div class=\"b37-root\"><div class=\"b37-card\"><span class=\"pill\">★ NOVO MÉTODO</span><h1>Domine em <em>5 Minutos</em></h1><div class=\"sub\">Guia prático passo a passo</div></div></div>",
-    "cssTemplate": ".b37-root{width:360px;height:640px;background:radial-gradient(circle at 50% 42%,#172554,#020617 76%);display:flex;align-items:center;justify-content:center;padding:24px}.b37-card{width:312px;padding:34px 24px;border-radius:28px;background:rgba(15,23,42,0.9);border:2px solid rgba(56,189,248,0.5);text-align:center;box-shadow:0 28px 56px rgba(0,0,0,0.7)}.b37-card .pill{display:inline-block;padding:6px 16px;border-radius:999px;background:#2563EB;color:#fff;font-size:11px;font-weight:900;letter-spacing:0.14em}.b37-card h1{margin:18px 0 12px;font-size:34px;line-height:1.1;font-weight:900;color:#fff;letter-spacing:-0.03em}.b37-card em{font-style:normal;color:#38BDF8;display:block}.b37-card .sub{font-size:13px;font-weight:700;color:#94A3B8}",
-    "gsapTimeline": "tl.from('.b37-card .pill',{y:-14,scale:0.85,opacity:0,duration:0.28,ease:'back.out(1.7)'},0.08);tl.from('.b37-card h1',{scale:0.88,y:16,opacity:0,duration:0.38,ease:'back.out(1.6)'},0.38);tl.from('.b37-card .sub',{opacity:0,y:10,duration:0.3},0.62);",
+    "htmlTemplate": "<div class=\"fx-stage b37-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b37-card\"><span class=\"fx-pill b37-pill\">★ NOVO MÉTODO</span><div class=\"fx-media-box b37-pic\"><span class=\"fx-media-tag\" data-draft-only=\"1\">CAPA HERO</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><h1>Domine em 5 Minutos</h1><div class=\"sub\">Guia visual passo a passo</div></div></div>",
+    "cssTemplate": ".b37-card{width:316px;padding:16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}.b37-pill{padding:6px 15px;font-size:10px;letter-spacing:0.14em}.b37-pic{width:100%;height:178px}.b37-card h1{margin:2px 0 0;font-size:28px;line-height:1.1;font-weight:900}.b37-card .sub{font-size:12px;font-weight:700;opacity:0.78}",
+    "gsapTimeline": "tl.from('.b37-pill',{y:-12,scale:0.86,opacity:0,duration:0.28,ease:'back.out(1.7)'},0.08);tl.from('.b37-card h1',{scale:0.88,y:14,opacity:0,duration:0.38,ease:'back.out(1.6)'},0.38);tl.from('.b37-card .sub',{opacity:0,y:8,duration:0.3},0.62);",
     "source": "builtin"
   },
   {
     "id": "place-in-grid",
-    "name": "/place-in-grid — Grade Bento 2×2",
+    "name": "/place-in-grid — Grade Bento 2×2 Fotográfica",
     "category": "3D & UI",
-    "description": "Quatro cards Bento 2×2 espaçados em 360×640 que acendem um a um em sincronia exata com 4 pops sonoros.",
-    "whenToUse": "Resumir 4 entregáveis, 4 canais ou 4 diferenciais na mesma tela.",
+    "description": "Quatro cards Bento 2×2 com fotografias reais acendendo um a um em sincronia exata com 4 pops sonoros.",
+    "whenToUse": "Resumir 4 entregáveis, 4 produtos, 4 cenários ou 4 diferenciais na mesma tela.",
     "durationSec": 5,
     "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "card-1",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto Bento 01"
+      },
+      {
+        "slot": "card-2",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto Bento 02"
+      },
+      {
+        "slot": "card-3",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto Bento 03"
+      },
+      {
+        "slot": "hero",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Foto Bento 04"
+      }
+    ],
     "camera": {
       "movement": "subtle-parallax"
     },
@@ -1627,7 +1728,7 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
+        "L0:bg-photo",
         "L1:bento-1-2",
         "L2:bento-3-4"
       ]
@@ -1637,46 +1738,38 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.2,
-          "sfxRole": "click",
-          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
-          "label": "Card 01",
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Foto Bento 01",
           "vol": 0.35
         },
         {
           "offsetSec": 0.55,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Card 02",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Foto Bento 02",
           "vol": 0.35
         },
         {
           "offsetSec": 0.9,
           "sfxRole": "pop",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
-          "label": "Card 03",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Foto Bento 03",
           "vol": 0.35
         },
         {
           "offsetSec": 1.25,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Card 04 Completo",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Foto Bento 04",
           "vol": 0.4
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Grid Studio",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Canvas escuro"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Cards 01 e 02",
+        "label": "L1 · Bento Fotos 01 e 02",
         "kind": "subject",
         "startSec": 0.2,
         "endSec": 5,
@@ -1684,26 +1777,41 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       },
       {
         "id": "l2",
-        "label": "L2 · Cards 03 e 04",
+        "label": "L2 · Bento Fotos 03 e 04",
         "kind": "subject",
         "startSec": 0.9,
         "endSec": 5,
         "detail": "0.90s e 1.25s"
       }
     ],
-    "htmlTemplate": "<div class=\"b38-root\"><div class=\"b38-head\">PAINEL 4 EM 1</div><div class=\"b38-grid\"><div class=\"c c1 hi\"><small>01</small><b>Roteiro IA</b></div><div class=\"c c2\"><small>02</small><b>Voz Neural</b></div><div class=\"c c3\"><small>03</small><b>Efeitos 3D</b></div><div class=\"c c4\"><small>04</small><b>Render MP4</b></div></div></div>",
-    "cssTemplate": ".b38-root{width:360px;height:640px;background:radial-gradient(circle,#0F172A,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px}.b38-head{font-size:10px;font-weight:900;letter-spacing:0.2em;color:#38BDF8}.b38-grid{width:312px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.b38-grid .c{height:132px;padding:18px;border-radius:20px;background:#0E1629;border:1.5px solid rgba(56,189,248,0.32);display:flex;flex-direction:column;justify-content:space-between}.b38-grid .c.hi{background:linear-gradient(135deg,#1C75BC,#2563EB);border-color:#7DD3FC;box-shadow:0 16px 32px rgba(37,99,235,0.4)}.b38-grid small{font-size:11px;font-weight:900;color:#7DD3FC}.b38-grid b{font-size:16px;font-weight:900;color:#fff}",
-    "gsapTimeline": "tl.from('.b38-grid .c1',{scale:0.75,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.20);tl.from('.b38-grid .c2',{scale:0.75,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.55);tl.from('.b38-grid .c3',{scale:0.75,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.90);tl.from('.b38-grid .c4',{scale:0.75,opacity:0,duration:0.32,ease:'back.out(1.6)'},1.25);",
+    "htmlTemplate": "<div class=\"fx-stage b38-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b38-wrap\"><span class=\"fx-pill b38-head\">PAINEL 4 EM 1</span><div class=\"b38-grid\"><div class=\"fx-card b38-c c1\"><div class=\"fx-media-box b38-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-1\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23047857%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2001%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>01 · Roteiro</b></div><div class=\"fx-card b38-c c2\"><div class=\"fx-media-box b38-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-2\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2002%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>02 · Voz</b></div><div class=\"fx-card b38-c c3\"><div class=\"fx-media-box b38-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-3\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%237C3AED%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2003%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>03 · Cenas</b></div><div class=\"fx-card b38-c c4\"><div class=\"fx-media-box b38-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23B45309%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2004%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>04 · Render</b></div></div></div></div>",
+    "cssTemplate": ".b38-wrap{position:relative;z-index:3;width:316px;display:flex;flex-direction:column;align-items:center;gap:16px}.b38-head{padding:5px 14px;font-size:10px;letter-spacing:0.16em}.b38-grid{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:10px}.b38-c{padding:8px;display:flex;flex-direction:column;gap:7px;text-align:center}.b38-pic{width:100%;height:102px}.b38-c b{font-size:12px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b38-c.c1',{scale:0.76,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.20);tl.from('.b38-c.c2',{scale:0.76,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.55);tl.from('.b38-c.c3',{scale:0.76,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.90);tl.from('.b38-c.c4',{scale:0.76,opacity:0,duration:0.32,ease:'back.out(1.6)'},1.25);",
     "source": "builtin"
   },
   {
     "id": "growth-chart-confetti",
-    "name": "Gráfico Crescente + Confetes",
+    "name": "Gráfico Crescente + Foto + Confetes",
     "category": "Dados & Métricas",
-    "description": "Gráfico de 4 colunas crescentes com explosão real de 8 partículas de confete colorido e sino de dinheiro no recorde +340%.",
-    "whenToUse": "Celebrar recorde de vendas, lucro, ROI ou meta batida.",
+    "description": "Gráfico de 4 colunas com foto contextual no topo, explosão real de confetes e sino financeiro no pico +340%.",
+    "whenToUse": "Celebrar recorde de vendas, alcance, ROI ou meta batida com visual real.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Recorde"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Celebração"
+      }
+    ],
     "camera": {
       "movement": "dolly-in"
     },
@@ -1715,7 +1823,7 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
+        "L0:bg-photo",
         "L1:chart-card",
         "L2:bars-1-to-4",
         "L3:confetti-burst"
@@ -1726,10 +1834,24 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.25,
-          "sfxRole": "camera",
-          "sfxAssetId": "assets_audio_sfx_camera_mixkit_1133_camera_shutter_click_ogg",
-          "label": "Barras Sobem",
-          "vol": 0.35
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Barra 1",
+          "vol": 0.32
+        },
+        {
+          "offsetSec": 0.49,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Barra 2",
+          "vol": 0.34
+        },
+        {
+          "offsetSec": 0.73,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Barra 3",
+          "vol": 0.36
         },
         {
           "offsetSec": 1.15,
@@ -1742,51 +1864,44 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Studio Verde",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo celebração"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Card +340%",
+        "label": "L1 · Foto + Card +340%",
         "kind": "subject",
         "startSec": 0.12,
         "endSec": 5,
-        "detail": "Painel métrica"
+        "detail": "Slot hero + painel"
       },
       {
         "id": "l2",
-        "label": "L2 · 4 Barras",
-        "kind": "subject",
-        "startSec": 0.25,
-        "endSec": 1.25,
-        "detail": "Crescimento escalonado"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Burst Confetes",
+        "label": "L2 · 4 Barras + Confetes",
         "kind": "overlay",
-        "startSec": 1.15,
-        "endSec": 2.6,
-        "detail": "Explosão radial 8 partículas"
+        "startSec": 0.25,
+        "endSec": 2.5,
+        "detail": "Explosão em 1.15s"
       }
     ],
-    "htmlTemplate": "<div class=\"b39-root\"><div class=\"b39-confetti\"><i class=\"p1\"></i><i class=\"p2\"></i><i class=\"p3\"></i><i class=\"p4\"></i><i class=\"p5\"></i><i class=\"p6\"></i><i class=\"p7\"></i><i class=\"p8\"></i></div><div class=\"b39-card\"><small>CRESCIMENTO RECORD</small><div class=\"num\">+340%</div><div class=\"bars\"><div class=\"b b1\"></div><div class=\"b b2\"></div><div class=\"b b3\"></div><div class=\"b b4\"></div></div></div></div>",
-    "cssTemplate": ".b39-root{position:relative;width:360px;height:640px;background:radial-gradient(circle,#064E3B,#020617 78%);display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden}.b39-card{position:relative;z-index:2;width:304px;padding:26px 22px;border-radius:26px;background:rgba(15,23,42,0.94);border:2px solid rgba(16,185,129,0.55);box-shadow:0 28px 56px rgba(0,0,0,0.7)}.b39-card small{font-size:10px;font-weight:900;letter-spacing:0.16em;color:#6EE7B7}.b39-card .num{font-size:42px;font-weight:900;color:#10B981;margin:6px 0 18px}.b39-card .bars{height:150px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:end}.b39-card .b{border-radius:10px 10px 4px 4px;background:linear-gradient(180deg,#38BDF8,#1C75BC);transform-origin:bottom}.b39-card .b1{height:28%}.b39-card .b2{height:50%}.b39-card .b3{height:72%}.b39-card .b4{height:100%;background:linear-gradient(180deg,#6EE7B7,#10B981);box-shadow:0 0 24px rgba(16,185,129,0.55)}.b39-confetti{position:absolute;z-index:5;pointer-events:none}.b39-confetti i{position:absolute;width:12px;height:12px;border-radius:3px;opacity:0}.p1,.p5{background:#FBBF24}.p2,.p6{background:#34D399}.p3,.p7{background:#38BDF8}.p4,.p8{background:#F472B6}",
-    "gsapTimeline": "tl.from('.b39-card',{y:28,opacity:0,duration:0.35,ease:'power2.out'},0.12);tl.from('.b39-card .b',{scaleY:0,stagger:0.24,duration:0.38,ease:'back.out(1.4)'},0.25);tl.from('.b39-card .num',{scale:0.6,opacity:0,duration:0.38,ease:'back.out(1.8)'},1.15);tl.fromTo('.p1',{x:0,y:0,opacity:1},{x:-120,y:-150,rotate:140,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p2',{x:0,y:0,opacity:1},{x:120,y:-150,rotate:-140,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p3',{x:0,y:0,opacity:1},{x:-145,y:-40,rotate:95,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p4',{x:0,y:0,opacity:1},{x:145,y:-40,rotate:-95,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p5',{x:0,y:0,opacity:1},{x:-90,y:130,rotate:180,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p6',{x:0,y:0,opacity:1},{x:90,y:130,rotate:-180,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p7',{x:0,y:0,opacity:1},{x:-35,y:-175,rotate:110,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p8',{x:0,y:0,opacity:1},{x:35,y:-175,rotate:-110,opacity:0,duration:1.1,ease:'power2.out'},1.15);",
+    "htmlTemplate": "<div class=\"fx-stage b39-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"b39-confetti\"><i class=\"p1\"></i><i class=\"p2\"></i><i class=\"p3\"></i><i class=\"p4\"></i><i class=\"p5\"></i><i class=\"p6\"></i><i class=\"p7\"></i><i class=\"p8\"></i></div><div class=\"fx-card b39-card\"><div class=\"fx-media-box b39-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"b39-top\"><small>CRESCIMENTO RECORD</small><strong class=\"fx-accent-text\">+340%</strong></div><div class=\"b39-bars\"><div class=\"fx-bar b1\"></div><div class=\"fx-bar b2\"></div><div class=\"fx-bar b3\"></div><div class=\"fx-bar b4\"></div></div></div></div>",
+    "cssTemplate": ".b39-card{width:314px;padding:15px;display:flex;flex-direction:column;gap:12px}.b39-pic{width:100%;height:112px}.b39-top{display:flex;align-items:baseline;justify-content:space-between}.b39-top small{font-size:9.5px;font-weight:900;letter-spacing:0.14em}.b39-top strong{font-size:34px;font-weight:900;color:var(--st-accent)!important}.b39-bars{height:126px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:end}.b39-bars .fx-bar{border-radius:10px 10px 4px 4px;transform-origin:bottom}.b39-bars .b1{height:28%}.b39-bars .b2{height:52%}.b39-bars .b3{height:74%}.b39-bars .b4{height:100%}.b39-confetti{position:absolute;z-index:8;pointer-events:none}.b39-confetti i{position:absolute;width:11px;height:11px;border-radius:3px;opacity:0}.p1,.p5{background:#FBBF24}.p2,.p6{background:#34D399}.p3,.p7{background:#38BDF8}.p4,.p8{background:#F472B6}",
+    "gsapTimeline": "tl.from('.b39-card',{y:28,opacity:0,duration:0.35,ease:'power2.out'},0.12);tl.from('.b39-bars .fx-bar',{scaleY:0,stagger:0.24,duration:0.38,ease:'back.out(1.4)'},0.25);tl.from('.b39-top strong',{scale:0.6,opacity:0,duration:0.38,ease:'back.out(1.8)'},1.15);tl.fromTo('.p1',{x:0,y:0,opacity:1},{x:-120,y:-150,rotate:140,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p2',{x:0,y:0,opacity:1},{x:120,y:-150,rotate:-140,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p3',{x:0,y:0,opacity:1},{x:-145,y:-40,rotate:95,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p4',{x:0,y:0,opacity:1},{x:145,y:-40,rotate:-95,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p5',{x:0,y:0,opacity:1},{x:-90,y:130,rotate:180,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p6',{x:0,y:0,opacity:1},{x:90,y:130,rotate:-180,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p7',{x:0,y:0,opacity:1},{x:-35,y:-175,rotate:110,opacity:0,duration:1.1,ease:'power2.out'},1.15);tl.fromTo('.p8',{x:0,y:0,opacity:1},{x:35,y:-175,rotate:-110,opacity:0,duration:1.1,ease:'power2.out'},1.15);",
     "source": "builtin"
   },
   {
     "id": "live-notification-stack",
-    "name": "Pilha de Notificações ao Vivo",
+    "name": "Pilha de Notificações + Wallpaper Real",
     "category": "Na tela",
-    "description": "Três notificações push financeiras empilham em 0.25s, 1.00s e 1.75s com sons distintos de alerta, moeda e confirmação.",
+    "description": "Tela de bloqueio sobre foto full-bleed real onde 3 notificações push empilham em 0.25s, 1.00s e 1.75s.",
     "whenToUse": "Mostrar chuva de vendas, pedidos chegando em sequência ou notificações automáticas.",
     "durationSec": 5,
     "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Wallpaper Tela Bloqueio"
+      }
+    ],
     "camera": {
       "movement": "subtle-parallax"
     },
@@ -1794,11 +1909,11 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "style": "studio-softbox"
     },
     "environment": {
-      "backdropType": "dark-studio"
+      "backdropType": "full-bleed-photo"
     },
     "motion": {
       "zLayers": [
-        "L0:dark-bg",
+        "L0:lockscreen-photo",
         "L1:toast-1",
         "L2:toast-2",
         "L3:toast-3"
@@ -1809,23 +1924,23 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
       "sfxCues": [
         {
           "offsetSec": 0.25,
-          "sfxRole": "paper",
-          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
-          "label": "Novo Pedido #1",
+          "sfxRole": "notification",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-001_ogg",
+          "label": "Push #1",
           "vol": 0.4
         },
         {
           "offsetSec": 1,
           "sfxRole": "money",
           "sfxAssetId": "assets_audio_sfx_money_mixkit_2841_coin_win_bling_ogg",
-          "label": "Pix +R$ 197",
+          "label": "Push #2",
           "vol": 0.42
         },
         {
           "offsetSec": 1.75,
           "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Pix +R$ 340",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Push #3",
           "vol": 0.42
         }
       ]
@@ -1833,52 +1948,51 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     "timelineLayers": [
       {
         "id": "l0",
-        "label": "L0 · Tela Bloqueio",
+        "label": "L0 · Foto Tela Bloqueio",
         "kind": "backdrop",
         "startSec": 0,
         "endSec": 5,
-        "detail": "Fundo mobile escuro"
+        "detail": "Slot hero 9:16"
       },
       {
         "id": "l1",
-        "label": "L1 · Push 01 (0.25s)",
+        "label": "L1 · 3 Pushes Sequenciais",
         "kind": "subject",
         "startSec": 0.25,
         "endSec": 5,
-        "detail": "Novo pedido"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Push 02 (1.00s)",
-        "kind": "subject",
-        "startSec": 1,
-        "endSec": 5,
-        "detail": "Pix R$ 197,00"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Push 03 (1.75s)",
-        "kind": "subject",
-        "startSec": 1.75,
-        "endSec": 5,
-        "detail": "Pix R$ 340,00"
+        "detail": "0.25 / 1.00 / 1.75s"
       }
     ],
-    "htmlTemplate": "<div class=\"b40-root\"><div class=\"b40-time\">09:42</div><div class=\"b40-stack\"><div class=\"n n1\"><span class=\"i\">🔔</span><div><b>Novo pedido aprovado</b><small>há 1 min</small></div></div><div class=\"n n2\"><span class=\"i g\">R$</span><div><b>Pix recebido · +R$ 197,00</b><small>agora</small></div></div><div class=\"n n3\"><span class=\"i g\">✓</span><div><b>Pix recebido · +R$ 340,00</b><small>agora</small></div></div></div></div>",
-    "cssTemplate": ".b40-root{width:360px;height:640px;background:radial-gradient(circle at 50% 20%,#1E293B,#020617 75%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px}.b40-time{font-size:46px;font-weight:900;color:#F8FAFC;letter-spacing:-0.03em}.b40-stack{width:312px;display:flex;flex-direction:column;gap:12px}.b40-stack .n{display:flex;align-items:center;gap:12px;padding:15px 16px;border-radius:20px;background:rgba(15,23,42,0.92);border:1.5px solid rgba(56,189,248,0.4);backdrop-filter:blur(12px);box-shadow:0 16px 32px rgba(0,0,0,0.5)}.b40-stack .i{width:36px;height:36px;border-radius:11px;background:#1E293B;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:900;color:#fff;flex-shrink:0}.b40-stack .i.g{background:#10B981;color:#022C22}.b40-stack b{display:block;font-size:13px;font-weight:800;color:#fff}.b40-stack small{display:block;font-size:10px;color:#94A3B8;margin-top:2px}",
-    "gsapTimeline": "tl.from('.b40-stack .n1',{y:-26,scale:0.92,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.25);tl.from('.b40-stack .n2',{y:-26,scale:0.92,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.00);tl.from('.b40-stack .n3',{y:-26,scale:0.92,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.75);",
+    "htmlTemplate": "<div class=\"fx-stage b40-root\"><img class=\"b40-bg\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20240%20320%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2250%25%22%20cy%3D%2232%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2334D399%22%20stop-opacity%3D%220.38%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22240%22%20height%3D%22320%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.10)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22106%22%20x2%3D%22240%22%20y2%3D%22106%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22213%22%20x2%3D%22240%22%20y2%3D%22213%22%2F%3E%20%3Cline%20x1%3D%2280%22%20y1%3D%220%22%20x2%3D%2280%22%20y2%3D%22320%22%2F%3E%20%3Cline%20x1%3D%22160%22%20y1%3D%220%22%20x2%3D%22160%22%20y2%3D%22320%22%2F%3E%20%3C%2Fg%3E%20%3Ccircle%20cx%3D%22120%22%20cy%3D%22112%22%20r%3D%2234%22%20fill%3D%22rgba(255%2C255%2C255%2C0.16)%22%2F%3E%20%3Cpath%20d%3D%22M56%20266%20C56%20204%2082%20174%20120%20174%20C158%20174%20184%20204%20184%20266%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M16%2030%20V16%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%2016%20H224%20V30%22%2F%3E%20%3Cpath%20d%3D%22M16%20290%20V304%20H30%22%2F%3E%20%3Cpath%20d%3D%22M210%20304%20H224%20V290%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2248%22%20y%3D%22144%22%20width%3D%22144%22%20height%3D%2234%22%20rx%3D%2217%22%20fill%3D%22rgba(2%2C6%2C23%2C0.75)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22120%22%20y%3D%22165%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3ECAPA%20HERO%20%C2%B7%203%3A4%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"b40-veil\"></div><div class=\"b40-wrap\"><div class=\"fx-title b40-time\">09:41</div><div class=\"fx-card b40-n n1\"><span class=\"fx-pill ic\">⚡</span><div><b>Novo pedido aprovado</b><small>há 1 segundo</small></div></div><div class=\"fx-card b40-n n2\"><span class=\"fx-pill ic\">$</span><div><b>Pagamento recebido +R$ 197</b><small>instantâneo</small></div></div><div class=\"fx-card b40-n n3\"><span class=\"fx-pill ic\">✓</span><div><b>Meta diária batida</b><small>automação ativa</small></div></div></div></div>",
+    "cssTemplate": ".b40-bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;filter:brightness(0.7)}.b40-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,0.45),rgba(2,6,23,0.78));z-index:1}.b40-wrap{position:relative;z-index:3;width:312px;display:flex;flex-direction:column;gap:10px}.b40-time{text-align:center;font-size:48px;font-weight:900;margin-bottom:8px;color:#FFFFFF!important}.b40-n{display:flex;align-items:center;gap:11px;padding:12px 14px;backdrop-filter:blur(12px)}.b40-n .ic{width:32px;height:32px;padding:0;font-size:14px;flex-shrink:0}.b40-n b{display:block;font-size:13.5px;font-weight:900}.b40-n small{display:block;font-size:10px;margin-top:2px}",
+    "gsapTimeline": "tl.from('.b40-n.n1',{y:-26,scale:0.9,opacity:0,duration:0.38,ease:'back.out(1.7)'},0.25);tl.from('.b40-n.n2',{y:-26,scale:0.9,opacity:0,duration:0.38,ease:'back.out(1.7)'},1.00);tl.from('.b40-n.n3',{y:-26,scale:0.9,opacity:0,duration:0.38,ease:'back.out(1.7)'},1.75);",
     "source": "builtin"
   },
   {
     "id": "chat-bubble-dialogue",
-    "name": "Conversa Chat / DM Animada",
+    "name": "Conversa Chat / DM com Foto Anexada",
     "category": "Na tela",
-    "description": "Interface de mensagem direta com pergunta do cliente à esquerda e duas respostas rápidas à direita sincronizadas.",
-    "whenToUse": "Simular conversa no WhatsApp/Direct, quebra de objeção ou atendimento rápido.",
+    "description": "Interface de chat limpa exibindo pergunta, foto enviada na conversa e resposta confirmada em sequência.",
+    "whenToUse": "Simular atendimento rápido, conversa no WhatsApp/Direct ou envio de prova visual.",
     "durationSec": 5,
-    "energyLevel": "low",
+    "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Enviada no Chat"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
     "camera": {
-      "movement": "subtle-parallax"
+      "movement": "subtle-push"
     },
     "lighting": {
       "style": "studio-softbox"
@@ -1888,404 +2002,418 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     },
     "motion": {
       "zLayers": [
-        "L0:chat-bg",
-        "L1:bubble-in",
-        "L2:bubble-out-1",
-        "L3:bubble-out-2"
-      ]
-    },
-    "audio": {
-      "suggestedSfx": "pop",
-      "sfxCues": [
-        {
-          "offsetSec": 0.25,
-          "sfxRole": "notification",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2354_message_pop_alert_ogg",
-          "label": "Mensagem Cliente",
-          "vol": 0.36
-        },
-        {
-          "offsetSec": 1.05,
-          "sfxRole": "notification",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2354_message_pop_alert_ogg",
-          "label": "Resposta 01",
-          "vol": 0.38
-        },
-        {
-          "offsetSec": 1.75,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Link Enviado ✓✓",
-          "vol": 0.38
-        }
-      ]
-    },
-    "timelineLayers": [
-      {
-        "id": "l0",
-        "label": "L0 · Fundo Chat",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Header + conversa"
-      },
-      {
-        "id": "l1",
-        "label": "L1 · Balão Cliente",
-        "kind": "subject",
-        "startSec": 0.25,
-        "endSec": 5,
-        "detail": "Alinhado à esquerda"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Resposta Azul",
-        "kind": "typography",
-        "startSec": 1.05,
-        "endSec": 5,
-        "detail": "Alinhado à direita"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Confirmação ✓✓",
-        "kind": "typography",
-        "startSec": 1.75,
-        "endSec": 5,
-        "detail": "Fechamento rápido"
-      }
-    ],
-    "htmlTemplate": "<div class=\"b41-root\"><div class=\"b41-phone\"><div class=\"head\"><span class=\"dot\"></span><b>Atendimento Online</b></div><div class=\"msg in\">Tem pronta entrega pra hoje?</div><div class=\"msg out o1\">Sim! Separamos em 15 min 🚀</div><div class=\"msg out o2\">Pedido enviado ✓✓</div></div></div>",
-    "cssTemplate": ".b41-root{width:360px;height:640px;background:radial-gradient(circle,#0F172A,#020617 78%);display:flex;align-items:center;justify-content:center;padding:24px}.b41-phone{width:312px;padding:20px;border-radius:26px;background:#0B1120;border:1.5px solid #1E293B;display:flex;flex-direction:column;gap:14px;box-shadow:0 26px 52px rgba(0,0,0,0.65)}.b41-phone .head{display:flex;align-items:center;gap:8px;padding-bottom:12px;border-bottom:1px solid #1E293B;font-size:12px;font-weight:800;color:#CBD5E1}.b41-phone .dot{width:9px;height:9px;border-radius:50%;background:#10B981}.b41-phone .msg{padding:13px 16px;border-radius:18px;font-size:13px;font-weight:700;max-width:84%;line-height:1.35}.b41-phone .in{align-self:flex-start;background:#1E293B;color:#F8FAFC;border-bottom-left-radius:4px}.b41-phone .out{align-self:flex-end;background:linear-gradient(135deg,#1C75BC,#2563EB);color:#fff;border-bottom-right-radius:4px}",
-    "gsapTimeline": "tl.from('.b41-phone .in',{scale:0.85,y:16,opacity:0,duration:0.34,ease:'back.out(1.6)'},0.25);tl.from('.b41-phone .o1',{scale:0.85,y:16,opacity:0,duration:0.34,ease:'back.out(1.6)'},1.05);tl.from('.b41-phone .o2',{scale:0.85,y:16,opacity:0,duration:0.34,ease:'back.out(1.6)'},1.75);",
-    "source": "builtin"
-  },
-  {
-    "id": "map-route-pin",
-    "name": "Mapa + Rota Traçada (A → B)",
-    "category": "Movimento",
-    "description": "Card de mapa estilizado 360×640 com pino de origem, curva SVG desenhada suavemente e pino de destino sem sobreposição.",
-    "whenToUse": "Ilustrar entrega rápida, logística nacional, jornada do ponto A ao ponto B.",
-    "durationSec": 5,
-    "energyLevel": "medium",
-    "camera": {
-      "movement": "pan"
-    },
-    "lighting": {
-      "style": "ambient-glow"
-    },
-    "environment": {
-      "backdropType": "dark-studio"
-    },
-    "motion": {
-      "zLayers": [
-        "L0:map-grid",
-        "L1:origin-pin",
-        "L2:svg-route",
-        "L3:dest-pin"
-      ]
-    },
-    "audio": {
-      "suggestedSfx": "whoosh",
-      "sfxCues": [
-        {
-          "offsetSec": 0.2,
-          "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1491_arrow_whoosh_ogg",
-          "label": "Pino Origem",
-          "vol": 0.36
-        },
-        {
-          "offsetSec": 0.5,
-          "sfxRole": "whoosh",
-          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1491_arrow_whoosh_ogg",
-          "label": "Traça Rota",
-          "vol": 0.36
-        },
-        {
-          "offsetSec": 1.55,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Chegada Destino",
-          "vol": 0.42
-        }
-      ]
-    },
-    "timelineLayers": [
-      {
-        "id": "l0",
-        "label": "L0 · Grade Cartográfica",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Mapa escuro"
-      },
-      {
-        "id": "l1",
-        "label": "L1 · Pino Origem (Base)",
-        "kind": "subject",
-        "startSec": 0.2,
-        "endSec": 5,
-        "detail": "Ponto A"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Rota Curva SVG",
-        "kind": "lighting",
-        "startSec": 0.5,
-        "endSec": 1.55,
-        "detail": "Draw 0→100%"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Pino Destino (Topo)",
-        "kind": "typography",
-        "startSec": 1.55,
-        "endSec": 5,
-        "detail": "Ponto B entregue"
-      }
-    ],
-    "htmlTemplate": "<div class=\"b42-root\"><div class=\"b42-map\"><div class=\"pin b\">🚀 Destino Final</div><svg viewBox=\"0 0 260 180\"><path class=\"rt\" d=\"M 36 156 C 50 60, 190 120, 224 28\" fill=\"none\" stroke=\"#10B981\" stroke-width=\"5\" stroke-linecap=\"round\"/></svg><div class=\"pin a\">📍 Ponto A</div></div></div>",
-    "cssTemplate": ".b42-root{width:360px;height:640px;background:radial-gradient(circle,#0B192C,#020617 78%);display:flex;align-items:center;justify-content:center;padding:24px}.b42-map{position:relative;width:312px;height:320px;border-radius:26px;background-color:#0B1324;background-image:linear-gradient(rgba(56,189,248,0.08) 1px,transparent 1px),linear-gradient(90deg,rgba(56,189,248,0.08) 1px,transparent 1px);background-size:24px 24px;border:1.5px solid rgba(56,189,248,0.4);padding:20px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:0 24px 48px rgba(0,0,0,0.65)}.b42-map svg{width:100%;height:180px;overflow:visible}.b42-map .rt{stroke-dasharray:290;stroke-dashoffset:290}.b42-map .pin{padding:8px 16px;border-radius:999px;font-size:12px;font-weight:900;box-shadow:0 10px 20px rgba(0,0,0,0.5)}.b42-map .pin.a{align-self:flex-start;background:#1C75BC;color:#fff}.b42-map .pin.b{align-self:flex-end;background:#10B981;color:#022C22}",
-    "gsapTimeline": "tl.from('.b42-map .pin.a',{scale:0,opacity:0,duration:0.34,ease:'back.out(1.7)'},0.20);tl.to('.b42-map .rt',{strokeDashoffset:0,duration:1.05,ease:'power2.inOut'},0.50);tl.from('.b42-map .pin.b',{scale:0,opacity:0,duration:0.36,ease:'back.out(1.8)'},1.55);",
-    "source": "builtin"
-  },
-  {
-    "id": "search-bar-typing",
-    "name": "Barra de Busca + Chips",
-    "category": "Na tela",
-    "description": "Barra de busca com digitação real caractere por caractere acompanhada de áudio de teclado e 3 chips de sugestão.",
-    "whenToUse": "Quando a narração falar em pesquisar no Google, procurar fornecedor ou buscar solução.",
-    "durationSec": 5,
-    "energyLevel": "medium",
-    "camera": {
-      "movement": "dolly-in"
-    },
-    "lighting": {
-      "style": "studio-softbox"
-    },
-    "environment": {
-      "backdropType": "dark-studio"
-    },
-    "motion": {
-      "zLayers": [
-        "L0:dark-bg",
-        "L1:search-bar",
-        "L2:typing-text",
-        "L3:result-chips"
-      ]
-    },
-    "audio": {
-      "suggestedSfx": "typing",
-      "sfxCues": [
-        {
-          "offsetSec": 0.15,
-          "sfxRole": "money",
-          "sfxAssetId": "assets_audio_sfx_money_mixkit_1993_coins_chime_ogg",
-          "label": "Abre Busca",
-          "vol": 0.34
-        },
-        {
-          "offsetSec": 0.45,
-          "sfxRole": "typing",
-          "sfxAssetId": "assets_audio_sfx_typing_mixkit_1392_fast_laptop_typing_ogg",
-          "label": "Digita Pesquisa",
-          "vol": 0.38
-        },
-        {
-          "offsetSec": 1.65,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Resultados Prontos",
-          "vol": 0.4
-        }
-      ]
-    },
-    "timelineLayers": [
-      {
-        "id": "l0",
-        "label": "L0 · Studio Dark",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Fundo limpo"
-      },
-      {
-        "id": "l1",
-        "label": "L1 · Barra de Busca",
-        "kind": "subject",
-        "startSec": 0.15,
-        "endSec": 5,
-        "detail": "312px arredondada"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Digitação Texto",
-        "kind": "typography",
-        "startSec": 0.45,
-        "endSec": 1.55,
-        "detail": "Steps(19) realista"
-      },
-      {
-        "id": "l3",
-        "label": "L3 · Chips Resultado",
-        "kind": "overlay",
-        "startSec": 1.65,
-        "endSec": 5,
-        "detail": "3 sugestões abaixo"
-      }
-    ],
-    "htmlTemplate": "<div class=\"b43-root\"><div class=\"b43-bar\"><span>🔍</span><div class=\"msk\"><b>Como escalar vendas</b></div><i class=\"cur\"></i></div><div class=\"b43-chips\"><span class=\"ch on\">★ Método 9:16</span><span class=\"ch\">⚡ Automação</span><span class=\"ch\">📈 Escala</span></div></div>",
-    "cssTemplate": ".b43-root{width:360px;height:640px;background:radial-gradient(circle,#0F172A,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:24px}.b43-bar{width:312px;padding:16px 18px;border-radius:999px;background:#0E1629;border:2px solid #38BDF8;display:flex;align-items:center;gap:10px;box-shadow:0 18px 38px rgba(0,0,0,0.55)}.b43-bar .msk{overflow:hidden;white-space:nowrap;width:0}.b43-bar b{font-size:15px;font-weight:800;color:#fff}.b43-bar .cur{width:2.5px;height:18px;background:#38BDF8;display:block}.b43-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;width:312px}.b43-chips .ch{padding:9px 15px;border-radius:999px;background:#1E293B;border:1px solid #334155;font-size:12px;font-weight:800;color:#CBD5E1}.b43-chips .ch.on{background:rgba(56,189,248,0.18);border-color:#38BDF8;color:#fff}",
-    "gsapTimeline": "tl.from('.b43-bar',{scale:0.88,opacity:0,duration:0.32,ease:'back.out(1.5)'},0.15);tl.to('.b43-bar .msk',{width:'175px',duration:1.10,ease:'steps(19)'},0.45);tl.to('.b43-bar .cur',{opacity:0,repeat:6,yoyo:true,duration:0.28},0.45);tl.from('.b43-chips .ch',{y:16,opacity:0,stagger:0.12,duration:0.32,ease:'back.out(1.6)'},1.65);",
-    "source": "builtin"
-  },
-  {
-    "id": "metric-ring-burst",
-    "name": "Anel de Progresso Circular",
-    "category": "Dados & Métricas",
-    "description": "Anel medidor SVG de alta precisão preenchendo até 100% com confirmação sonora no fechamento do ciclo.",
-    "whenToUse": "Destacar taxa de aprovação, 100% de aproveitamento, garantia ou conclusão.",
-    "durationSec": 5,
-    "energyLevel": "medium",
-    "camera": {
-      "movement": "dolly-in"
-    },
-    "lighting": {
-      "style": "ambient-glow"
-    },
-    "environment": {
-      "backdropType": "dark-studio"
-    },
-    "motion": {
-      "zLayers": [
-        "L0:dark-bg",
-        "L1:ring-track",
-        "L2:emerald-arc",
-        "L3:metric-label"
-      ]
-    },
-    "audio": {
-      "suggestedSfx": "confirm",
-      "sfxCues": [
-        {
-          "offsetSec": 0.2,
-          "sfxRole": "paper",
-          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
-          "label": "Giro Medidor",
-          "vol": 0.34
-        },
-        {
-          "offsetSec": 1.35,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "100% Atingido",
-          "vol": 0.42
-        }
-      ]
-    },
-    "timelineLayers": [
-      {
-        "id": "l0",
-        "label": "L0 · Studio Escuro",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Glow esmeralda"
-      },
-      {
-        "id": "l1",
-        "label": "L1 · Arco SVG",
-        "kind": "subject",
-        "startSec": 0.2,
-        "endSec": 1.35,
-        "detail": "Preenche 0 → 100%"
-      },
-      {
-        "id": "l2",
-        "label": "L2 · Selo 100%",
-        "kind": "typography",
-        "startSec": 1.35,
-        "endSec": 5,
-        "detail": "Pulse de conclusão"
-      }
-    ],
-    "htmlTemplate": "<div class=\"b44-root\"><div class=\"b44-ring\"><svg viewBox=\"0 0 220 220\"><circle cx=\"110\" cy=\"110\" r=\"88\" fill=\"none\" stroke=\"rgba(255,255,255,0.1)\" stroke-width=\"16\"/><circle class=\"arc\" cx=\"110\" cy=\"110\" r=\"88\" fill=\"none\" stroke=\"#10B981\" stroke-width=\"16\" stroke-linecap=\"round\" transform=\"rotate(-90 110 110)\"/></svg><div class=\"val\"><strong>100%</strong><small>SINCRONIZADO</small></div></div><div class=\"b44-sub\">✓ Meta concluída com sucesso</div></div>",
-    "cssTemplate": ".b44-root{width:360px;height:640px;background:radial-gradient(circle,#064E3B,#020617 76%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px}.b44-ring{position:relative;width:236px;height:236px;display:flex;align-items:center;justify-content:center}.b44-ring svg{position:absolute;inset:0;width:100%;height:100%}.b44-ring .arc{stroke-dasharray:553;stroke-dashoffset:553;filter:drop-shadow(0 0 12px rgba(16,185,129,0.55))}.b44-ring .val{text-align:center}.b44-ring strong{display:block;font-size:44px;font-weight:900;color:#fff;line-height:1}.b44-ring small{display:block;font-size:10px;font-weight:800;letter-spacing:0.16em;color:#6EE7B7;margin-top:6px}.b44-sub{padding:10px 20px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid #10B981;color:#A7F3D0;font-size:12px;font-weight:800}",
-    "gsapTimeline": "tl.from('.b44-ring',{scale:0.8,opacity:0,duration:0.35,ease:'back.out(1.5)'},0.12);tl.to('.b44-ring .arc',{strokeDashoffset:0,duration:1.15,ease:'power3.inOut'},0.20);tl.to('.b44-ring strong',{scale:1.12,duration:0.18,yoyo:true,repeat:1},1.35);tl.from('.b44-sub',{y:16,opacity:0,duration:0.34,ease:'back.out(1.6)'},1.35);",
-    "source": "builtin"
-  },
-  {
-    "id": "countdown-urgency",
-    "name": "Contador de Urgência / Prazo",
-    "category": "Dados & Métricas",
-    "description": "Card cronômetro de urgência com barra regressiva drenando em tempo real e alerta luminoso.",
-    "whenToUse": "Gatilhos de escassez, últimas vagas, oferta 24h ou prazo encerrando.",
-    "durationSec": 5,
-    "energyLevel": "high",
-    "camera": {
-      "movement": "zoom-punch"
-    },
-    "lighting": {
-      "style": "rim-neon"
-    },
-    "environment": {
-      "backdropType": "dark-studio"
-    },
-    "motion": {
-      "zLayers": [
-        "L0:dark-bg",
-        "L1:timer-card",
-        "L2:drain-bar"
+        "L0:bg-photo",
+        "L1:chat-frame",
+        "L2:msg-in",
+        "L3:photo-msg",
+        "L4:msg-out"
       ]
     },
     "audio": {
       "suggestedSfx": "notification",
       "sfxCues": [
         {
-          "offsetSec": 0.16,
-          "sfxRole": "confirm",
-          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
-          "label": "Alerta Prazo",
-          "vol": 0.42
+          "offsetSec": 0.28,
+          "sfxRole": "notification",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-001_ogg",
+          "label": "Mensagem Recebida",
+          "vol": 0.36
         },
         {
-          "offsetSec": 1.2,
-          "sfxRole": "click",
-          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
-          "label": "Tick Regressivo",
-          "vol": 0.36
+          "offsetSec": 0.9,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Foto Anexada",
+          "vol": 0.38
+        },
+        {
+          "offsetSec": 1.55,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Resposta Enviada",
+          "vol": 0.38
         }
       ]
     },
     "timelineLayers": [
       {
-        "id": "l0",
-        "label": "L0 · Fundo Alerta",
-        "kind": "backdrop",
-        "startSec": 0,
-        "endSec": 5,
-        "detail": "Radial azul/âmbar"
-      },
-      {
         "id": "l1",
-        "label": "L1 · Card Cronômetro",
-        "kind": "subject",
-        "startSec": 0.16,
+        "label": "L1 · Mensagem Entrada",
+        "kind": "typography",
+        "startSec": 0.28,
         "endSec": 5,
-        "detail": "24H RESTANTES"
+        "detail": "Balão cliente"
       },
       {
         "id": "l2",
-        "label": "L2 · Barra Regressiva",
-        "kind": "lighting",
-        "startSec": 0.45,
-        "endSec": 4.5,
-        "detail": "100% → 12%"
+        "label": "L2 · Foto no Chat",
+        "kind": "subject",
+        "startSec": 0.9,
+        "endSec": 5,
+        "detail": "Slot hero 16:9"
+      },
+      {
+        "id": "l3",
+        "label": "L3 · Confirmação",
+        "kind": "typography",
+        "startSec": 1.55,
+        "endSec": 5,
+        "detail": "Balão resposta"
       }
     ],
-    "htmlTemplate": "<div class=\"b45-root\"><div class=\"b45-box\"><span class=\"tag\">⏱ PRAZO LIMITADO</span><div class=\"num\">24:00</div><small>ÚLTIMAS HORAS DISPONÍVEIS</small><div class=\"bar\"><div class=\"fill\"></div></div></div></div>",
-    "cssTemplate": ".b45-root{width:360px;height:640px;background:radial-gradient(circle,#1E1B4B,#020617 78%);display:flex;align-items:center;justify-content:center;padding:24px}.b45-box{width:304px;padding:32px 24px;border-radius:26px;background:#0F172A;border:2px solid #F59E0B;text-align:center;box-shadow:0 26px 52px rgba(0,0,0,0.7),0 0 32px rgba(245,158,11,0.22)}.b45-box .tag{display:inline-block;padding:5px 14px;border-radius:999px;background:#F59E0B;color:#090D16;font-size:10px;font-weight:900;letter-spacing:0.14em}.b45-box .num{font-size:58px;font-weight:900;color:#fff;margin:16px 0 8px;font-family:'JetBrains Mono',monospace}.b45-box small{display:block;font-size:10px;font-weight:800;letter-spacing:0.14em;color:#FCD34D;margin-bottom:18px}.b45-box .bar{height:10px;border-radius:999px;background:#1E293B;overflow:hidden}.b45-box .fill{width:100%;height:100%;background:linear-gradient(90deg,#EF4444,#F59E0B)}",
-    "gsapTimeline": "tl.from('.b45-box',{scale:0.84,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.16);tl.to('.b45-box .fill',{width:'14%',duration:4.0,ease:'none'},0.45);",
+    "htmlTemplate": "<div class=\"fx-stage b41-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b41-phone\"><div class=\"b41-head\"><span class=\"dot\"></span><b>Atendimento IA</b></div><div class=\"fx-card-alt msg in\">Como fica o resultado na prática?</div><div class=\"fx-media-box b41-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"fx-pill msg out\">Pronto em Full HD e no seu estilo! ✓</div></div></div>",
+    "cssTemplate": ".b41-phone{width:310px;padding:14px;display:flex;flex-direction:column;gap:10px}.b41-head{display:flex;align-items:center;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--st-border)}.b41-head .dot{width:10px;height:10px;border-radius:50%;background:#10B981}.b41-head b{font-size:13px;font-weight:900}.b41-phone .msg{padding:10px 13px;font-size:12.5px;font-weight:800;line-height:1.3}.b41-phone .msg.in{align-self:flex-start;max-width:86%}.b41-pic{width:88%;height:138px;align-self:flex-end}.b41-phone .msg.out{align-self:flex-end;border-radius:16px!important;padding:10px 14px}",
+    "gsapTimeline": "tl.from('.b41-phone',{y:30,opacity:0,duration:0.35},0.10);tl.from('.b41-phone .msg.in',{x:-22,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.28);tl.from('.b41-pic',{x:22,scale:0.88,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.90);tl.from('.b41-phone .msg.out',{x:22,opacity:0,duration:0.32,ease:'back.out(1.6)'},1.55);",
+    "source": "builtin"
+  },
+  {
+    "id": "map-route-pin",
+    "name": "Mapa + Rota Traçada (A → B) + Foto Destino",
+    "category": "Movimento",
+    "description": "Trajeto animado conectando ponto A ao ponto B com card fotográfico real do destino.",
+    "whenToUse": "Mostrar jornada do zero ao resultado, logística, entrega ou expansão geográfica.",
+    "durationSec": 5,
+    "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Destino / Resultado"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Mapa"
+      }
+    ],
+    "camera": {
+      "movement": "pan"
+    },
+    "lighting": {
+      "style": "studio-softbox"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-photo",
+        "L1:route-svg",
+        "L2:pins-ab",
+        "L3:destination-photo"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "whoosh",
+      "sfxCues": [
+        {
+          "offsetSec": 0.25,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Pin Origem",
+          "vol": 0.35
+        },
+        {
+          "offsetSec": 0.65,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Traça Rota",
+          "vol": 0.38
+        },
+        {
+          "offsetSec": 1.35,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Destino + Foto",
+          "vol": 0.42
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Rota Animada A → B",
+        "kind": "overlay",
+        "startSec": 0.25,
+        "endSec": 1.45,
+        "detail": "Curva SVG tracejada"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Foto do Destino",
+        "kind": "subject",
+        "startSec": 1.25,
+        "endSec": 5,
+        "detail": "Slot hero 16:9"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage b42-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b42-map\"><div class=\"b42-route-box\"><svg class=\"b42-svg\" viewBox=\"0 0 280 120\"><path class=\"fx-accent-stroke b42-path\" d=\"M36 92 Q140 16 244 36\" fill=\"none\" stroke=\"var(--st-accent)\" stroke-width=\"4\" stroke-dasharray=\"280\" stroke-dashoffset=\"280\" stroke-linecap=\"round\"/></svg><div class=\"fx-card-alt pin a\">📍 PONTO A</div><div class=\"fx-pill pin b\">🚀 DESTINO</div></div><div class=\"fx-media-box b42-pic\"><span class=\"fx-media-tag\">CHEGADA</span><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><strong>Caminho Direto ao Resultado</strong></div></div>",
+    "cssTemplate": ".b42-map{width:316px;padding:14px;display:flex;flex-direction:column;gap:12px;text-align:center}.b42-route-box{position:relative;height:118px;border-radius:14px;background:var(--st-surface-alt);border:1px solid var(--st-border);overflow:hidden}.b42-svg{position:absolute;inset:0;width:100%;height:100%}.b42-route-box .pin{position:absolute;padding:5px 10px;font-size:10px;font-weight:900}.b42-route-box .pin.a{bottom:10px;left:10px}.b42-route-box .pin.b{top:10px;right:10px}.b42-pic{width:100%;height:152px}.b42-map strong{font-size:18px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b42-map',{y:28,opacity:0,duration:0.35},0.10);tl.from('.pin.a',{scale:0,opacity:0,duration:0.28,ease:'back.out(1.8)'},0.25);tl.to('.b42-path',{strokeDashoffset:0,duration:0.85,ease:'power2.inOut'},0.65);tl.from('.pin.b',{scale:0,opacity:0,duration:0.32,ease:'back.out(2)'},1.35);tl.from('.b42-pic',{y:20,opacity:0,duration:0.38,ease:'back.out(1.5)'},1.25);",
+    "source": "builtin"
+  },
+  {
+    "id": "search-bar-typing",
+    "name": "Barra de Busca + Resultados em Foto",
+    "category": "Na tela",
+    "description": "Barra de pesquisa com digitação sincronizada revelando 2 cards fotográficos reais como resultado imediato.",
+    "whenToUse": "Simular dúvida pesquisada no Google/IA seguida da resposta visual na tela.",
+    "durationSec": 5,
+    "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Resultado Foto 01"
+      },
+      {
+        "slot": "card-2",
+        "aspectRatio": "4:3",
+        "kind": "photo",
+        "label": "Resultado Foto 02"
+      }
+    ],
+    "camera": {
+      "movement": "subtle-push"
+    },
+    "lighting": {
+      "style": "studio-softbox"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-photo",
+        "L1:search-bar",
+        "L2:typing-text",
+        "L3:photo-results"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "typing",
+      "sfxCues": [
+        {
+          "offsetSec": 0.25,
+          "sfxRole": "typing",
+          "sfxAssetId": "assets_audio_sfx_typing_mixkit_1392_fast_laptop_typing_ogg",
+          "label": "Digitando Busca",
+          "vol": 0.36,
+          "maxDurationSec": 1.25
+        },
+        {
+          "offsetSec": 1.55,
+          "sfxRole": "click",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_fs788933_ogg",
+          "label": "Enter Busca",
+          "vol": 0.4
+        },
+        {
+          "offsetSec": 1.7,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Fotos Encontradas",
+          "vol": 0.38
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Digitação Busca",
+        "kind": "typography",
+        "startSec": 0.25,
+        "endSec": 1.5,
+        "detail": "steps(22)"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · 2 Fotos Resultado",
+        "kind": "subject",
+        "startSec": 1.68,
+        "endSec": 5,
+        "detail": "Slots hero & card-2"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage b43-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b43-card\"><div class=\"fx-card-alt b43-bar\"><span class=\"mag\">🔍</span><div class=\"mask\"><span class=\"typed\">como escalar vídeos IA</span></div></div><div class=\"b43-res\"><div class=\"fx-card-alt b43-item i1\"><div class=\"fx-media-box b43-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23047857%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2001%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>Opção 01</b></div><div class=\"fx-card-alt b43-item i2\"><div class=\"fx-media-box b43-pic\"><img class=\"fx-media-img\" data-media-slot=\"card-2\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231D4ED8%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3EIMAGEM%2002%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><b>Opção 02</b></div></div></div></div>",
+    "cssTemplate": ".b43-card{width:316px;padding:14px;display:flex;flex-direction:column;gap:14px}.b43-bar{display:flex;align-items:center;gap:9px;padding:11px 13px}.b43-bar .mask{overflow:hidden;white-space:nowrap;width:0}.b43-bar .typed{font-size:13.5px;font-weight:900}.b43-res{display:grid;grid-template-columns:1fr 1fr;gap:10px}.b43-item{padding:7px;display:flex;flex-direction:column;gap:6px;text-align:center}.b43-pic{width:100%;height:126px}.b43-item b{font-size:11.5px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b43-card',{y:24,opacity:0,duration:0.3},0.08);tl.to('.b43-bar .mask',{width:'210px',duration:1.25,ease:'steps(22)'},0.25);tl.from('.b43-item',{y:20,scale:0.86,opacity:0,stagger:0.14,duration:0.36,ease:'back.out(1.6)'},1.68);",
+    "source": "builtin"
+  },
+  {
+    "id": "metric-ring-burst",
+    "name": "Anel de Progresso Circular + Foto",
+    "category": "Dados & Métricas",
+    "description": "Anel circular de alta precisão acompanhado de foto hero no topo e número central 100% com brilho.",
+    "whenToUse": "Mostrar taxa de aprovação, performance 100%, economia ou meta atingida.",
+    "durationSec": 5,
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Contexto Métrica"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
+    "camera": {
+      "movement": "dolly-in"
+    },
+    "lighting": {
+      "style": "ambient-glow"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-photo",
+        "L1:photo-header",
+        "L2:ring-arc",
+        "L3:metric-value"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "confirm",
+      "sfxCues": [
+        {
+          "offsetSec": 0.25,
+          "sfxRole": "riser",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_riser_fs-685256-riser-sound-effect-short-wav_ogg",
+          "label": "Preenche Anel",
+          "vol": 0.34,
+          "maxDurationSec": 1
+        },
+        {
+          "offsetSec": 1.25,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "100% Atingido",
+          "vol": 0.44
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Foto Contexto",
+        "kind": "subject",
+        "startSec": 0.12,
+        "endSec": 5,
+        "detail": "Slot hero 16:9"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Anel 100%",
+        "kind": "overlay",
+        "startSec": 0.25,
+        "endSec": 1.35,
+        "detail": "Arco completo"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage b44-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b44-card\"><div class=\"fx-media-box b44-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"b44-ring\"><svg viewBox=\"0 0 140 140\"><circle cx=\"70\" cy=\"70\" r=\"56\" fill=\"none\" stroke=\"rgba(148,163,184,0.22)\" stroke-width=\"12\"/><circle class=\"fx-accent-stroke b44-arc\" cx=\"70\" cy=\"70\" r=\"56\" fill=\"none\" stroke=\"var(--st-accent)\" stroke-width=\"12\" stroke-linecap=\"round\" transform=\"rotate(-90 70 70)\"/></svg><div class=\"b44-val\"><strong>100%</strong><small>PRECISÃO</small></div></div><p>Áudio, visual e ritmo cravados</p></div></div>",
+    "cssTemplate": ".b44-card{width:312px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}.b44-pic{width:100%;height:124px}.b44-ring{position:relative;width:142px;height:142px}.b44-ring svg{width:100%;height:100%}.b44-arc{stroke-dasharray:352;stroke-dashoffset:352}.b44-val{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}.b44-val strong{font-size:32px;font-weight:900;line-height:1}.b44-val small{font-size:9px;font-weight:900;letter-spacing:0.16em;margin-top:4px}.b44-card p{margin:0;font-size:12px;opacity:0.8}",
+    "gsapTimeline": "tl.from('.b44-card',{y:26,opacity:0,duration:0.35},0.12);tl.to('.b44-arc',{strokeDashoffset:0,duration:1.0,ease:'power2.out'},0.25);tl.from('.b44-val',{scale:0.7,opacity:0,duration:0.36,ease:'back.out(1.8)'},1.25);",
+    "source": "builtin"
+  },
+  {
+    "id": "countdown-urgency",
+    "name": "Contador de Urgência + Foto Oferta",
+    "category": "Dados & Métricas",
+    "description": "Cronômetro digital de urgência combinado com fotografia do produto/oferta e badge de ação imediata.",
+    "whenToUse": "Oferta relâmpago, últimas vagas, prazo curto ou chamada de urgência.",
+    "durationSec": 5,
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "16:9",
+        "kind": "photo",
+        "label": "Foto Oferta Urgente"
+      },
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Suave"
+      }
+    ],
+    "camera": {
+      "movement": "subtle-push"
+    },
+    "lighting": {
+      "style": "dramatic-rim"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-photo",
+        "L1:photo-offer",
+        "L2:timer-ticks"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "tick",
+      "sfxCues": [
+        {
+          "offsetSec": 0.3,
+          "sfxRole": "tick",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_tick_fs384187_ogg",
+          "label": "Tick 01",
+          "vol": 0.38
+        },
+        {
+          "offsetSec": 0.9,
+          "sfxRole": "tick",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_tick_fs384187_ogg",
+          "label": "Tick 02",
+          "vol": 0.38
+        },
+        {
+          "offsetSec": 1.5,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Ação Agora",
+          "vol": 0.42
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Foto Oferta",
+        "kind": "subject",
+        "startSec": 0.12,
+        "endSec": 5,
+        "detail": "Slot hero 16:9"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Timer Regressivo",
+        "kind": "typography",
+        "startSec": 0.3,
+        "endSec": 5,
+        "detail": "Ticks sincronizados"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage b45-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%231E293B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card b45-box\"><span class=\"fx-pill b45-tag\">⏱ TEMPO LIMITADO</span><div class=\"fx-media-box b45-pic\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20320%20180%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230F766E%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%230F172A%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22s%22%20cx%3D%2272%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2338BDF8%22%20stop-opacity%3D%220.45%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23020617%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22320%22%20height%3D%22180%22%20fill%3D%22url(%23s)%22%2F%3E%20%3Cg%20stroke%3D%22rgba(255%2C255%2C255%2C0.12)%22%20stroke-width%3D%221%22%3E%20%3Cline%20x1%3D%220%22%20y1%3D%2260%22%20x2%3D%22320%22%20y2%3D%2260%22%2F%3E%20%3Cline%20x1%3D%220%22%20y1%3D%22120%22%20x2%3D%22320%22%20y2%3D%22120%22%2F%3E%20%3Cline%20x1%3D%22106%22%20y1%3D%220%22%20x2%3D%22106%22%20y2%3D%22180%22%2F%3E%20%3Cline%20x1%3D%22213%22%20y1%3D%220%22%20x2%3D%22213%22%20y2%3D%22180%22%2F%3E%20%3C%2Fg%3E%20%3Cpath%20d%3D%22M0%20154%20L76%2096%20L142%20136%20L216%2074%20L320%20144%20L320%20180%20L0%20180%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.11)%22%2F%3E%20%3Ccircle%20cx%3D%22242%22%20cy%3D%2248%22%20r%3D%2220%22%20fill%3D%22rgba(255%2C255%2C255%2C0.22)%22%2F%3E%20%3Cg%20fill%3D%22none%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.55)%22%20stroke-width%3D%222%22%3E%20%3Cpath%20d%3D%22M14%2028%20V14%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%2014%20H306%20V28%22%2F%3E%20%3Cpath%20d%3D%22M14%20152%20V166%20H28%22%2F%3E%20%3Cpath%20d%3D%22M292%20166%20H306%20V152%22%2F%3E%20%3C%2Fg%3E%20%3Crect%20x%3D%2292%22%20y%3D%2272%22%20width%3D%22136%22%20height%3D%2236%22%20rx%3D%2218%22%20fill%3D%22rgba(2%2C6%2C23%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.28)%22%2F%3E%20%3Ctext%20x%3D%22160%22%20y%3D%2294%22%20fill%3D%22%23F8FAFC%22%20font-family%3D%22sans-serif%22%20font-size%3D%2211%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.4%22%3EIMAGEM%20CENA%20%C2%B7%2016%3A9%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><div class=\"b45-clock\"><span class=\"fx-card-alt dig d1\">00</span><i>:</i><span class=\"fx-card-alt dig d2\">05</span><i>:</i><span class=\"fx-card-alt dig d3\">00</span></div><strong>GARANTA HOJE</strong></div></div>",
+    "cssTemplate": ".b45-box{width:314px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}.b45-tag{padding:5px 14px;font-size:10px;letter-spacing:0.14em}.b45-pic{width:100%;height:146px}.b45-clock{display:flex;align-items:center;gap:6px}.b45-clock .dig{width:64px;height:56px;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;font-family:'JetBrains Mono',monospace}.b45-clock i{font-style:normal;font-size:24px;font-weight:900}.b45-box strong{font-size:21px;font-weight:900}",
+    "gsapTimeline": "tl.from('.b45-box',{scale:0.9,opacity:0,duration:0.35,ease:'back.out(1.5)'},0.12);tl.fromTo('.b45-clock .d2',{scale:1.18},{scale:1,duration:0.25},0.30);tl.fromTo('.b45-clock .d3',{scale:1.18},{scale:1,duration:0.25},0.90);tl.from('.b45-box strong',{y:14,opacity:0,duration:0.34,ease:'back.out(1.7)'},1.50);",
     "source": "builtin"
   }
 ];

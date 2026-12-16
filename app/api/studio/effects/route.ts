@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
-import { classifyAudioRole, signStoragePath } from '@/lib/server/favorite-audio-resolver';
+import { classifyAudioRole } from '@/lib/server/favorite-audio-resolver';
 
 export interface EffectVariableDef {
   key: string;
@@ -71,6 +71,7 @@ export interface VisualEffectRecord {
       sfxAssetId?: string;
       label?: string;
       vol?: number;
+      maxDurationSec?: number;
     }>;
   };
   timelineLayers?: Array<{
@@ -128,7 +129,7 @@ export async function GET(req: NextRequest) {
 
     const [snap, audioSnap] = await Promise.all([
       adminDb.collection('effects').get(),
-      adminDb.collection('global_audio_assets').where('type', '==', 'sfx').limit(60).get(),
+      adminDb.collection('global_audio_assets').where('type', '==', 'sfx').get(),
     ]);
     const builtinMap = new Map(BUILTIN_EFFECTS.map((b) => [b.id, b]));
     const mergedMap = new Map<string, Record<string, unknown>>();
@@ -150,30 +151,27 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // Resolve global SFX assets for synchronized real-audio preview
+    // Resolve ALL global SFX assets via same-origin cached audio route (zero CORS, zero latency)
     const globalAudioById: Record<string, { id: string; filename: string; role: string; category: string; url: string }> = {};
     const globalAudioByRole: Record<string, { id: string; filename: string; role: string; category: string; url: string }> = {};
 
-    await Promise.all(
-      audioSnap.docs.map(async (d) => {
-        const data = d.data() || {};
-        const filename = String(data.filename || d.id);
-        const category = String(data.category || 'sfx');
-        const gsUrl = String(data.gs_url || data.storage_path || '');
-        if (!gsUrl) return;
-        const { role } = classifyAudioRole(filename, String(data.relative_path || ''), category, String(data.type || 'sfx'));
-        const url = await signStoragePath(gsUrl);
-        if (!url) return;
-        const entry = { id: d.id, filename, role, category, url };
-        globalAudioById[d.id] = entry;
-        if (!globalAudioByRole[role]) {
-          globalAudioByRole[role] = entry;
-        }
-        if (category && !globalAudioByRole[category.toLowerCase()]) {
-          globalAudioByRole[category.toLowerCase()] = entry;
-        }
-      })
-    );
+    for (const d of audioSnap.docs) {
+      const data = d.data() || {};
+      const filename = String(data.filename || d.id);
+      const category = String(data.category || 'sfx');
+      const gsUrl = String(data.gs_url || data.storage_path || '');
+      if (!gsUrl) continue;
+      const { role } = classifyAudioRole(filename, String(data.relative_path || ''), category, String(data.type || 'sfx'));
+      const url = `/api/studio/effects/audio/${encodeURIComponent(d.id)}`;
+      const entry = { id: d.id, filename, role, category, url };
+      globalAudioById[d.id] = entry;
+      if (!globalAudioByRole[role]) {
+        globalAudioByRole[role] = entry;
+      }
+      if (category && !globalAudioByRole[category.toLowerCase()]) {
+        globalAudioByRole[category.toLowerCase()] = entry;
+      }
+    }
 
     let items: Array<Record<string, unknown>> = Array.from(mergedMap.values());
 

@@ -1,72 +1,113 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { adminDb } from '@/app/lib/firebase-admin';
-import { getStylePackDetails, getStyleRegistry } from '@/lib/style-registry';
-
-function normalizePreviewUrl(url?: string | null): string | null {
-  if (!url) return null;
-  if (url.startsWith('/media/')) {
-    return `/api/media/${url.replace(/^\/media\//, '')}`;
-  }
-  return url;
-}
+import admin, { adminDb } from '@/app/lib/firebase-admin';
+import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const styleId = searchParams.get('id');
+    const styleId = searchParams.get('id')?.trim();
+    const family = searchParams.get('family')?.toLowerCase().trim() || '';
+
+    const builtinMap = new Map<string, VisualStyleRecord>(
+      BUILTIN_VISUAL_STYLES.map((s) => [s.id, s])
+    );
 
     if (styleId) {
-      try {
-        const docSnap = await adminDb.collection('styles').doc(styleId).get();
-        if (docSnap.exists) {
-          const data = docSnap.data() || {};
-          return NextResponse.json(
-            {
-              entry: {
-                ...data,
-                id: docSnap.id,
-                preview_video: normalizePreviewUrl(data.preview_video),
-              },
-              tokens: data.tokens || null,
-              variablesSchema: data.variablesSchema || null,
-            },
-            { status: 200 }
-          );
-        }
-      } catch {}
-
-      const details = getStylePackDetails(styleId);
-      if (!details) {
-        return NextResponse.json(
-          { error: `Estilo "${styleId}" não encontrado.` },
-          { status: 404 }
-        );
+      const docSnap = await adminDb.collection('styles').doc(styleId).get();
+      if (docSnap.exists) {
+        const data = docSnap.data() as Partial<VisualStyleRecord>;
+        const fallback = builtinMap.get(styleId);
+        return NextResponse.json({
+          ok: true,
+          style: { ...(fallback || {}), ...data, id: docSnap.id },
+        });
       }
-      return NextResponse.json(details, { status: 200 });
+      const fallback = builtinMap.get(styleId);
+      if (fallback) {
+        return NextResponse.json({ ok: true, style: fallback });
+      }
+      return NextResponse.json({ error: `Estilo "${styleId}" não encontrado.` }, { status: 404 });
     }
 
-    try {
-      const snap = await adminDb.collection('styles').get();
-      if (!snap.empty) {
-        const styles = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            ...data,
-            id: d.id,
-            preview_video: normalizePreviewUrl(data.preview_video),
-          };
-        });
-        return NextResponse.json({ source: 'firestore', styles }, { status: 200 });
-      }
-    } catch {}
+    const snap = await adminDb.collection('styles').get();
+    const merged = new Map<string, VisualStyleRecord>();
 
-    const registry = getStyleRegistry();
-    return NextResponse.json({ source: 'local', ...registry }, { status: 200 });
+    for (const s of BUILTIN_VISUAL_STYLES) {
+      merged.set(s.id, s);
+    }
+
+    for (const d of snap.docs) {
+      const data = d.data() as Partial<VisualStyleRecord>;
+      // Only include v4.0 Visual Styles (never legacy video-matrix styles)
+      if (data.schemaVersion === '4.0.0' || builtinMap.has(d.id)) {
+        const fallback = builtinMap.get(d.id);
+        merged.set(d.id, {
+          ...(fallback || ({} as VisualStyleRecord)),
+          ...data,
+          id: d.id,
+        } as VisualStyleRecord);
+      }
+    }
+
+    let styles = Array.from(merged.values());
+    if (family && family !== 'todos') {
+      styles = styles.filter((s) => s.family.toLowerCase().includes(family));
+    }
+
+    return NextResponse.json({
+      ok: true,
+      schemaVersion: '4.0.0',
+      count: styles.length,
+      styles,
+    });
   } catch (error) {
-    console.error('[GET /api/studio/styles] Erro ao carregar estilos:', error);
+    console.error('[GET /api/studio/styles] Erro:', error);
     return NextResponse.json(
-      { error: 'Erro interno ao carregar catálogo de estilos.' },
+      { error: 'Erro ao carregar catálogo de Temas & Estilos.' },
       { status: 500 }
     );
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const body = (await req.json()) as {
+      action?: string;
+      styles?: VisualStyleRecord[];
+      style?: VisualStyleRecord;
+    };
+
+    const list =
+      body.action === 'seed_styles'
+        ? BUILTIN_VISUAL_STYLES
+        : Array.isArray(body.styles)
+          ? body.styles
+          : body.style
+            ? [body.style]
+            : [];
+
+    if (list.length === 0) {
+      return NextResponse.json({ error: 'Nenhum estilo enviado.' }, { status: 400 });
+    }
+
+    const batch = adminDb.batch();
+    for (const st of list) {
+      const ref = adminDb.collection('styles').doc(st.id);
+      batch.set(
+        ref,
+        {
+          ...st,
+          schemaVersion: '4.0.0',
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+
+    return NextResponse.json({ ok: true, saved: list.length });
+  } catch (error) {
+    console.error('[POST /api/studio/styles] Erro:', error);
+    return NextResponse.json({ error: 'Erro ao salvar estilos.' }, { status: 500 });
   }
 }

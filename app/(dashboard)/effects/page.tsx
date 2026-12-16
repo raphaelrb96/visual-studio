@@ -102,7 +102,7 @@ export default function EffectsPage() {
             <span>Biblioteca Atômica • Visual + Áudio Sincronizado</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Efeitos de Vídeo
+            Efeitos Visuais
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
             Clique em qualquer efeito para abrir o preview completo com timeline visual e trilha sonora sincronizada.
@@ -257,11 +257,11 @@ export default function EffectsPage() {
             <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-800">
               <div>
                 <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
-                  Extrator de Efeitos • Schema v2.0
+                  Extrator Triplo v4.0 • Estilo + Efeitos + Modelo
                 </span>
                 <h2 className="text-base font-black text-white flex items-center gap-2 mt-0.5">
                   <Wand2 className="w-4 h-4 text-gold-400" />
-                  Extrair Efeitos de Vídeo de Referência
+                  Extrair Estilo, Efeitos e Modelo de Vídeo
                 </h2>
               </div>
               <button

@@ -6,6 +6,30 @@ export interface EffectStageFrameHandle {
   seek: (timeSec: number) => void;
 }
 
+export interface StageSkinStyle {
+  id: string;
+  googleFontsUrl?: string;
+  cssSkinOverride?: string;
+}
+
+export interface StageBrandPalette {
+  primary?: string;
+  accent?: string;
+  secondary?: string;
+  highlight?: string;
+}
+
+function contrastOnHex(hex?: string): string {
+  if (!hex || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.trim())) return '#FFFFFF';
+  let h = hex.trim().slice(1);
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  const r = parseInt(h.slice(0, 2), 16);
+  const g = parseInt(h.slice(2, 4), 16);
+  const b = parseInt(h.slice(4, 6), 16);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return lum > 0.62 ? '#090D16' : '#FFFFFF';
+}
+
 interface EffectStageFrameProps {
   effectId: string;
   name: string;
@@ -13,6 +37,9 @@ interface EffectStageFrameProps {
   htmlTemplate?: string;
   cssTemplate?: string;
   gsapTimeline?: string;
+  activeStyle?: StageSkinStyle | null;
+  brandPalette?: StageBrandPalette | null;
+  mediaOverrides?: Record<string, string> | null;
   mode: 'loop' | 'controlled';
   playKey?: number;
   onReady?: (info: { timelineDuration: number }) => void;
@@ -28,6 +55,9 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       htmlTemplate,
       cssTemplate,
       gsapTimeline,
+      activeStyle,
+      brandPalette,
+      mediaOverrides,
       mode,
       playKey = 0,
       onReady,
@@ -93,18 +123,68 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
         "tl.from('#fx-root > *',{opacity:0,y:24,scale:0.94,duration:0.45,ease:'back.out(1.5)'},0.08);";
       const isControlled = mode === 'controlled';
 
+      const styleFontLink = activeStyle?.googleFontsUrl
+        ? `<link href="${activeStyle.googleFontsUrl}" rel="stylesheet">`
+        : '';
+      const styleSkinCss = activeStyle?.cssSkinOverride || '';
+
+      const brandOverrideCss =
+        brandPalette && (brandPalette.primary || brandPalette.accent)
+          ? `:root{${brandPalette.primary ? `--st-primary:${brandPalette.primary};--st-on-primary:${contrastOnHex(brandPalette.primary)};` : ''}${brandPalette.accent ? `--st-accent:${brandPalette.accent};` : ''}${brandPalette.secondary ? `--st-secondary:${brandPalette.secondary};` : ''}}`
+          : '';
+
+      const mediaMapJson = JSON.stringify(mediaOverrides || {});
+
       return `<!DOCTYPE html>
 <html>
 <head>
 <meta charset="UTF-8">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+${styleFontLink}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <style>
+:root{
+  --st-bg:radial-gradient(circle at 50% 35%, #111C34 0%, #050812 78%);
+  --st-surface:rgba(15, 23, 42, 0.92);
+  --st-surface-text:#F8FAFC;
+  --st-surface-alt:rgba(30, 41, 59, 0.88);
+  --st-primary:#2563EB;
+  --st-on-primary:#FFFFFF;
+  --st-secondary:#1E40AF;
+  --st-accent:#38BDF8;
+  --st-text:#F8FAFC;
+  --st-muted:#94A3B8;
+  --st-border:rgba(56, 189, 248, 0.42);
+  --st-border-w:1.5px;
+  --st-border-style:solid;
+  --st-radius:20px;
+  --st-shadow:0 22px 44px rgba(0, 0, 0, 0.55);
+  --st-font-display:'Plus Jakarta Sans',system-ui,sans-serif;
+  --st-font-body:'Plus Jakarta Sans',system-ui,sans-serif;
+  --st-letter-spacing:-0.02em;
+  --st-text-shadow:0 4px 16px rgba(0,0,0,0.45);
+}
 *,*::before,*::after{box-sizing:border-box;}
-html,body{margin:0;padding:0;width:100%;height:100%;background:#070B14;color:#F8FAFC;font-family:'Plus Jakarta Sans',system-ui,-apple-system,sans-serif;overflow:hidden;-webkit-font-smoothing:antialiased;}
+html,body{margin:0;padding:0;width:100%;height:100%;background:#070B14;color:var(--st-text);font-family:var(--st-font-body);overflow:hidden;-webkit-font-smoothing:antialiased;}
 #fx-viewport{position:relative;width:100%;height:100%;overflow:hidden;}
 #fx-root{position:absolute;top:50%;left:50%;width:360px;height:640px;transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+/* Universal v4.2 Zero-Deformation Semantic Primitives */
+.fx-stage{position:relative;width:360px;height:640px;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:22px;}
+.fx-bg-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.24;pointer-events:none;z-index:0;filter:saturate(1.05) contrast(1.04);}
+.fx-scrim{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%, transparent 12%, rgba(2,6,23,0.62) 100%);pointer-events:none;z-index:1;}
+.fx-card{position:relative;z-index:3;background:var(--st-surface);color:var(--st-surface-text);border:var(--st-border-w) var(--st-border-style) var(--st-border);border-radius:var(--st-radius);box-shadow:var(--st-shadow);overflow:hidden;}
+.fx-card-alt{position:relative;z-index:3;background:var(--st-surface-alt);color:var(--st-surface-text);border:1px var(--st-border-style) var(--st-border);border-radius:max(6px,calc(var(--st-radius) - 6px));}
+.fx-media-box{position:relative;width:100%;overflow:hidden;border-radius:max(6px,calc(var(--st-radius) - 4px));border:1.5px solid var(--st-border);background:linear-gradient(135deg,#064E3B 0%,#0F172A 100%);flex-shrink:0;}
+.fx-media-img{width:100%;height:100%;object-fit:cover;display:block;}
+.fx-media-tag{position:absolute;top:8px;left:8px;z-index:4;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,0.78);border:1px solid rgba(255,255,255,0.22);color:#F8FAFC;font-size:8px;font-weight:900;letter-spacing:0.12em;text-transform:uppercase;backdrop-filter:blur(6px);}
+.fx-sticker{display:block;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,0.45));}
+.fx-pill,.fx-cta{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--st-primary);color:var(--st-on-primary);border:1.5px solid var(--st-border);border-radius:999px;font-family:var(--st-font-display);font-weight:900;}
+.fx-title{font-family:var(--st-font-display);color:var(--st-text);letter-spacing:var(--st-letter-spacing);text-shadow:var(--st-text-shadow);}
+.fx-muted{color:var(--st-muted);}
+.fx-bar{background:linear-gradient(180deg,var(--st-accent),var(--st-primary));}
 ${cssTemplate || ''}
+${styleSkinCss}
+${brandOverrideCss}
 </style>
 </head>
 <body>
@@ -112,6 +192,21 @@ ${cssTemplate || ''}
 <script>
 (function(){
   var root = document.getElementById('fx-root');
+  var MEDIA_MAP = ${mediaMapJson};
+  if (root && MEDIA_MAP && typeof MEDIA_MAP === 'object') {
+    var imgs = root.querySelectorAll('img[data-media-slot]');
+    imgs.forEach(function(img){
+      var slot = img.getAttribute('data-media-slot');
+      var fallbackSrc = img.getAttribute('src') || '';
+      var chosen = MEDIA_MAP[slot] || (slot !== 'bg' && slot !== 'sticker' ? MEDIA_MAP.hero : null);
+      if (chosen) {
+        img.onerror = function(){ if (fallbackSrc && img.src !== fallbackSrc) img.src = fallbackSrc; };
+        img.src = chosen;
+        var tag = img.parentElement && img.parentElement.querySelector('.fx-media-tag');
+        if (tag && tag.getAttribute('data-draft-only') === '1') tag.style.display = 'none';
+      }
+    });
+  }
   function fit(){
     if(!root) return;
     var s = Math.min(window.innerWidth / 360, window.innerHeight / 640);
@@ -126,7 +221,13 @@ ${cssTemplate || ''}
     var isControlled = ${isControlled ? 'true' : 'false'};
     var dur = ${Number(durationSec) || 5};
     var tl = gsap.timeline(isControlled ? { paused: true } : { repeat: -1, repeatDelay: 0.55 });
-    var palette = { primary:'#1C75BC', accent:'#3B82F6', highlight:'#38BDF8', pixAccent:'#10B981', gold:'#FBBF24' };
+    var palette = {
+      primary: ${JSON.stringify(brandPalette?.primary || '#2563EB')},
+      accent: ${JSON.stringify(brandPalette?.accent || '#38BDF8')},
+      highlight: ${JSON.stringify(brandPalette?.highlight || brandPalette?.accent || '#38BDF8')},
+      pixAccent: '#10B981',
+      gold: '#FBBF24'
+    };
     try {
       var fn = new Function('tl','el','t0','dur','palette','gsap', ${JSON.stringify(safeGsap)});
       fn(tl, root, 0, dur, palette, gsap);
@@ -164,7 +265,7 @@ ${cssTemplate || ''}
 </script>
 </body>
 </html>`;
-    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, mode]);
+    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, activeStyle, brandPalette, mediaOverrides, mode]);
 
     return (
       <div
@@ -174,7 +275,7 @@ ${cssTemplate || ''}
         {inView ? (
           <iframe
             ref={iframeRef}
-            key={`${effectId}_${mode}_${playKey}`}
+            key={`${effectId}_${activeStyle?.id || 'base'}_${mode}_${playKey}`}
             title={name}
             sandbox="allow-scripts"
             className={`w-full h-full border-0 ${mode === 'loop' ? 'pointer-events-none' : ''}`}

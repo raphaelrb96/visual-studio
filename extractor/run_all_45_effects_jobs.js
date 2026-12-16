@@ -20,32 +20,6 @@ async function main() {
   const builtinEffects = [...BATCH_3_EFFECTS, ...BATCH_4_EFFECTS, ...BATCH_5_EFFECTS];
   const allEffects = [...BATCH_1_EFFECTS, ...BATCH_2_EFFECTS, ...builtinEffects];
 
-  // Diversify opening SFX (cue[0]) so effects don't all start with the same whoosh/pop
-  const openingPool = [
-    { sfxRole: 'riser', sfxAssetId: SFX.RISER },
-    { sfxRole: 'click', sfxAssetId: SFX.CLICK_UI },
-    { sfxRole: 'camera', sfxAssetId: SFX.CAMERA_CLICK },
-    { sfxRole: 'paper', sfxAssetId: SFX.PAPER_SLIDE },
-    { sfxRole: 'notification', sfxAssetId: SFX.NOTIF_ALERT },
-    { sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW },
-    { sfxRole: 'money', sfxAssetId: SFX.MONEY_CHIME },
-    { sfxRole: 'paper', sfxAssetId: SFX.PAPER_TURN },
-    { sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS },
-    { sfxRole: 'camera', sfxAssetId: SFX.CAMERA_MODERN },
-    { sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_FAST },
-    { sfxRole: 'pop', sfxAssetId: SFX.POP_UI },
-  ];
-  allEffects.forEach((fx, idx) => {
-    if (Array.isArray(fx.audio?.sfxCues) && fx.audio.sfxCues.length > 0) {
-      const pick = openingPool[idx % openingPool.length];
-      fx.audio.sfxCues[0] = {
-        ...fx.audio.sfxCues[0],
-        sfxRole: pick.sfxRole,
-        sfxAssetId: pick.sfxAssetId,
-      };
-    }
-  });
-
   if (allEffects.length !== 45) {
     throw new Error(`Expected 45 effects, got ${allEffects.length}`);
   }
@@ -56,8 +30,11 @@ async function main() {
     if (!fx.htmlTemplate || !fx.cssTemplate || !fx.gsapTimeline) {
       throw new Error(`Effect ${fx.id} is missing template or gsapTimeline`);
     }
-    if (!Array.isArray(fx.timelineLayers) || fx.timelineLayers.length < 3) {
-      throw new Error(`Effect ${fx.id} must have >= 3 timelineLayers`);
+    if (!fx.htmlTemplate.includes('data-media-slot=')) {
+      throw new Error(`Effect ${fx.id} is missing a [data-media-slot] image container!`);
+    }
+    if (!Array.isArray(fx.timelineLayers) || fx.timelineLayers.length < 2) {
+      throw new Error(`Effect ${fx.id} must have >= 2 timelineLayers`);
     }
     if (!Array.isArray(fx.audio?.sfxCues) || fx.audio.sfxCues.length < 1) {
       throw new Error(`Effect ${fx.id} must have >= 1 sfxCue`);
@@ -80,6 +57,7 @@ async function main() {
   sfxAssetId?: string;
   label?: string;
   vol?: number;
+  maxDurationSec?: number;
 }
 
 export interface BuiltinTimelineLayer {
@@ -92,6 +70,13 @@ export interface BuiltinTimelineLayer {
   detail?: string;
 }
 
+export interface BuiltinMediaSlotDef {
+  slot: string;
+  aspectRatio: string;
+  kind: 'photo' | 'sticker' | 'broll';
+  label: string;
+}
+
 export interface BuiltinEffectDef {
   id: string;
   name: string;
@@ -100,6 +85,8 @@ export interface BuiltinEffectDef {
   whenToUse: string;
   durationSec: number;
   energyLevel: 'low' | 'medium' | 'high';
+  supportsMedia?: boolean;
+  mediaSlots?: BuiltinMediaSlotDef[];
   camera: { movement: string };
   lighting: { style: string };
   environment: { backdropType: string };
@@ -125,20 +112,23 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = ${JSON.stringify(builtinEffec
     'utf8'
   );
 
-  // 4. Delete duplicate ig-14-number-cards-fan and upsert all 45 effects in Firestore
+  // 4. Delete duplicate/orphan legacy docs and upsert all 45 v4.2 media-slot effects in Firestore
   const batch = db.batch();
   batch.delete(db.collection('effects').doc('ig-14-number-cards-fan'));
+  batch.delete(db.collection('effects').doc('editorial-kinetic-headline-stack'));
+  batch.delete(db.collection('effects').doc('trust-credibility-meter'));
   for (const fx of allEffects) {
     const ref = db.collection('effects').doc(fx.id);
     batch.set(
       ref,
       {
         ...fx,
-        schemaVersion: '3.1.0',
+        schemaVersion: '4.2.0',
         virtualStage: '360x640',
+        supportsMedia: true,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true }
+      { merge: false }
     );
   }
   await batch.commit();
