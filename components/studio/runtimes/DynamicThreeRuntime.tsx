@@ -70,16 +70,16 @@ export default function DynamicThreeRuntime({
     const ambientLight = new THREE.AmbientLight(0xffffff, 0.75);
     scene.add(ambientLight);
 
-    const pointLight1 = new THREE.PointLight(config.primaryColor || '#6366f1', 3.2, 60);
+    const pointLight1 = new THREE.PointLight(config.primaryColor || '#d4af37', 3.2, 60);
     pointLight1.position.set(12, 14, 12);
     scene.add(pointLight1);
 
-    const pointLight2 = new THREE.PointLight(config.secondaryColor || '#06b6d4', 2.6, 60);
+    const pointLight2 = new THREE.PointLight(config.secondaryColor || '#d4af37', 2.6, 60);
     pointLight2.position.set(-12, -10, 10);
     scene.add(pointLight2);
 
-    const pColor = new THREE.Color(config.primaryColor || '#6366f1');
-    const sColor = new THREE.Color(config.secondaryColor || '#06b6d4');
+    const pColor = new THREE.Color(config.primaryColor || '#d4af37');
+    const sColor = new THREE.Color(config.secondaryColor || '#d4af37');
     const flat = Boolean(config.flatShading);
 
     if (config.mode === 'voxel-blocks') {

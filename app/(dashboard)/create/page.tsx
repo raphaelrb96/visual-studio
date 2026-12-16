@@ -130,6 +130,7 @@ export default function PromptGeneratorPage() {
 
   // 2. Formato e Tempo
   const [durationSec, setDurationSec] = useState<number>(30);
+  const [sceneDurationSec, setSceneDurationSec] = useState<number>(5);
   const [aspectRatio, setAspectRatio] = useState('Vertical 9:16 (1080×1920)');
   const [platform, setPlatform] = useState('Reels, TikTok e Shorts');
   const [fps, setFps] = useState('30 fps');
@@ -226,30 +227,48 @@ export default function PromptGeneratorPage() {
       if (plan.styleId) setSelectedStyleId(plan.styleId);
       if (plan.title) setBrandOrTopic(plan.title);
 
-      const beatsScript =
-        plan.beats && plan.beats.length > 0
-          ? plan.beats
-              .map(
-                (b, idx) =>
-                  `[Cena ${idx + 1} - ${b.act || 'Cena'} (${b.duration_hint_sec || 4}s)]\nNarração: ${b.spoken || ''}\nLegenda: ${b.caption || ''}\nVisual: ${b.visual_archetype || ''}`
-              )
-              .join('\n\n')
+      const cleanIdea = plan.idea || '';
+      const beatsFallback =
+        !cleanIdea && plan.beats && plan.beats.length > 0
+          ? plan.beats.map((b) => b.spoken || '').filter(Boolean).join(' ')
           : '';
-
-      const richText = beatsScript || plan.generatedPrompt || plan.idea || '';
-      if (richText) {
-        setAutoSummary(richText);
-        setMainMessage(richText);
+      const richIdea = cleanIdea || beatsFallback || plan.generatedPrompt || '';
+      if (richIdea) {
+        setAutoSummary(richIdea);
+        setMainMessage(richIdea);
       }
+
+      const rawBrief = (plan.rawDoc?.brief as Record<string, unknown> | undefined) || {};
+      const ctaFromPlan = String(rawBrief.cta || plan.rawDoc?.cta || '');
+      if (ctaFromPlan) setCtaText(ctaFromPlan);
 
       if (plan.production_config) {
         const pc = plan.production_config;
         if (typeof pc.duration_sec === 'number') setDurationSec(pc.duration_sec);
-        if (pc.aspect_ratio) setAspectRatio(pc.aspect_ratio);
+        if (typeof pc.scene_duration_sec === 'number') {
+          setSceneDurationSec(Math.min(10, Math.max(1, pc.scene_duration_sec)));
+        }
+        if (pc.aspect_ratio) {
+          const ar = String(pc.aspect_ratio);
+          if (ar.includes('16:9')) setAspectRatio('Horizontal 16:9 (1920×1080)');
+          else if (ar.includes('1:1')) setAspectRatio('Quadrado 1:1 (1080×1080)');
+          else if (ar.includes('720')) setAspectRatio('Vertical 9:16 (720×1280)');
+          else setAspectRatio('Vertical 9:16 (1080×1920)');
+        }
         if (typeof pc.fps === 'number') setFps(`${pc.fps} fps`);
         if (pc.narration?.voice) setTtsVoice(pc.narration.voice);
         if (pc.audio?.bgm_track_id) setBgmStyle(pc.audio.bgm_track_id);
         if (pc.audio?.sfx_profile) setSfxLevel(pc.audio.sfx_profile);
+        if (Array.isArray(pc.palette_lock) && pc.palette_lock.length > 0) {
+          setPrimaryColor(String(pc.palette_lock[0]));
+          if (pc.palette_lock[1]) setSecondaryColor(String(pc.palette_lock[1]));
+        }
+      }
+
+      const rawVis = (plan.rawDoc?.visual as Record<string, unknown> | undefined) || {};
+      if (!plan.production_config?.palette_lock?.length) {
+        if (rawVis.color) setPrimaryColor(String(rawVis.color));
+        if (rawVis.color2) setSecondaryColor(String(rawVis.color2));
       }
 
       if (plan.manifestAssets) setPlanAssets(plan.manifestAssets);
@@ -260,8 +279,38 @@ export default function PromptGeneratorPage() {
       if (plan.outputFilename) setOutputFilename(plan.outputFilename);
 
       const rawPresets = (plan.vault_refs as { presets?: unknown } | undefined)?.presets;
+      const ARCHETYPE_TO_PRESET: Record<string, string> = {
+        orbit_ecosystem: 'orbit',
+        phone_fan_carousel: 'phone-fan',
+        bento_grid_reveal: 'place-in-grid',
+        progressive_checklist: 'todo',
+        chat_bubble_dialogue: 'comment-box',
+        hook_punch: 'split-headline',
+        spatial_3d_device: 'glass-widgets',
+        sticker_cutout_hero: 'cover-star',
+        growth_chart_confetti: 'spotlight',
+      };
+      const validPresetIds = new Set(STUDIO_EFFECT_PRESETS.map((p) => p.id));
+
       if (Array.isArray(rawPresets) && rawPresets.length > 0) {
-        setSelectedPresets(rawPresets.map((p) => String(p)));
+        const cleaned = rawPresets
+          .map((p) => String(p).replace(/^\//, '').trim())
+          .filter((p) => validPresetIds.has(p));
+        setSelectedPresets(cleaned.length > 0 ? cleaned : ['glass-widgets', 'todo', 'split-headline']);
+      } else if (Array.isArray(plan.beats) && plan.beats.length > 0) {
+        const derived = Array.from(
+          new Set(
+            plan.beats
+              .flatMap((b) => [
+                b.effect_id ? String(b.effect_id).replace(/^\//, '') : '',
+                b.visual_archetype ? ARCHETYPE_TO_PRESET[b.visual_archetype] || '' : '',
+              ])
+              .filter((id) => validPresetIds.has(id))
+          )
+        );
+        setSelectedPresets(
+          derived.length > 0 ? derived : ['glass-widgets', 'todo', 'split-headline', 'orbit']
+        );
       }
     });
     return () => {
@@ -283,6 +332,19 @@ export default function PromptGeneratorPage() {
         brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Plano';
       const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
 
+      const production_config = {
+        ...(loadedPlan?.production_config || {}),
+        duration_sec: durationSec,
+        scene_duration_sec: sceneDurationSec,
+        aspect_ratio: aspectRatio.includes('16:9')
+          ? '16:9'
+          : aspectRatio.includes('1:1')
+            ? '1:1'
+            : '9:16',
+        fps: parseInt(fps, 10) || 30,
+        pace: 'dynamic_1s_microcuts',
+      };
+
       if (activePlanId && loadedPlan) {
         await updatePlannedJob(
           user.uid,
@@ -294,6 +356,7 @@ export default function PromptGeneratorPage() {
             generatedPrompt: generatedPrompt,
             styleId: selectedStyleId,
             strategy,
+            production_config,
             scheduledFor: scheduledFor || undefined,
             outputFilename: outputFilename || undefined,
             manifestAssets: planAssets,
@@ -312,6 +375,7 @@ export default function PromptGeneratorPage() {
           order: 99,
           status: 'ready',
           strategy,
+          production_config,
           scheduledFor: scheduledFor || undefined,
           outputFilename: outputFilename || undefined,
           manifestAssets: planAssets,
@@ -696,6 +760,15 @@ export default function PromptGeneratorPage() {
       ? `Modo de Estilo AUTOMÁTICO: Escolha, crie ou faça um mix inteligente dos melhores estilos de styles/registry.json com base no tema do vídeo, usando o máximo da sua capacidade criativa com todas as referências, transições e ativos disponíveis.`
       : `Use o modelo "${styleName}" (${styleId}) como base e mantenha tema, texto e ativos nas variáveis do projeto (nunca dentro do estilo).`;
 
+    const estBlocks = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
+    const scalableSection = `
+## FLUXO ESCALÁVEL POR CENAS DE ${sceneDurationSec}s (MOTOR LOCAL v3.1)
+- **Velocidade da Cena (\`scene_duration_sec\`)**: **${sceneDurationSec}s** (configurável de 1s a 10s) → **${estBlocks} cena(s)** para \`${durationSec}s\` (\`node scripts/partition_video_scenes.js <projectDir> ${sceneDurationSec}\`).
+- **Scene Composer + 3 Camadas Pós-Narração**:
+  1. Roteiro + Narração Base TTS (\`saveSubtitles: true\`) → gera \`narration_timeline.json\` com timestamps reais.
+  2. Loop por Cena \`1..${estBlocks}\` (${sceneDurationSec}s/cena): Análise Semântica → Coleta Seletiva via Mapa de Rotas (1–2 mídias/cena) → **Scene Composer** (Camera Rig 3D + Iluminação + Atores 2D/3D + Efeitos de \`GET /api/studio/effects\` ou gerados em runtime via \`custom_html/css/gsap\`).
+  3. Encaixe Final (\`concat_rendered_scenes.js\`) + Trilha Principal + SFX de Transição nas emendas de ${sceneDurationSec}s + Thumbnail IA/Código.`;
+
     if (mode === 'auto') {
       return `${skillsHeader}
 
@@ -705,15 +778,16 @@ Crie um vídeo profissional em português do Brasil. ${styleInstruction} Eu só 
 ## 1. RESUMO DO QUE EU QUERO
 ${autoSummary.trim() || '[escreva aqui um resumo do que você quer no vídeo]'}
 ${brandEnrichmentBlock}
+${scalableSection}
 
 ## 2. DECISÕES QUE EU DELEGO A VOCÊ
 Para cada item abaixo, escolha a melhor opção para o tema:
-- Duração ideal, ritmo de cortes, paleta adaptada, voz TTS natural, trilha sonora leve e SFX táteis.
+- Duração-alvo (${durationSec}s / ${estBlocks} blocos de 10s), legenda karaoke ancorada na paleta da marca, voz TTS natural (+0%), trilha sonora e SFX 1:1 alinhados aos eventos visuais.
 - Mantenha conteúdo, texto e ativos exclusivamente em projects/<projeto>/variables.json (nunca altere o Style Pack).
 - Rode revisão visual quadro a quadro (impeccable-visual-qa) antes de entregar o MP4 final.`;
     }
 
-    const estScenes = Math.max(4, Math.round(durationSec / 3.5));
+    const estScenes = Math.max(1, durationSec);
     const estWords = Math.round(durationSec * 2.5);
 
     const presetsSection =
@@ -728,6 +802,7 @@ Para cada item abaixo, escolha a melhor opção para o tema:
 # PEDIDO DE VÍDEO — ${styleName}
 Crie um vídeo profissional em português do Brasil, seguindo exatamente as especificações abaixo. ${styleInstruction}
 ${brandEnrichmentBlock}
+${scalableSection}
 
 ## 1. BRIEFING
 - Marca / produto / assunto: ${brandOrTopic.trim() || '[escreva aqui o produto ou tema do vídeo]'}
@@ -739,11 +814,11 @@ ${brandEnrichmentBlock}
 - Pronúncia correta (TTS): ${pronunciation.trim() || 'Padrão português do Brasil'}
 
 ## 2. FORMATO, TEMPO E RITMO
-- Duração-alvo: ${durationSec}s (aprox. ${estScenes} cenas e ${estWords} palavras)
+- Duração-alvo: ${durationSec}s (${estBlocks} blocos de 10s · ~${estScenes} cenas de 1s · ~${estWords} palavras)
 - Proporção: ${aspectRatio}
 - Canal de publicação: ${platform}
 - FPS: ${fps}
-- Ritmo dos cortes: ${cutPacing} (respeitar leitura mínima >= 3.0s por cena de texto)
+- Ritmo dos cortes: ${cutPacing} (1.0s micro-cuts com legenda karaoke ancorada)
 - Gancho (3 primeiros segundos): ${hookStyle}
 - Legendas sincronizadas na tela: ${syncSubtitles ? 'Sim' : 'Não'}
 - Cartela final (logo + CTA): ${endCard ? 'Sim' : 'Não'}
@@ -879,25 +954,25 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
             Gerador de Prompt
           </h1>
-          <p className="text-xs text-slate-400 mt-1">
-            Escolha o estilo pelo vídeo de exemplo, ajuste cada detalhe e copie o pedido completo ou baixe o pacote JSON para o Antigravity.
+          <p className="text-xs text-zinc-400 mt-1">
+            Configure o Brand Kit, a velocidade de cena (1s–10s), os efeitos visuais e o storyboard para salvar no planejamento ou disparar no motor local.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 self-start">
           {/* Quick Brand Kit selector */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0c111e] border border-slate-800">
-            <Building2 className="w-3.5 h-3.5 text-cyan-400" />
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-zinc-800">
+            <Building2 className="w-3.5 h-3.5 text-gold-400" />
             <select
               value={selectedBrandId}
               onChange={(e) => applyBrandKit(e.target.value)}
-              className="bg-transparent text-xs font-bold text-slate-200 focus:outline-none cursor-pointer"
+              className="bg-transparent text-xs font-bold text-zinc-200 focus:outline-none cursor-pointer"
             >
-              <option value="" className="bg-slate-900">
+              <option value="" className="bg-zinc-900">
                 Brand Kit: Nenhum
               </option>
               {brands.map((b) => (
-                <option key={b.id} value={b.id} className="bg-slate-900">
+                <option key={b.id} value={b.id} className="bg-zinc-900">
                   Marca: {b.name}
                 </option>
               ))}
@@ -906,7 +981,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
 
           <button
             onClick={handleClear}
-            className="px-3.5 py-2 rounded-full bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-bold text-slate-300 flex items-center gap-1.5"
+            className="px-3.5 py-2 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-zinc-300 flex items-center gap-1.5"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Limpar campos</span>
@@ -914,104 +989,11 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
         </div>
       </div>
 
-      {/* Step 1: Escolha o Estilo (Cards 9:16 com vídeo real) */}
+      {/* Step 1: Tipo de Prompt (Automático vs Manual) — Modelos de estilo aposentados em favor da Biblioteca de Efeitos */}
       <section className="space-y-3">
         <div className="flex items-center gap-2.5">
-          <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center">
+          <span className="w-5 h-5 rounded-full bg-gold-600 text-black text-[11px] font-black flex items-center justify-center">
             1
-          </span>
-          <h2 className="text-sm font-extrabold text-white">
-            Escolha o estilo — cada card é um vídeo real gerado com aquele modelo
-          </h2>
-        </div>
-
-        {loadingStyles ? (
-          <div className="flex items-center gap-2 text-xs text-slate-400 py-6">
-            <Loader2 className="w-4 h-4 animate-spin text-cyan-400" />
-            <span>Carregando modelos reais...</span>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4">
-            {/* Estilo Fixo Padrão: Automático */}
-            <button
-              type="button"
-              onClick={() => setSelectedStyleId('automatico')}
-              className={`group text-left rounded-2xl overflow-hidden border transition-all flex flex-col bg-[#0c111e] ${
-                selectedStyleId === 'automatico'
-                  ? 'border-cyan-400 ring-2 ring-cyan-400/30 shadow-[0_0_25px_rgba(6,182,212,0.2)]'
-                  : 'border-slate-800 hover:border-slate-600'
-              }`}
-            >
-              <div className="relative aspect-[9/16] w-full bg-gradient-to-br from-indigo-950 via-slate-900 to-cyan-950 overflow-hidden flex flex-col items-center justify-center p-4 text-center">
-                <div className="w-12 h-12 rounded-2xl bg-cyan-500/20 border border-cyan-400/40 flex items-center justify-center mb-3">
-                  <Sparkles className="w-6 h-6 text-cyan-300" />
-                </div>
-                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 mb-2">
-                  Padrão • IA Mix
-                </span>
-                <p className="text-[11px] text-slate-300 leading-snug">
-                  A IA escolhe, cria ou faz um mix de estilos com todas as referências.
-                </p>
-              </div>
-              <div className="p-2.5 border-t border-slate-800/80">
-                <p className="text-xs font-extrabold text-white truncate">Automático</p>
-                <p className="text-[10px] text-slate-400 truncate">Mix inteligente</p>
-              </div>
-            </button>
-
-            {styles.map((st) => {
-              const isSelected = selectedStyleId === st.id;
-              return (
-                <button
-                  key={st.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedStyleId(st.id);
-                    if (st.attributes?.fps) setFps(`${st.attributes.fps} fps`);
-                  }}
-                  className={`group text-left rounded-2xl overflow-hidden border transition-all flex flex-col bg-[#0c111e] ${
-                    isSelected
-                      ? 'border-cyan-400 ring-2 ring-cyan-400/30 shadow-[0_0_25px_rgba(6,182,212,0.2)]'
-                      : 'border-slate-800 hover:border-slate-600'
-                  }`}
-                >
-                  <div className="relative aspect-[9/16] w-full bg-black overflow-hidden">
-                    {st.preview_video ? (
-                      <video
-                        src={st.preview_video}
-                        muted
-                        loop
-                        playsInline
-                        preload="metadata"
-                        onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
-                        onMouseLeave={(e) => {
-                          e.currentTarget.pause();
-                          e.currentTarget.currentTime = 0;
-                        }}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-500">
-                        Sem vídeo
-                      </div>
-                    )}
-                    <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-black/90 via-black/40 to-transparent" />
-                    <span className="absolute bottom-2.5 left-2.5 right-2.5 text-xs font-extrabold text-white leading-tight line-clamp-2">
-                      {st.name}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* Step 2: Tipo de Prompt (Automático vs Manual) */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2.5">
-          <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center">
-            2
           </span>
           <h2 className="text-sm font-extrabold text-white">Tipo de prompt</h2>
         </div>
@@ -1022,15 +1004,15 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
             onClick={() => setMode('auto')}
             className={`p-4 rounded-2xl border text-left transition-all ${
               mode === 'auto'
-                ? 'bg-indigo-600/20 border-cyan-400 text-white'
-                : 'bg-[#0c111e] border-slate-800 text-slate-300 hover:border-slate-700'
+                ? 'bg-gold-600/20 border-gold-400 text-black'
+                : 'bg-[#0a0a0a] border-zinc-800 text-zinc-300 hover:border-zinc-700'
             }`}
           >
             <div className="flex items-center gap-2 text-xs font-extrabold">
-              <Sparkles className="w-4 h-4 text-amber-400" />
+              <Sparkles className="w-4 h-4 text-gold-400" />
               <span>Automático</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
+            <p className="text-[11px] text-zinc-400 mt-1">
               Você resume o que quer e a IA sugere o resto
             </p>
           </button>
@@ -1040,15 +1022,15 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
             onClick={() => setMode('manual')}
             className={`p-4 rounded-2xl border text-left transition-all ${
               mode === 'manual'
-                ? 'bg-indigo-600/20 border-cyan-400 text-white'
-                : 'bg-[#0c111e] border-slate-800 text-slate-300 hover:border-slate-700'
+                ? 'bg-gold-600/20 border-gold-400 text-black'
+                : 'bg-[#0a0a0a] border-zinc-800 text-zinc-300 hover:border-zinc-700'
             }`}
           >
             <div className="flex items-center gap-2 text-xs font-extrabold">
-              <Sliders className="w-4 h-4 text-cyan-400" />
+              <Sliders className="w-4 h-4 text-gold-400" />
               <span>Manual</span>
             </div>
-            <p className="text-[11px] text-slate-400 mt-1">
+            <p className="text-[11px] text-zinc-400 mt-1">
               Você controla cada detalhe do vídeo
             </p>
           </button>
@@ -1059,21 +1041,21 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
       {mode === 'manual' && (
         <section className="space-y-3">
           <div className="flex items-center gap-2.5">
-            <span className="w-5 h-5 rounded-full bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-[11px] font-black flex items-center justify-center">
+            <span className="w-5 h-5 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 text-[11px] font-black flex items-center justify-center">
               +
             </span>
             <h2 className="text-sm font-extrabold text-white">Presets de Efeitos</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-800 text-[11px] font-bold text-cyan-300">
+            <span className="px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-bold text-gold-300">
               {selectedPresets.length} selecionados
             </span>
           </div>
 
-          <div className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {PRESET_CATEGORIES.map((cat) => {
               const items = STUDIO_EFFECT_PRESETS.filter((p) => p.category === cat);
               return (
                 <div key={cat} className="space-y-2.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
                     {cat} ({items.length})
                   </span>
                   <div className="grid grid-cols-2 gap-2">
@@ -1087,8 +1069,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                           onClick={() => togglePreset(preset.id)}
                           className={`p-2 rounded-xl border text-left transition-all flex flex-col gap-1.5 ${
                             active
-                              ? 'bg-indigo-600/25 border-cyan-400 shadow-[0_0_15px_rgba(6,182,212,0.2)]'
-                              : 'bg-slate-950/70 border-slate-800 hover:border-slate-600'
+                              ? 'bg-gold-600/25 border-gold-400 shadow-[0_0_15px_rgba(212,175,55,0.2)]'
+                              : 'bg-zinc-950/70 border-zinc-800 hover:border-zinc-600'
                           }`}
                         >
                           <div
@@ -1096,8 +1078,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                             dangerouslySetInnerHTML={{ __html: preset.thumbSvg }}
                           />
                           <div className="text-[10px] font-mono truncate">
-                            <span className="text-slate-500 mr-1">{preset.num}</span>
-                            <span className={active ? 'text-cyan-300 font-bold' : 'text-slate-200'}>
+                            <span className="text-zinc-500 mr-1">{preset.num}</span>
+                            <span className={active ? 'text-gold-300 font-bold' : 'text-zinc-200'}>
                               {preset.name}
                             </span>
                           </div>
@@ -1117,7 +1099,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
         {/* Left: Form / Accordions (7 cols) */}
         <div className="lg:col-span-7 space-y-3">
           <div className="flex items-center gap-2.5 mb-2">
-            <span className="w-5 h-5 rounded-full bg-indigo-600 text-white text-[11px] font-black flex items-center justify-center">
+            <span className="w-5 h-5 rounded-full bg-gold-600 text-black text-[11px] font-black flex items-center justify-center">
               3
             </span>
             <h2 className="text-sm font-extrabold text-white">
@@ -1126,8 +1108,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
           </div>
 
           {mode === 'auto' ? (
-            <div className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-3">
-              <label className="text-xs font-bold text-slate-300 block">
+            <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3">
+              <label className="text-xs font-bold text-zinc-300 block">
                 Resumo do vídeo (marca, assunto, o que quer comunicar)
               </label>
               <textarea
@@ -1135,81 +1117,81 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 value={autoSummary}
                 onChange={(e) => setAutoSummary(e.target.value)}
                 placeholder="Ex: Quero um vídeo para a Incomtec, minha loja de informática em Manaus, destacando a entrega em 30 minutos."
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-cyan-500"
+                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-gold-500"
               />
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-zinc-500">
                 Todo o resto (duração, ritmo, cores, voz, trilha, efeitos, formato) será sugerido pela própria IA, que escolhe a melhor opção para o seu tema.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
               {/* Accordion 1: Briefing */}
-              <div className="rounded-2xl bg-[#0c111e] border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => toggleAccordion('briefing')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-900/50"
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
                 >
                   <div className="flex items-center gap-3">
-                    <FileText className="w-4 h-4 text-rose-400" />
+                    <FileText className="w-4 h-4 text-zinc-400" />
                     <div>
                       <p className="text-sm font-extrabold text-white">Briefing</p>
-                      <p className="text-[11px] text-slate-400">O quê, para quem e com qual objetivo</p>
+                      <p className="text-[11px] text-zinc-400">O quê, para quem e com qual objetivo</p>
                     </div>
                   </div>
-                  {openAccordions.briefing ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                  {openAccordions.briefing ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                 </button>
                 {openAccordions.briefing && (
-                  <div className="px-5 pb-5 pt-1 space-y-3 border-t border-slate-800/70">
+                  <div className="px-5 pb-5 pt-1 space-y-3 border-t border-zinc-800/70">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Marca, produto ou assunto</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Marca, produto ou assunto</label>
                       <input
                         type="text"
                         value={brandOrTopic}
                         onChange={(e) => setBrandOrTopic(e.target.value)}
                         placeholder="Ex: Incomtec — loja online de informática e T.I."
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">O que deve aparecer e ser falado</label>
+                      <label className="text-[11px] font-bold text-zinc-300">O que deve aparecer e ser falado</label>
                       <textarea
                         rows={3}
                         value={mainMessage}
                         onChange={(e) => setMainMessage(e.target.value)}
                         placeholder="Ex: entrega em 30 minutos em Manaus, estoque real, atendimento rápido..."
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Público-alvo</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Público-alvo</label>
                         <input
                           type="text"
                           value={audience}
                           onChange={(e) => setAudience(e.target.value)}
                           placeholder="Ex: gamers, empresas, estudantes"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Região / praça</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Região / praça</label>
                         <input
                           type="text"
                           value={region}
                           onChange={(e) => setRegion(e.target.value)}
                           placeholder="Ex: Manaus — AM"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Objetivo do vídeo</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Objetivo do vídeo</label>
                         <select
                           value={objective}
                           onChange={(e) => setObjective(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                         >
                           <option>Vender / gerar conversão</option>
                           <option>Educar / explicar um conceito</option>
@@ -1218,24 +1200,24 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Chamada para ação (final)</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Chamada para ação (final)</label>
                         <input
                           type="text"
                           value={ctaText}
                           onChange={(e) => setCtaText(e.target.value)}
                           placeholder="Ex: Peça agora no site"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Nomes e siglas com pronúncia correta</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Nomes e siglas com pronúncia correta</label>
                       <input
                         type="text"
                         value={pronunciation}
                         onChange={(e) => setPronunciation(e.target.value)}
                         placeholder="Ex: Incomtec = In-com-tec; TI = T.I.; SSD = S.S.D."
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
                       />
                     </div>
                   </div>
@@ -1243,25 +1225,25 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
 
               {/* Accordion 2: Formato e Tempo */}
-              <div className="rounded-2xl bg-[#0c111e] border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => toggleAccordion('format')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-900/50"
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
                 >
                   <div className="flex items-center gap-3">
-                    <Clock className="w-4 h-4 text-indigo-400" />
+                    <Clock className="w-4 h-4 text-gold-400" />
                     <div>
                       <p className="text-sm font-extrabold text-white">Formato e Tempo</p>
-                      <p className="text-[11px] text-slate-400">Duração, proporção, ritmo e gancho</p>
+                      <p className="text-[11px] text-zinc-400">Duração, proporção, ritmo e gancho</p>
                     </div>
                   </div>
-                  {openAccordions.format ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                  {openAccordions.format ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                 </button>
                 {openAccordions.format && (
-                  <div className="px-5 pb-5 pt-2 space-y-4 border-t border-slate-800/70">
+                  <div className="px-5 pb-5 pt-2 space-y-4 border-t border-zinc-800/70">
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-slate-300 block">Duração do vídeo</label>
+                      <label className="text-[11px] font-bold text-zinc-300 block">Duração do vídeo</label>
                       <div className="flex flex-wrap gap-2">
                         {DURATION_OPTIONS.map((d) => (
                           <button
@@ -1270,8 +1252,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                             onClick={() => setDurationSec(d)}
                             className={`px-3 py-1 rounded-full text-xs font-bold ${
                               durationSec === d
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                                ? 'bg-gold-600 text-black'
+                                : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'
                             }`}
                           >
                             {d}s
@@ -1280,13 +1262,50 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                       </div>
                     </div>
 
+                    {/* Velocidade da Cena (1s a 10s) */}
+                    <div className="space-y-2 p-3 rounded-xl bg-zinc-950/70 border border-zinc-800/90">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-zinc-300">
+                          Velocidade da Cena (1s a 10s)
+                        </label>
+                        <span className="text-[11px] font-mono font-bold text-gold-400">
+                          {sceneDurationSec}s / cena → ~{Math.max(1, Math.ceil(durationSec / sceneDurationSec))} cenas
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={1}
+                        max={10}
+                        step={1}
+                        value={sceneDurationSec}
+                        onChange={(e) => setSceneDurationSec(Number(e.target.value))}
+                        className="w-full accent-gold-500"
+                      />
+                      <div className="flex flex-wrap gap-1.5">
+                        {[1, 2, 3, 5, 6, 8, 10].map((sec) => (
+                          <button
+                            key={sec}
+                            type="button"
+                            onClick={() => setSceneDurationSec(sec)}
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              sceneDurationSec === sec
+                                ? 'bg-gold-600 text-black'
+                                : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            {sec}s
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Proporção</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Proporção</label>
                         <select
                           value={aspectRatio}
                           onChange={(e) => setAspectRatio(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         >
                           <option>Vertical 9:16 (1080×1920)</option>
                           <option>Vertical 9:16 (720×1280)</option>
@@ -1295,11 +1314,11 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Onde vai ser publicado</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Onde vai ser publicado</label>
                         <select
                           value={platform}
                           onChange={(e) => setPlatform(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         >
                           <option>Reels, TikTok e Shorts</option>
                           <option>Anúncio Pago (Meta / TikTok Ads)</option>
@@ -1311,11 +1330,11 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Quadros por segundo</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Quadros por segundo</label>
                         <select
                           value={fps}
                           onChange={(e) => setFps(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         >
                           <option>24 fps</option>
                           <option>25 fps</option>
@@ -1323,7 +1342,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300 block">Ritmo dos cortes</label>
+                        <label className="text-[11px] font-bold text-zinc-300 block">Ritmo dos cortes</label>
                         <div className="flex gap-2">
                           {(['1.0s Micro-cuts', 'Dinâmico', 'Calmo'] as const).map((r) => (
                             <button
@@ -1332,8 +1351,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                               onClick={() => setCutPacing(r)}
                               className={`flex-1 py-1.5 rounded-full text-xs font-bold ${
                                 cutPacing === r
-                                  ? 'bg-indigo-600 text-white'
-                                  : 'bg-slate-950 border border-slate-800 text-slate-400'
+                                  ? 'bg-gold-600 text-black'
+                                  : 'bg-zinc-950 border border-zinc-800 text-zinc-400'
                               }`}
                             >
                               {r}
@@ -1344,11 +1363,11 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                     </div>
 
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Abertura (gancho dos 3 primeiros segundos)</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Abertura (gancho dos 3 primeiros segundos)</label>
                       <select
                         value={hookStyle}
                         onChange={(e) => setHookStyle(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       >
                         <option>Pergunta direta ao espectador</option>
                         <option>Afirmação contraintuitiva de impacto</option>
@@ -1358,26 +1377,26 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                     </div>
 
                     <div className="space-y-2 pt-1">
-                      <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={syncSubtitles}
                           onChange={(e) => setSyncSubtitles(e.target.checked)}
-                          className="rounded accent-indigo-500"
+                          className="rounded accent-gold-500"
                         />
                         <span>Legendas word-focus karaoke sincronizadas na paleta da marca</span>
                       </label>
                       {activeBrand && (
-                        <p className="text-[11px] text-cyan-300 font-semibold">
+                        <p className="text-[11px] text-gold-300 font-semibold">
                           ★ {activeBrand.favoriteAudioIds?.length || 0} áudio(s)/SFX favoritos serão sincronizados em 1.0s
                         </p>
                       )}
-                      <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={endCard}
                           onChange={(e) => setEndCard(e.target.checked)}
-                          className="rounded accent-indigo-500"
+                          className="rounded accent-gold-500"
                         />
                         <span>Terminar com cartela final (logo + chamada)</span>
                       </label>
@@ -1387,53 +1406,53 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
 
               {/* Accordion 3: Visual e Movimento */}
-              <div className="rounded-2xl bg-[#0c111e] border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => toggleAccordion('visual')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-900/50"
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
                 >
                   <div className="flex items-center gap-3">
-                    <Palette className="w-4 h-4 text-cyan-400" />
+                    <Palette className="w-4 h-4 text-gold-400" />
                     <div>
                       <p className="text-sm font-extrabold text-white">Visual e Movimento</p>
-                      <p className="text-[11px] text-slate-400">Cores, tipografia, transições e imagens</p>
+                      <p className="text-[11px] text-zinc-400">Cores, tipografia, transições e imagens</p>
                     </div>
                   </div>
-                  {openAccordions.visual ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                  {openAccordions.visual ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                 </button>
                 {openAccordions.visual && (
-                  <div className="px-5 pb-5 pt-2 space-y-4 border-t border-slate-800/70">
+                  <div className="px-5 pb-5 pt-2 space-y-4 border-t border-zinc-800/70">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Cor principal</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Cor principal</label>
                         <input
                           type="text"
                           value={primaryColor}
                           onChange={(e) => setPrimaryColor(e.target.value)}
                           placeholder="Ex: Vermelho Rubi (#C8102E) ou manter original"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Cor de apoio</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Cor de apoio</label>
                         <input
                           type="text"
                           value={secondaryColor}
                           onChange={(e) => setSecondaryColor(e.target.value)}
                           placeholder="Ex: Preto e creme"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Fundo das cenas</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Fundo das cenas</label>
                         <select
                           value={sceneBg}
                           onChange={(e) => setSceneBg(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         >
                           <option>Seguir o modelo (alternar claro e escuro)</option>
                           <option>Escuro cinematográfico (Dark Studio)</option>
@@ -1441,11 +1460,11 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Tipografia</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Tipografia</label>
                         <select
                           value={typography}
                           onChange={(e) => setTypography(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         >
                           <option>Seguir o modelo</option>
                           <option>Sans-serif pesada + Mono</option>
@@ -1455,7 +1474,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-slate-300 block">Intensidade do movimento</label>
+                      <label className="text-[11px] font-bold text-zinc-300 block">Intensidade do movimento</label>
                       <div className="flex gap-2">
                         {(['Sutil', 'Média', 'Alta'] as const).map((lvl) => (
                           <button
@@ -1464,8 +1483,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                             onClick={() => setMotionIntensity(lvl)}
                             className={`px-3.5 py-1.5 rounded-full text-xs font-bold ${
                               motionIntensity === lvl
-                                ? 'bg-indigo-600 text-white'
-                                : 'bg-slate-950 border border-slate-800 text-slate-400'
+                                ? 'bg-gold-600 text-black'
+                                : 'bg-zinc-950 border border-zinc-800 text-zinc-400'
                             }`}
                           >
                             {lvl}
@@ -1475,7 +1494,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-slate-300 block">Transições preferidas</label>
+                      <label className="text-[11px] font-bold text-zinc-300 block">Transições preferidas</label>
                       <div className="flex flex-wrap gap-2">
                         {TRANSITION_OPTIONS.map((tr) => {
                           const active = transitions.includes(tr);
@@ -1486,8 +1505,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                               onClick={() => toggleTransition(tr)}
                               className={`px-3 py-1.5 rounded-full text-xs font-bold ${
                                 active
-                                  ? 'bg-indigo-600 text-white'
-                                  : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                                  ? 'bg-gold-600 text-black'
+                                  : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'
                               }`}
                             >
                               {tr}
@@ -1499,11 +1518,11 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Tipo de imagem</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Tipo de imagem</label>
                         <select
                           value={imageType}
                           onChange={(e) => setImageType(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         >
                           <option>Foto realista de estúdio</option>
                           <option>Recortes PNG / Colagem editorial</option>
@@ -1512,23 +1531,23 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         </select>
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Logo / identidade (caminho ou link)</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Logo / identidade (caminho ou link)</label>
                         <input
                           type="text"
                           value={logoPath}
                           onChange={(e) => setLogoPath(e.target.value)}
                           placeholder="Opcional"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
 
-                    <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={searchArchiveOrg}
                         onChange={(e) => setSearchArchiveOrg(e.target.checked)}
-                        className="rounded accent-indigo-500"
+                        className="rounded accent-gold-500"
                       />
                       <span>Buscar referências no Archive.org antes de gerar imagens</span>
                     </label>
@@ -1537,48 +1556,48 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
 
               {/* Accordion 4: Narração */}
-              <div className="rounded-2xl bg-[#0c111e] border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => toggleAccordion('narration')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-900/50"
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
                 >
                   <div className="flex items-center gap-3">
-                    <Mic className="w-4 h-4 text-amber-400" />
+                    <Mic className="w-4 h-4 text-gold-400" />
                     <div>
                       <p className="text-sm font-extrabold text-white">Narração</p>
-                      <p className="text-[11px] text-slate-400">Voz, velocidade, tom e pronúncia</p>
+                      <p className="text-[11px] text-zinc-400">Voz, velocidade, tom e pronúncia</p>
                     </div>
                   </div>
-                  {openAccordions.narration ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                  {openAccordions.narration ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                 </button>
                 {openAccordions.narration && (
-                  <div className="px-5 pb-5 pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-slate-800/70">
+                  <div className="px-5 pb-5 pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-800/70">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Voz TTS</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Voz TTS</label>
                       <input
                         type="text"
                         value={ttsVoice}
                         onChange={(e) => setTtsVoice(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Velocidade</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
                       <input
                         type="text"
                         value={ttsSpeed}
                         onChange={(e) => setTtsSpeed(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Tom</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Tom</label>
                       <input
                         type="text"
                         value={ttsTone}
                         onChange={(e) => setTtsTone(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       />
                     </div>
                   </div>
@@ -1586,49 +1605,49 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
 
               {/* Accordion 5: Trilha e Efeitos Sonoros */}
-              <div className="rounded-2xl bg-[#0c111e] border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => toggleAccordion('audio')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-900/50"
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
                 >
                   <div className="flex items-center gap-3">
-                    <Headphones className="w-4 h-4 text-purple-400" />
+                    <Headphones className="w-4 h-4 text-zinc-400" />
                     <div>
                       <p className="text-sm font-extrabold text-white">Trilha e Efeitos Sonoros</p>
-                      <p className="text-[11px] text-slate-400">Música, SFX e mixagem</p>
+                      <p className="text-[11px] text-zinc-400">Música, SFX e mixagem</p>
                     </div>
                   </div>
-                  {openAccordions.audio ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                  {openAccordions.audio ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                 </button>
                 {openAccordions.audio && (
-                  <div className="px-5 pb-5 pt-2 space-y-3 border-t border-slate-800/70">
+                  <div className="px-5 pb-5 pt-2 space-y-3 border-t border-zinc-800/70">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Trilha sonora (BGM)</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Trilha sonora (BGM)</label>
                       <input
                         type="text"
                         value={bgmStyle}
                         onChange={(e) => setBgmStyle(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       />
                     </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Efeitos sonoros (SFX)</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Efeitos sonoros (SFX)</label>
                         <input
                           type="text"
                           value={sfxLevel}
                           onChange={(e) => setSfxLevel(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         />
                       </div>
                       <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-slate-300">Mixagem / Ducking</label>
+                        <label className="text-[11px] font-bold text-zinc-300">Mixagem / Ducking</label>
                         <input
                           type="text"
                           value={bgmDucking}
                           onChange={(e) => setBgmDucking(e.target.value)}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                         />
                       </div>
                     </div>
@@ -1637,29 +1656,29 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
 
               {/* Accordion 6: Entrega e Qualidade */}
-              <div className="rounded-2xl bg-[#0c111e] border border-slate-800 overflow-hidden">
+              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
                 <button
                   type="button"
                   onClick={() => toggleAccordion('delivery')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-slate-900/50"
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
                 >
                   <div className="flex items-center gap-3">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle2 className="w-4 h-4 text-gold-400" />
                     <div>
                       <p className="text-sm font-extrabold text-white">Entrega e Qualidade</p>
-                      <p className="text-[11px] text-slate-400">Motor, revisão e extras</p>
+                      <p className="text-[11px] text-zinc-400">Motor, revisão e extras</p>
                     </div>
                   </div>
-                  {openAccordions.delivery ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+                  {openAccordions.delivery ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
                 </button>
                 {openAccordions.delivery && (
-                  <div className="px-5 pb-5 pt-2 space-y-3 border-t border-slate-800/70">
+                  <div className="px-5 pb-5 pt-2 space-y-3 border-t border-zinc-800/70">
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Motor de renderização</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Motor de renderização</label>
                       <select
                         value={renderEngine}
                         onChange={(e) => setRenderEngine(e.target.value)}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       >
                         <option>HyperFrames (Apache 2.0)</option>
                         <option>Remotion</option>
@@ -1667,23 +1686,23 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         <option>Motion Canvas (MIT)</option>
                       </select>
                     </div>
-                    <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                    <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
                       <input
                         type="checkbox"
                         checked={visualQa}
                         onChange={(e) => setVisualQa(e.target.checked)}
-                        className="rounded accent-indigo-500"
+                        className="rounded accent-gold-500"
                       />
                       <span>Exigir revisão visual quadro a quadro (Contact Sheet QA)</span>
                     </label>
                     <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-slate-300">Observações extras / mídias anexas</label>
+                      <label className="text-[11px] font-bold text-zinc-300">Observações extras / mídias anexas</label>
                       <textarea
                         rows={2}
                         value={extraNotes}
                         onChange={(e) => setExtraNotes(e.target.value)}
                         placeholder="Ex: Regras de marca, assets locais em render-engine/assets/..."
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white"
+                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
                       />
                     </div>
                   </div>
@@ -1707,6 +1726,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
             onManifestAssetsChange={setPlanAssets}
             beats={planBeats}
             onBeatsChange={setPlanBeats}
+            sceneDurationSec={sceneDurationSec}
           />
         </div>
 
@@ -1714,8 +1734,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
         <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
           {/* Card Estilo Escolhido */}
           {activeStyle && (
-            <div className="p-4 rounded-2xl bg-[#0c111e] border border-slate-800 flex items-center gap-4">
-              <div className="w-16 h-28 rounded-xl overflow-hidden bg-black border border-slate-700 shrink-0">
+            <div className="p-4 rounded-2xl bg-[#0a0a0a] border border-zinc-800 flex items-center gap-4">
+              <div className="w-16 h-28 rounded-xl overflow-hidden bg-black border border-zinc-700 shrink-0">
                 {activeStyle.preview_video && (
                   <video
                     key={activeStyle.preview_video}
@@ -1729,29 +1749,29 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 )}
               </div>
               <div className="min-w-0 space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-cyan-400 block">
+                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
                   ESTILO ESCOLHIDO
                 </span>
                 <h3 className="text-sm font-black text-white leading-tight">{activeStyle.name}</h3>
-                <p className="text-[11px] text-slate-400 line-clamp-1">
+                <p className="text-[11px] text-zinc-400 line-clamp-1">
                   {activeStyle.category} • {activeStyle.video_type}
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] font-bold text-slate-300">
+                  <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
                     {mode === 'auto' ? 'Automático' : `${durationSec}s`}
                   </span>
                   {mode === 'manual' && (
                     <>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] font-bold text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
                         {fps}
                       </span>
-                      <span className="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] font-bold text-slate-300">
+                      <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
                         {cutPacing}
                       </span>
                     </>
                   )}
                   {activeBrand && (
-                    <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/30 text-[10px] font-bold text-cyan-300">
+                    <span className="px-2 py-0.5 rounded-md bg-gold-500/20 border border-gold-400/30 text-[10px] font-bold text-gold-300">
                       {activeBrand.name}
                     </span>
                   )}
@@ -1761,17 +1781,17 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
           )}
 
           {/* Card Pedido Pronto para Copiar */}
-          <div className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-3.5">
+          <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-indigo-400 block">
+                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
                   PEDIDO PRONTO PARA COPIAR
                 </span>
                 <h3 className="text-sm font-extrabold text-white">
                   Cole este texto no chat do Antigravity
                 </h3>
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-800 text-[10px] font-mono text-slate-400">
+              <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">
                 {generatedPrompt.length} letras
               </span>
             </div>
@@ -1781,7 +1801,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               {SKILL_PILLS.map((pill) => (
                 <span
                   key={pill}
-                  className="px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-500/25 text-[10px] font-mono text-cyan-300"
+                  className="px-2 py-0.5 rounded-md bg-gold-500/15 border border-gold-500/25 text-[10px] font-mono text-gold-300"
                 >
                   {pill}
                 </span>
@@ -1792,14 +1812,14 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               readOnly
               value={generatedPrompt}
               rows={13}
-              className="w-full rounded-xl bg-black/70 border border-slate-800 p-3.5 text-[11px] font-mono text-slate-200 leading-relaxed focus:outline-none resize-y"
+              className="w-full rounded-xl bg-black/70 border border-zinc-800 p-3.5 text-[11px] font-mono text-zinc-200 leading-relaxed focus:outline-none resize-y"
             />
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <button
                 type="button"
                 onClick={handleCopyPrompt}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:brightness-110 text-white text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-indigo-600/25"
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-gold-600/25"
               >
                 {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Copiado!' : 'Copiar'}</span>
@@ -1809,12 +1829,12 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 type="button"
                 disabled={savingDb}
                 onClick={handleSaveToDb}
-                className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-indigo-500/40 text-indigo-300 text-xs font-black flex items-center justify-center gap-1.5"
+                className="py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/40 text-gold-300 text-xs font-black flex items-center justify-center gap-1.5"
               >
                 {savingDb ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : savedDb ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
+                  <Check className="w-3.5 h-3.5 text-gold-400" />
                 ) : (
                   <Save className="w-3.5 h-3.5" />
                 )}
@@ -1824,7 +1844,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               <button
                 type="button"
                 onClick={handleDownloadPackage}
-                className="py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-black flex items-center justify-center gap-1.5"
+                className="py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-gold-300 text-xs font-black flex items-center justify-center gap-1.5"
               >
                 <Package className="w-3.5 h-3.5" />
                 <span>Pacote</span>
@@ -1837,12 +1857,12 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 type="button"
                 disabled={savingPlan}
                 onClick={handleSavePlanning}
-                className="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-300 text-xs font-black flex items-center justify-center gap-2 transition-colors"
+                className="py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-gold-500/40 text-gold-300 text-xs font-black flex items-center justify-center gap-2 transition-colors"
               >
                 {savingPlan ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : savedPlan ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                  <CheckCircle2 className="w-4 h-4 text-gold-400" />
                 ) : (
                   <Save className="w-4 h-4" />
                 )}
@@ -1853,7 +1873,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 type="button"
                 disabled={executingJob}
                 onClick={handleExecuteJob}
-                className="py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:brightness-110 text-white text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/25 transition-all"
+                className="py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all"
               >
                 {executingJob ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -1865,15 +1885,15 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
             </div>
 
             {(planBeats.length > 0 || planAssets.length > 0) && (
-              <div className="p-3.5 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2 text-xs">
+              <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2 text-xs">
                 {planBeats.length > 0 && (
-                  <div className="flex items-center gap-2 text-indigo-300 font-semibold">
+                  <div className="flex items-center gap-2 text-gold-300 font-semibold">
                     <Layers className="w-3.5 h-3.5" />
                     <span>Roteiro decupado: {planBeats.length} cenas carregadas</span>
                   </div>
                 )}
                 {planAssets.length > 0 && (
-                  <div className="flex items-center gap-2 text-amber-300 font-semibold">
+                  <div className="flex items-center gap-2 text-gold-300 font-semibold">
                     <Paperclip className="w-3.5 h-3.5" />
                     <span>Anexos vinculados: {planAssets.length} arquivo(s) no manifest</span>
                   </div>
@@ -1892,14 +1912,14 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               }
               className={`w-full py-2.5 px-3 rounded-xl border text-xs font-black flex items-center justify-center gap-2 transition-colors ${
                 selectedBrandId
-                  ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/40 text-emerald-300'
-                  : 'bg-slate-900/50 border-slate-800 text-slate-500 cursor-not-allowed'
+                  ? 'bg-[#0a0a0a] hover:bg-zinc-900 border-gold-500/40 text-gold-300'
+                  : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 cursor-not-allowed'
               }`}
             >
               {savingPreset ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : savedPreset ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-gold-400" />
               ) : (
                 <Save className="w-3.5 h-3.5" />
               )}

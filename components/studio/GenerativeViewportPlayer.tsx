@@ -119,14 +119,14 @@ export default function GenerativeViewportPlayer({
     <div
       ref={wrapperRef}
       onClick={() => onSelectClip(null)}
-      className="relative flex-1 flex items-center justify-center bg-[#060911] overflow-hidden select-none"
+      className="relative flex-1 flex items-center justify-center bg-[#050505] overflow-hidden select-none"
     >
       {/* Grade técnica sutil de fundo */}
       <div
         className="absolute inset-0 opacity-20 pointer-events-none"
         style={{
           backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(99, 102, 241, 0.32) 1px, transparent 0)',
+            'radial-gradient(circle at 1px 1px, rgba(212, 175, 55, 0.25) 1px, transparent 0)',
           backgroundSize: '26px 26px',
         }}
       />
@@ -349,14 +349,14 @@ export default function GenerativeViewportPlayer({
 
           {/* Guias de Safe Zones (Reels / Shorts / TikTok) */}
           {showSafeZones && (
-            <div className="absolute inset-0 pointer-events-none z-[950] border-4 border-dashed border-cyan-400/50">
-              <div className="absolute top-0 inset-x-0 h-[14%] bg-rose-500/10 border-b-2 border-dashed border-rose-400/60 flex items-end justify-center pb-3">
-                <span className="text-[22px] font-mono font-bold text-rose-300 bg-black/70 px-4 py-1 rounded">
+            <div className="absolute inset-0 pointer-events-none z-[950] border-4 border-dashed border-gold-400/50">
+              <div className="absolute top-0 inset-x-0 h-[14%] bg-zinc-500/10 border-b-2 border-dashed border-zinc-400/60 flex items-end justify-center pb-3">
+                <span className="text-[22px] font-mono font-bold text-zinc-300 bg-black/70 px-4 py-1 rounded">
                   ZONA SUPERIOR PROTEGIDA (14%)
                 </span>
               </div>
-              <div className="absolute bottom-0 inset-x-0 h-[14%] bg-rose-500/10 border-t-2 border-dashed border-rose-400/60 flex items-start justify-center pt-3">
-                <span className="text-[22px] font-mono font-bold text-rose-300 bg-black/70 px-4 py-1 rounded">
+              <div className="absolute bottom-0 inset-x-0 h-[14%] bg-zinc-500/10 border-t-2 border-dashed border-zinc-400/60 flex items-start justify-center pt-3">
+                <span className="text-[22px] font-mono font-bold text-zinc-300 bg-black/70 px-4 py-1 rounded">
                   MARGEM TIKTOK / REELS (14%)
                 </span>
               </div>

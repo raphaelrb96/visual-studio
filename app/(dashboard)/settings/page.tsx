@@ -129,41 +129,41 @@ export default function SettingsPage() {
   return (
     <div className="p-6 md:p-10 max-w-4xl mx-auto space-y-7">
       <div>
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/10 border border-indigo-500/20 text-cyan-300 text-xs font-bold mb-2">
+        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 text-xs font-bold mb-2">
           <Settings className="w-3.5 h-3.5" />
           <span>Predefinições do VideoTurbo</span>
         </div>
         <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
           Configurações Padrão
         </h1>
-        <p className="text-xs text-slate-400 mt-1">
+        <p className="text-xs text-zinc-400 mt-1">
           Defina suas preferências favoritas para que todo novo vídeo já comece preenchido do jeito que você gosta.
         </p>
       </div>
 
       {error && (
-        <div className="p-4 rounded-2xl bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2.5">
-          <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
+        <div className="p-4 rounded-2xl bg-[#0a0a0a] border border-gold-500/40 text-gold-200 text-xs flex items-center gap-2.5">
+          <AlertCircle className="w-4 h-4 shrink-0 text-gold-400" />
           <span>{error}</span>
         </div>
       )}
 
       {loading ? (
-        <div className="flex items-center gap-3 py-16 text-slate-400 text-sm">
-          <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
+        <div className="flex items-center gap-3 py-16 text-zinc-400 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin text-gold-400" />
           <span>Carregando suas predefinições...</span>
         </div>
       ) : (
         <form onSubmit={handleSave} className="space-y-6">
           {/* Marca Padrão */}
-          <div className="p-6 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-4">
+          <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-cyan-500/15 text-cyan-400">
+              <div className="p-2.5 rounded-xl bg-gold-500/15 text-gold-400">
                 <Building2 className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-sm font-extrabold text-white">Marca Padrão</h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-zinc-400">
                   Escolha qual empresa já vem selecionada ao abrir o Gerador de Prompt
                 </p>
               </div>
@@ -184,14 +184,14 @@ export default function SettingsPage() {
           </div>
 
           {/* Formato, Duração e Ritmo */}
-          <div className="p-6 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-5">
+          <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-5">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-indigo-500/15 text-indigo-400">
+              <div className="p-2.5 rounded-xl bg-gold-500/15 text-gold-400">
                 <Sliders className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-sm font-extrabold text-white">Formato e Ritmo Padrão</h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-zinc-400">
                   Proporção da tela, tempo médio e velocidade dos cortes
                 </p>
               </div>
@@ -199,7 +199,7 @@ export default function SettingsPage() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-300 block">Formato do Vídeo</label>
+                <label className="text-xs font-bold text-zinc-300 block">Formato do Vídeo</label>
                 <Select
                   value={prefs.defaultFormat}
                   onChange={(val) =>
@@ -218,7 +218,7 @@ export default function SettingsPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-300 block">Ritmo dos Cortes</label>
+                <label className="text-xs font-bold text-zinc-300 block">Ritmo dos Cortes</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['Calmo', 'Dinâmico', 'Frenético'] as const).map((r) => (
                     <button
@@ -227,8 +227,8 @@ export default function SettingsPage() {
                       onClick={() => setPrefs({ ...prefs, defaultPacing: r })}
                       className={`py-2 rounded-xl text-xs font-bold transition-all ${
                         prefs.defaultPacing === r
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                          ? 'bg-gold-600 text-black'
+                          : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'
                       }`}
                     >
                       {r}
@@ -239,7 +239,7 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300 block">Duração Padrão</label>
+              <label className="text-xs font-bold text-zinc-300 block">Duração Padrão</label>
               <div className="flex flex-wrap gap-2">
                 {DURATION_OPTIONS.map((sec) => (
                   <button
@@ -248,8 +248,8 @@ export default function SettingsPage() {
                     onClick={() => setPrefs({ ...prefs, defaultDurationSec: sec })}
                     className={`px-4 py-1.5 rounded-full text-xs font-bold ${
                       prefs.defaultDurationSec === sec
-                        ? 'bg-indigo-600 text-white'
-                        : 'bg-slate-950 border border-slate-800 text-slate-400 hover:text-white'
+                        ? 'bg-gold-600 text-black'
+                        : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'
                     }`}
                   >
                     {sec} segundos
@@ -260,19 +260,19 @@ export default function SettingsPage() {
           </div>
 
           {/* Narração e Extras */}
-          <div className="p-6 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-4">
+          <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-amber-500/15 text-amber-400">
+              <div className="p-2.5 rounded-xl bg-gold-500/15 text-gold-400">
                 <Mic className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-sm font-extrabold text-white">Narração e Acabamento</h2>
-                <p className="text-xs text-slate-400">Voz favorita, legendas e cartela final</p>
+                <p className="text-xs text-zinc-400">Voz favorita, legendas e cartela final</p>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-slate-300 block">Voz Padrão</label>
+              <label className="text-xs font-bold text-zinc-300 block">Voz Padrão</label>
               <Select
                 value={prefs.defaultVoice}
                 onChange={(val) => setPrefs({ ...prefs, defaultVoice: val })}
@@ -282,22 +282,22 @@ export default function SettingsPage() {
             </div>
 
             <div className="space-y-2.5 pt-2">
-              <label className="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={prefs.autoSubtitles}
                   onChange={(e) => setPrefs({ ...prefs, autoSubtitles: e.target.checked })}
-                  className="rounded accent-indigo-500"
+                  className="rounded accent-gold-500"
                 />
                 <span>Ativar legendas sincronizadas automaticamente nos novos vídeos</span>
               </label>
 
-              <label className="flex items-center gap-2.5 text-xs text-slate-200 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={prefs.autoEndCard}
                   onChange={(e) => setPrefs({ ...prefs, autoEndCard: e.target.checked })}
-                  className="rounded accent-indigo-500"
+                  className="rounded accent-gold-500"
                 />
                 <span>Incluir cartela final com logo e chamada para ação por padrão</span>
               </label>
@@ -308,12 +308,12 @@ export default function SettingsPage() {
             <button
               type="submit"
               disabled={saving}
-              className="px-6 py-3 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 hover:brightness-110 disabled:opacity-50 text-white font-bold text-sm flex items-center gap-2 shadow-lg shadow-indigo-600/25"
+              className="px-6 py-3 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 disabled:opacity-50 text-black font-bold text-sm flex items-center gap-2 shadow-lg shadow-gold-600/25"
             >
               {saving ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : saved ? (
-                <Check className="w-4 h-4 text-emerald-200" />
+                <Check className="w-4 h-4 text-gold-200" />
               ) : (
                 <Save className="w-4 h-4" />
               )}
@@ -325,29 +325,29 @@ export default function SettingsPage() {
 
       {/* Inicialização de Ambiente Local (video-turbo-bootstrap/v1) */}
       {user?.uid && (
-        <div className="p-6 rounded-2xl bg-gradient-to-r from-indigo-950/50 via-[#0c111e] to-cyan-950/30 border border-cyan-500/30 space-y-4">
+        <div className="p-6 rounded-2xl bg-gradient-to-r from-[#0a0a0a] via-[#0a0a0a] to-[#050505] border border-gold-500/30 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3">
-              <div className="p-2.5 rounded-xl bg-cyan-500/15 text-cyan-400 shrink-0">
+              <div className="p-2.5 rounded-xl bg-gold-500/15 text-gold-400 shrink-0">
                 <Terminal className="w-5 h-5" />
               </div>
               <div>
                 <h2 className="text-sm font-extrabold text-white">
                   Ambiente Local (video-turbo-bootstrap/v1)
                 </h2>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-zinc-400 mt-0.5">
                   Copie o JSON de inicialização para instalar <code>AGENTS.md</code>, skills, scripts e style packs em uma máquina zerada.
                 </p>
               </div>
             </div>
 
             {localStudioVersion ? (
-              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-xs font-bold text-emerald-300 shrink-0">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gold-500/15 border border-gold-500/40 text-xs font-bold text-gold-300 shrink-0">
                 <CheckCircle2 className="w-3.5 h-3.5" />
                 Ambiente Local Pronto (v{localStudioVersion})
               </span>
             ) : (
-              <span className="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 shrink-0">
+              <span className="px-3 py-1.5 rounded-full bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-300 shrink-0">
                 Aguardando Inicialização
               </span>
             )}
@@ -358,7 +358,7 @@ export default function SettingsPage() {
               type="button"
               disabled={bootBusy}
               onClick={handleCopyBootstrapJson}
-              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg hover:opacity-95 disabled:opacity-50"
+              className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold flex items-center gap-2 shadow-lg hover:opacity-95 disabled:opacity-50"
             >
               {bootBusy ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

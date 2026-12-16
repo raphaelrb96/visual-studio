@@ -43,8 +43,8 @@ export default function DynamicCanvas2DRuntime({
     ctx.clearRect(0, 0, w, h);
 
     const t = localTimeSec * (config.speed || 1);
-    const primary = config.primaryColor || '#6366f1';
-    const accent = config.accentColor || '#06b6d4';
+    const primary = config.primaryColor || '#d4af37';
+    const accent = config.accentColor || '#d4af37';
 
     if (config.mode === 'anime-speedlines') {
       const cx = w * 0.5;

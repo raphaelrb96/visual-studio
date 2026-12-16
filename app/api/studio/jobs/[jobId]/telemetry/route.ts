@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
-import { JobLogLevel, RenderJobStatus, TelemetryDetails } from '@/types/job-queue';
+import { JobBlockState, JobLogLevel, RenderJobStatus, TelemetryDetails } from '@/types/job-queue';
 
 const VALID_STATUSES: RenderJobStatus[] = [
   'queued',
@@ -8,6 +8,7 @@ const VALID_STATUSES: RenderJobStatus[] = [
   'script_generation',
   'ai_media_generation',
   'public_media_search',
+  'visual_code_generation',
   'sound_search',
   'awaiting_approval',
   'tts_audio',
@@ -101,11 +102,20 @@ export async function POST(
       outputFilename,
       storagePath,
       errorMessage,
+      durationMs,
+      tokensUsed,
+      inputTokens,
+      outputTokens,
+      modelUsed,
       details,
       approvalStage,
       approvalTitle,
       approvalSummary,
       approvalContent,
+      blockSizeSec,
+      totalBlocks,
+      currentBlock,
+      blockUpdate,
     } = body as {
       uid?: string;
       brandId?: string;
@@ -123,11 +133,27 @@ export async function POST(
       outputFilename?: string;
       storagePath?: string;
       errorMessage?: string;
+      durationMs?: number;
+      tokensUsed?: number;
+      inputTokens?: number;
+      outputTokens?: number;
+      modelUsed?: string;
       details?: TelemetryDetails;
       approvalStage?: string;
       approvalTitle?: string;
       approvalSummary?: string;
       approvalContent?: string;
+      blockSizeSec?: number;
+      totalBlocks?: number;
+      currentBlock?: number;
+      blockUpdate?: {
+        index: number;
+        startSec?: number;
+        endSec?: number;
+        subStage?: string;
+        status?: 'pending' | 'running' | 'done' | 'failed';
+        summary?: string;
+      };
     };
 
     if (!uid || !brandId) {
@@ -186,6 +212,56 @@ export async function POST(
       updatePayload.totalFrames = totalFrames;
     }
 
+    const resolvedBlockSize =
+      typeof blockSizeSec === 'number' && blockSizeSec > 0
+        ? blockSizeSec
+        : Number(jobData.blockSizeSec || 10);
+    if (typeof blockSizeSec === 'number' && blockSizeSec > 0) {
+      updatePayload.blockSizeSec = blockSizeSec;
+    }
+
+    const resolvedTotalBlocks =
+      typeof totalBlocks === 'number' && totalBlocks > 0
+        ? totalBlocks
+        : Number(jobData.totalBlocks || 0);
+    if (typeof totalBlocks === 'number' && totalBlocks > 0) {
+      updatePayload.totalBlocks = totalBlocks;
+    }
+
+    if (typeof currentBlock === 'number' && currentBlock > 0) {
+      updatePayload.currentBlock = currentBlock;
+    }
+
+    if (blockUpdate && typeof blockUpdate.index === 'number' && blockUpdate.index > 0) {
+      const existingBlocks: JobBlockState[] = Array.isArray(jobData.blocksState)
+        ? [...(jobData.blocksState as JobBlockState[])]
+        : [];
+      const count = Math.max(resolvedTotalBlocks, blockUpdate.index);
+      const byIndex = new Map<number, JobBlockState>(existingBlocks.map((b) => [b.index, b]));
+      for (let i = 1; i <= count; i++) {
+        if (!byIndex.has(i)) {
+          byIndex.set(i, {
+            index: i,
+            startSec: (i - 1) * resolvedBlockSize,
+            endSec: i * resolvedBlockSize,
+            subStage: 'pending',
+            status: 'pending',
+          });
+        }
+      }
+      const prevBlock = byIndex.get(blockUpdate.index)!;
+      byIndex.set(blockUpdate.index, {
+        index: blockUpdate.index,
+        startSec: typeof blockUpdate.startSec === 'number' ? blockUpdate.startSec : prevBlock.startSec,
+        endSec: typeof blockUpdate.endSec === 'number' ? blockUpdate.endSec : prevBlock.endSec,
+        subStage: blockUpdate.subStage || prevBlock.subStage || 'running',
+        status: blockUpdate.status || prevBlock.status || 'running',
+        summary: blockUpdate.summary !== undefined ? blockUpdate.summary : prevBlock.summary,
+        updatedAt: new Date().toISOString(),
+      });
+      updatePayload.blocksState = Array.from(byIndex.values()).sort((a, b) => a.index - b.index);
+    }
+
     if (typeof outputUrl === 'string' && outputUrl.trim()) {
       let resolvedUrl = outputUrl.trim();
       if (
@@ -228,6 +304,33 @@ export async function POST(
       updatePayload.storagePath = storagePath.trim();
     }
 
+    if (typeof durationMs === 'number' && durationMs >= 0) {
+      updatePayload.durationMs = Math.round(durationMs);
+    } else if (status === 'done' && !jobData.durationMs && jobData.startedAt) {
+      const startedMs =
+        typeof jobData.startedAt.toMillis === 'function'
+          ? jobData.startedAt.toMillis()
+          : typeof jobData.startedAt.seconds === 'number'
+            ? jobData.startedAt.seconds * 1000
+            : 0;
+      if (startedMs > 0) {
+        updatePayload.durationMs = Math.max(0, Date.now() - startedMs);
+      }
+    }
+
+    if (typeof tokensUsed === 'number' && tokensUsed >= 0) {
+      updatePayload.tokensUsed = Math.round(tokensUsed);
+    }
+    if (typeof inputTokens === 'number' && inputTokens >= 0) {
+      updatePayload.inputTokens = Math.round(inputTokens);
+    }
+    if (typeof outputTokens === 'number' && outputTokens >= 0) {
+      updatePayload.outputTokens = Math.round(outputTokens);
+    }
+    if (typeof modelUsed === 'string' && modelUsed.trim()) {
+      updatePayload.modelUsed = modelUsed.trim();
+    }
+
     if (status === 'awaiting_approval' && approvalStage) {
       updatePayload.approvalGate = {
         stage: approvalStage,
@@ -261,6 +364,9 @@ export async function POST(
             thumbnailUrl: updatePayload.thumbnailUrl || jobData.thumbnailUrl || null,
             outputFilename: updatePayload.outputFilename || jobData.outputFilename || null,
             storagePath: storagePath || jobData.storagePath || null,
+            durationMs: updatePayload.durationMs ?? jobData.durationMs ?? null,
+            tokensUsed: updatePayload.tokensUsed ?? jobData.tokensUsed ?? null,
+            modelUsed: updatePayload.modelUsed ?? jobData.modelUsed ?? null,
             createdAt: now,
             updatedAt: now,
           },

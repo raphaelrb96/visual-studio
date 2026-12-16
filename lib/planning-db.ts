@@ -43,6 +43,7 @@ export interface MicroScene1s {
   visual_intent: string;
   motion_fx: string;
   transition: string;
+  effect_id?: string;
   sfxRole: MicroSceneSfxRole;
   sfxVolume?: number;
   on_screen_label?: string;
@@ -51,11 +52,24 @@ export interface MicroScene1s {
 export interface PlanBeat {
   id?: string;
   act?: string;
+  headline?: string;
   sfx?: string;
   spoken?: string;
   caption?: string;
   visual_archetype?: string;
+  effect_id?: string;
   asset_ref?: string;
+  media_path?: string;
+  sticker_path?: string;
+  theme_polarity?: 'dark' | 'light';
+  checklist_items?: string[];
+  items?: string[];
+  metric_value?: string;
+  metric_caption?: string;
+  compare_before?: string;
+  compare_after?: string;
+  custom_html?: string;
+  custom_css?: string;
   duration_hint_sec?: number;
   micro_scenes_1s?: MicroScene1s[];
   visual_cuts_2s?: Array<{ t: string; shot: string }>;
@@ -66,6 +80,7 @@ export interface PlanProductionConfig {
   aspect_ratio?: string;
   resolution?: string;
   fps?: number;
+  scene_duration_sec?: number;
   pace?: string;
   target_cut_sec?: number;
   max_static_hold_sec?: number;
@@ -117,6 +132,94 @@ export interface PlannedJobRecord {
   updatedAt?: unknown;
 }
 
+function normalizeStrategy(rawStrategy: unknown): PlanStrategy | undefined {
+  if (!rawStrategy || typeof rawStrategy !== 'object') return undefined;
+  const s = rawStrategy as Record<string, unknown>;
+  const personaMap: Record<string, string> = {
+    revendedor_iniciante: 'Revendedor Iniciante',
+    revendedor_profissional: 'Revendedor Profissional',
+    lojista: 'Lojista',
+  };
+  const funnelMap: Record<string, string> = {
+    topo_descoberta: 'Topo',
+    topo: 'Topo',
+    meio_consideracao: 'Meio',
+    meio: 'Meio',
+    fundo_conversao: 'Fundo',
+    fundo: 'Fundo',
+  };
+  const rawPersona = String(s.persona || '');
+  const rawFunnel = String(s.funnel_stage || '');
+  return {
+    pillar: s.pillar ? String(s.pillar) : undefined,
+    persona: personaMap[rawPersona.toLowerCase()] || rawPersona || undefined,
+    funnel_stage: funnelMap[rawFunnel.toLowerCase()] || rawFunnel || undefined,
+  };
+}
+
+function normalizeProductionConfig(raw: Record<string, unknown>): PlanProductionConfig | undefined {
+  const pc = (raw.production_config as Record<string, unknown> | undefined) || {};
+  const vid = (raw.video as Record<string, unknown> | undefined) || {};
+  const vis = (raw.visual as Record<string, unknown> | undefined) || {};
+  const vox = (raw.voice as Record<string, unknown> | undefined) || {};
+  const aud = (raw.audio as Record<string, unknown> | undefined) || {};
+
+  const hasAny =
+    Object.keys(pc).length > 0 ||
+    Object.keys(vid).length > 0 ||
+    Object.keys(vis).length > 0 ||
+    Object.keys(vox).length > 0 ||
+    Object.keys(aud).length > 0;
+  if (!hasAny) return undefined;
+
+  const parseDur = (val: unknown): number | undefined => {
+    if (typeof val === 'number') return val;
+    if (typeof val === 'string') {
+      const m = val.match(/\d+/);
+      if (m) return Number(m[0]);
+    }
+    return undefined;
+  };
+
+  const parseAspect = (val: unknown): string | undefined => {
+    const s = String(val || '');
+    if (s.includes('16:9')) return '16:9';
+    if (s.includes('4:5')) return '4:5';
+    if (s.includes('1:1')) return '1:1';
+    if (s.includes('9:16')) return '9:16';
+    return s || undefined;
+  };
+
+  const rawPcNarration = (pc.narration as Record<string, unknown> | undefined) || {};
+  const rawPcAudio = (pc.audio as Record<string, unknown> | undefined) || {};
+
+  const rawSceneDur = parseDur(pc.scene_duration_sec ?? raw.scene_duration_sec ?? raw.sceneDurationSec);
+  const sceneDurClamped =
+    typeof rawSceneDur === 'number' && !Number.isNaN(rawSceneDur)
+      ? Math.min(10, Math.max(1, rawSceneDur))
+      : 5;
+
+  return {
+    ...(pc as PlanProductionConfig),
+    duration_sec: parseDur(pc.duration_sec ?? vid.duration),
+    aspect_ratio: parseAspect(pc.aspect_ratio ?? vid.format),
+    fps: parseDur(pc.fps ?? vid.fps),
+    scene_duration_sec: sceneDurClamped,
+    pace: (pc.pace as string) || (vid.pace as string) || 'dynamic_1s_microcuts',
+    narration: {
+      ...rawPcNarration,
+      voice: (rawPcNarration.voice as string) || (vox.voice as string) || undefined,
+      rate: (rawPcNarration.rate as string) || (vox.speed as string) || '+0%',
+      tone: (rawPcNarration.tone as string) || (vox.tone as string) || undefined,
+    },
+    audio: {
+      ...rawPcAudio,
+      bgm_track_id: (rawPcAudio.bgm_track_id as string) || (aud.bgm_track_id as string) || undefined,
+      sfx_profile: (rawPcAudio.sfx_profile as string) || (aud.sfx as string) || undefined,
+    },
+  };
+}
+
 function normalizePlanDoc(
   id: string,
   uid: string,
@@ -124,7 +227,11 @@ function normalizePlanDoc(
   sourceCollection: 'plans' | 'scheduled_jobs',
   raw: Record<string, unknown>
 ): PlannedJobRecord {
-  const statusRaw = String(raw.status || 'ready').toLowerCase();
+  const meta = (raw.meta as Record<string, unknown> | undefined) || {};
+  const brief = (raw.brief as Record<string, unknown> | undefined) || {};
+  const vis = (raw.visual as Record<string, unknown> | undefined) || {};
+
+  const statusRaw = String(raw.status || meta.status || 'ready').toLowerCase();
   let status: PlannedJobStatus = 'ready';
   if (
     statusRaw === 'done' ||
@@ -152,30 +259,31 @@ function normalizePlanDoc(
   return {
     id,
     uid,
-    brandId: String(raw.brandId || raw.brand_id || brandId),
-    styleId: String(raw.styleId || raw.style_id || 'kinetic-typography'),
-    title: String(raw.title || raw.name || raw.topic || `Plano ${id.slice(0, 6)}`),
+    brandId: String(raw.brandId || raw.brand_id || meta.brand_id || brandId),
+    styleId: String(raw.styleId || raw.style_id || vis.style_id || 'spatial-3d-editorial-ui'),
+    title: String(raw.title || raw.name || raw.topic || brief.topic || `Plano ${id.slice(0, 6)}`),
     idea: String(
-      raw.idea ||
+      (typeof raw.idea === 'string' ? raw.idea : '') ||
+        brief.copy ||
         raw.briefing ||
         raw.description ||
         raw.hook ||
         raw.script ||
-        raw.prompt ||
+        (typeof raw.prompt === 'string' ? raw.prompt : '') ||
         ''
     ),
     generatedPrompt: String(
-      raw.generatedPrompt || raw.promptText || raw.prompt || ''
+      raw.generatedPrompt || raw.promptText || (typeof raw.prompt === 'string' ? raw.prompt : '') || ''
     ),
     priority: (raw.priority as JobPriority) || 'normal',
     order: typeof raw.order === 'number' ? raw.order : 0,
     status,
     renderJobId: raw.renderJobId ? String(raw.renderJobId) : undefined,
     sourceCollection,
-    scheduledFor: raw.scheduledFor ? String(raw.scheduledFor) : undefined,
-    outputFilename: raw.outputFilename ? String(raw.outputFilename) : undefined,
-    strategy: (raw.strategy as PlanStrategy) || undefined,
-    production_config: (raw.production_config as PlanProductionConfig) || undefined,
+    scheduledFor: (raw.scheduledFor || meta.scheduled_for) ? String(raw.scheduledFor || meta.scheduled_for) : undefined,
+    outputFilename: (raw.outputFilename || meta.output_filename) ? String(raw.outputFilename || meta.output_filename) : undefined,
+    strategy: normalizeStrategy(raw.strategy),
+    production_config: normalizeProductionConfig(raw),
     preflight: (raw.preflight as PlanPreflight) || undefined,
     manifestAssets: Array.isArray(raw.manifestAssets)
       ? (raw.manifestAssets as JobManifestAsset[])

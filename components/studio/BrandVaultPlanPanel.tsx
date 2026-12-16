@@ -43,6 +43,7 @@ interface BrandVaultPlanPanelProps {
   onManifestAssetsChange: (next: JobManifestAsset[]) => void;
   beats: PlanBeat[];
   onBeatsChange: (next: PlanBeat[]) => void;
+  sceneDurationSec?: number;
 }
 
 const PILLARS = [
@@ -59,6 +60,46 @@ const PERSONAS = [
 ];
 
 const FUNNEL_STAGES = ['Topo', 'Meio', 'Fundo'];
+
+const VISUAL_ARCHETYPE_OPTIONS = [
+  { value: '', label: 'Automático (Multi-Layout)' },
+  { value: 'hook_punch', label: 'Hook Impacto (Abertura)' },
+  { value: 'progressive_checklist', label: 'Checklist Progressivo' },
+  { value: 'growth_chart_confetti', label: 'Gráfico + Confetes' },
+  { value: 'sticker_cutout_hero', label: 'Figurinha 3D Transparente' },
+  { value: 'spatial_3d_device', label: 'Smartphone / Card 3D' },
+  { value: 'metric_ring_burst', label: 'Anel de Métrica SVG' },
+  { value: 'comparison_split', label: 'Comparação Dividida' },
+  { value: 'live_notification_stack', label: 'Pilha de Notificações' },
+  { value: 'chat_bubble_dialogue', label: 'Conversa Chat / DM' },
+  { value: 'map_route_pin', label: 'Mapa + Rota Animada' },
+  { value: 'search_bar_typing', label: 'Barra de Busca + Chips' },
+  { value: 'bento_grid_reveal', label: 'Grade Bento 2x2' },
+  { value: 'phone_fan_carousel', label: 'Leque 3D de Cards' },
+  { value: 'orbit_ecosystem', label: 'Órbita / Ecossistema' },
+  { value: 'timeline_roadmap', label: 'Linha do Tempo' },
+  { value: 'countdown_urgency', label: 'Contador / Urgência' },
+  { value: 'custom_html_block', label: 'HTML / CSS Customizado' },
+];
+
+const ARCHETYPES_WITH_ITEMS = new Set([
+  'progressive_checklist',
+  'live_notification_stack',
+  'chat_bubble_dialogue',
+  'search_bar_typing',
+  'bento_grid_reveal',
+  'phone_fan_carousel',
+  'orbit_ecosystem',
+  'timeline_roadmap',
+]);
+
+const ARCHETYPES_WITH_METRIC = new Set([
+  'growth_chart_confetti',
+  'metric_ring_burst',
+  'countdown_urgency',
+]);
+
+const ARCHETYPES_WITH_COMPARE = new Set(['comparison_split', 'map_route_pin']);
 
 function isHttpUrl(u?: string): boolean {
   return Boolean(u && /^https?:\/\//i.test(u));
@@ -94,9 +135,25 @@ export default function BrandVaultPlanPanel({
   onManifestAssetsChange,
   beats,
   onBeatsChange,
+  sceneDurationSec = 5,
 }: BrandVaultPlanPanelProps) {
   const [vaultAssets, setVaultAssets] = useState<VaultAssetItem[]>([]);
   const [vaultOpen, setVaultOpen] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+
+  const favoriteIdsSet = useMemo(() => {
+    const favs = activeBrand?.favoriteAssets || [];
+    return new Set(favs.flatMap((f) => [f.id, f.filename].filter(Boolean)));
+  }, [activeBrand?.favoriteAssets]);
+
+  const sortedVaultAssets = useMemo(() => {
+    const withFlag = vaultAssets.map((item) => ({
+      ...item,
+      isFavorite: favoriteIdsSet.has(item.id) || favoriteIdsSet.has(item.filename),
+    }));
+    withFlag.sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite));
+    return onlyFavorites ? withFlag.filter((item) => item.isFavorite) : withFlag;
+  }, [vaultAssets, favoriteIdsSet, onlyFavorites]);
 
   const minSceneSec = useMemo(() => {
     const vp = activeBrand?.videoPrefs as Record<string, unknown> | undefined;
@@ -200,14 +257,14 @@ export default function BrandVaultPlanPanel({
   return (
     <div className="space-y-4">
       {/* 1. Estratégia DOP & Agendamento */}
-      <div className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-4">
+      <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-black uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+          <h3 className="text-xs font-black uppercase tracking-wider text-gold-400 flex items-center gap-2">
             <Target className="w-4 h-4" />
             Estratégia DOP & Agendamento
           </h3>
           {activeBrand && (
-            <span className="text-[10px] font-mono text-slate-400">
+            <span className="text-[10px] font-mono text-zinc-400">
               Cena mín: {minSceneSec}s
             </span>
           )}
@@ -215,7 +272,7 @@ export default function BrandVaultPlanPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+            <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
               Pilar DOP
             </label>
             <Select
@@ -230,7 +287,7 @@ export default function BrandVaultPlanPanel({
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+            <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
               Persona
             </label>
             <Select
@@ -245,7 +302,7 @@ export default function BrandVaultPlanPanel({
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 block mb-1">
+            <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
               Etapa do Funil
             </label>
             <Select
@@ -262,21 +319,21 @@ export default function BrandVaultPlanPanel({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1 mb-1">
-              <Calendar className="w-3 h-3 text-cyan-400" />
+            <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1 mb-1">
+              <Calendar className="w-3 h-3 text-gold-400" />
               Agendado para
             </label>
             <input
               type="datetime-local"
               value={scheduledFor ? scheduledFor.slice(0, 16) : ''}
               onChange={(e) => onScheduledForChange(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs text-white focus:outline-none focus:border-cyan-500"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
             />
           </div>
 
           <div>
-            <label className="text-[10px] font-bold uppercase text-slate-400 flex items-center gap-1 mb-1">
-              <FileVideo className="w-3 h-3 text-cyan-400" />
+            <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1 mb-1">
+              <FileVideo className="w-3 h-3 text-gold-400" />
               Arquivo Final (The Vault)
             </label>
             <input
@@ -284,36 +341,53 @@ export default function BrandVaultPlanPanel({
               value={outputFilename}
               onChange={(e) => onOutputFilenameChange(e.target.value)}
               placeholder="YYYY-MM-DD_IG_REELS_TEMA_v01.mp4"
-              className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-800 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"
+              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-gold-300 focus:outline-none focus:border-gold-500"
             />
           </div>
         </div>
       </div>
 
       {/* 2. Seletor Visual de Anexos do Vault */}
-      <div className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-3">
+      <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-2">
+          <h3 className="text-xs font-black uppercase tracking-wider text-gold-300 flex items-center gap-2">
             <Paperclip className="w-4 h-4" />
             Anexos do Vault ({manifestAssets.length} selecionado(s))
           </h3>
-          <button
-            type="button"
-            onClick={() => setVaultOpen(!vaultOpen)}
-            className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200"
-          >
-            {vaultOpen ? 'Ocultar Vault' : `Selecionar do Vault (${vaultAssets.length})`}
-          </button>
+          <div className="flex items-center gap-2">
+            {vaultOpen && favoriteIdsSet.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setOnlyFavorites(!onlyFavorites)}
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition-colors ${
+                  onlyFavorites
+                    ? 'bg-gold-500/20 border-gold-400/50 text-gold-300'
+                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                ★ Só Favoritos
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setVaultOpen(!vaultOpen)}
+              className="px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-[11px] font-bold text-zinc-200"
+            >
+              {vaultOpen ? 'Ocultar Vault' : `Selecionar do Vault (${vaultAssets.length})`}
+            </button>
+          </div>
         </div>
 
         {vaultOpen && (
           <div className="max-h-56 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-            {vaultAssets.length === 0 ? (
-              <p className="text-xs text-slate-500 col-span-2 py-4 text-center">
-                Nenhum asset encontrado para a marca selecionada.
+            {sortedVaultAssets.length === 0 ? (
+              <p className="text-xs text-zinc-500 col-span-2 py-4 text-center">
+                {onlyFavorites
+                  ? 'Nenhum asset favorito encontrado para esta marca.'
+                  : 'Nenhum asset encontrado para a marca selecionada.'}
               </p>
             ) : (
-              vaultAssets.map((item) => {
+              sortedVaultAssets.map((item) => {
                 const localPath =
                   item.relative_path || `brands/${activeBrand?.id}/assets/${item.filename}`;
                 const selected = manifestAssets.some((a) => a.localPath === localPath);
@@ -324,19 +398,22 @@ export default function BrandVaultPlanPanel({
                     onClick={() => toggleVaultAsset(item)}
                     className={`p-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors ${
                       selected
-                        ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
-                        : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                        ? 'bg-gold-500/15 border-gold-400/50 text-gold-200'
+                        : 'bg-zinc-900/60 border-zinc-800 text-zinc-300 hover:border-zinc-700'
                     }`}
                   >
                     <div className="min-w-0">
-                      <span className="text-xs font-semibold block truncate">
-                        {item.filename}
+                      <span className="text-xs font-semibold flex items-center gap-1.5 truncate">
+                        {item.isFavorite && (
+                          <span className="text-[10px] text-gold-400 shrink-0">★</span>
+                        )}
+                        <span className="truncate">{item.filename}</span>
                       </span>
-                      <span className="text-[10px] font-mono text-slate-500 block truncate">
+                      <span className="text-[10px] font-mono text-zinc-500 block truncate">
                         {item.relative_path || item.category}
                       </span>
                     </div>
-                    {selected && <Check className="w-4 h-4 text-amber-400 shrink-0" />}
+                    {selected && <Check className="w-4 h-4 text-gold-400 shrink-0" />}
                   </button>
                 );
               })
@@ -346,16 +423,27 @@ export default function BrandVaultPlanPanel({
       </div>
 
       {/* 3. Mini-Storyboard / Editor de Beats */}
-      <div className="p-5 rounded-2xl bg-[#0c111e] border border-slate-800 space-y-3">
+      <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-black uppercase tracking-wider text-indigo-300 flex items-center gap-2">
-            <Layers className="w-4 h-4" />
-            Storyboard de Beats ({beats.length} cenas)
-          </h3>
+          <div>
+            <h3 className="text-xs font-black uppercase tracking-wider text-gold-300 flex items-center gap-2">
+              <Layers className="w-4 h-4" />
+              Storyboard por Cenas de {sceneDurationSec}s ({beats.length} cenas)
+            </h3>
+            {beats.length > 0 && (() => {
+              const totalDur = beats.reduce((acc, b) => acc + (Number(b.duration_hint_sec) || sceneDurationSec), 0);
+              const blocksCount = Math.max(1, Math.ceil(totalDur / sceneDurationSec));
+              return (
+                <p className="text-[10px] text-zinc-400 font-mono mt-0.5">
+                  Total: {totalDur.toFixed(1)}s → {blocksCount} cena(s) de {sceneDurationSec}s
+                </p>
+              );
+            })()}
+          </div>
           <button
             type="button"
             onClick={handleAddBeat}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/30 border border-indigo-500/30 text-[11px] font-bold text-indigo-300"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gold-600/20 hover:bg-gold-600/30 border border-gold-500/30 text-[11px] font-bold text-gold-300"
           >
             <Plus className="w-3.5 h-3.5" />
             Adicionar Cena
@@ -363,28 +451,48 @@ export default function BrandVaultPlanPanel({
         </div>
 
         {beats.length === 0 ? (
-          <p className="text-xs text-slate-500">
-            Nenhuma cena decupada ainda. Clique em <strong>Adicionar Cena</strong> para montar o storyboard com trava de ritmo ({minSceneSec}s+).
+          <p className="text-xs text-zinc-500">
+            Nenhuma cena decupada ainda. Clique em <strong>Adicionar Cena</strong> para montar o storyboard em blocos de 10s.
           </p>
         ) : (
           <div className="space-y-2.5">
             {beats.map((beat, idx) => {
               const dur = Number(beat.duration_hint_sec || 0);
               const tooFast = dur > 0 && dur < minSceneSec;
+              const startSec = beats
+                .slice(0, idx)
+                .reduce((acc, b) => acc + (Number(b.duration_hint_sec) || sceneDurationSec), 0);
+              const blockNum = Math.floor(startSec / sceneDurationSec) + 1;
+              const prevBlockNum =
+                idx === 0
+                  ? 0
+                  : Math.floor(
+                      beats
+                        .slice(0, idx - 1)
+                        .reduce((acc, b) => acc + (Number(b.duration_hint_sec) || sceneDurationSec), 0) / sceneDurationSec
+                    ) + 1;
+              const showBlockHeader = blockNum !== prevBlockNum;
+
               return (
-                <div
-                  key={beat.id || idx}
-                  className="p-3 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2"
-                >
+                <React.Fragment key={beat.id || idx}>
+                  {showBlockHeader && (
+                    <div className="flex items-center justify-between px-3 py-1.5 rounded-lg bg-gold-500/10 border border-gold-500/30 text-[10px] font-bold text-gold-300 uppercase tracking-wider">
+                      <span>Cena {blockNum} ({(blockNum - 1) * sceneDurationSec}s – {blockNum * sceneDurationSec}s)</span>
+                      <span className="font-mono text-zinc-400">Velocidade: {sceneDurationSec}s</span>
+                    </div>
+                  )}
+                  <div
+                    className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2"
+                  >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono text-slate-500">#{idx + 1}</span>
+                      <span className="text-xs font-mono text-zinc-500">#{idx + 1}</span>
                       <input
                         type="text"
                         value={beat.act || ''}
                         onChange={(e) => handleUpdateBeat(idx, { act: e.target.value })}
                         placeholder="Ato (ex: Hook)"
-                        className="w-28 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-cyan-300 font-bold"
+                        className="w-28 px-2 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-300 font-bold"
                       />
                       <input
                         type="number"
@@ -396,14 +504,14 @@ export default function BrandVaultPlanPanel({
                             duration_hint_sec: parseFloat(e.target.value) || minSceneSec,
                           })
                         }
-                        className="w-16 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white font-mono"
+                        className="w-16 px-2 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white font-mono"
                       />
-                      <span className="text-[11px] text-slate-500">seg</span>
+                      <span className="text-[11px] text-zinc-500">seg</span>
                     </div>
 
                     <div className="flex items-center gap-2">
                       {tooFast && (
-                        <span className="inline-flex items-center gap-1 text-[10px] text-amber-300 font-semibold">
+                        <span className="inline-flex items-center gap-1 text-[10px] text-gold-300 font-semibold">
                           <AlertTriangle className="w-3 h-3" />
                           &lt; {minSceneSec}s
                         </span>
@@ -411,7 +519,7 @@ export default function BrandVaultPlanPanel({
                       <button
                         type="button"
                         onClick={() => handleRemoveBeat(idx)}
-                        className="p-1 text-slate-400 hover:text-rose-400"
+                        className="p-1 text-zinc-400 hover:text-zinc-400"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -423,28 +531,121 @@ export default function BrandVaultPlanPanel({
                     value={beat.spoken || ''}
                     onChange={(e) => handleUpdateBeat(idx, { spoken: e.target.value })}
                     placeholder="Fala / Narração da cena..."
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-white"
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-white"
                   />
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <input
-                      type="text"
-                      value={beat.caption || ''}
-                      onChange={(e) => handleUpdateBeat(idx, { caption: e.target.value })}
-                      placeholder="Legenda na tela..."
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-indigo-200"
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-center">
+                    <Select
+                      value={beat.visual_archetype || ''}
+                      onChange={(val) => handleUpdateBeat(idx, { visual_archetype: val })}
+                      options={VISUAL_ARCHETYPE_OPTIONS}
+                      placeholder="Arquétipo visual..."
                     />
                     <input
                       type="text"
-                      value={beat.visual_archetype || ''}
+                      value={beat.headline || beat.caption || ''}
                       onChange={(e) =>
-                        handleUpdateBeat(idx, { visual_archetype: e.target.value })
+                        handleUpdateBeat(idx, { headline: e.target.value, caption: e.target.value })
                       }
-                      placeholder="Visual (ex: kinetic-type, ui-card)"
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-300 font-mono"
+                      placeholder="Headline / Rótulo curto na tela..."
+                      className="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-200"
                     />
                   </div>
+
+                  {ARCHETYPES_WITH_ITEMS.has(beat.visual_archetype || '') && (
+                    <textarea
+                      rows={2}
+                      value={(beat.items || beat.checklist_items || []).join('\n')}
+                      onChange={(e) => {
+                        const list = e.target.value
+                          .split('\n')
+                          .map((s) => s.trim())
+                          .filter(Boolean);
+                        handleUpdateBeat(idx, { items: list, checklist_items: list });
+                      }}
+                      placeholder="Itens progressivos (1 por linha, máx. 4 palavras cada)..."
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-200"
+                    />
+                  )}
+
+                  {ARCHETYPES_WITH_METRIC.has(beat.visual_archetype || '') && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={beat.metric_value || ''}
+                        onChange={(e) => handleUpdateBeat(idx, { metric_value: e.target.value })}
+                        placeholder="Valor da métrica (ex: +340%, R$ 4.850)"
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-300 font-semibold"
+                      />
+                      <input
+                        type="text"
+                        value={beat.metric_caption || ''}
+                        onChange={(e) => handleUpdateBeat(idx, { metric_caption: e.target.value })}
+                        placeholder="Legenda da métrica (2-4 palavras)"
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
+                      />
+                    </div>
+                  )}
+
+                  {ARCHETYPES_WITH_COMPARE.has(beat.visual_archetype || '') && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={beat.compare_before || ''}
+                        onChange={(e) => handleUpdateBeat(idx, { compare_before: e.target.value })}
+                        placeholder={beat.visual_archetype === 'map_route_pin' ? 'Ponto A (Origem)' : 'Antes / Sem'}
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
+                      />
+                      <input
+                        type="text"
+                        value={beat.compare_after || ''}
+                        onChange={(e) => handleUpdateBeat(idx, { compare_after: e.target.value })}
+                        placeholder={beat.visual_archetype === 'map_route_pin' ? 'Ponto B (Destino)' : 'Depois / Com'}
+                        className="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-200"
+                      />
+                    </div>
+                  )}
+
+                  {beat.visual_archetype === 'sticker_cutout_hero' && (
+                    <input
+                      type="text"
+                      value={beat.sticker_path || ''}
+                      onChange={(e) => handleUpdateBeat(idx, { sticker_path: e.target.value })}
+                      placeholder="Caminho da figurinha PNG transparente (ex: projects/.../sticker.png)"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-200 font-mono"
+                    />
+                  )}
+
+                  {(beat.visual_archetype === 'spatial_3d_device' || beat.visual_archetype === 'hook_punch') && (
+                    <input
+                      type="text"
+                      value={beat.media_path || ''}
+                      onChange={(e) => handleUpdateBeat(idx, { media_path: e.target.value })}
+                      placeholder="Caminho da mídia / UI na tela (opcional)"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 font-mono"
+                    />
+                  )}
+
+                  {beat.visual_archetype === 'custom_html_block' && (
+                    <div className="grid grid-cols-1 gap-2">
+                      <textarea
+                        rows={3}
+                        value={beat.custom_html || ''}
+                        onChange={(e) => handleUpdateBeat(idx, { custom_html: e.target.value })}
+                        placeholder="HTML/SVG customizado da cena..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-200 font-mono"
+                      />
+                      <textarea
+                        rows={2}
+                        value={beat.custom_css || ''}
+                        onChange={(e) => handleUpdateBeat(idx, { custom_css: e.target.value })}
+                        placeholder="CSS customizado (opcional)..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 font-mono"
+                      />
+                    </div>
+                  )}
                 </div>
+                </React.Fragment>
               );
             })}
           </div>

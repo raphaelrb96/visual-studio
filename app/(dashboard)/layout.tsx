@@ -33,7 +33,7 @@ import { RenderJobRecord } from '@/types/job-queue';
 const NAV_ITEMS = [
   { label: 'Hub', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Marcas & Brand Kits', href: '/brands', icon: Building2 },
-  { label: 'Estilos & Presets', href: '/templates', icon: Palette },
+  { label: 'Efeitos de Vídeo', href: '/effects', icon: Palette },
   { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Criar Vídeo', href: '/create', icon: Sparkles },
   { label: 'Planejamento', href: '/planning', icon: CalendarClock },
@@ -84,9 +84,9 @@ export default function DashboardLayout({
 
   if (loading || !user) {
     return (
-      <div className="min-h-screen bg-[#070a12] text-slate-100 flex flex-col items-center justify-center gap-3">
-        <Loader2 className="w-7 h-7 animate-spin text-cyan-400" />
-        <p className="text-xs font-semibold text-slate-400">
+      <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-7 h-7 animate-spin text-gold-400" />
+        <p className="text-xs font-semibold text-zinc-400">
           Verificando sessão no VideoTurbo...
         </p>
       </div>
@@ -94,18 +94,18 @@ export default function DashboardLayout({
   }
 
   return (
-    <div className="min-h-screen bg-[#070a12] text-slate-100 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col md:flex-row">
       {/* Mobile Header */}
-      <div className="md:hidden flex items-center justify-between p-4 border-b border-slate-800 bg-[#090d18]">
+      <div className="md:hidden flex items-center justify-between p-4 border-b border-zinc-800 bg-[#0a0a0a]">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-600/30">
-            <Zap className="w-5 h-5 text-white fill-white" />
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30">
+            <Zap className="w-5 h-5 text-black fill-black" />
           </div>
           <span className="font-black text-lg tracking-tight text-white">VideoTurbo</span>
         </Link>
         <button
           onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-          className="p-2 rounded-lg bg-slate-800 text-slate-300"
+          className="p-2 rounded-lg bg-zinc-800 text-zinc-300"
         >
           {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
         </button>
@@ -113,7 +113,7 @@ export default function DashboardLayout({
 
       {/* Fixed & Collapsible Sidebar */}
       <aside
-        className={`fixed md:sticky top-0 h-screen z-40 bg-[#090d18]/95 backdrop-blur-xl border-r border-slate-800/80 flex flex-col justify-between transition-all duration-300 shrink-0 ${
+        className={`fixed md:sticky top-0 h-screen z-40 bg-[#0a0a0a]/95 backdrop-blur-xl border-r border-zinc-800/80 flex flex-col justify-between transition-all duration-300 shrink-0 ${
           isCollapsed ? 'w-20 p-3' : 'w-64 p-5'
         } ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
       >
@@ -121,15 +121,15 @@ export default function DashboardLayout({
           {/* Logo + Collapse Button */}
           <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} mb-7`}>
             <Link href="/dashboard" className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-600/30 shrink-0">
-                <Zap className="w-5 h-5 text-white fill-white" />
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30 shrink-0">
+                <Zap className="w-5 h-5 text-black fill-black" />
               </div>
               {!isCollapsed && (
                 <div>
                   <span className="font-black text-lg tracking-tight text-white block leading-none">
                     VideoTurbo
                   </span>
-                  <span className="text-[10px] uppercase font-bold tracking-widest text-cyan-400 mt-1 block">
+                  <span className="text-[10px] uppercase font-bold tracking-widest text-gold-400 mt-1 block">
                     Motion Studio AI
                   </span>
                 </div>
@@ -139,7 +139,7 @@ export default function DashboardLayout({
               <button
                 onClick={toggleCollapse}
                 title="Recolher sidebar"
-                className="hidden md:flex p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors"
+                className="hidden md:flex p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition-colors"
               >
                 <PanelLeftClose className="w-4 h-4" />
               </button>
@@ -150,7 +150,7 @@ export default function DashboardLayout({
             <button
               onClick={toggleCollapse}
               title="Expandir sidebar"
-              className="hidden md:flex w-full justify-center p-2 mb-3 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/70 transition-colors"
+              className="hidden md:flex w-full justify-center p-2 mb-3 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition-colors"
             >
               <PanelLeftOpen className="w-4 h-4" />
             </button>
@@ -174,11 +174,11 @@ export default function DashboardLayout({
                     isCollapsed ? 'justify-center px-2' : 'gap-3 px-3.5'
                   } py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     isActive
-                      ? 'bg-gradient-to-r from-indigo-600/20 to-cyan-500/10 text-cyan-300 border border-cyan-500/30 shadow-inner'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60 border border-transparent'
+                      ? 'bg-gradient-to-r from-gold-600/20 to-gold-500/10 text-gold-300 border border-gold-500/30 shadow-inner'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60 border border-transparent'
                   }`}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-cyan-400' : 'text-slate-400'}`} />
+                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-gold-400' : 'text-zinc-400'}`} />
                   {!isCollapsed && <span className="truncate">{item.label}</span>}
                 </Link>
               );
@@ -187,14 +187,14 @@ export default function DashboardLayout({
         </div>
 
         {/* Footer: Mini-Monitor + User */}
-        <div className="pt-3 border-t border-slate-800/80 space-y-2.5">
+        <div className="pt-3 border-t border-zinc-800/80 space-y-2.5">
           {/* Mini-Monitor de Job Ativo */}
           <Link
             href="/engine"
             className={`block rounded-xl border transition-all ${
               activeJob
-                ? 'bg-indigo-950/40 border-cyan-500/40 hover:border-cyan-400/70'
-                : 'bg-slate-900/50 border-slate-800/80 hover:border-slate-700'
+                ? 'bg-[#0a0a0a] border-gold-500/40 hover:border-gold-400/70'
+                : 'bg-zinc-900/50 border-zinc-800/80 hover:border-zinc-700'
             } ${isCollapsed ? 'p-2 text-center' : 'p-3'}`}
             title={
               activeJob
@@ -206,40 +206,40 @@ export default function DashboardLayout({
               <div className="flex flex-col items-center gap-1">
                 <span
                   className={`w-2.5 h-2.5 rounded-full ${
-                    activeJob ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600'
+                    activeJob ? 'bg-gold-400 animate-pulse' : 'bg-zinc-600'
                   }`}
                 />
-                <span className="text-[10px] font-bold text-slate-300">
+                <span className="text-[10px] font-bold text-zinc-300">
                   {activeJob ? `${activeJob.progress}%` : 'IDLE'}
                 </span>
               </div>
             ) : (
               <div>
                 <div className="flex items-center justify-between text-[11px] font-bold mb-1">
-                  <span className="flex items-center gap-1.5 text-slate-200 truncate">
+                  <span className="flex items-center gap-1.5 text-zinc-200 truncate">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        activeJob ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600'
+                        activeJob ? 'bg-gold-400 animate-pulse' : 'bg-zinc-600'
                       }`}
                     />
                     {activeJob ? activeJob.title : 'Motor Ocioso'}
                   </span>
                   {activeJob && (
-                    <span className="text-cyan-400 shrink-0 ml-2">{activeJob.progress}%</span>
+                    <span className="text-gold-400 shrink-0 ml-2">{activeJob.progress}%</span>
                   )}
                 </div>
                 {activeJob ? (
                   <>
-                    <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mb-1">
+                    <div className="w-full h-1.5 bg-zinc-800 rounded-full overflow-hidden mb-1">
                       <div
-                        className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 transition-all duration-300"
+                        className="h-full bg-gradient-to-r from-gold-500 to-gold-400 transition-all duration-300"
                         style={{ width: `${Math.min(100, Math.max(0, activeJob.progress))}%` }}
                       />
                     </div>
-                    <p className="text-[10px] text-slate-400 truncate">{activeJob.currentStep}</p>
+                    <p className="text-[10px] text-zinc-400 truncate">{activeJob.currentStep}</p>
                   </>
                 ) : (
-                  <p className="text-[10px] text-slate-500">Nenhum job em execução</p>
+                  <p className="text-[10px] text-zinc-500">Nenhum job em execução</p>
                 )}
               </div>
             )}
@@ -249,24 +249,24 @@ export default function DashboardLayout({
           <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between px-1'}`}>
             {!isCollapsed && (
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-200 truncate">
+                <p className="text-xs font-semibold text-zinc-200 truncate">
                   {user.displayName || user.email || 'Usuário'}
                 </p>
-                <p className="text-[10px] text-slate-500 truncate">UID: {user.uid.slice(0, 8)}...</p>
+                <p className="text-[10px] text-zinc-500 truncate">UID: {user.uid.slice(0, 8)}...</p>
               </div>
             )}
             <div className="flex items-center gap-1">
               <Link
                 href="/settings"
                 title="Configurações"
-                className="p-2 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-slate-800/70 transition-colors"
+                className="p-2 rounded-lg text-zinc-400 hover:text-gold-400 hover:bg-zinc-800/70 transition-colors"
               >
                 <Settings className="w-4 h-4" />
               </Link>
               <button
                 onClick={() => signOut()}
                 title="Sair"
-                className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                className="p-2 rounded-lg text-zinc-400 hover:text-zinc-400 hover:bg-zinc-500/10 transition-colors"
               >
                 <LogOut className="w-4 h-4" />
               </button>

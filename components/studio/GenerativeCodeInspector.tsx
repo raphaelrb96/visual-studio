@@ -72,12 +72,12 @@ export default function GenerativeCodeInspector({
 
   if (!selectedClip) {
     return (
-      <aside className="w-80 bg-[#0b101d] border-l border-slate-800/90 p-6 flex flex-col items-center justify-center text-center select-none shrink-0">
-        <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mb-3">
+      <aside className="w-80 bg-[#0a0a0a] border-l border-zinc-800/90 p-6 flex flex-col items-center justify-center text-center select-none shrink-0">
+        <div className="w-12 h-12 rounded-2xl bg-gold-500/10 border border-gold-500/20 flex items-center justify-center text-gold-400 mb-3">
           <Sliders className="w-6 h-6" />
         </div>
         <h3 className="text-sm font-bold text-white mb-1">Inspetor de Propriedades</h3>
-        <p className="text-xs text-slate-400 leading-relaxed">
+        <p className="text-xs text-zinc-400 leading-relaxed">
           Clique em qualquer elemento na tela ou clipe na timeline para ajustar posição, tempo, animação, cores ou código.
         </p>
       </aside>
@@ -103,40 +103,40 @@ export default function GenerativeCodeInspector({
   };
 
   return (
-    <aside className="w-80 bg-[#0b101d] border-l border-slate-800/90 flex flex-col h-full overflow-hidden shrink-0">
+    <aside className="w-80 bg-[#0a0a0a] border-l border-zinc-800/90 flex flex-col h-full overflow-hidden shrink-0">
       {/* Cabeçalho Limpo do Elemento */}
-      <div className="p-3.5 border-b border-slate-800/80 bg-[#0e1526] flex items-center justify-between gap-2">
+      <div className="p-3.5 border-b border-zinc-800/80 bg-[#111111] flex items-center justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <span className="text-[10px] font-mono font-bold uppercase text-cyan-400 block">
+          <span className="text-[10px] font-mono font-bold uppercase text-gold-400 block">
             {selectedClip.kind}
           </span>
           <input
             type="text"
             value={selectedClip.name}
             onChange={(e) => onUpdateClip(selectedClip.id, { name: e.target.value })}
-            className="w-full bg-transparent text-sm font-black text-white focus:outline-none border-b border-transparent focus:border-indigo-500"
+            className="w-full bg-transparent text-sm font-black text-white focus:outline-none border-b border-transparent focus:border-gold-500"
           />
         </div>
         <button
           onClick={() => onDeleteClip(selectedClip.id)}
           title="Remover Elemento"
-          className="p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+          className="p-2 rounded-lg bg-zinc-500/10 hover:bg-zinc-500/20 text-zinc-400 transition-colors"
         >
           <Trash2 className="w-4 h-4" />
         </button>
       </div>
 
       {/* Toggle Rápido Visual vs Código Fonte */}
-      <div className="p-2 border-b border-slate-800 bg-[#090d18] flex items-center justify-between">
-        <span className="text-[11px] font-bold text-slate-400 pl-2">
+      <div className="p-2 border-b border-zinc-800 bg-[#0a0a0a] flex items-center justify-between">
+        <span className="text-[11px] font-bold text-zinc-400 pl-2">
           {showDeveloperCode ? 'Editor de Código Vivo' : 'Controles Visuais'}
         </span>
         <button
           onClick={() => setShowDeveloperCode((v) => !v)}
           className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-all border ${
             showDeveloperCode
-              ? 'bg-indigo-600 text-white border-indigo-400'
-              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-indigo-500/50'
+              ? 'bg-gold-600 text-black border-gold-400'
+              : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:border-gold-500/50'
           }`}
         >
           <Code2 className="w-3.5 h-3.5" />
@@ -149,13 +149,13 @@ export default function GenerativeCodeInspector({
           <>
             {/* Tempo na Timeline */}
             <div className="space-y-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-cyan-400" />
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-gold-400" />
                 <span>Tempo e Duração</span>
               </label>
               <div className="grid grid-cols-2 gap-2">
-                <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">Início (s)</span>
+                <div className="bg-zinc-900/90 p-2.5 rounded-xl border border-zinc-800">
+                  <span className="text-[10px] text-zinc-400 block">Início (s)</span>
                   <input
                     type="number"
                     step="0.1"
@@ -169,8 +169,8 @@ export default function GenerativeCodeInspector({
                     className="w-full bg-transparent text-xs font-mono font-bold text-white mt-0.5 focus:outline-none"
                   />
                 </div>
-                <div className="bg-slate-900/90 p-2.5 rounded-xl border border-slate-800">
-                  <span className="text-[10px] text-slate-400 block">Duração (s)</span>
+                <div className="bg-zinc-900/90 p-2.5 rounded-xl border border-zinc-800">
+                  <span className="text-[10px] text-zinc-400 block">Duração (s)</span>
                   <input
                     type="number"
                     step="0.1"
@@ -181,7 +181,7 @@ export default function GenerativeCodeInspector({
                         durationSec: Math.max(0.5, Number(e.target.value)),
                       })
                     }
-                    className="w-full bg-transparent text-xs font-mono font-bold text-cyan-400 mt-0.5 focus:outline-none"
+                    className="w-full bg-transparent text-xs font-mono font-bold text-gold-400 mt-0.5 focus:outline-none"
                   />
                 </div>
               </div>
@@ -189,15 +189,15 @@ export default function GenerativeCodeInspector({
 
             {/* Sliders de Posição e Escala */}
             <div className="space-y-3">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Move className="w-3.5 h-3.5 text-indigo-400" />
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                <Move className="w-3.5 h-3.5 text-gold-400" />
                 <span>Posição & Escala</span>
               </label>
 
-              <div className="space-y-2 bg-slate-900/60 p-3 rounded-xl border border-slate-800/80">
+              <div className="space-y-2 bg-zinc-900/60 p-3 rounded-xl border border-zinc-800/80">
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Horizontal (X)</span>
+                    <span className="text-zinc-400">Horizontal (X)</span>
                     <span className="font-mono text-white">{selectedClip.transform.x}%</span>
                   </div>
                   <input
@@ -206,13 +206,13 @@ export default function GenerativeCodeInspector({
                     max="40"
                     value={selectedClip.transform.x}
                     onChange={(e) => updateTransform('x', Number(e.target.value))}
-                    className="w-full accent-indigo-500"
+                    className="w-full accent-gold-500"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Vertical (Y)</span>
+                    <span className="text-zinc-400">Vertical (Y)</span>
                     <span className="font-mono text-white">{selectedClip.transform.y}%</span>
                   </div>
                   <input
@@ -221,13 +221,13 @@ export default function GenerativeCodeInspector({
                     max="40"
                     value={selectedClip.transform.y}
                     onChange={(e) => updateTransform('y', Number(e.target.value))}
-                    className="w-full accent-indigo-500"
+                    className="w-full accent-gold-500"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Escala</span>
+                    <span className="text-zinc-400">Escala</span>
                     <span className="font-mono text-white">{selectedClip.transform.scale}x</span>
                   </div>
                   <input
@@ -237,13 +237,13 @@ export default function GenerativeCodeInspector({
                     step="0.05"
                     value={selectedClip.transform.scale}
                     onChange={(e) => updateTransform('scale', Number(e.target.value))}
-                    className="w-full accent-cyan-500"
+                    className="w-full accent-gold-500"
                   />
                 </div>
 
                 <div>
                   <div className="flex justify-between text-[11px] mb-1">
-                    <span className="text-slate-400">Opacidade</span>
+                    <span className="text-zinc-400">Opacidade</span>
                     <span className="font-mono text-white">
                       {Math.round(selectedClip.opacity * 100)}%
                     </span>
@@ -257,7 +257,7 @@ export default function GenerativeCodeInspector({
                     onChange={(e) =>
                       onUpdateClip(selectedClip.id, { opacity: Number(e.target.value) })
                     }
-                    className="w-full accent-emerald-500"
+                    className="w-full accent-gold-500"
                   />
                 </div>
               </div>
@@ -265,8 +265,8 @@ export default function GenerativeCodeInspector({
 
             {/* Animação GSAP Amigável */}
             <div className="space-y-2">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-gold-400" />
                 <span>Física da Animação (GSAP)</span>
               </label>
               <select
@@ -282,7 +282,7 @@ export default function GenerativeCodeInspector({
                     },
                   })
                 }
-                className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold"
+                className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white font-semibold"
               >
                 {ANIMATION_PRESETS.map((p) => (
                   <option key={p.ease} value={p.ease}>
@@ -294,8 +294,8 @@ export default function GenerativeCodeInspector({
 
             {/* Controles Contextuais 3D */}
             {selectedClip.kind === 'threejs-3d' && selectedClip.codePayload.threeConfig && (
-              <div className="space-y-3 pt-2 border-t border-slate-800">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+              <div className="space-y-3 pt-2 border-t border-zinc-800">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                   <Cpu className="w-3.5 h-3.5" />
                   <span>Geometria WebGL 3D</span>
                 </label>
@@ -309,7 +309,7 @@ export default function GenerativeCodeInspector({
                       },
                     })
                   }
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold"
+                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white font-semibold"
                 >
                   {THREE_PRESETS.map((m) => (
                     <option key={m} value={m}>
@@ -322,8 +322,8 @@ export default function GenerativeCodeInspector({
 
             {/* Controles Contextuais Canvas 2D */}
             {selectedClip.kind === 'canvas-2d' && selectedClip.codePayload.canvasConfig && (
-              <div className="space-y-3 pt-2 border-t border-slate-800">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+              <div className="space-y-3 pt-2 border-t border-zinc-800">
+                <label className="text-[11px] font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                   <Palette className="w-3.5 h-3.5" />
                   <span>Efeito Canvas 2D</span>
                 </label>
@@ -337,7 +337,7 @@ export default function GenerativeCodeInspector({
                       },
                     })
                   }
-                  className="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white font-semibold"
+                  className="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs text-white font-semibold"
                 >
                   {CANVAS_MODES.map((m) => (
                     <option key={m} value={m}>
@@ -351,13 +351,13 @@ export default function GenerativeCodeInspector({
             {/* Controles Contextuais de Legenda */}
             {selectedClip.kind === 'kinetic-subtitle' &&
               selectedClip.codePayload.subtitleConfig && (
-                <div className="space-y-3 pt-2 border-t border-slate-800">
-                  <label className="text-[11px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                <div className="space-y-3 pt-2 border-t border-zinc-800">
+                  <label className="text-[11px] font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                     <Type className="w-3.5 h-3.5" />
                     <span>Legenda Cinética</span>
                   </label>
-                  <div className="flex items-center justify-between bg-slate-900 p-2.5 rounded-xl border border-slate-800">
-                    <span className="text-xs text-slate-300">Cor de Destaque</span>
+                  <div className="flex items-center justify-between bg-zinc-900 p-2.5 rounded-xl border border-zinc-800">
+                    <span className="text-xs text-zinc-300">Cor de Destaque</span>
                     <input
                       type="color"
                       value={selectedClip.codePayload.subtitleConfig.activeColor}
@@ -374,7 +374,7 @@ export default function GenerativeCodeInspector({
                   </div>
                   <div>
                     <div className="flex justify-between text-[11px] mb-1">
-                      <span className="text-slate-400">Altura Vertical</span>
+                      <span className="text-zinc-400">Altura Vertical</span>
                       <span className="font-mono text-white">
                         {selectedClip.codePayload.subtitleConfig.positionYPercent}%
                       </span>
@@ -392,7 +392,7 @@ export default function GenerativeCodeInspector({
                           },
                         })
                       }
-                      className="w-full accent-amber-400"
+                      className="w-full accent-gold-400"
                     />
                   </div>
                 </div>
@@ -400,7 +400,7 @@ export default function GenerativeCodeInspector({
           </>
         ) : (
           <div className="space-y-3">
-            <p className="text-[11px] text-slate-400">
+            <p className="text-[11px] text-zinc-400">
               Edição direta em tempo real do código gerado pela IA para este elemento:
             </p>
             {selectedClip.kind === 'tailwind-dom' && (
@@ -408,7 +408,7 @@ export default function GenerativeCodeInspector({
                 rows={18}
                 value={selectedClip.codePayload.tailwindHtml || ''}
                 onChange={(e) => updatePayload({ tailwindHtml: e.target.value })}
-                className="w-full bg-[#060911] border border-slate-800 focus:border-indigo-500 rounded-xl p-3 font-mono text-[11px] text-cyan-300 leading-relaxed focus:outline-none"
+                className="w-full bg-[#050505] border border-zinc-800 focus:border-gold-500 rounded-xl p-3 font-mono text-[11px] text-gold-300 leading-relaxed focus:outline-none"
               />
             )}
             {selectedClip.kind === 'svg-vector' && (
@@ -416,7 +416,7 @@ export default function GenerativeCodeInspector({
                 rows={18}
                 value={selectedClip.codePayload.svgMarkup || ''}
                 onChange={(e) => updatePayload({ svgMarkup: e.target.value })}
-                className="w-full bg-[#060911] border border-slate-800 focus:border-pink-500 rounded-xl p-3 font-mono text-[11px] text-pink-300 leading-relaxed focus:outline-none"
+                className="w-full bg-[#050505] border border-zinc-800 focus:border-zinc-500 rounded-xl p-3 font-mono text-[11px] text-zinc-300 leading-relaxed focus:outline-none"
               />
             )}
             {selectedClip.kind !== 'tailwind-dom' && selectedClip.kind !== 'svg-vector' && (
@@ -431,7 +431,7 @@ export default function GenerativeCodeInspector({
                     // Aguarda JSON válido
                   }
                 }}
-                className="w-full bg-[#060911] border border-slate-800 focus:border-cyan-500 rounded-xl p-3 font-mono text-[11px] text-emerald-300 leading-relaxed focus:outline-none"
+                className="w-full bg-[#050505] border border-zinc-800 focus:border-gold-500 rounded-xl p-3 font-mono text-[11px] text-gold-300 leading-relaxed focus:outline-none"
               />
             )}
           </div>

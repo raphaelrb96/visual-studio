@@ -101,7 +101,7 @@ export default function DynamicSvgDomRuntime({
         }}
         style={{ zIndex: clip.zIndex }}
         className={`absolute inset-x-[60px] top-[14%] bottom-[32%] flex items-center justify-center cursor-pointer transition-shadow ${
-          isSelected ? 'ring-4 ring-cyan-400/90 rounded-3xl bg-cyan-500/5' : ''
+          isSelected ? 'ring-4 ring-gold-400/90 rounded-3xl bg-gold-500/5' : ''
         }`}
       >
         <svg
@@ -124,7 +124,7 @@ export default function DynamicSvgDomRuntime({
       style={{ zIndex: clip.zIndex }}
       className={`absolute inset-x-[60px] top-[14%] max-h-[52%] flex flex-col items-center justify-center cursor-pointer select-none pointer-events-auto overflow-visible ${
         isSelected
-          ? 'ring-4 ring-indigo-400 shadow-[0_0_50px_rgba(99,102,241,0.45)] rounded-[36px] p-3'
+          ? 'ring-4 ring-gold-400 shadow-[0_0_50px_rgba(212,175,55,0.45)] rounded-[36px] p-3'
           : ''
       }`}
     >

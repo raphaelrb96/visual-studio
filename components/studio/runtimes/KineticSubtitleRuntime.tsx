@@ -81,7 +81,7 @@ export default function KineticSubtitleRuntime({
         zIndex,
       }}
       className={`absolute inset-x-0 -translate-y-1/2 flex items-center justify-center pointer-events-auto cursor-pointer select-none px-6 transition-all ${
-        isSelected ? 'ring-2 ring-amber-400/90 rounded-2xl bg-black/40 py-2' : ''
+        isSelected ? 'ring-2 ring-gold-400/90 rounded-2xl bg-black/40 py-2' : ''
       }`}
     >
       <div
@@ -101,7 +101,7 @@ export default function KineticSubtitleRuntime({
                   fontSize: `${baseFontSize * 1.05}px`,
                   lineHeight: 1.1,
                 }}
-                className="inline-block mx-3.5 px-5 py-1.5 rounded-2xl bg-amber-400 text-black font-black uppercase tracking-tight border-4 border-black shadow-[8px_8px_0px_#000] -rotate-2 scale-110 transition-transform duration-100"
+                className="inline-block mx-3.5 px-5 py-1.5 rounded-2xl bg-gold-400 text-black font-black uppercase tracking-tight border-4 border-black shadow-[8px_8px_0px_#000] -rotate-2 scale-110 transition-transform duration-100"
               >
                 {wordText}
               </span>

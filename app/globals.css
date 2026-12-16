@@ -3,8 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --background: #090d16;
-  --foreground: #f8fafc;
+  --background: #050505;
+  --foreground: #f4f4f5;
+  --surface: #0a0a0a;
+  --card: #111111;
+  --border: #27272a;
+  --accent-gold: #d4af37;
+  --accent-gold-light: #f4e1a3;
+  --secondary-grey: #71717a;
 }
 
 body {
@@ -21,21 +27,21 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0f19;
+  background: #050505;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f293d;
+  background: #27272a;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #d4af37;
 }
 
 /* Glassmorphism helpers */
 .glass-panel {
-  background: rgba(17, 24, 39, 0.7);
+  background: rgba(17, 17, 17, 0.78);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -45,6 +51,6 @@ body {
   transition: all 0.2s ease-in-out;
 }
 .glass-panel-hover:hover {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(99, 102, 241, 0.4);
+  background: rgba(24, 24, 27, 0.85);
+  border-color: rgba(212, 175, 55, 0.45);
 }

@@ -11,8 +11,8 @@ export default function SignOutPage() {
   }, [signOut]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#090d16]">
-      <p className="text-slate-400 text-sm">Encerrando sessao...</p>
+    <div className="flex min-h-screen items-center justify-center bg-[#050505]">
+      <p className="text-zinc-400 text-sm">Encerrando sessao...</p>
     </div>
   );
 }

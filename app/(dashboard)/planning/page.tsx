@@ -25,6 +25,8 @@ import {
   Zap,
   Sliders,
   Volume2,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
@@ -41,25 +43,28 @@ import {
   subscribeUserJobs,
   updateJobPromptText,
 } from '@/lib/job-queue-db';
-import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
+import {
+  buildLocalExecutionPrompt,
+  buildPlanningAgentPrompt,
+} from '@/lib/prompt-manifest';
 import Select from '@/components/ui/Select';
 
 const STATUS_META: Record<PlannedJobStatus, { label: string; badgeClass: string }> = {
   draft: {
     label: 'Rascunho',
-    badgeClass: 'bg-slate-800 text-slate-300 border-slate-700',
+    badgeClass: 'bg-zinc-800 text-zinc-300 border-zinc-700',
   },
   ready: {
     label: 'Pronto',
-    badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40',
+    badgeClass: 'bg-gold-500/15 text-gold-300 border-gold-500/40',
   },
   dispatched: {
     label: 'Na Fila',
-    badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/40',
+    badgeClass: 'bg-gold-500/15 text-gold-300 border-gold-500/40',
   },
   done: {
     label: 'Concluído',
-    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    badgeClass: 'bg-gold-500/15 text-gold-300 border-gold-500/30',
   },
 };
 
@@ -91,6 +96,13 @@ export default function PlanningPage() {
   const [bulkBusy, setBulkBusy] = useState(false);
   const [selectedItem, setSelectedItem] = useState<PlannedJobRecord | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [showAiPlanModal, setShowAiPlanModal] = useState(false);
+  const [aiPlanBrandId, setAiPlanBrandId] = useState<string>('');
+  const [aiPlanCount, setAiPlanCount] = useState<number>(3);
+  const [aiPlanDuration, setAiPlanDuration] = useState<number>(30);
+  const [aiPlanSceneSpeed, setAiPlanSceneSpeed] = useState<number>(5);
+  const [aiPlanTopic, setAiPlanTopic] = useState<string>('');
+  const [copiedAiPrompt, setCopiedAiPrompt] = useState(false);
   const [doneJobIds, setDoneJobIds] = useState<Set<string>>(new Set());
   const [doneTitles, setDoneTitles] = useState<Set<string>>(new Set());
 
@@ -150,16 +162,36 @@ export default function PlanningPage() {
   }, [user?.uid, brandKeys, brands]);
 
   const resolvedItems = useMemo(() => {
-    return items.map((item) => {
-      if (
-        item.status !== 'done' &&
-        ((item.renderJobId && doneJobIds.has(item.renderJobId)) ||
-          (item.title && doneTitles.has(item.title.trim().toLowerCase())))
-      ) {
-        return { ...item, status: 'done' as PlannedJobStatus };
+    const getMs = (val: unknown): number => {
+      if (!val) return 0;
+      if (typeof val === 'string') {
+        const parsed = Date.parse(val);
+        return Number.isNaN(parsed) ? 0 : parsed;
       }
-      return item;
-    });
+      if (typeof val === 'object') {
+        const obj = val as { toMillis?: () => number; seconds?: number };
+        if (typeof obj.toMillis === 'function') return obj.toMillis();
+        if (typeof obj.seconds === 'number') return obj.seconds * 1000;
+      }
+      return 0;
+    };
+
+    return items
+      .map((item) => {
+        if (
+          item.status !== 'done' &&
+          ((item.renderJobId && doneJobIds.has(item.renderJobId)) ||
+            (item.title && doneTitles.has(item.title.trim().toLowerCase())))
+        ) {
+          return { ...item, status: 'done' as PlannedJobStatus };
+        }
+        return item;
+      })
+      .sort((a, b) => {
+        const tb = getMs(b.updatedAt || b.createdAt || b.scheduledFor);
+        const ta = getMs(a.updatedAt || a.createdAt || a.scheduledFor);
+        return tb - ta;
+      });
   }, [items, doneJobIds, doneTitles]);
 
   const itemKey = (item: PlannedJobRecord) => `${item.brandId}::${item.id}`;
@@ -388,6 +420,30 @@ export default function PlanningPage() {
     router.push(`/create/${item.id}?brandId=${encodeURIComponent(item.brandId)}`);
   };
 
+  const activeAiBrand = useMemo(
+    () => brands.find((b) => b.id === aiPlanBrandId) || brands[0] || null,
+    [brands, aiPlanBrandId]
+  );
+
+  const aiPlanningPrompt = useMemo(() => {
+    if (!user?.uid || !activeAiBrand) return '';
+    return buildPlanningAgentPrompt({
+      uid: user.uid,
+      brand: activeAiBrand,
+      count: aiPlanCount,
+      durationSec: aiPlanDuration,
+      sceneDurationSec: aiPlanSceneSpeed,
+      campaignTopic: aiPlanTopic.trim() || undefined,
+    });
+  }, [user?.uid, activeAiBrand, aiPlanCount, aiPlanDuration, aiPlanSceneSpeed, aiPlanTopic]);
+
+  const handleCopyAiPlanningPrompt = async () => {
+    if (!aiPlanningPrompt) return;
+    await navigator.clipboard.writeText(aiPlanningPrompt);
+    setCopiedAiPrompt(true);
+    setTimeout(() => setCopiedAiPrompt(false), 2500);
+  };
+
   const allSelected =
     selectableItems.length > 0 && selectedItemsList.length === selectableItems.length;
 
@@ -397,10 +453,10 @@ export default function PlanningPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <CalendarClock className="w-6 h-6 text-cyan-400" />
+            <CalendarClock className="w-6 h-6 text-gold-400" />
             Planejamento de Produção
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-zinc-400 mt-1">
             Organize ideias futuras, selecione os roteiros prontos e envie para a fila do motor de renderização.
           </p>
         </div>
@@ -408,7 +464,7 @@ export default function PlanningPage() {
         <div className="flex items-center gap-3 shrink-0">
           {/* Switch Minimalista Turbo / Manual com ícones vetoriais (habilitado apenas com seleção) */}
           <div
-            className={`inline-flex items-center p-1 rounded-xl bg-[#0b101d] border border-slate-800 transition-opacity ${
+            className={`inline-flex items-center p-1 rounded-xl bg-[#0a0a0a] border border-zinc-800 transition-opacity ${
               selectedItemsList.length === 0 || bulkBusy ? 'opacity-45' : ''
             }`}
           >
@@ -418,8 +474,8 @@ export default function PlanningPage() {
               onClick={() => setExecutionMode('turbo')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:cursor-not-allowed ${
                 executionMode === 'turbo'
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-white border border-transparent'
+                  ? 'bg-gold-500/20 text-gold-300 border border-gold-500/40'
+                  : 'text-zinc-400 hover:text-white border border-transparent'
               }`}
             >
               <Zap className="w-3.5 h-3.5" />
@@ -431,8 +487,8 @@ export default function PlanningPage() {
               onClick={() => setExecutionMode('manual')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors disabled:cursor-not-allowed ${
                 executionMode === 'manual'
-                  ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40'
-                  : 'text-slate-400 hover:text-white border border-transparent'
+                  ? 'bg-gold-500/20 text-gold-300 border border-gold-500/40'
+                  : 'text-zinc-400 hover:text-white border border-transparent'
               }`}
             >
               <Sliders className="w-3.5 h-3.5" />
@@ -443,7 +499,7 @@ export default function PlanningPage() {
           <button
             onClick={handleBulkStartJobs}
             disabled={selectedItemsList.length === 0 || bulkBusy}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 disabled:opacity-40 text-white text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 disabled:opacity-40 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
           >
             {bulkBusy ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -456,17 +512,17 @@ export default function PlanningPage() {
       </div>
 
       {/* Container de Seleção em Massa, Filtros & Ações */}
-      <div className="p-3.5 rounded-2xl bg-[#0b101d] border border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div className="p-3.5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={toggleSelectAll}
             disabled={selectableItems.length === 0}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 border border-slate-700 text-xs font-bold text-slate-200 transition-colors"
+            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 disabled:opacity-40 border border-zinc-700 text-xs font-bold text-zinc-200 transition-colors"
           >
             {allSelected ? (
-              <CheckSquare className="w-4 h-4 text-cyan-400" />
+              <CheckSquare className="w-4 h-4 text-gold-400" />
             ) : (
-              <Square className="w-4 h-4 text-slate-500" />
+              <Square className="w-4 h-4 text-zinc-500" />
             )}
             {allSelected ? 'Desmarcar Todos' : 'Selecionar Todos'}
           </button>
@@ -506,7 +562,7 @@ export default function PlanningPage() {
             className="min-w-[175px]"
           />
 
-          <span className="text-xs text-slate-400 pl-1">
+          <span className="text-xs text-zinc-400 pl-1">
             <strong className="text-white">{selectedItemsList.length}</strong> selecionado(s)
           </span>
         </div>
@@ -515,7 +571,7 @@ export default function PlanningPage() {
           <button
             onClick={handleBulkMarkReady}
             disabled={selectedItemsList.length === 0 || bulkBusy}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-xs font-semibold text-cyan-300 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-xs font-semibold text-gold-300 transition-colors"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
             Marcar Prontos
@@ -524,7 +580,7 @@ export default function PlanningPage() {
           <button
             onClick={handleBulkDelete}
             disabled={selectedItemsList.length === 0 || bulkBusy}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600/15 hover:bg-rose-600/25 disabled:opacity-40 text-xs font-semibold text-rose-300 border border-rose-500/30 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-600/15 hover:bg-zinc-600/25 disabled:opacity-40 text-xs font-semibold text-zinc-300 border border-zinc-500/30 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Excluir
@@ -533,21 +589,48 @@ export default function PlanningPage() {
           <button
             onClick={() => setShowGuide(true)}
             title="Guia de Execução"
-            className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-400 border border-slate-700 transition-colors"
+            className="p-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-gold-400 border border-zinc-700 transition-colors"
           >
             <BookOpen className="w-4 h-4" />
           </button>
         </div>
       </div>
 
+      {/* Card Component: Gerar Planejamentos via IA (Agente Local) */}
+      <div className="p-5 rounded-2xl bg-gradient-to-r from-[#0d0d0d] via-[#0a0a0a] to-[#080808] border border-gold-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-gold-400" />
+            <h2 className="text-sm font-black text-white">
+              Gerar Planejamentos em Lote via Agente Local (IA)
+            </h2>
+          </div>
+          <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
+            Descreva sua ideia livremente, escolha a marca, duração e até 10 vídeos — gere o prompt enriquecido com o JSON Schema v2.2 e o endpoint de salvamento automático para o seu agente preencher tudo pronto para editar em <code className="text-gold-300">/create</code>.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            if (!aiPlanBrandId && brands[0]?.id) setAiPlanBrandId(brands[0].id);
+            setShowAiPlanModal(true);
+          }}
+          disabled={brands.length === 0}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0 disabled:opacity-40"
+        >
+          <Sparkles className="w-4 h-4" />
+          Gerar Planos via IA
+        </button>
+      </div>
+
       {/* Lista da Fila de Planejamento */}
       {loading ? (
-        <div className="flex items-center justify-center py-16 gap-3 text-slate-400 text-sm">
-          <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
+        <div className="flex items-center justify-center py-16 gap-3 text-zinc-400 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin text-gold-400" />
           <span>Carregando planejamentos...</span>
         </div>
       ) : displayedItems.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0b101d] border border-slate-800 text-center text-xs text-slate-500">
+        <div className="p-12 rounded-2xl bg-[#0a0a0a] border border-zinc-800 text-center text-xs text-zinc-500">
           Nenhum planejamento encontrado para os filtros selecionados.
         </div>
       ) : (
@@ -562,10 +645,10 @@ export default function PlanningPage() {
                 key={`${item.brandId}_${item.id}`}
                 className={`p-4 rounded-2xl border transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   disabled
-                    ? 'bg-[#080c16] border-slate-800/60 opacity-75'
+                    ? 'bg-[#050505] border-zinc-800/60 opacity-75'
                     : isChecked
-                    ? 'bg-indigo-950/30 border-cyan-500/50'
-                    : 'bg-[#0b101d] border-slate-800 hover:border-slate-700'
+                    ? 'bg-[#0a0a0a] border-gold-500/50'
+                    : 'bg-[#0a0a0a] border-zinc-800 hover:border-zinc-700'
                 }`}
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -574,8 +657,8 @@ export default function PlanningPage() {
                     disabled={disabled}
                     className={`mt-0.5 shrink-0 ${
                       disabled
-                        ? 'text-slate-700 cursor-not-allowed'
-                        : 'text-slate-400 hover:text-cyan-400'
+                        ? 'text-zinc-700 cursor-not-allowed'
+                        : 'text-zinc-400 hover:text-gold-400'
                     }`}
                     title={
                       disabled
@@ -584,7 +667,7 @@ export default function PlanningPage() {
                     }
                   >
                     {isChecked ? (
-                      <CheckSquare className="w-5 h-5 text-cyan-400" />
+                      <CheckSquare className="w-5 h-5 text-gold-400" />
                     ) : (
                       <Square className="w-5 h-5" />
                     )}
@@ -595,8 +678,8 @@ export default function PlanningPage() {
                     className="space-y-1 min-w-0 cursor-pointer flex-1"
                   >
                     <div className="flex items-center gap-2.5 flex-wrap">
-                      <span className="text-xs font-mono text-slate-500">#{idx + 1}</span>
-                      <h3 className="text-sm font-bold text-white hover:text-cyan-300 transition-colors truncate">
+                      <span className="text-xs font-mono text-zinc-500">#{idx + 1}</span>
+                      <h3 className="text-sm font-bold text-white hover:text-gold-300 transition-colors truncate">
                         {item.title}
                       </h3>
                       <span
@@ -606,9 +689,9 @@ export default function PlanningPage() {
                       </span>
                     </div>
                     {item.idea && (
-                      <p className="text-xs text-slate-400 line-clamp-2">{item.idea}</p>
+                      <p className="text-xs text-zinc-400 line-clamp-2">{item.idea}</p>
                     )}
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-zinc-500">
                       Marca: {item.brandId} • Estilo: {item.styleId} • Prioridade: {item.priority}
                     </p>
                   </div>
@@ -617,9 +700,9 @@ export default function PlanningPage() {
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     onClick={() => setSelectedItem(item)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200"
                   >
-                    <Eye className="w-3.5 h-3.5 text-cyan-400" />
+                    <Eye className="w-3.5 h-3.5 text-gold-400" />
                     Detalhes
                   </button>
                   {user?.uid && (
@@ -628,7 +711,7 @@ export default function PlanningPage() {
                         deletePlannedJob(user.uid, item.brandId, item.id, item.sourceCollection)
                       }
                       title="Excluir"
-                      className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"
+                      className="p-2 rounded-lg text-zinc-400 hover:text-zinc-400 hover:bg-zinc-500/10"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -643,39 +726,39 @@ export default function PlanningPage() {
       {/* Modal Guia de Execução */}
       {showGuide && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#0b101d] border border-slate-800 rounded-2xl max-w-2xl w-full overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
+          <div className="bg-[#0a0a0a] border border-zinc-800 rounded-2xl max-w-2xl w-full overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
               <h2 className="text-base font-bold text-white flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-cyan-400" />
+                <BookOpen className="w-4 h-4 text-gold-400" />
                 Guia: Como Executar o Planejamento em Lote
               </h2>
               <button
                 onClick={() => setShowGuide(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-5 space-y-4 text-xs text-slate-300 leading-relaxed">
-              <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-                <h3 className="text-sm font-bold text-cyan-300 flex items-center gap-2">
+            <div className="p-5 space-y-4 text-xs text-zinc-300 leading-relaxed">
+              <div className="p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2">
+                <h3 className="text-sm font-bold text-gold-300 flex items-center gap-2">
                   <Monitor className="w-4 h-4" />
                   1. O que você faz aqui no Front (Web)
                 </h3>
-                <ul className="list-disc list-inside space-y-1 text-slate-300">
+                <ul className="list-disc list-inside space-y-1 text-zinc-300">
                   <li>Clique em um card (ou em <strong>Detalhes</strong>) para conferir todo o roteiro e campos gerados.</li>
                   <li>Use as caixas de seleção para marcar um ou vários planejamentos ainda não executados.</li>
                   <li>Clique em <strong>Iniciar Trabalho</strong> na barra de ações em massa para transformar os itens selecionados em trabalhos na fila.</li>
                 </ul>
               </div>
 
-              <div className="p-4 rounded-xl bg-slate-900/70 border border-slate-800 space-y-2">
-                <h3 className="text-sm font-bold text-indigo-300 flex items-center gap-2">
+              <div className="p-4 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2">
+                <h3 className="text-sm font-bold text-gold-300 flex items-center gap-2">
                   <Cpu className="w-4 h-4" />
                   2. O que o Agente Local faz na Máquina
                 </h3>
-                <ul className="list-disc list-inside space-y-1 text-slate-300">
+                <ul className="list-disc list-inside space-y-1 text-zinc-300">
                   <li>Puxa o próximo trabalho enfileirado com seu prompt completo e bloco <code>[MANIFEST / ASSETS NECESSÁRIOS]</code>.</li>
                   <li>Baixa apenas os arquivos necessários do Storage para <code>c:\Users\Vaio\Desktop\Motions</code>.</li>
                   <li>Executa TTS, compilação e renderização local, enviando logs ao vivo para <strong>Trabalhos</strong>.</li>
@@ -695,10 +778,10 @@ export default function PlanningPage() {
         >
           <aside
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl h-full bg-[#090d18] border-l border-slate-800 flex flex-col shadow-2xl"
+            className="w-full max-w-xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col shadow-2xl"
           >
             {/* Header do Drawer */}
-            <div className="px-6 py-5 border-b border-slate-800 flex items-start justify-between gap-4">
+            <div className="px-6 py-5 border-b border-zinc-800 flex items-start justify-between gap-4">
               <div className="min-w-0 space-y-1.5">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span
@@ -708,11 +791,11 @@ export default function PlanningPage() {
                   >
                     {(STATUS_META[selectedItem.status] || STATUS_META.ready).label}
                   </span>
-                  <span className="text-[11px] font-semibold text-cyan-400">
+                  <span className="text-[11px] font-semibold text-gold-400">
                     {selectedItem.brandId}
                   </span>
-                  <span className="text-[11px] text-slate-500">•</span>
-                  <span className="text-[11px] text-slate-400">
+                  <span className="text-[11px] text-zinc-500">•</span>
+                  <span className="text-[11px] text-zinc-400">
                     Prioridade: {selectedItem.priority}
                   </span>
                 </div>
@@ -722,7 +805,7 @@ export default function PlanningPage() {
               </div>
               <button
                 onClick={() => setSelectedItem(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 shrink-0"
+                className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -732,19 +815,19 @@ export default function PlanningPage() {
             <div className="flex-1 overflow-y-auto p-6 space-y-5">
               {/* Agendamento & Entrega */}
               {(selectedItem.scheduledFor || selectedItem.outputFilename) && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   {selectedItem.scheduledFor && (
                     <div>
-                      <span className="text-slate-500 block text-[10px] uppercase">Agendado para</span>
-                      <span className="text-slate-200 font-semibold">
+                      <span className="text-zinc-500 block text-[10px] uppercase">Agendado para</span>
+                      <span className="text-zinc-200 font-semibold">
                         {new Date(selectedItem.scheduledFor).toLocaleString('pt-BR')}
                       </span>
                     </div>
                   )}
                   {selectedItem.outputFilename && (
                     <div>
-                      <span className="text-slate-500 block text-[10px] uppercase">Arquivo Final</span>
-                      <span className="text-cyan-300 font-mono truncate block">
+                      <span className="text-zinc-500 block text-[10px] uppercase">Arquivo Final</span>
+                      <span className="text-gold-300 font-mono truncate block">
                         {selectedItem.outputFilename}
                       </span>
                     </div>
@@ -754,28 +837,28 @@ export default function PlanningPage() {
 
               {/* Estratégia DOP */}
               {selectedItem.strategy && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                     <Target className="w-3.5 h-3.5" />
                     Estratégia DOP
                   </h3>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
                     {selectedItem.strategy.pillar && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">Pilar</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.strategy.pillar}</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Pilar</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.strategy.pillar}</span>
                       </div>
                     )}
                     {selectedItem.strategy.persona && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">Persona</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.strategy.persona}</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Persona</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.strategy.persona}</span>
                       </div>
                     )}
                     {selectedItem.strategy.funnel_stage && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">Funil</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.strategy.funnel_stage}</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Funil</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.strategy.funnel_stage}</span>
                       </div>
                     )}
                   </div>
@@ -784,40 +867,54 @@ export default function PlanningPage() {
 
               {/* Configuração Técnica */}
               {selectedItem.production_config && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                     <Film className="w-3.5 h-3.5" />
                     Configuração Técnica
                   </h3>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                     {selectedItem.production_config.duration_sec && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">Duração</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.production_config.duration_sec}s</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Duração</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.production_config.duration_sec}s</span>
                       </div>
                     )}
+                    <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                      <span className="text-zinc-500 block text-[10px] uppercase">Velocidade da Cena</span>
+                      <span className="text-gold-300 font-semibold">
+                        {selectedItem.production_config.scene_duration_sec || 5}s / cena •{' '}
+                        {Math.max(
+                          1,
+                          Math.ceil(
+                            (selectedItem.production_config.duration_sec || 60) /
+                              (selectedItem.production_config.scene_duration_sec || 5)
+                          )
+                        )}{' '}
+                        cenas
+                      </span>
+                    </div>
                     {selectedItem.production_config.aspect_ratio && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">Formato</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.production_config.aspect_ratio}</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Formato</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.production_config.aspect_ratio}</span>
                       </div>
                     )}
                     {selectedItem.production_config.fps && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">FPS</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.production_config.fps} fps</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">FPS</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.production_config.fps} fps</span>
                       </div>
                     )}
                     {selectedItem.production_config.narration?.voice && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80 sm:col-span-2">
-                        <span className="text-slate-500 block text-[10px] uppercase">Voz</span>
-                        <span className="text-slate-200 font-semibold">{selectedItem.production_config.narration.voice}</span>
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80 sm:col-span-2">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Voz</span>
+                        <span className="text-zinc-200 font-semibold">{selectedItem.production_config.narration.voice}</span>
                       </div>
                     )}
                     {selectedItem.production_config.pace && (
-                      <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                        <span className="text-slate-500 block text-[10px] uppercase">Ritmo</span>
-                        <span className="text-cyan-300 font-semibold">
+                      <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                        <span className="text-zinc-500 block text-[10px] uppercase">Ritmo</span>
+                        <span className="text-gold-300 font-semibold">
                           {selectedItem.production_config.pace === 'dynamic_1s_microcuts' ||
                           !selectedItem.production_config.pace
                             ? '1.0s Micro-cuts'
@@ -831,8 +928,8 @@ export default function PlanningPage() {
 
               {/* Beats (Cenas) */}
               {selectedItem.beats && selectedItem.beats.length > 0 && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-3">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-300 flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5" />
                     Beats ({selectedItem.beats.length} cenas)
                   </h3>
@@ -840,52 +937,74 @@ export default function PlanningPage() {
                     {selectedItem.beats.map((beat, idx) => (
                       <div
                         key={beat.id || idx}
-                        className="p-3 rounded-xl bg-slate-900/70 border border-slate-800/80 space-y-1 text-xs"
+                        className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800/80 space-y-1 text-xs"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-cyan-300">
+                          <span className="font-bold text-gold-300">
                             {idx + 1}. {beat.act || 'Cena'}
                           </span>
-                          <div className="flex items-center gap-2 text-[10px] text-slate-400 font-mono">
-                            {beat.visual_archetype && <span>{beat.visual_archetype}</span>}
+                          <div className="flex items-center gap-2 text-[10px] text-zinc-400 font-mono">
+                            {beat.visual_archetype && (
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-gold-300">
+                                {({
+                                  hook_punch: 'Hook Impacto',
+                                  progressive_checklist: 'Checklist Progressivo',
+                                  growth_chart_confetti: 'Gráfico + Confetes',
+                                  sticker_cutout_hero: 'Figurinha 3D',
+                                  spatial_3d_device: 'Device 3D',
+                                  metric_ring_burst: 'Anel de Métrica',
+                                  comparison_split: 'Comparação Dividida',
+                                  live_notification_stack: 'Notificações',
+                                  chat_bubble_dialogue: 'Conversa Chat',
+                                  map_route_pin: 'Mapa + Rota',
+                                  search_bar_typing: 'Busca + Chips',
+                                  bento_grid_reveal: 'Grade Bento',
+                                  phone_fan_carousel: 'Leque 3D',
+                                  orbit_ecosystem: 'Órbita 3D',
+                                  timeline_roadmap: 'Linha do Tempo',
+                                  countdown_urgency: 'Contador',
+                                  custom_html_block: 'HTML Custom',
+                                } as Record<string, string>)[beat.visual_archetype] || beat.visual_archetype}
+                              </span>
+                            )}
                             {beat.duration_hint_sec && <span>• {beat.duration_hint_sec}s</span>}
                           </div>
                         </div>
                         {beat.spoken && (
-                          <p className="text-slate-200">&ldquo;{beat.spoken}&rdquo;</p>
+                          <p className="text-zinc-200">&ldquo;{beat.spoken}&rdquo;</p>
                         )}
                         {beat.caption && (
-                          <p className="text-[11px] text-indigo-300 font-semibold">
+                          <p className="text-[11px] text-gold-300 font-semibold">
                             Legenda: {beat.caption}
                           </p>
                         )}
                         {Array.isArray(beat.micro_scenes_1s) && beat.micro_scenes_1s.length > 0 && (
-                          <div className="pt-2 mt-2 border-t border-slate-800/80 space-y-1.5">
+                          <div className="pt-2 mt-2 border-t border-zinc-800/80 space-y-1.5">
                             {beat.micro_scenes_1s.map((ms, msIdx) => (
                               <div
                                 key={msIdx}
-                                className="p-2 rounded-lg bg-slate-950/70 border border-slate-800/70 space-y-1"
+                                className="p-2 rounded-lg bg-zinc-950/70 border border-zinc-800/70 space-y-1"
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-1.5">
                                   <div className="flex items-center gap-1.5">
-                                    <span className="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-bold">
+                                    <span className="px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 font-mono text-[10px] font-bold">
                                       +{ms.offsetSec.toFixed(1)}s
                                     </span>
-                                    <span className="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 font-mono text-[10px] font-bold inline-flex items-center gap-1">
+                                    <span className="px-1.5 py-0.5 rounded bg-zinc-500/15 text-zinc-300 font-mono text-[10px] font-bold inline-flex items-center gap-1">
                                       <Volume2 className="w-2.5 h-2.5" />
                                       {ms.sfxRole}
                                     </span>
-                                    <span className="text-[10px] font-mono text-slate-500">
+                                    <span className="text-[10px] font-mono text-zinc-500">
                                       {ms.motion_fx} • {ms.transition}
                                     </span>
                                   </div>
                                   {ms.on_screen_label && (
-                                    <span className="text-[10px] font-bold text-emerald-300">
+                                    <span className="text-[10px] font-bold text-gold-300">
                                       &ldquo;{ms.on_screen_label}&rdquo;
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[11px] text-slate-300 leading-snug">
+                                <p className="text-[11px] text-zinc-300 leading-snug">
                                   {ms.visual_intent}
                                 </p>
                               </div>
@@ -900,8 +1019,8 @@ export default function PlanningPage() {
 
               {/* Anexos (Manifest Assets) */}
               {selectedItem.manifestAssets && selectedItem.manifestAssets.length > 0 && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2.5">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-2.5">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-300 flex items-center gap-1.5">
                     <Paperclip className="w-3.5 h-3.5" />
                     Anexos ({selectedItem.manifestAssets.length})
                   </h3>
@@ -909,10 +1028,10 @@ export default function PlanningPage() {
                     {selectedItem.manifestAssets.map((asset, i) => (
                       <div
                         key={asset.name + i}
-                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-900/70 border border-slate-800/80 text-xs"
+                        className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-900/70 border border-zinc-800/80 text-xs"
                       >
-                        <span className="text-slate-200 font-medium truncate">{asset.name}</span>
-                        <span className="text-[10px] font-mono text-slate-400 truncate max-w-[50%]">
+                        <span className="text-zinc-200 font-medium truncate">{asset.name}</span>
+                        <span className="text-[10px] font-mono text-zinc-400 truncate max-w-[50%]">
                           {asset.localPath}
                         </span>
                       </div>
@@ -923,12 +1042,12 @@ export default function PlanningPage() {
 
               {/* Resumo / Ideia */}
               {selectedItem.idea && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1.5">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                     <Sparkles className="w-3.5 h-3.5" />
                     Ideia & Briefing
                   </h3>
-                  <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-sm text-zinc-200 leading-relaxed whitespace-pre-wrap">
                     {selectedItem.idea}
                   </p>
                 </div>
@@ -936,42 +1055,42 @@ export default function PlanningPage() {
 
               {/* Prompt / Roteiro Estruturado */}
               {selectedItem.generatedPrompt && selectedItem.generatedPrompt !== selectedItem.idea && (
-                <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-indigo-300">
+                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-300">
                     Roteiro / Prompt Estruturado
                   </h3>
-                  <p className="text-xs text-slate-300 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap">
                     {selectedItem.generatedPrompt}
                   </p>
                 </div>
               )}
 
               {/* Configurações Gerais */}
-              <div className="p-4 rounded-2xl bg-[#0e1424] border border-slate-800/90 space-y-3">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+              <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-3">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5" />
                   Configurações do Planejamento
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                  <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                    <span className="text-slate-500 block text-[10px] uppercase">Estilo</span>
-                    <span className="text-slate-200 font-semibold">{selectedItem.styleId}</span>
+                  <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                    <span className="text-zinc-500 block text-[10px] uppercase">Estilo</span>
+                    <span className="text-zinc-200 font-semibold">{selectedItem.styleId}</span>
                   </div>
-                  <div className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800/80">
-                    <span className="text-slate-500 block text-[10px] uppercase">Marca</span>
-                    <span className="text-slate-200 font-semibold">{selectedItem.brandId}</span>
+                  <div className="p-2.5 rounded-xl bg-zinc-900/70 border border-zinc-800/80">
+                    <span className="text-zinc-500 block text-[10px] uppercase">Marca</span>
+                    <span className="text-zinc-200 font-semibold">{selectedItem.brandId}</span>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Rodapé de Ações */}
-            <div className="px-6 py-4 border-t border-slate-800 bg-[#0b101d] flex flex-wrap items-center justify-between gap-3">
+            <div className="px-6 py-4 border-t border-zinc-800 bg-[#0a0a0a] flex flex-wrap items-center justify-between gap-3">
               <button
                 onClick={() => handleEditInCreate(selectedItem)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white border border-slate-700 transition-colors"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-white border border-zinc-700 transition-colors"
               >
-                <Pencil className="w-3.5 h-3.5 text-cyan-400" />
+                <Pencil className="w-3.5 h-3.5 text-gold-400" />
                 Editar Plano
               </button>
 
@@ -982,12 +1101,153 @@ export default function PlanningPage() {
                     setSelectedItem(null);
                     router.push('/engine');
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity"
                 >
                   <Send className="w-3.5 h-3.5" />
                   Iniciar Trabalho
                 </button>
               )}
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* Modal Lateral (Drawer) de Geração de Planejamento por Agente Local via Prompt */}
+      {showAiPlanModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end"
+          onClick={() => setShowAiPlanModal(false)}
+        >
+          <aside
+            className="w-full max-w-2xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-800">
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
+                  Automação de Planejamento • Agente Local
+                </span>
+                <h2 className="text-base font-black text-white flex items-center gap-2 mt-0.5">
+                  <Sparkles className="w-4 h-4 text-gold-400" />
+                  Gerar Planejamentos via Prompt
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAiPlanModal(false)}
+                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-5 flex-1">
+              <div className="p-4 rounded-xl bg-gold-500/10 border border-gold-500/30 text-xs text-zinc-200 space-y-1.5">
+                <p className="font-bold text-gold-300">Guia Passo a Passo:</p>
+                <ol className="list-decimal list-inside space-y-1 text-zinc-300">
+                  <li>Selecione a marca, quantidade (até 10 planejamentos) e duração alvo.</li>
+                  <li>Escreva sua <strong>ideia livremente</strong> no campo abaixo (a IA expande o restante).</li>
+                  <li>Clique em <strong>Copiar Prompt de Planejamento</strong> e cole no seu agente local — ele envia o JSON completo para <code>POST /api/studio/plans</code> e os planos aparecem aqui automaticamente!</li>
+                </ol>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
+                    Marca
+                  </label>
+                  <Select
+                    value={activeAiBrand?.id || ''}
+                    onChange={setAiPlanBrandId}
+                    options={brands.map((b) => ({ value: b.id, label: b.name }))}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
+                    Quantidade (até 10)
+                  </label>
+                  <Select
+                    value={String(aiPlanCount)}
+                    onChange={(v) => setAiPlanCount(Number(v))}
+                    options={Array.from({ length: 10 }, (_, idx) => ({
+                      value: String(idx + 1),
+                      label: idx === 0 ? '1 planejamento' : `${idx + 1} planejamentos`,
+                    }))}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
+                    Duração-Alvo
+                  </label>
+                  <Select
+                    value={String(aiPlanDuration)}
+                    onChange={(v) => setAiPlanDuration(Number(v))}
+                    options={[
+                      { value: '30', label: `30s (~${Math.ceil(30 / aiPlanSceneSpeed)} cenas)` },
+                      { value: '60', label: `60s (~${Math.ceil(60 / aiPlanSceneSpeed)} cenas)` },
+                      { value: '90', label: `90s (~${Math.ceil(90 / aiPlanSceneSpeed)} cenas)` },
+                      { value: '180', label: `3 min (~${Math.ceil(180 / aiPlanSceneSpeed)} cenas)` },
+                    ]}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
+                    Velocidade da Cena (1s a 10s)
+                  </label>
+                  <Select
+                    value={String(aiPlanSceneSpeed)}
+                    onChange={(v) => setAiPlanSceneSpeed(Number(v))}
+                    options={Array.from({ length: 10 }, (_, idx) => ({
+                      value: String(idx + 1),
+                      label: `${idx + 1}s por cena`,
+                    }))}
+                    className="w-full"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1.5">
+                  Sua Ideia (Input Livre)
+                </label>
+                <textarea
+                  rows={4}
+                  value={aiPlanTopic}
+                  onChange={(e) => setAiPlanTopic(e.target.value)}
+                  placeholder="Descreva livremente sua ideia, ângulo, dor do cliente ou oferta... Ex.: Mostrar como qualquer pessoa pode começar a revender pelo celular sem estoque e receber comissão no Pix na hora..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white leading-relaxed focus:outline-none focus:border-gold-500 resize-y"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
+                  Preview do Prompt Enriquecido (JSON Schema v2.2 + Endpoint POST)
+                </span>
+                <pre className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap max-h-72 overflow-y-auto">
+                  {aiPlanningPrompt}
+                </pre>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-zinc-800 bg-[#0a0a0a] flex items-center justify-between gap-3">
+              <button
+                type="button"
+                onClick={() => setShowAiPlanModal(false)}
+                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300"
+              >
+                Fechar
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyAiPlanningPrompt}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95"
+              >
+                {copiedAiPrompt ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                {copiedAiPrompt ? 'Prompt Copiado!' : 'Copiar Prompt de Planejamento'}
+              </button>
             </div>
           </aside>
         </div>

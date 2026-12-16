@@ -4,6 +4,7 @@ export type RenderJobStatus =
   | 'script_generation'
   | 'ai_media_generation'
   | 'public_media_search'
+  | 'visual_code_generation'
   | 'sound_search'
   | 'awaiting_approval'
   | 'tts_audio'
@@ -19,7 +20,18 @@ export type ExecutionMode = 'turbo' | 'manual';
 export type ApprovalStage =
   | 'script_approval'
   | 'media_approval'
+  | 'blocks_approval'
   | 'sound_approval';
+
+export interface JobBlockState {
+  index: number;
+  startSec: number;
+  endSec: number;
+  subStage: string;
+  status: 'pending' | 'running' | 'done' | 'failed';
+  summary?: string;
+  updatedAt?: string;
+}
 
 export interface JobApprovalGate {
   stage: ApprovalStage;
@@ -58,6 +70,11 @@ export interface RenderJobRecord {
   currentStep: string;
   currentFrame?: number;
   totalFrames?: number;
+  blockSizeSec?: number;
+  sceneSizeSec?: number;
+  totalBlocks?: number;
+  currentBlock?: number;
+  blocksState?: JobBlockState[];
   jobToken: string;
   promptText?: string;
   manifestAssets: JobManifestAsset[];
@@ -66,6 +83,11 @@ export interface RenderJobRecord {
   storagePath?: string;
   outputFilename?: string;
   errorMessage?: string;
+  durationMs?: number;
+  tokensUsed?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  modelUsed?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   startedAt?: unknown;
@@ -93,6 +115,23 @@ export type TelemetryDetails =
       type: 'favorite_audio_sync';
       totalFavorites: number;
       rolesSummary: string;
+    }
+  | {
+      type: 'block_progress';
+      blockIndex: number;
+      totalBlocks: number;
+      startSec: number;
+      endSec: number;
+      subStage: string;
+      blockStatus: 'pending' | 'running' | 'done' | 'failed';
+      summary?: string;
+    }
+  | {
+      type: 'video_delivered';
+      videoId: string;
+      outputUrl: string;
+      thumbnailUrl?: string;
+      outputFilename?: string;
     };
 
 export interface JobLogEntry {
@@ -122,14 +161,15 @@ export const JOB_PIPELINE_STEPS: Array<{
 }> = [
   { status: 'queued', label: '1. Fila & Início' },
   { status: 'script_generation', label: '2. Roteiro' },
-  { status: 'ai_media_generation', label: '4. Mídia IA (3+)' },
+  { status: 'tts_audio', label: '3. Narração TTS' },
+  { status: 'ai_media_generation', label: '4. Mídia IA (10s)' },
   { status: 'public_media_search', label: '5. Busca Pública' },
-  { status: 'sound_search', label: '7. Buscador Sons' },
-  { status: 'tts_audio', label: '9a. Voz & Mix' },
-  { status: 'compiling', label: '9b. Compilação' },
-  { status: 'rendering', label: '9c. Render' },
-  { status: 'qa_check', label: '9d. QA & Thumb' },
-  { status: 'done', label: '10. Entrega' },
+  { status: 'visual_code_generation', label: '6. Código 2D/3D' },
+  { status: 'sound_search', label: '7. Sons 1:1' },
+  { status: 'compiling', label: '8. Compilação' },
+  { status: 'rendering', label: '9. Render Chunks' },
+  { status: 'qa_check', label: '10. Concat & QA' },
+  { status: 'done', label: '11. Entrega' },
 ];
 
 export const ACTIVE_JOB_STATUSES: RenderJobStatus[] = [
@@ -138,6 +178,7 @@ export const ACTIVE_JOB_STATUSES: RenderJobStatus[] = [
   'script_generation',
   'ai_media_generation',
   'public_media_search',
+  'visual_code_generation',
   'sound_search',
   'awaiting_approval',
   'tts_audio',

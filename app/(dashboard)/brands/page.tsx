@@ -75,7 +75,7 @@ export default function BrandsPage() {
           { hex: '#F59E0B', label: 'Alerta' },
         ],
         surfaces: [
-          { hex: '#090D18', label: 'Fundo Escuro' },
+          { hex: '#0a0a0a', label: 'Fundo Escuro' },
           { hex: '#FFFFFF', label: 'Fundo Claro' },
         ],
       },
@@ -126,10 +126,10 @@ export default function BrandsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-black text-white flex items-center gap-2.5">
-            <Building2 className="w-7 h-7 text-cyan-400" />
+            <Building2 className="w-7 h-7 text-gold-400" />
             Marcas & Brand Kits
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-zinc-400 mt-1">
             Gerencie suas marcas isoladas na sua conta (paleta, voz, tipografia e assets).
           </p>
         </div>
@@ -137,7 +137,7 @@ export default function BrandsPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => setIsCreating(true)}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white text-sm font-bold shadow-lg shadow-indigo-600/20 hover:opacity-95 transition-opacity"
+            className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-sm font-bold shadow-lg shadow-gold-600/20 hover:opacity-95 transition-opacity"
           >
             <Plus className="w-4 h-4" />
             Nova Marca
@@ -149,7 +149,7 @@ export default function BrandsPage() {
       {isCreating && (
         <form
           onSubmit={handleCreateBrand}
-          className="p-5 rounded-2xl bg-[#0b101d] border border-cyan-500/40 space-y-4"
+          className="p-5 rounded-2xl bg-[#0a0a0a] border border-gold-500/40 space-y-4"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-white uppercase tracking-wider">
@@ -158,7 +158,7 @@ export default function BrandsPage() {
             <button
               type="button"
               onClick={() => setIsCreating(false)}
-              className="p-1 text-slate-400 hover:text-white"
+              className="p-1 text-zinc-400 hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
@@ -171,28 +171,28 @@ export default function BrandsPage() {
               placeholder="Nome da Marca (ex: Minha Loja)"
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-gold-500"
             />
             <input
               type="text"
               placeholder="Segmento (ex: E-commerce, SaaS)"
               value={newSegment}
               onChange={(e) => setNewSegment(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-gold-500"
             />
             <div className="flex items-center gap-2">
               <input
                 type="color"
                 value={newAccentColor}
                 onChange={(e) => setNewAccentColor(e.target.value)}
-                className="w-11 h-10 rounded-lg bg-slate-900 border border-slate-800 cursor-pointer"
+                className="w-11 h-10 rounded-lg bg-zinc-900 border border-zinc-800 cursor-pointer"
               />
               <input
                 type="text"
                 placeholder="Voz TTS padrão"
                 value={newVoice}
                 onChange={(e) => setNewVoice(e.target.value)}
-                className="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
+                className="flex-1 px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-gold-500"
               />
             </div>
           </div>
@@ -203,14 +203,14 @@ export default function BrandsPage() {
               placeholder="Tagline / Proposta de Valor"
               value={newTagline}
               onChange={(e) => setNewTagline(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-gold-500"
             />
             <input
               type="text"
               placeholder="Website (opcional)"
               value={newWebsite}
               onChange={(e) => setNewWebsite(e.target.value)}
-              className="px-3.5 py-2.5 rounded-xl bg-slate-900 border border-slate-800 text-sm text-white focus:outline-none focus:border-cyan-500"
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-gold-500"
             />
           </div>
 
@@ -218,13 +218,13 @@ export default function BrandsPage() {
             <button
               type="button"
               onClick={() => setIsCreating(false)}
-              className="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold text-slate-300"
+              className="px-4 py-2 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-300"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-bold hover:bg-cyan-400"
+              className="px-4 py-2 rounded-xl bg-gold-500 text-zinc-950 text-xs font-bold hover:bg-gold-400"
             >
               Salvar Marca no DB
             </button>
@@ -234,12 +234,12 @@ export default function BrandsPage() {
 
       {/* Lista de Marcas do Usuário */}
       {brands.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0b101d] border border-slate-800/80 text-center space-y-3">
-          <Building2 className="w-10 h-10 text-slate-600 mx-auto" />
+        <div className="p-12 rounded-2xl bg-[#0a0a0a] border border-zinc-800/80 text-center space-y-3">
+          <Building2 className="w-10 h-10 text-zinc-600 mx-auto" />
           <h2 className="text-lg font-bold text-white">Nenhuma marca cadastrada ainda</h2>
-          <p className="text-sm text-slate-400 max-w-md mx-auto">
+          <p className="text-sm text-zinc-400 max-w-md mx-auto">
             Suas marcas são privadas e vinculadas exclusivamente à sua conta. Clique em{' '}
-            <strong className="text-cyan-400">+ Nova Marca</strong> para criar seu primeiro Brand Kit.
+            <strong className="text-gold-400">+ Nova Marca</strong> para criar seu primeiro Brand Kit.
           </p>
         </div>
       ) : (
@@ -251,8 +251,8 @@ export default function BrandsPage() {
                 onClick={() => setSelectedId(b.id)}
                 className={`px-4 py-2 rounded-xl text-sm font-bold border transition-all flex items-center gap-2 ${
                   brand?.id === b.id
-                    ? 'bg-slate-800 text-white border-cyan-500/50 shadow-lg'
-                    : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-white'
+                    ? 'bg-zinc-800 text-white border-gold-500/50 shadow-lg'
+                    : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-white'
                 }`}
               >
                 <span
@@ -268,47 +268,47 @@ export default function BrandsPage() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Visão Geral */}
               <div className="lg:col-span-2 space-y-6">
-                <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-4">
+                <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
                   <div className="flex items-start justify-between gap-4">
                     <div>
-                      <span className="text-xs font-bold uppercase tracking-wider text-cyan-400">
+                      <span className="text-xs font-bold uppercase tracking-wider text-gold-400">
                         {brand.segment}
                       </span>
                       <h2 className="text-2xl font-black text-white mt-1">{brand.name}</h2>
-                      <p className="text-sm text-slate-300 mt-2">{brand.tagline}</p>
+                      <p className="text-sm text-zinc-300 mt-2">{brand.tagline}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="px-3 py-1 rounded-full bg-slate-800 text-xs font-mono text-slate-300">
+                      <span className="px-3 py-1 rounded-full bg-zinc-800 text-xs font-mono text-zinc-300">
                         {brand.dirPath}
                       </span>
                       <button
                         onClick={() => handleDeleteBrand(brand.id)}
                         title="Excluir marca"
-                        className="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors"
+                        className="p-2 rounded-lg text-zinc-400 hover:text-zinc-400 hover:bg-zinc-500/10 transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80 text-xs">
-                    <div className="flex items-center gap-2 text-slate-300">
-                      <Mic className="w-4 h-4 text-cyan-400" />
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-zinc-800/80 text-xs">
+                    <div className="flex items-center gap-2 text-zinc-300">
+                      <Mic className="w-4 h-4 text-gold-400" />
                       <span>Voz: {brand.defaultVoice}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-slate-300">
-                      <Film className="w-4 h-4 text-cyan-400" />
+                    <div className="flex items-center gap-2 text-zinc-300">
+                      <Film className="w-4 h-4 text-gold-400" />
                       <span>
                         {brand.defaultFormat} • {brand.defaultFps}fps
                       </span>
                     </div>
                     {brand.website && (
-                      <div className="flex items-center gap-2 text-slate-300 truncate">
-                        <Globe className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <div className="flex items-center gap-2 text-zinc-300 truncate">
+                        <Globe className="w-4 h-4 text-gold-400 shrink-0" />
                         <span className="truncate">{brand.website}</span>
                       </div>
                     )}
-                    <div className="flex items-center gap-2 text-amber-300">
+                    <div className="flex items-center gap-2 text-gold-300">
                       <Sparkles className="w-4 h-4 shrink-0" />
                       <span>
                         {brand.favoriteAudioIds?.length || 0} áudio(s)/SFX favorito(s)
@@ -318,9 +318,9 @@ export default function BrandsPage() {
                 </div>
 
                 {/* Preferências de Vídeo & Tipografia */}
-                <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-4">
+                <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 uppercase tracking-wider">
-                    <Video className="w-4 h-4 text-cyan-400" />
+                    <Video className="w-4 h-4 text-gold-400" />
                     Diretrizes de Vídeo
                   </h3>
                   {(() => {
@@ -329,25 +329,25 @@ export default function BrandsPage() {
                     return (
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         <div>
-                          <span className="text-slate-500 block">Duração Mínima de Cena</span>
-                          <span className="text-slate-200 font-medium">
+                          <span className="text-zinc-500 block">Duração Mínima de Cena</span>
+                          <span className="text-zinc-200 font-medium">
                             {vp.min_scene_duration_sec ? `${vp.min_scene_duration_sec}s` : String(vp.pacing || '—')}
                           </span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block">Duração Ideal de Cena</span>
-                          <span className="text-slate-200 font-medium">
+                          <span className="text-zinc-500 block">Duração Ideal de Cena</span>
+                          <span className="text-zinc-200 font-medium">
                             {vp.ideal_scene_duration_sec ? String(vp.ideal_scene_duration_sec) : String(vp.approvedStyle || '—')}
                           </span>
                         </div>
                         {Array.isArray(transitions) && transitions.length > 0 && (
                           <div className="sm:col-span-2">
-                            <span className="text-slate-500 block mb-1">Transições Preferidas</span>
+                            <span className="text-zinc-500 block mb-1">Transições Preferidas</span>
                             <div className="flex flex-wrap gap-1.5">
                               {transitions.map((t) => (
                                 <span
                                   key={t}
-                                  className="px-2 py-0.5 rounded-md bg-slate-800 text-cyan-300 font-mono text-[11px]"
+                                  className="px-2 py-0.5 rounded-md bg-zinc-800 text-gold-300 font-mono text-[11px]"
                                 >
                                   {t}
                                 </span>
@@ -361,7 +361,7 @@ export default function BrandsPage() {
                 </div>
 
                 {brand.typography && typeof brand.typography === 'object' && (
-                  <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-4">
+                  <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
                     <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                       Tipografia
                     </h3>
@@ -370,24 +370,24 @@ export default function BrandsPage() {
                         ([role, val]) => {
                           if (typeof val === 'string') {
                             return (
-                              <div key={role} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800">
-                                <span className="text-slate-400 uppercase text-[10px] font-bold">{role}</span>
+                              <div key={role} className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800">
+                                <span className="text-zinc-400 uppercase text-[10px] font-bold">{role}</span>
                                 <p className="text-white font-semibold mt-0.5">{val}</p>
                               </div>
                             );
                           }
                           const t = (val || {}) as { family?: string; weights?: number[]; tracking?: string; usage?: string };
                           return (
-                            <div key={role} className="p-3 rounded-xl bg-slate-900/60 border border-slate-800 space-y-1">
-                              <span className="text-cyan-400 uppercase text-[10px] font-bold">{role}</span>
+                            <div key={role} className="p-3 rounded-xl bg-zinc-900/60 border border-zinc-800 space-y-1">
+                              <span className="text-gold-400 uppercase text-[10px] font-bold">{role}</span>
                               <p className="text-white font-semibold">{t.family || '—'}</p>
                               {(t.weights || t.tracking) && (
-                                <p className="text-[11px] text-slate-400 font-mono">
+                                <p className="text-[11px] text-zinc-400 font-mono">
                                   {t.weights ? `Weights: ${t.weights.join(', ')}` : ''}
                                   {t.tracking ? ` • Tracking: ${t.tracking}` : ''}
                                 </p>
                               )}
-                              {t.usage && <p className="text-[11px] text-slate-500">{t.usage}</p>}
+                              {t.usage && <p className="text-[11px] text-zinc-500">{t.usage}</p>}
                             </div>
                           );
                         }
@@ -399,9 +399,9 @@ export default function BrandsPage() {
 
               {/* Paleta & Comunicação */}
               <div className="space-y-6">
-                <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-4">
+                <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 uppercase tracking-wider">
-                    <Palette className="w-4 h-4 text-cyan-400" />
+                    <Palette className="w-4 h-4 text-gold-400" />
                     Paleta Oficial
                   </h3>
                   {(['brand', 'accents', 'surfaces'] as const).map((groupKey) => {
@@ -421,7 +421,7 @@ export default function BrandsPage() {
                     if (items.length === 0) return null;
                     return (
                       <div key={groupKey} className="space-y-2">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 block">
                           {groupKey}
                         </span>
                         {items.map((c) => (
@@ -432,11 +432,11 @@ export default function BrandsPage() {
                                 style={{ backgroundColor: c.hex }}
                               />
                               <div className="min-w-0">
-                                <span className="text-slate-200 block truncate">{c.label}</span>
-                                {c.usage && <span className="text-[10px] text-slate-500 block truncate">{c.usage}</span>}
+                                <span className="text-zinc-200 block truncate">{c.label}</span>
+                                {c.usage && <span className="text-[10px] text-zinc-500 block truncate">{c.usage}</span>}
                               </div>
                             </div>
-                            <span className="font-mono text-slate-400 shrink-0">{c.hex}</span>
+                            <span className="font-mono text-zinc-400 shrink-0">{c.hex}</span>
                           </div>
                         ))}
                       </div>
@@ -444,9 +444,9 @@ export default function BrandsPage() {
                   })}
                 </div>
 
-                <div className="p-6 rounded-2xl bg-[#0b101d] border border-slate-800 space-y-3 text-xs">
+                <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3 text-xs">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2 uppercase tracking-wider">
-                    <MessageSquare className="w-4 h-4 text-cyan-400" />
+                    <MessageSquare className="w-4 h-4 text-gold-400" />
                     Comunicação
                   </h3>
                   {(() => {
@@ -458,26 +458,26 @@ export default function BrandsPage() {
                     return (
                       <>
                         <div>
-                          <span className="text-slate-500 block">Tom de Voz</span>
+                          <span className="text-zinc-500 block">Tom de Voz</span>
                           {toneObj?.personality ? (
-                            <span className="text-slate-200">{toneObj.personality.join(' • ')}</span>
+                            <span className="text-zinc-200">{toneObj.personality.join(' • ')}</span>
                           ) : (
-                            <span className="text-slate-200">{String(comm.tone || '—')}</span>
+                            <span className="text-zinc-200">{String(comm.tone || '—')}</span>
                           )}
                         </div>
                         {toneObj?.avoid && toneObj.avoid.length > 0 && (
                           <div>
-                            <span className="text-slate-500 block">Evitar</span>
-                            <span className="text-rose-300">{toneObj.avoid.join(' • ')}</span>
+                            <span className="text-zinc-500 block">Evitar</span>
+                            <span className="text-zinc-300">{toneObj.avoid.join(' • ')}</span>
                           </div>
                         )}
                         <div>
-                          <span className="text-slate-500 block">Canais</span>
-                          <span className="text-slate-200">{channels}</span>
+                          <span className="text-zinc-500 block">Canais</span>
+                          <span className="text-zinc-200">{channels}</span>
                         </div>
                         <div>
-                          <span className="text-slate-500 block">CTA Padrão</span>
-                          <span className="text-cyan-300 font-semibold flex items-center gap-1 mt-0.5">
+                          <span className="text-zinc-500 block">CTA Padrão</span>
+                          <span className="text-gold-300 font-semibold flex items-center gap-1 mt-0.5">
                             <Sparkles className="w-3.5 h-3.5" />
                             {String(comm.defaultCta || '—')}
                           </span>

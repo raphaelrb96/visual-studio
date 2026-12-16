@@ -1,10 +1,20 @@
 import { JobManifestAsset } from '@/types/job-queue';
+import { STUDIO_EFFECT_PRESETS } from '@/lib/effect-presets';
 import type {
   BrandFavoriteAsset,
   ResolvedFavoriteAudio,
   UserBrandKit,
 } from '@/lib/brands-db';
 import type { PlannedJobRecord } from '@/lib/planning-db';
+
+export interface ScalableBlockConfig {
+  blockSizeSec: number;
+  sceneSizeSec?: number;
+  scenesPerBlock: number;
+  estimatedDurationSec: number;
+  estimatedBlocks: number;
+  checkpointAfterBlocks: boolean;
+}
 
 export interface LocalPromptParams {
   jobId: string;
@@ -21,6 +31,11 @@ export interface LocalPromptParams {
   manifestAssets: JobManifestAsset[];
   favoriteAssets?: BrandFavoriteAsset[];
   favoriteAudios?: ResolvedFavoriteAudio[];
+  availableBrandAssets?: JobManifestAsset[];
+  mediaRoutes?: Record<string, Array<{ name: string; localPath: string; storageUrl: string }>>;
+  scalableConfig?: ScalableBlockConfig;
+  brandPreferences?: Record<string, unknown> | null;
+  stylePackDoc?: Record<string, unknown> | null;
   preflight?: {
     required_cli?: string[];
     required_npm?: string[];
@@ -57,8 +72,22 @@ export function buildRuntimeBriefingFromPlan(
                 : Array.isArray(rawCuts)
                 ? '\nPlanos (~1.0s):\n' + rawCuts.map((c) => `   • [${c.t}s] ${c.shot}`).join('\n')
                 : '';
-            return `[Bloco ${idx + 1} — ${b.act || b.id || 'Cena'} (${b.duration_hint_sec || 6}s)]
-Narração (PT-BR): ${b.spoken || ''}${cutsStr}`;
+            const archStr = b.visual_archetype ? ` | Layout: ${b.visual_archetype}` : '';
+            const extraParts: string[] = [];
+            if (b.headline) extraParts.push(`Headline: "${b.headline}"`);
+            if (Array.isArray(b.checklist_items) && b.checklist_items.length > 0) {
+              extraParts.push(`Checklist: [${b.checklist_items.join(' | ')}]`);
+            }
+            if (b.metric_value) {
+              extraParts.push(`Métrica: ${b.metric_value} (${b.metric_caption || ''})`);
+            }
+            if (b.compare_before || b.compare_after) {
+              extraParts.push(`Comparação: "${b.compare_before || ''}" vs "${b.compare_after || ''}"`);
+            }
+            if (b.sticker_path) extraParts.push(`Figurinha PNG: ${b.sticker_path}`);
+            const extraStr = extraParts.length > 0 ? `\nElementos: ${extraParts.join(' | ')}` : '';
+            return `[Bloco ${idx + 1} — ${b.act || b.id || 'Cena'} (${b.duration_hint_sec || 6}s)${archStr}]
+Narração (PT-BR): ${b.spoken || ''}${extraStr}${cutsStr}`;
           })
           .join('\n\n')
       : plan.idea;
@@ -130,6 +159,10 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
     pop: 'Disparar na entrada elástica (spring pop) de badge, pill ou card flutuante.',
   };
 
+  const effectsCatalogLines = STUDIO_EFFECT_PRESETS.map(
+    (e) => `- \`${e.id}\` (${e.category}): ${e.summary}`
+  ).join('\n');
+
   const favAudios = params.favoriteAudios || [];
   const favAudioLines =
     favAudios.length > 0
@@ -159,13 +192,58 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       }\n`
     : '';
 
+  const scalable = params.scalableConfig || {
+    blockSizeSec: 10,
+    scenesPerBlock: 10,
+    estimatedDurationSec: Number(params.plan?.production_config?.duration_sec || 60),
+    estimatedBlocks: Math.max(
+      1,
+      Math.ceil(Number(params.plan?.production_config?.duration_sec || 60) / 10)
+    ),
+    checkpointAfterBlocks: params.executionMode === 'manual',
+  };
+
   const approveUrl = `${baseUrl}/api/studio/jobs/${params.jobId}/approve?uid=${encodeURIComponent(params.uid)}&brandId=${encodeURIComponent(params.brandId)}&token=${encodeURIComponent(params.jobToken)}`;
   const manualBlock =
     params.executionMode === 'manual'
-      ? `\n## [MODO MANUAL ATIVO — WORKFLOW DE 10 ETAPAS COM 3 CHECKPOINTS]\nVocê DEVE pausar nos Checkpoints 1, 2 e 3 usando \`status: "awaiting_approval"\` e aguardar \`node scripts/wait_for_approval.js ${params.jobId} ${params.jobToken}\` (ou \`GET ${approveUrl}\`) antes de prosseguir:\n- **Etapa 3 (Checkpoint 1 — \`script_approval\`)**: Envie apenas o **roteiro narrativo remodelado** (AINDA SEM LEGENDAS). Se \`decision === "changes_requested"\`, volte à Etapa 2 e regenere o roteiro com o \`feedback\`; se \`approved\`, aplique \`editedContent\` e só então gere as legendas semânticas.\n- **Etapa 6 (Checkpoint 2 — \`media_approval\`)**: Envie a lista das **>=3 imagens geradas por IA** (Etapa 4) + **referências públicas** (Etapa 5). Se \`changes_requested\`, volte à Etapa 5 (nova busca pública/regeneração); se \`approved\`, avance para a Etapa 7.\n- **Etapa 8 (Checkpoint 3 — \`sound_approval\`)**: Exiba a trilha sonora + todos os SFX selecionados na Etapa 7. Se \`changes_requested\`, volte à Etapa 7; se \`approved\`, avance para a Etapa 9.\n`
-      : `\n## [MODO DE EXECUÇÃO: TURBO]\nExecute todas as 10 etapas em sequência automática sem pausar nos checkpoints.\n`;
+      ? `\n## [MODO MANUAL ATIVO — WORKFLOW ESCALÁVEL COM CHECKPOINTS]\nVocê DEVE pausar nos Checkpoints usando \`status: "awaiting_approval"\` e aguardar \`node scripts/wait_for_approval.js ${params.jobId} ${params.jobToken}\` (ou \`GET ${approveUrl}\`) antes de prosseguir:\n- **Checkpoint 1 — \`script_approval\`**: Envie o **roteiro + mapa de blocos de 10s** gerado após o TTS. Se \`changes_requested\`, ajuste o roteiro e re-particione.\n- **Checkpoint 2 — \`blocks_approval\` (Final da Fase Escalável)**: Após concluir o loop dos **\`N\` blocos de 10s** (semântica, mídias IA, figurinhas, referências públicas e código 2D/3D), envie via \`telemetry.sendBlocksApprovalCheckpoint({ totalBlocks, blocksSummaryMarkdown })\` o resumo **bloco por bloco (1..N)** para o usuário aprovar cada bloco antes do render.\n- **Checkpoint 3 — \`sound_approval\`**: Exiba a trilha sonora + mapa de SFX 1:1 antes do render final.\n`
+      : `\n## [MODO DE EXECUÇÃO: TURBO]\nExecute a Fase Global Inicial, todo o Loop Escalável (Blocos \`1..N\`) e a Fase Global Final em sequência automática sem pausar nos checkpoints.\n`;
 
-  return `# VIDEO TURBO — EXECUÇÃO LOCAL (JOB ${params.jobId})
+  const scalableBlockSection = `
+## [CONFIGURAÇÃO ESCALÁVEL POR BLOCOS DE 10s (1 CENA = 1s | 1 BLOCO = 10 CENAS)]
+- \`blockSizeSec\`: **${scalable.blockSizeSec}s** (\`${scalable.scenesPerBlock}\` micro-cenas de \`1.0s\` por bloco)
+- Duração estimada: \`${scalable.estimatedDurationSec}s\` (~**${scalable.estimatedBlocks} bloco(s)**; após o TTS, o total real é \`N = Math.ceil(totalSec / ${scalable.blockSizeSec})\`)
+- \`checkpointAfterBlocks\`: \`${scalable.checkpointAfterBlocks}\`
+`;
+
+  const resolvedIdea =
+    params.plan?.idea ||
+    params.briefing ||
+    params.title;
+
+  const routesEntries = Object.entries(params.mediaRoutes || {});
+  const mediaRoutesLines =
+    routesEntries.length > 0
+      ? routesEntries
+          .map(
+            ([cat, items]) =>
+              `- **\`${cat}\`** (${items.length} arquivos): ${items
+                .slice(0, 6)
+                .map((i) => `\`${i.name}\``)
+                .join(', ')}${items.length > 6 ? `, +${items.length - 6} mais` : ''}`
+          )
+          .join('\n')
+      : `- Consulte o endpoint abaixo para listar todas as categorias disponíveis.`;
+
+  const logoLine =
+    params.manifestAssets && params.manifestAssets.length > 0
+      ? `- **Logomarca (Único download obrigatório inicial)**: \`${params.manifestAssets[0].name}\` → \`${params.manifestAssets[0].localPath}\`\n  URL: ${params.manifestAssets[0].storageUrl}`
+      : `- **Logomarca**: busque em \`category=logo\` via endpoint de rotas abaixo se necessária.`;
+
+  const mediaRoutesEndpoint = `${baseUrl}/api/studio/media-routes?uid=${encodeURIComponent(params.uid)}&brandId=${encodeURIComponent(params.brandId)}`;
+  const sceneSize = scalable.sceneSizeSec || scalable.blockSizeSec || 5;
+
+  return `# VIDEO TURBO v3.0 — EXECUÇÃO LOCAL ESCALÁVEL (JOB ${params.jobId})
 
 ## [JOB_TRACKING]
 - JOB_ID: ${params.jobId}
@@ -176,76 +254,61 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
 - LOG_ENDPOINT: ${telemetryUrl}
 - JOB_TOKEN: ${params.jobToken}
 
-> **PASSO 0 — NOTIFICAÇÃO INICIAL OBRIGATÓRIA**: Assim que ler este prompt, dispare imediatamente o comando abaixo para avisar a plataforma que o trabalho saiu da Fase Zero e começou:
+> **PASSO 0 — TELEMETRIA INICIAL OBRIGATÓRIA (COM \`modelUsed\`)**: Assim que ler este prompt, dispare o POST abaixo informando o nome real do modelo que está executando (\`modelUsed\`):
 \`\`\`powershell
-curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"downloading_assets\\",\\"progress\\":5,\\"step\\":\\"Trabalho iniciado pela IA local\\",\\"level\\":\\"INFO\\",\\"message\\":\\"Agente local conectado e iniciando execução\\"}"
+curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"script_generation\\",\\"progress\\":5,\\"step\\":\\"Fase 1: Motor conectado\\",\\"modelUsed\\":\\"<SEU_MODELO_ATUAL>\\",\\"level\\":\\"INFO\\",\\"message\\":\\"Agente local conectado e iniciando Fase 1\\"}"
 \`\`\`
 
-> **Regra de Telemetria Contínua**: A cada etapa (\`downloading_assets\`, \`tts_audio\`, \`compiling\`, \`rendering\`, \`qa_check\`, \`done\`, \`failed\`), envie um POST JSON para \`LOG_ENDPOINT\` com \`jobToken\`:
-\`\`\`powershell
-curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"rendering\\",\\"progress\\":50,\\"step\\":\\"Renderizando frames\\",\\"level\\":\\"CMD\\",\\"command\\":\\"npx hyperframes render\\"}"
-\`\`\`
-
-${preflightBlock}${manualBlock}
-## [ASSETS FAVORITOS GLOBAIS & DESCRIÇÕES DE USO]
-> **Regra Estrita de Mídias**:
-> - **Mídias Privadas/Exclusivas da Marca** (\`users/{uid}/brands/${params.brandId}/assets\`): **TODAS** são enviadas no \`[MANIFEST]\` abaixo para a IA decidir qual usar em cada cena.
-> - **Mídias Globais/Públicas** (\`assets/...\` / \`global_audio_assets\`): **SOMENTE** as marcadas como **favoritas** entram neste prompt. Nunca utilize URLs de assets globais não favoritados.
-${favLines}
-
-## [FAVORITE_AUDIO_MANIFEST — SFX & BGM OBRIGATÓRIOS]
-Baixe e sincronize os áudios favoritos da marca (\`favoriteAudioIds\`) para \`c:\\Users\\Vaio\\Desktop\\Motions\` antes de mixar (SFX audível em \`0.32–0.45\`, BGM contínua em \`0.16\`):
-${favAudioLines}
-
-## [MANIFEST / ASSETS NECESSÁRIOS]
-Baixe apenas os arquivos abaixo sob demanda para \`c:\\Users\\Vaio\\Desktop\\Motions\` antes de compilar:
-${assetLines}
-
-## [BRIEFING DO VÍDEO]
+${preflightBlock}${scalableBlockSection}${manualBlock}
+## [IDEIA & OBJETIVO DO VÍDEO (SEM ROTEIRO PRONTO)]
 - **Título**: ${params.title}
-- **Descrição / Roteiro**:
-${resolvedBriefing}
+- **Ideia / Briefing**: ${resolvedIdea}
+- **Marca**: ${params.brand?.name || params.brandId} (Pronúncia TTS: ${params.brand?.ttsPronunciation || params.brand?.name || params.brandId})
+- **Estilo Base**: \`styles/${params.styleId}\`
+> **REGRA**: O roteiro e a divisão por cena **NÃO** vêm prontos aqui — você deve criar o roteiro natural e particionar dinamicamente em cenas de **${sceneSize}s** após gerar o áudio base.
 
-## [DIRETRIZES UNIVERSAIS DO MOTOR — MICRO-CENAS 1.0s & KARAOKE NA PALETA DA MARCA]
-- **Paleta Dinâmica da Marca (\`brands/${params.brandId}/palette.json\`)**: Leia dinamicamente as cores da marca (\`primary\`, \`accent\`, \`highlight\`, \`surfaces\`) sem hardcodar valores de outra marca.
-- **Regra Universal \`dynamic_1s_microcuts\` ("1 Segundo = 1 Acontecimento" — ZERO SLIDESHOW DE FOTOS)**:
-  - **Proibido fazer slideshow estático trocando fotos em tela cheia a cada 1s!**
-  - Use **Cena Base + Camadas Animadas** aplicando obrigatoriamente o Style Pack \`styles/${params.styleId}\` e presets de movimento: mantenha o cenário base por \`3.0s–4.0s\` com movimento de câmera contínuo (\`ken burns\` / \`parallax\`) enquanto **a cada \`1.0s\` entram novos elementos animados em camadas** (cards UI, badges, tipografia cinética, contadores, recortes, light sweeps) + **1 SFX favorito sincronizado** (\`0.32–0.45\`).
-- **Acentos & UTF-8 Impecáveis**: Use \`<meta charset="UTF-8" />\` e fontes com suporte completo a acentuação PT-BR (\`á, é, í, ó, ú, ã, õ, ç\`) em todo HTML/SVG/ASS — **proibido deformar palavras com acento**.
-- **Narração em Velocidade Natural**: Use \`rate: "+0%"\` ou \`"+2%"\` (nunca acelerada/corrida).
-- **Legenda Animada Interativa (\`word_focus_karaoke\`)**:
-  - Extraia \`words[]\` com timestamps do \`node-edge-tts\` (\`saveSubtitles: true\`) e renderize legenda palavra por palavra (\`is-active\` com destaque de cor + escala) usando dinamicamente as cores de \`brand.palette\`.
-- **Autonomia Criativa + Telemetria Rica**:
-  1. **Remodele a Narrativa** (\`humanizer-copy\` / \`video-script-architect\`) em micro-blocos com marcações explícitas de \`visual_intent\`, \`motion_fx\`, \`transition\` e \`sfxRole\`.
-  2. **Sound Design**: 1 BGM favorita contínua (\`volume ~0.16\`, sidechain ducking) + **1 SFX favorito por micro-cena de 1s** (\`volume 0.32–0.45\`), normalizado a \`-14 LUFS\`.
-  3. **Telemetria Rica**: Em cada imagem IA (\`1/3\`, \`2/3\`, \`3/3\`) envie \`details: { type: "ai_image_input", index, total, prompt, visualIntent, localPath }\`; em cada URL pública avaliada envie \`details: { type: "public_media_url", query, url, accepted, reason, localPath }\`.
+## [MAPA DE ROTAS DE MÍDIA & ÁUDIOS (ZERO DOWNLOAD EM MASSA)]
+${logoLine}
 
-## [REGRAS ESTRITAS DE CONTEXTUALIZAÇÃO DE MÍDIA (ETAPAS 4 E 5)]
-- **Etapa 4 (\`image-generator\`)**: Cada imagem gerada deve ilustrar **literalmente** o \`visual_intent\` da micro-cena no universo real do negócio/marca, mantendo a paleta da marca na direção de arte/iluminação — **proibido gerar imagens 3D sci-fi/abstratas desconexas**.
-- **Etapa 5 (\`archive-org-visual-db\`)**: Só aceite mídias públicas modernas e 100% aderentes ao contexto comercial. **Proibido usar clipes vintage/aleatórios fora de contexto**; descarte e complete com fotos reais da marca ou \`image-generator\` contextual.
-- **Checkpoint 2 (\`media_approval\`)**: No Modo Manual, exiba obrigatoriamente a tabela \`[Micro-cena / Segundo | Fala | Mídia Escolhida | Justificativa de Contexto]\`.
+> **NÃO baixe toda a biblioteca no início.** Use o mapa de categorias abaixo e, na Fase 2 (dentro de cada cena de ${sceneSize}s), consulte a API sob demanda filtrando por \`&category=<categoria>\` ou \`&file=<nome>\` para obter a URL de download **somente** do arquivo que você realmente for usar:
+- **Endpoint de Rotas**: \`GET ${mediaRoutesEndpoint}&category=<categoria>&file=<nome>\`
+${mediaRoutesLines}
 
-## [PIPELINE DE EXECUÇÃO LOCAL — 10 ETAPAS]
-1. **Etapa 1 — Início & Fila**: Reporte \`downloading_assets\` (5%) e baixe os ativos do \`[MANIFEST]\` + \`[FAVORITE_AUDIO_MANIFEST]\`.
-2. **Etapa 2 — Geração de Roteiro (1s Micro-cuts)**: Reporte \`script_generation\` (15%) e remodele a copy narrativa com \`micro_scenes_1s[]\` (ainda sem gerar legendas).
-3. **Etapa 3 — Checkpoint 1 (Roteiro)**: No Modo Manual, reporte \`awaiting_approval\` (\`script_approval\`). Se rejeitado, volte à Etapa 2. Após aprovado, gere as legendas word-focus karaoke.
-4. **Etapa 4 — Geração de Mídias com IA**: Reporte \`ai_media_generation\` (30%) e gere **pelo menos 3 imagens contextuais inéditas** registrando \`details.type = "ai_image_input"\` com o prompt exato de cada uma.
-5. **Etapa 5 — Busca de Referências Públicas**: Reporte \`public_media_search\` (40%) e busque B-rolls modernos/aderentes registrando cada URL avaliada em \`details.type = "public_media_url"\` (\`accepted\`, \`reason\`).
-6. **Etapa 6 — Checkpoint 2 (Mídias)**: No Modo Manual, reporte \`awaiting_approval\` (\`media_approval\`) exibindo a tabela \`[Micro-cena / Segundo | Fala | Mídia Escolhida | Justificativa de Contexto]\`.
-7. **Etapa 7 — Buscador de Sons & Trilhas**: Reporte \`sound_search\` (55%) e sincronize os \`favoriteAudioIds\` da marca (\`scripts/sync_favorite_audio.js\` + \`details.type = "favorite_audio_sync"\`).
-8. **Etapa 8 — Checkpoint 3 (Sons & Efeitos)**: No Modo Manual, reporte \`awaiting_approval\` (\`sound_approval\`) exibindo a trilha BGM e o mapa de SFX por micro-cena de \`1.0s\`.
-9. **Etapa 9 — Síntese, Compilação & Render**: Reporte \`tts_audio\` (65%) → \`compiling\` (75%) → \`rendering\` (85%) → \`qa_check\` (95%), compile com \`scripts/microscene_audio_builder.js\` + \`scripts/compile_microscene_video.js\` em \`1080x1920\` com micro-cenas de \`1.0s\` e legenda karaoke na paleta da marca, gere \`thumbnail.jpg\` + contact sheet.
-10. **Etapa 10 — Entrega Pronta**: Suba MP4 + \`thumbnail.jpg\` (Signed URLs), envie \`done\` (100%) e consulte o próximo da fila.
+## [BOAS PRÁTICAS DE EDIÇÃO PRO — PADRÃO SHORT-FORM]
+- **Gancho & Frame 0**: Comece com a melhor frase (\`Hook = best line\`) e garanta **Cover Frame nítido já em \`0.0s\`** (nunca frame 0 preto ou transparente).
+- **Áudio & Ritmo**: Remova silêncios mortos/respirações longas, aplique **J-cut** (\`0.1s\` de antecipação de áudio nas transições), **ducking** de trilha e masterização em **\`-14 LUFS\`** com glossário de pronúncia da marca.
+- **Legendas & Safe Zones**: **2–3 palavras por card** (máx. 4) com palavra-chave em destaque na cor da marca, **margens laterais >= 90px**, metade superior livre e **nunca cobrir rostos**; confira grafia exata dos nomes da marca.
+- **Motion & VFX**: Use **spring easing em pops**, **micro-zoom em cada clique/toque de UI**, **um único color grade coerente** por vídeo, objetos 3D/2D (Three.js / HTML+GSAP / HyperFrames) e recortes limpos (\`make_transparent_sticker.js\` / \`rembg\`).
+- **QA Inteligente**: **Renderize stills primeiro** (prévia de quadros-chave) para validar enquadramento antes do render completo de todos os frames.
+
+## [PIPELINE ESCALÁVEL v3.0 — 3 FASES (1 CENA = ${sceneSize}s)]
+### FASE 1 — Global Inicial (1x por vídeo)
+1. **Materializar Marca**: Se \`brands/${params.brandId}/brand.json\` ou \`palette.json\` não existirem localmente, grave-os a partir de \`job.brandKit\`.
+2. **Criar Roteiro + Narração Base (TTS + Timestamps)**: Crie o roteiro natural em PT-BR e gere a narração completa (\`node-edge-tts\`, \`saveSubtitles: true\`, \`rate: "+0%"\`) para obter \`narration_timeline.json\` com os timestamps exatos de cada palavra.
+3. **Dividir em Fila de Cenas de ${sceneSize}s**: Execute \`node scripts/partition_video_scenes.js <projectDir> ${sceneSize}\` para gerar \`scenes_queue.json\` (\`N = Math.ceil(totalSec / ${sceneSize})\` cenas) e \`scenes_state.json\`.
+4. **Checkpoint 1 (\`script_approval\`)**: No Modo Manual, envie roteiro + lista das \`N\` cenas para aprovação.
+
+### FASE 2 — Loop Escalável: Fila de Cenas (\`Cena k = 1 .. N\`, ${sceneSize}s cada)
+Para cada cena \`k\` em \`scenes_queue.json\` (pulando as já \`done\` em \`scenes_state.json\`):
+5. **Análise Semântica da Cena \`k/N\`**: Leia os ${sceneSize}s de fala e defina o que aparece, o que se move o tempo todo na tela e quais SFX locais (\`click\`, \`notification\`, \`money\`, etc.) disparam em cada instante.
+6. **Coleta Seletiva de Mídias (1–2 mídias por cena, SEM gerar imagem IA por padrão)**: Escolha do **Mapa de Rotas** da marca e/ou busque referências públicas (Archive.org / fontes públicas) para B-rolls e recortes em movimento.
+7. **Código 2D/3D + Elemento Animado (Arquétipo em Tempo de Execução) da Cena \`k/N\`**:
+   - Consulte efeitos já salvos em \`GET ${baseUrl}/api/studio/effects\` ou **gere automaticamente em tempo de execução** um novo elemento animado sob medida para a fala da cena usando \`visual_archetype: "custom_html_block"\` com \`custom_html\`, \`custom_css\` e \`custom_gsap\` (parâmetros disponíveis em \`custom_gsap\`: \`tl, el, t0, dur, palette, gsap\`).
+   - Sempre que criar um efeito animado reutilizável inédito, salve-o automaticamente no catálogo global via \`POST ${baseUrl}/api/studio/effects\` (\`source: "runtime_ai"\`) com tokens agnósticos da marca para enriquecer os próximos vídeos!
+8. **Render do Chunk \`chunks/scene_00k.mp4\`**: Renderize o chunk de ${sceneSize}s com HyperFrames, atualize \`scenes_state.json\` e reporte \`telemetry.logBlockProgress({ blockIndex: k, totalBlocks: N, blockStatus: "done", ... })\`.
+9. **Checkpoint 2 (\`blocks_approval\`)**: No Modo Manual, ao concluir as \`N\` cenas, envie \`telemetry.sendBlocksApprovalCheckpoint\` para aprovação antes do encaixe final.
+
+### FASE 3 — Global Final (Encaixe, Thumbnail & Entrega)
+10. **Encaixe Final + Trilha Principal + Transições**: Execute \`node scripts/concat_rendered_scenes.js <projectDir>\` para unir \`scene_001.mp4 .. scene_00N.mp4\`, aplicar a trilha principal por baixo e os SFX de transição nas emendas de ${sceneSize}s (\`-14 LUFS\`).
+11. **Thumbnail (IA com Fallback em Código)**: Tente gerar \`thumbnail.jpg\` com IA; se falhar, execute \`node scripts/generate_code_thumbnail.js <projectDir> "${params.title}" "${params.brand?.name || params.brandId}"\`.
+12. **Entrega Final Obrigatória**: Suba \`output.mp4\` + \`thumbnail.jpg\` (Signed URLs) e envie \`status: "done"\` (100%) com \`modelUsed\`, \`tokensUsed\`, \`inputTokens\`, \`outputTokens\`, \`durationMs\` e \`details: { type: "video_delivered", videoId: "${params.jobId}", outputUrl, thumbnailUrl }\`.
 
 ## [PASSO FINAL — VERIFICAR PRÓXIMO DA FILA]
-Imediatamente após finalizar este vídeo (\`status: "done"\`), consulte a fila para ver se há outro trabalho aguardando e execute o \`promptText\` retornado automaticamente em sequência:
 \`\`\`powershell
 curl.exe -s "${baseUrl}/api/studio/jobs/next?uid=${params.uid}&brandId=${params.brandId}&token=${params.jobToken}"
 \`\`\`
-Se \`hasNext\` for \`true\`, execute o próximo trabalho usando o \`job.promptText\` retornado (disparando o PASSO 0 dele primeiro). Se \`hasNext\` for \`false\`, encerre o lote.
-`;
+Se \`hasNext\` for \`true\`, execute o próximo trabalho usando o \`job.promptText\` retornado.`;
 }
-
 export interface SecureDispatchJsonParams {
   uid: string;
   brandId: string;
@@ -283,4 +346,202 @@ export function buildSecureDispatchJson(params: SecureDispatchJsonParams): strin
   };
 
   return JSON.stringify(payload, null, 2);
+}
+
+export interface PlanningAgentPromptParams {
+  uid: string;
+  brand: UserBrandKit;
+  count: number;
+  durationSec: number;
+  sceneDurationSec?: number;
+  campaignTopic?: string;
+  appUrl?: string;
+}
+
+export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): string {
+  const sceneDur = Math.min(10, Math.max(1, Number(params.sceneDurationSec || 5)));
+  const baseUrl =
+    params.appUrl ||
+    (typeof window !== 'undefined' ? window.location.origin : null) ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    'http://localhost:3000';
+
+  const endpointUrl = `${baseUrl}/api/studio/plans`;
+  const presetsList = STUDIO_EFFECT_PRESETS.map((p) => `"${p.id}"`).join(', ');
+  const paletteVals = params.brand.palette
+    ? Object.values(params.brand.palette).filter(Boolean)
+    : params.brand.accentColor
+      ? [params.brand.accentColor]
+      : ['#1C75BC', '#3B82F6', '#38BDF8'];
+
+  const sampleJson = JSON.stringify(
+    {
+      uid: params.uid,
+      brandId: params.brand.id,
+      plans: [
+        {
+          schema_version: '2.2.0',
+          brandId: params.brand.id,
+          styleId: 'spatial-3d-editorial-ui',
+          title: 'Título curto e forte do vídeo',
+          idea: 'Resumo limpo da ideia e ângulo do vídeo em texto puro (sem markdown gigante e sem roteiro por segundo).',
+          priority: 'high',
+          status: 'ready',
+          scheduledFor: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+          outputFilename: `2026-12-16_IG_REELS_GROWTH_TemaExemplo_v01.mp4`,
+          strategy: {
+            pillar: 'growth_ia',
+            persona: 'Revendedor Iniciante',
+            funnel_stage: 'Topo',
+          },
+          production_config: {
+            duration_sec: params.durationSec,
+            scene_duration_sec: sceneDur,
+            aspect_ratio: '9:16',
+            resolution: '1080x1920',
+            fps: 30,
+            pace: 'dynamic_1s_microcuts',
+            palette_lock: paletteVals,
+            narration: {
+              voice: params.brand.defaultVoice || 'pt-BR-ThalitaMultilingualNeural',
+              rate: '+0%',
+            },
+            audio: {
+              bgm_track_id: 'favorites_bgm',
+              sfx_profile: 'favorites_1s_sync',
+              lufs: -14,
+            },
+          },
+          vault_refs: {
+            presets: ['glass-widgets', 'todo', 'split-headline', 'orbit'],
+          },
+          manifestAssets: [],
+          beats: [
+            {
+              id: 'beat_1',
+              act: 'Gancho',
+              headline: 'TÍTULO CURTO (MÁX 5 PALAVRAS)',
+              spoken: 'Fala natural de abertura do vídeo.',
+              caption: 'Legenda curta de apoio',
+              visual_archetype: 'hook_punch',
+              duration_hint_sec: sceneDur,
+            },
+            {
+              id: 'beat_2',
+              act: 'Prova Visual',
+              headline: 'PASSO A PASSO',
+              spoken: 'Explicação objetiva do benefício principal.',
+              visual_archetype: 'progressive_checklist',
+              items: ['Item curto 1', 'Item curto 2', 'Item curto 3'],
+              duration_hint_sec: sceneDur,
+            },
+          ],
+        },
+      ],
+    },
+    null,
+    2
+  );
+
+  return `# VIDEO TURBO — GERADOR DE PLANEJAMENTO VIA AGENTE LOCAL
+
+## [CONTEXTO DA MARCA]
+- **UID**: \`${params.uid}\`
+- **BRAND_ID**: \`${params.brand.id}\`
+- **Marca**: ${params.brand.name} (${params.brand.segment || 'Geral'})
+- **Tagline / Proposta**: ${params.brand.tagline || 'N/A'}
+- **Pronúncia TTS**: ${params.brand.ttsPronunciation || params.brand.name}
+- **CTA Padrão**: ${params.brand.communication?.defaultCta || 'Definir CTA direto'}
+- **Paleta Oficial**: ${paletteVals.join(', ')}
+
+## [MISSÃO]
+Crie **${params.count} planejamento(s) inédito(s)** de vídeo com duração-alvo de **${params.durationSec}s** e **velocidade de cena de ${sceneDur}s** (~**${Math.max(1, Math.ceil(params.durationSec / sceneDur))} cenas de ${sceneDur}s** cada)${params.campaignTopic ? ` focados na ideia:\n> **${params.campaignTopic}**` : ' propondo ângulos estratégicos originais para a marca'}.
+
+### Regras Obrigatórias de Qualidade & Variedade
+1. **Nunca repita \`styleId\` nem a mesma sequência de layouts entre os planos**: alterne entre \`"spatial-3d-editorial-ui"\`, \`"editorial-kinetic-cream-noir"\`, \`"industrial-kinetic-collage"\` e \`"kinetic-grid-editorial-explainer"\`.
+2. **Campo \`idea\` sempre em texto limpo**: descreva o conceito/objetivo em 2–4 frases naturais (nunca coloque JSON nem markdown quebrado em \`idea\`).
+3. **Sub-estilos / Arquétipos variados em \`beats[]\`**: varie entre os 17 arquétipos suportados (\`hook_punch\`, \`progressive_checklist\`, \`growth_chart_confetti\`, \`sticker_cutout_hero\`, \`spatial_3d_device\`, \`metric_ring_burst\`, \`comparison_split\`, \`live_notification_stack\`, \`chat_bubble_dialogue\`, \`map_route_pin\`, \`search_bar_typing\`, \`bento_grid_reveal\`, \`phone_fan_carousel\`, \`orbit_ecosystem\`, \`timeline_roadmap\`, \`countdown_urgency\`, \`custom_html_block\`).
+4. **Valores exatos compatíveis com o editor \`/create\`**:
+   - \`strategy.pillar\`: \`"fintech_open_wallet"\` | \`"logistica"\` | \`"growth_ia"\` | \`"educacao_merito"\`
+   - \`strategy.persona\`: \`"Revendedor Iniciante"\` | \`"Revendedor Profissional"\` | \`"Lojista"\`
+   - \`strategy.funnel_stage\`: \`"Topo"\` | \`"Meio"\` | \`"Fundo"\`
+   - \`vault_refs.presets\`: escolha 3 a 5 IDs exatos desta lista: ${presetsList}
+
+## [GUIA DETALHADO DO JSON DE ENVIO — COMO PREENCHER CADA ATRIBUTO]
+Para que o editor \`/create\` e o Motor Local v3.0 interpretem 100% dos seus planejamentos sem erro, siga este contrato campo a campo:
+- **\`uid\` e \`brandId\`** *(obrigatórios na raiz)*: devem ser exatamente \`"${params.uid}"\` e \`"${params.brand.id}"\`.
+- **\`plans[]\`** *(array com exatamente ${params.count} objeto(s))*: cada item representa um vídeo completo.
+  - **\`title\`**: título curto e magnético (máx. 65 caracteres).
+  - **\`idea\`**: resumo claro da ideia/ângulo do vídeo em texto puro (sem markdown e sem dividir por segundos aqui).
+  - **\`styleId\`**: um dos 4 Style Packs oficiais (variando de um plano para o outro).
+  - **\`priority\`**: \`"high"\` | \`"normal"\` | \`"low"\` e **\`status\`**: \`"ready"\`.
+  - **\`scheduledFor\`**: data/hora ISO (\`YYYY-MM-DDTHH:mm\`) sugerida para publicação.
+  - **\`outputFilename\`**: nome padronizado \`YYYY-MM-DD_IG_REELS_PILAR_TemaCurto_v01.mp4\`.
+  - **\`production_config\`**: \`duration_sec\` (${params.durationSec}), \`scene_duration_sec\` (${sceneDur}, entre 1 e 10s), \`aspect_ratio\` (\`"9:16"\`), \`resolution\` (\`"1080x1920"\`), \`fps\` (\`30\`), \`pace\` (\`"dynamic_1s_microcuts"\`), \`palette_lock\` (array de hex da marca), \`narration\` (\`voice\` e \`rate: "+0%"\`), \`audio\` (\`bgm_track_id\`, \`sfx_profile\`, \`lufs: -14\`).
+  - **\`vault_refs.presets\`**: array com 3 a 5 IDs válidos (sem barra \`/\`, ex.: \`["glass-widgets", "todo", "orbit"]\`).
+  - **\`beats[]\`** *(estrutura de cenas de ~5s para o editor \`/create\`)*:
+    - Todo beat precisa de: \`id\`, \`act\`, \`headline\` (máx. 5 palavras), \`spoken\` (fala natural em PT-BR), \`visual_archetype\` (1 dos 17) e \`duration_hint_sec\` (\`5\`).
+    - Se \`visual_archetype\` for \`progressive_checklist\`, \`live_notification_stack\`, \`chat_bubble_dialogue\`, \`search_bar_typing\`, \`bento_grid_reveal\`, \`phone_fan_carousel\`, \`orbit_ecosystem\` ou \`timeline_roadmap\` → preencha **\`items: ["...", "...", "..."]\`** (2 a 4 itens curtos de 2–4 palavras).
+    - Se for \`growth_chart_confetti\`, \`metric_ring_burst\` ou \`countdown_urgency\` → preencha **\`metric_value\`** (ex.: \`"+340%"\`, \`"R$ 4.850"\`) e **\`metric_caption\`** (2–4 palavras).
+    - Se for \`comparison_split\` ou \`map_route_pin\` → preencha **\`compare_before\`** e **\`compare_after\`**.
+    - Se for \`sticker_cutout_hero\` → opcionalmente indique \`sticker_path\` ou deixe vazio para o motor gerar em runtime.
+
+## [ENDPOINT DE SALVAMENTO AUTOMÁTICO]
+Envie o JSON final diretamente via POST para salvar automaticamente no Firestore (os planos aparecerão instantaneamente em \`/planning\` e prontos para edição em \`/create\`):
+- **URL**: \`POST ${endpointUrl}\`
+- **Resposta esperada**: \`{ "ok": true, "uid": "...", "brandId": "...", "savedCount": ${params.count}, "planIds": [...] }\`
+
+\`\`\`powershell
+$payload = @'
+${sampleJson}
+'@
+Invoke-RestMethod -Uri "${endpointUrl}" -Method Post -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($payload))
+\`\`\`
+
+> Após receber \`"ok": true\`, confirme ao usuário os títulos e os \`planIds\` salvos.`;
+}
+
+export interface EffectExtractorPromptParams {
+  referenceUrl: string;
+  notes?: string;
+  appUrl?: string;
+}
+
+export function buildEffectExtractorPrompt(params: EffectExtractorPromptParams): string {
+  const baseUrl =
+    params.appUrl ||
+    (typeof window !== 'undefined' ? window.location.origin : null) ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    'http://localhost:3000';
+
+  const effectsUrl = `${baseUrl}/api/studio/effects`;
+
+  return `/design-system-extractor
+
+# VIDEO TURBO — EXTRATOR DE EFEITOS VISUAIS ATÔMICOS
+
+## [VÍDEO DE REFERÊNCIA]
+- **Fonte / URL**: ${params.referenceUrl}
+${params.notes ? `- **Observações**: ${params.notes}` : ''}
+
+## [MISSÃO]
+NÃO extraia este vídeo como um "modelo fechado". Em vez disso:
+1. Baixe o vídeo e gere contact sheets quadro a quadro com \`ffmpeg\`.
+2. Identifique **cada efeito visual / elemento animado individual** presente no vídeo (entradas de cards, transições, gráficos, rotoscopias, movimentos de câmera, tipografia cinética).
+3. Para cada efeito detectado, faça a engenharia reversa criando um módulo **100% agnóstico de marca** no **Schema Enriquecido v2.0** contendo TODOS os blocos de direção de arte:
+   - **Identidade**: \`id\` (slug), \`name\`, \`category\`, \`subcategory\`, \`description\`, \`whenToUse\`, \`durationSec\`, \`energyLevel\` (\`"low" | "medium" | "high"\`), \`supportsMedia\`, \`tags[]\`.
+   - **\`camera\`**: \`movement\` (\`dolly-in\`, \`orbit\`, \`pan\`, \`zoom-punch\`, \`handheld\`, \`parallax\`), \`perspectivePx\`, \`zoomRange: [1.0, 1.12]\`, \`rotationDeg: { x, y, z }\`, \`easing\`.
+   - **\`lighting\`**: \`style\` (\`gobo-diagonal\`, \`rim-neon\`, \`studio-softbox\`, \`dramatic-noir\`, \`ambient-glow\`), \`direction\`, \`glowToken\`, \`shadowStyle\`, \`specularSweep\`.
+   - **\`environment\`**: \`backdropType\` (\`dark-studio\`, \`cream-editorial\`, \`grid-paper\`, \`glass-depth\`, \`broll-scrim\`), \`polarity\`, \`texture\` (\`grain\`, \`paper\`, \`grid\`, \`none\`), \`ambientFx\` (\`confetti\`, \`bokeh\`, \`particles\`, \`none\`), \`backdropBlurPx\`.
+   - **\`subject\` (Personagem / Objeto / UI)**: \`type\` (\`cutout-transparent\`, \`3d-object\`, \`ui-screen\`, \`character\`, \`typography-only\`), \`behavior\` (\`float-3d\`, \`breakout-frame\`, \`rotoscope-sandwich\`, \`spring-pop\`, \`orbit\`), \`framing\`, \`depthSandwich\`, \`requiresTransparentCutout\`.
+   - **\`motion\`**: \`enterSec\`, \`exitSec\`, \`easing\`, \`transitionIn\`, \`transitionOut\`, \`zLayers: ["L0:backdrop", "L1:lighting", "L2:subject", "L3:overlay"]\`.
+   - **\`audio\`**: \`suggestedSfx\`, \`sfxTriggerOffsetSec\`, \`volumeRange: [0.34, 0.42]\`, \`beatSync\`.
+   - **\`variablesSchema[]\`**: lista de placeholders aceitos (\`{ key, label, type: "text"|"number"|"color"|"image"|"sticker"|"list", required, defaultValue }\`).
+   - **Código**: \`htmlTemplate\`, \`cssTemplate\` e \`gsapTimeline\` (usando \`tl, el, t0, dur, palette, gsap\`).
+   - \`source: "extracted"\` e \`sourceVideoUrl: "${params.referenceUrl}"\`.
+4. Salve todos os efeitos extraídos automaticamente na Biblioteca de Efeitos via \`POST ${effectsUrl}\`:
+\`\`\`powershell
+# Envie { "effects": [ ... ] } em UTF-8 para ${effectsUrl}
+\`\`\`
+Confirme ao final a lista de efeitos cadastrados.`;
 }

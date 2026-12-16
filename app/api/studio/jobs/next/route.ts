@@ -87,7 +87,7 @@ export async function GET(req: NextRequest) {
           tokenAuthorized = true;
         }
 
-        if (data.status !== 'queued') continue;
+        if (data.status !== 'queued' && (!jobIdFilter || doc.id !== jobIdFilter)) continue;
 
         const scheduledMs =
           typeof data.scheduledFor === 'string' && data.scheduledFor
@@ -133,7 +133,8 @@ export async function GET(req: NextRequest) {
         return a.createdAtMs - b.createdAtMs;
       });
 
-      const next = queuedJobs[0];
+      const next =
+        (jobIdFilter && queuedJobs.find((j) => j.id === jobIdFilter)) || queuedJobs[0];
 
       // Geração de prompt em tempo de execução com os favoritos atuais da marca (favoriteAssets + favoriteAudioIds)
       const brandDoc = brandDataMap.get(next.brandId) || {};
@@ -201,14 +202,30 @@ export async function GET(req: NextRequest) {
         required: true,
       }));
 
-      // Todas as mídias privadas da marca (sempre enviadas)
-      const brandAssetsSnap = await adminDb
-        .collection('users')
-        .doc(uid)
-        .collection('brands')
-        .doc(next.brandId)
-        .collection('assets')
-        .get();
+      // Mídias privadas da marca + Preferências + Style Pack (enriquecimento centralizado no endpoint)
+      const [brandAssetsSnap, prefsSnap, styleSnap] = await Promise.all([
+        adminDb
+          .collection('users')
+          .doc(uid)
+          .collection('brands')
+          .doc(next.brandId)
+          .collection('assets')
+          .get(),
+        adminDb
+          .collection('users')
+          .doc(uid)
+          .collection('brands')
+          .doc(next.brandId)
+          .collection('preferences')
+          .doc('default')
+          .get(),
+        next.styleId && next.styleId !== 'automatico'
+          ? adminDb.collection('styles').doc(next.styleId).get()
+          : Promise.resolve(null),
+      ]);
+
+      const brandPreferences = prefsSnap.exists ? prefsSnap.data() || null : null;
+      const stylePackDoc = styleSnap && styleSnap.exists ? styleSnap.data() || null : null;
 
       const privateBrandManifest: JobManifestAsset[] = (
         await Promise.all(
@@ -235,12 +252,63 @@ export async function GET(req: NextRequest) {
       );
       const seenLocal = new Set(jobManifest.map((m) => m.localPath));
       const mergedAssets = [...jobManifest];
-      for (const item of [...privateBrandManifest, ...favManifest, ...favAudioManifest]) {
+
+      // Se o usuário já selecionou mídias específicas no /create, envia apenas as selecionadas + áudios favoritos obrigatórios
+      // e expõe o restante em availableBrandAssets para consulta sob demanda.
+      const fallbackAssets =
+        jobManifest.length > 0
+          ? favAudioManifest
+          : [...privateBrandManifest, ...favManifest, ...favAudioManifest];
+
+      for (const item of fallbackAssets) {
         if (!seenLocal.has(item.localPath)) {
           seenLocal.add(item.localPath);
           mergedAssets.push(item);
         }
       }
+
+      const availableBrandAssets = privateBrandManifest.filter(
+        (a) => !seenLocal.has(a.localPath)
+      );
+
+      const estimatedDurationSec = Number(
+        loadedPlan?.production_config?.duration_sec || 60
+      );
+      const rawSceneDur = Number(loadedPlan?.production_config?.scene_duration_sec || 5);
+      const sceneSizeSec = Math.min(10, Math.max(1, Number.isNaN(rawSceneDur) ? 5 : rawSceneDur));
+      const scalableConfig = {
+        blockSizeSec: sceneSizeSec,
+        sceneSizeSec,
+        scenesPerBlock: 1,
+        estimatedDurationSec,
+        estimatedBlocks: Math.max(1, Math.ceil(estimatedDurationSec / sceneSizeSec)),
+        checkpointAfterBlocks: next.executionMode === 'manual',
+      };
+
+      const mediaRoutes: Record<string, Array<{ name: string; localPath: string; storageUrl: string }>> = {};
+      for (const item of privateBrandManifest) {
+        const parts = item.localPath.split('/');
+        const folderKey = parts.length >= 4 ? `brand.${parts[3]}` : 'brand.assets';
+        if (!mediaRoutes[folderKey]) mediaRoutes[folderKey] = [];
+        mediaRoutes[folderKey].push({
+          name: item.name,
+          localPath: item.localPath,
+          storageUrl: item.storageUrl,
+        });
+      }
+      for (const a of favoriteAudios) {
+        const key = a.role === 'bgm' ? `audio.music.${a.category || 'general'}` : `audio.sfx.${a.role}`;
+        if (!mediaRoutes[key]) mediaRoutes[key] = [];
+        mediaRoutes[key].push({
+          name: a.filename,
+          localPath: a.localPath,
+          storageUrl: a.storageUrl,
+        });
+      }
+
+      const logoAsset =
+        privateBrandManifest.find((a) => /logo/i.test(a.localPath) || /logo/i.test(a.name)) ||
+        null;
 
       const runtimePrompt = buildLocalExecutionPrompt({
         jobId: next.id,
@@ -254,10 +322,15 @@ export async function GET(req: NextRequest) {
         plan: loadedPlan,
         brand: { ...(brandDoc as Omit<UserBrandKit, 'id'>), id: next.brandId },
         executionMode: next.executionMode,
-        manifestAssets: mergedAssets,
+        manifestAssets: logoAsset ? [logoAsset] : [],
         favoriteAssets,
         favoriteAudios,
         preflight,
+        scalableConfig,
+        brandPreferences,
+        stylePackDoc,
+        availableBrandAssets,
+        mediaRoutes,
         appUrl: reqUrl.origin,
       });
 
@@ -267,7 +340,18 @@ export async function GET(req: NextRequest) {
         remainingInQueue: queuedJobs.length,
         job: {
           ...next,
+          scalableConfig,
+          mediaRoutes,
+          brandKit: {
+            id: next.brandId,
+            name: brandDoc.name || next.brandId,
+            ttsPronunciation: brandDoc.ttsPronunciation || brandDoc.name || next.brandId,
+            palette: brandDoc.palette || null,
+            preferences: brandPreferences,
+          },
+          plan: loadedPlan || null,
           manifestAssets: mergedAssets,
+          availableBrandAssets,
           favoriteAudios,
           promptText: runtimePrompt,
         },

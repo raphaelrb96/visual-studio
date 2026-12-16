@@ -1,0 +1,2671 @@
+{
+  "sourceUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/",
+  "count": 15,
+  "effects": [
+    {
+      "id": "ig-01-orbit",
+      "name": "01 · Orbit Arc Cards (IG)",
+      "category": "3D & Ecossistema",
+      "subcategory": "orbital-showcase",
+      "description": "Anéis orbitais 3D em palco 360×640 com 3 cards satélites espaçados sem colisão e pílula hero central com reflexo especular.",
+      "whenToUse": "Apresentação de ecossistema, pilares de método ou múltiplos módulos girando ao redor da marca.",
+      "durationSec": 5,
+      "energyLevel": "high",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "orbit",
+        "cards",
+        "3d-arc",
+        "ecosystem"
+      ],
+      "camera": {
+        "movement": "orbit",
+        "perspectivePx": 1100,
+        "zoomRange": [
+          0.96,
+          1.05
+        ],
+        "rotationDeg": {
+          "x": 8,
+          "y": -6,
+          "z": 0
+        },
+        "easing": "sine.inOut"
+      },
+      "lighting": {
+        "style": "ambient-glow",
+        "direction": "radial-center",
+        "glowToken": "palette.highlight",
+        "shadowStyle": "0 24px 48px rgba(0,0,0,0.65)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "subtle-grid",
+        "ambientFx": "bokeh",
+        "backdropBlurPx": 16
+      },
+      "subject": {
+        "type": "ui-screen",
+        "behavior": "orbit",
+        "framing": "center-hero",
+        "depthSandwich": true,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.45,
+        "exitSec": 0.3,
+        "easing": "back.out(1.6)",
+        "transitionIn": "iris-reveal",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dark-grid",
+          "L1:orbit-rings",
+          "L2:card-01",
+          "L3:card-02-03",
+          "L4:hero-pill"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "whoosh",
+        "sfxTriggerOffsetSec": 0.1,
+        "volumeRange": [
+          0.34,
+          0.44
+        ],
+        "beatSync": true,
+        "bgmCategory": "high-energy",
+        "sfxCues": [
+          {
+            "offsetSec": 0.1,
+            "sfxRole": "riser",
+            "sfxAssetId": "assets_audio_sfx_riser_mixkit_790_cinematic_trailer_riser_ogg",
+            "label": "Anéis 3D",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 0.5,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Card 01",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.85,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Card 02",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 1.2,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Card 03",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 1.6,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Hero Pill",
+            "vol": 0.42
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.03em",
+        "textTransform": "uppercase",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 220,
+        "springDamping": 16,
+        "staggerSec": 0.35,
+        "particleBurst": "bokeh"
+      },
+      "colorGrading": {
+        "contrast": 1.08,
+        "saturation": 1.12,
+        "vignetteStrength": 0.35,
+        "lutPreset": "social-dark-pop"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Orbit 3D",
+          "kind": "camera",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Scale 0.96→1.05"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Grid + Aura",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Radial violeta/azul"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Anéis Orbitais",
+          "kind": "lighting",
+          "startSec": 0.1,
+          "endSec": 5,
+          "detail": "Rotação 180° contínua"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Card 01 (Topo Esq)",
+          "kind": "subject",
+          "startSec": 0.5,
+          "endSec": 5,
+          "detail": "Pop-in bounce"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Cards 02 e 03",
+          "kind": "subject",
+          "startSec": 0.85,
+          "endSec": 5,
+          "detail": "Stagger 0.85s / 1.20s"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Pílula Central",
+          "kind": "typography",
+          "startSec": 1.6,
+          "endSec": 5,
+          "detail": "Hero + Sweep 2.0s"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "kicker",
+          "label": "Subtítulo",
+          "type": "text",
+          "required": false,
+          "defaultValue": "ECOSSISTEMA 3D"
+        },
+        {
+          "key": "headline",
+          "label": "Título Central",
+          "type": "text",
+          "required": true,
+          "defaultValue": "EM ÓRBITA"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig01-root\"><div class=\"ig01-grid\"></div><div class=\"ig01-glow\"></div><div class=\"ig01-top-tag\">01 · ORBIT SHOWCASE</div><div class=\"ig01-stage\"><div class=\"ig01-ring r1\"></div><div class=\"ig01-ring r2\"></div><div class=\"ig01-card c1\"><div class=\"ico\" style=\"background:linear-gradient(135deg,#A78BFA,#6366F1)\">01</div><span>ROTEIRO</span><small>IA Ativa</small></div><div class=\"ig01-card c2\"><div class=\"ico\" style=\"background:linear-gradient(135deg,#38BDF8,#2563EB)\">02</div><span>CENAS 3D</span><small>60 FPS</small></div><div class=\"ig01-pill\"><span class=\"k\">ECOSSISTEMA 3D</span><strong>EM ÓRBITA</strong><div class=\"shine\"></div></div><div class=\"ig01-card c3\"><div class=\"ico\" style=\"background:linear-gradient(135deg,#34D399,#059669)\">03</div><span>ÁUDIO</span><small>-14 LUFS</small></div></div></div>",
+      "cssTemplate": ".ig01-root{position:relative;width:360px;height:640px;background:radial-gradient(circle at 50% 48%,#1B1642,#060813 76%);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden}.ig01-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(167,139,250,0.09) 1px,transparent 1px),linear-gradient(90deg,rgba(167,139,250,0.09) 1px,transparent 1px);background-size:30px 30px;mask-image:radial-gradient(circle,black 40%,transparent 82%)}.ig01-glow{position:absolute;width:290px;height:290px;border-radius:50%;background:radial-gradient(circle,rgba(139,92,246,0.42),transparent 70%);filter:blur(22px)}.ig01-top-tag{position:absolute;top:52px;padding:6px 14px;border-radius:999px;background:rgba(15,23,42,0.8);border:1px solid rgba(167,139,250,0.4);font-size:10px;font-weight:800;letter-spacing:0.16em;color:#C4B5FD}.ig01-stage{position:relative;width:320px;height:440px;display:flex;align-items:center;justify-content:center}.ig01-ring{position:absolute;border-radius:50%}.r1{width:304px;height:304px;border:1.5px dashed rgba(167,139,250,0.55)}.r2{width:224px;height:224px;border:1.5px solid rgba(56,189,248,0.42)}.ig01-card{position:absolute;width:92px;padding:10px 8px;border-radius:16px;background:rgba(15,23,42,0.94);border:1.5px solid rgba(167,139,250,0.7);display:flex;flex-direction:column;align-items:center;gap:4px;box-shadow:0 16px 32px rgba(0,0,0,0.65);z-index:3}.ig01-card .ico{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff}.ig01-card span{font-size:10px;font-weight:900;color:#F8FAFC;letter-spacing:0.06em}.ig01-card small{font-size:9px;color:#94A3B8;font-weight:700}.c1{top:16px;left:12px;transform:rotate(-8deg)}.c2{top:16px;right:12px;transform:rotate(8deg)}.c3{bottom:16px;left:114px;transform:rotate(-2deg)}.ig01-pill{position:relative;z-index:5;width:224px;padding:16px 20px;border-radius:20px;background:linear-gradient(145deg,rgba(15,23,42,0.98),rgba(30,27,75,0.95));border:2px solid #A78BFA;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.8),0 0 32px rgba(139,92,246,0.38);overflow:hidden}.ig01-pill .k{display:block;font-size:10px;letter-spacing:0.2em;color:#C4B5FD;font-weight:800}.ig01-pill strong{display:block;font-size:26px;font-weight:900;color:#fff;margin-top:4px;letter-spacing:-0.02em}.ig01-pill .shine{position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,0.32) 50%,transparent 65%);transform:translateX(-120%)}",
+      "gsapTimeline": "tl.from('.ig01-stage',{scale:0.94,duration:5,ease:'sine.inOut'},0);tl.from('.ig01-glow',{scale:0.2,opacity:0,duration:0.5,ease:'power3.out'},0.05);tl.from('.r1',{scale:0.3,opacity:0,duration:0.45,ease:'back.out(1.5)'},0.10);tl.from('.r2',{scale:0.3,opacity:0,duration:0.45,ease:'back.out(1.5)'},0.18);tl.to('.r1',{rotation:180,duration:4.8,ease:'none'},0.10);tl.to('.r2',{rotation:-140,duration:4.8,ease:'none'},0.10);tl.from('.c1',{scale:0,y:24,opacity:0,duration:0.38,ease:'back.out(1.8)'},0.50);tl.from('.c2',{scale:0,y:24,opacity:0,duration:0.38,ease:'back.out(1.8)'},0.85);tl.from('.c3',{scale:0,y:-20,opacity:0,duration:0.38,ease:'back.out(1.8)'},1.20);tl.from('.ig01-pill',{scale:0.75,y:18,opacity:0,duration:0.44,ease:'back.out(1.7)'},1.60);tl.to('.ig01-pill .shine',{x:'130%',duration:0.75,ease:'power2.inOut'},2.05);tl.to('.c1,.c2,.c3',{y:'-=7',duration:1.3,yoyo:true,repeat:1,stagger:0.15,ease:'sine.inOut'},2.15);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-02-ui-world",
+      "name": "02 · UI World Prompt & Clips (IG)",
+      "category": "Na tela",
+      "subcategory": "app-interface",
+      "description": "Janela SaaS editorial em 360×640 com seleção de clipe por cursor, digitação real na barra de comando e badge de conclusão.",
+      "whenToUse": "Demonstrar fluxo simples em software: selecionar arquivo, digitar comando e receber resultado pronto.",
+      "durationSec": 5,
+      "energyLevel": "medium",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "ui",
+        "prompt-bar",
+        "typing",
+        "cursor"
+      ],
+      "camera": {
+        "movement": "dolly-in",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          0.97,
+          1.03
+        ],
+        "rotationDeg": {
+          "x": 2,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power2.out"
+      },
+      "lighting": {
+        "style": "clean-softbox",
+        "direction": "top",
+        "glowToken": "palette.accent",
+        "shadowStyle": "0 26px 54px rgba(15,23,42,0.2)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "light-studio",
+        "polarity": "light",
+        "texture": "dot-matrix",
+        "ambientFx": "none",
+        "backdropBlurPx": 0
+      },
+      "subject": {
+        "type": "ui-screen",
+        "behavior": "type-and-select",
+        "framing": "center-card",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.4,
+        "exitSec": 0.25,
+        "easing": "power3.out",
+        "transitionIn": "slide-up",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dot-canvas",
+          "L1:saas-window",
+          "L2:clip-grid",
+          "L3:prompt-typing",
+          "L4:status-toast"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "typing",
+        "sfxTriggerOffsetSec": 1.1,
+        "volumeRange": [
+          0.32,
+          0.42
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "click",
+            "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+            "label": "Janela Entra",
+            "vol": 0.34
+          },
+          {
+            "offsetSec": 0.65,
+            "sfxRole": "click",
+            "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+            "label": "Seleciona Clip 02",
+            "vol": 0.4
+          },
+          {
+            "offsetSec": 1.1,
+            "sfxRole": "typing",
+            "sfxAssetId": "assets_audio_sfx_typing_mixkit_1392_fast_laptop_typing_ogg",
+            "label": "Digita Comando",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 2.55,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Render Concluído",
+            "vol": 0.42
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "sans",
+        "weight": 800,
+        "tracking": "-0.02em",
+        "textTransform": "none",
+        "highlightMode": "color"
+      },
+      "physics": {
+        "springStiffness": 240,
+        "springDamping": 20,
+        "staggerSec": 0.12,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.02,
+        "saturation": 1.04,
+        "vignetteStrength": 0.08,
+        "lutPreset": "clean-saas-light"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Dolly-In",
+          "kind": "camera",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Zoom 0.97→1.03"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Canvas Pontilhado",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Fundo editorial claro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Janela Studio AI",
+          "kind": "subject",
+          "startSec": 0.12,
+          "endSec": 5,
+          "detail": "Slide-up macOS"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Seleção Clip 02",
+          "kind": "subject",
+          "startSec": 0.65,
+          "endSec": 5,
+          "detail": "Borda azul + check"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Digitação Prompt",
+          "kind": "typography",
+          "startSec": 1.1,
+          "endSec": 2.45,
+          "detail": "22 caracteres steps()"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Toast Resultado",
+          "kind": "overlay",
+          "startSec": 2.55,
+          "endSec": 5,
+          "detail": "Confirmação verde"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "promptText",
+          "label": "Comando Digitado",
+          "type": "text",
+          "required": true,
+          "defaultValue": "Gerar corte viral 9:16"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig02-root\"><div class=\"ig02-kicker\">02 · UI WORKSPACE</div><div class=\"ig02-win\"><div class=\"ig02-bar\"><i class=\"r\"></i><i class=\"y\"></i><i class=\"g\"></i><span>Visual Studio · AI</span></div><div class=\"ig02-clips\"><div class=\"clip c1\"><div class=\"wv\"></div><span>TAKE 01</span></div><div class=\"clip c2\"><div class=\"sel\">✓</div><div class=\"wv\"></div><span>TAKE 02</span></div><div class=\"clip c3\"><div class=\"wv\"></div><span>TAKE 03</span></div></div><div class=\"ig02-input\"><div class=\"mask\"><span class=\"typed\">Gerar corte viral 9:16</span></div><div class=\"run\">▶</div></div><div class=\"ig02-ok\"><span>✓</span><b>Cena sincronizada em 1.4s</b></div></div></div>",
+      "cssTemplate": ".ig02-root{width:360px;height:640px;background:radial-gradient(#CBD5E1 1.2px,transparent 1.2px),#F1F5F9;background-size:20px 20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px}.ig02-kicker{padding:6px 14px;border-radius:999px;background:#E2E8F0;color:#334155;font-size:10px;font-weight:800;letter-spacing:0.15em}.ig02-win{width:312px;background:#FFFFFF;border-radius:22px;border:1.5px solid #CBD5E1;padding:18px;box-shadow:0 28px 56px rgba(15,23,42,0.16);display:flex;flex-direction:column;gap:14px;color:#0F172A}.ig02-bar{display:flex;align-items:center;gap:6px}.ig02-bar i{width:9px;height:9px;border-radius:50%;display:block}.ig02-bar .r{background:#F87171}.ig02-bar .y{background:#FBBF24}.ig02-bar .g{background:#34D399}.ig02-bar span{margin-left:auto;font-size:11px;font-weight:800;color:#64748B}.ig02-clips{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.clip{position:relative;height:92px;border-radius:14px;background:linear-gradient(155deg,#F1F5F9,#E2E8F0);border:2px solid #CBD5E1;padding:10px;display:flex;flex-direction:column;justify-content:flex-end;gap:6px}.clip .wv{height:24px;border-radius:6px;background:repeating-linear-gradient(90deg,#94A3B8 0 3px,transparent 3px 6px);opacity:0.5}.clip span{font-size:10px;font-weight:900;color:#334155}.clip.c2 .sel{position:absolute;top:7px;right:7px;width:20px;height:20px;border-radius:50%;background:#2563EB;color:#fff;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;opacity:0}.ig02-input{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:14px;background:#F8FAFC;border:1.5px solid #94A3B8}.ig02-input .mask{overflow:hidden;white-space:nowrap;width:0}.ig02-input .typed{font-size:13px;font-weight:800;color:#0F172A}.ig02-input .run{width:30px;height:30px;border-radius:10px;background:#2563EB;color:#fff;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0}.ig02-ok{display:flex;align-items:center;justify-content:center;gap:8px;padding:11px;border-radius:12px;background:#ECFDF5;border:1px solid #6EE7B7;color:#047857;font-size:12px;opacity:0}",
+      "gsapTimeline": "tl.from('.ig02-win',{y:46,scale:0.92,opacity:0,duration:0.44,ease:'back.out(1.4)'},0.12);tl.from('.clip',{scale:0.8,opacity:0,stagger:0.08,duration:0.28,ease:'back.out(1.5)'},0.34);tl.to('.clip.c2',{borderColor:'#2563EB',background:'#DBEAFE',duration:0.2},0.65);tl.to('.clip.c2 .sel',{opacity:1,scale:1.1,duration:0.24,ease:'back.out(2)'},0.65);tl.to('.ig02-input .mask',{width:'215px',duration:1.30,ease:'steps(22)'},1.10);tl.to('.ig02-input .run',{scale:0.84,duration:0.1,yoyo:true,repeat:1},2.45);tl.fromTo('.ig02-ok',{y:10,opacity:0},{y:0,opacity:1,duration:0.35,ease:'back.out(1.6)'},2.55);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-03-frame-break",
+      "name": "03 · Frame Break Depth (IG)",
+      "category": "Na tela",
+      "subcategory": "3d-breakout",
+      "description": "Moldura 3D inclinada com cubo holográfico saltando acima da borda superior sem cobrir o título inferior e flash de câmera.",
+      "whenToUse": "Quando um produto, conquista ou diferencial precisa literalmente romper os limites da tela.",
+      "durationSec": 4,
+      "energyLevel": "high",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "frame-break",
+        "3d-overhang",
+        "depth"
+      ],
+      "camera": {
+        "movement": "tilt-push",
+        "perspectivePx": 950,
+        "zoomRange": [
+          0.95,
+          1.06
+        ],
+        "rotationDeg": {
+          "x": 8,
+          "y": -10,
+          "z": 0
+        },
+        "easing": "back.out(1.4)"
+      },
+      "lighting": {
+        "style": "rim-light",
+        "direction": "back-top",
+        "glowToken": "palette.highlight",
+        "shadowStyle": "0 28px 56px rgba(0,0,0,0.75)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "vignette-radial",
+        "ambientFx": "shutter-flash",
+        "backdropBlurPx": 10
+      },
+      "subject": {
+        "type": "cutout-subject",
+        "behavior": "break-frame",
+        "framing": "center-overhang",
+        "depthSandwich": true,
+        "requiresTransparentCutout": true
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "back.out(1.7)",
+        "transitionIn": "zoom-in",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dark-studio",
+          "L1:3d-frame",
+          "L2:breakout-object",
+          "L3:shutter-flash",
+          "L4:bottom-headline"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "camera",
+        "sfxTriggerOffsetSec": 0.52,
+        "volumeRange": [
+          0.36,
+          0.45
+        ],
+        "beatSync": true,
+        "bgmCategory": "high-energy",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "camera",
+            "sfxAssetId": "assets_audio_sfx_camera_mixkit_1133_camera_shutter_click_ogg",
+            "label": "Moldura 3D",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.52,
+            "sfxRole": "camera",
+            "sfxAssetId": "assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg",
+            "label": "Rompe Moldura + Flash",
+            "vol": 0.44
+          },
+          {
+            "offsetSec": 1.05,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Headline Pop",
+            "vol": 0.38
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "uppercase",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 260,
+        "springDamping": 15,
+        "staggerSec": 0.15,
+        "particleBurst": "sparks"
+      },
+      "colorGrading": {
+        "contrast": 1.12,
+        "saturation": 1.14,
+        "vignetteStrength": 0.4,
+        "lutPreset": "punch-cinema"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Tilt 3D",
+          "kind": "camera",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Perspectiva 950px"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Studio Escuro",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Vinheta azul meia-noite"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Moldura Neon",
+          "kind": "subject",
+          "startSec": 0.12,
+          "endSec": 4,
+          "detail": "RotateY -10°"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Objeto Break-Out",
+          "kind": "subject",
+          "startSec": 0.52,
+          "endSec": 4,
+          "detail": "Salto Z+ fora da borda"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Flash Obturador",
+          "kind": "lighting",
+          "startSec": 0.52,
+          "endSec": 0.82,
+          "detail": "Disparo branco curto"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Título Inferior",
+          "kind": "typography",
+          "startSec": 1.05,
+          "endSec": 4,
+          "detail": "FORA DA CAIXA"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "tag",
+          "label": "Título na Moldura",
+          "type": "text",
+          "required": true,
+          "defaultValue": "FORA DA CAIXA"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig03-root\"><div class=\"ig03-flash\"></div><div class=\"ig03-wrap\"><div class=\"ig03-hero\"><div class=\"cube\"><span>3D</span><small>PRO</small></div></div><div class=\"ig03-frame\"><div class=\"dots\"></div><div class=\"copy\"><small>IMPACTO VISUAL</small><strong>FORA DA CAIXA</strong></div></div></div></div>",
+      "cssTemplate": ".ig03-root{position:relative;width:360px;height:640px;background:radial-gradient(circle at 50% 42%,#0F172A,#020617 76%);display:flex;align-items:center;justify-content:center;perspective:950px;overflow:hidden}.ig03-flash{position:absolute;inset:0;background:#FFFFFF;opacity:0;z-index:25;pointer-events:none}.ig03-wrap{position:relative;width:280px;height:420px;display:flex;align-items:flex-end;justify-content:center}.ig03-frame{position:relative;width:264px;height:330px;border-radius:26px;border:2.5px solid #38BDF8;background:linear-gradient(160deg,#0E1629,#080C16);transform:rotateY(-10deg) rotateX(6deg);box-shadow:0 30px 60px rgba(0,0,0,0.8),0 0 36px rgba(56,189,248,0.22);padding:24px;display:flex;flex-direction:column;justify-content:flex-end;overflow:hidden}.ig03-frame .dots{position:absolute;inset:0;background-image:radial-gradient(rgba(56,189,248,0.2) 1.2px,transparent 1.2px);background-size:16px 16px}.ig03-frame .copy{position:relative;z-index:2;text-align:center;padding:14px;border-radius:16px;background:rgba(2,6,23,0.85);border:1px solid rgba(56,189,248,0.4)}.ig03-frame small{display:block;font-size:10px;font-weight:800;letter-spacing:0.18em;color:#38BDF8}.ig03-frame strong{display:block;font-size:21px;font-weight:900;color:#fff;margin-top:4px}.ig03-hero{position:absolute;top:14px;z-index:12;filter:drop-shadow(0 28px 28px rgba(0,0,0,0.82))}.ig03-hero .cube{width:146px;height:146px;border-radius:32px;background:linear-gradient(135deg,#38BDF8,#2563EB 55%,#6366F1);border:2.5px solid rgba(255,255,255,0.55);display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-8deg)}.cube span{font-size:46px;font-weight:900;color:#fff;line-height:1}.cube small{font-size:11px;font-weight:900;letter-spacing:0.22em;color:#DBEAFE;margin-top:4px}",
+      "gsapTimeline": "tl.from('.ig03-frame',{scale:0.75,rotateY:-26,opacity:0,duration:0.44,ease:'power3.out'},0.12);tl.from('.ig03-hero',{y:130,scale:0.3,opacity:0,duration:0.42,ease:'back.out(2)'},0.52);tl.to('.ig03-flash',{opacity:0.75,duration:0.06},0.52).to('.ig03-flash',{opacity:0,duration:0.24},0.58);tl.from('.ig03-frame .copy',{y:24,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.05);tl.to('.ig03-hero',{y:-10,rotate:3,duration:1.3,yoyo:true,repeat:1,ease:'sine.inOut'},1.25);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-04-digital-zoom",
+      "name": "04 · Digital Zoom Punch (IG)",
+      "category": "Movimento de Câmera",
+      "subcategory": "digital-zoom",
+      "description": "Zoom digital focado na cláusula principal de um documento com mira de foco REC fixa nas bordas seguras e marca-texto amarelo.",
+      "whenToUse": "Dar foco cirúrgico em uma regra, cláusula, garantia ou dado dentro de um documento.",
+      "durationSec": 4,
+      "energyLevel": "high",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "zoom",
+        "highlight",
+        "focus"
+      ],
+      "camera": {
+        "movement": "zoom-punch",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          1,
+          1.26
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power4.inOut"
+      },
+      "lighting": {
+        "style": "highlight-sweep",
+        "direction": "left-to-right",
+        "glowToken": "palette.accent",
+        "shadowStyle": "0 24px 48px rgba(15,23,42,0.18)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "light-studio",
+        "polarity": "light",
+        "texture": "paper-grain",
+        "ambientFx": "viewfinder",
+        "backdropBlurPx": 0
+      },
+      "subject": {
+        "type": "document",
+        "behavior": "zoom-focus",
+        "framing": "center-card",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.3,
+        "exitSec": 0.25,
+        "easing": "power3.inOut",
+        "transitionIn": "cut",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:paper-canvas",
+          "L1:doc-card",
+          "L2:camera-zoom",
+          "L3:highlighter-bar",
+          "L4:viewfinder-hud"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "whoosh",
+        "sfxTriggerOffsetSec": 0.6,
+        "volumeRange": [
+          0.35,
+          0.44
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "paper",
+            "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
+            "label": "Folha Entra",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.6,
+            "sfxRole": "whoosh",
+            "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1490_fast_whoosh_ogg",
+            "label": "Zoom Digital 1.26x",
+            "vol": 0.42
+          },
+          {
+            "offsetSec": 1,
+            "sfxRole": "camera",
+            "sfxAssetId": "assets_audio_sfx_camera_mixkit_1133_camera_shutter_click_ogg",
+            "label": "Foco + Marca-Texto",
+            "vol": 0.4
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "sans",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "none",
+        "highlightMode": "underline"
+      },
+      "physics": {
+        "springStiffness": 250,
+        "springDamping": 18,
+        "staggerSec": 0.1,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.06,
+        "saturation": 1.05,
+        "vignetteStrength": 0.15,
+        "lutPreset": "editorial-clean"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Zoom Punch",
+          "kind": "camera",
+          "startSec": 0.6,
+          "endSec": 4,
+          "detail": "Scale 1.0 → 1.26x"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Mesa Editorial",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Fundo cinza claro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Documento",
+          "kind": "subject",
+          "startSec": 0.12,
+          "endSec": 4,
+          "detail": "Card branco limpo"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Marca-Texto",
+          "kind": "typography",
+          "startSec": 1,
+          "endSec": 4,
+          "detail": "Sweep amarelo 100%"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · HUD Viewfinder",
+          "kind": "overlay",
+          "startSec": 0.95,
+          "endSec": 4,
+          "detail": "Mira REC + cantoneiras"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "focusText",
+          "label": "Texto Destacado",
+          "type": "text",
+          "required": true,
+          "defaultValue": "Taxa 0% no Pix"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig04-root\"><div class=\"ig04-cam\"><div class=\"ig04-doc\"><small>RELATÓRIO OFICIAL · #04</small><div class=\"ln w70\"></div><div class=\"ln w95\"></div><div class=\"hi\"><span class=\"bar\"></span><strong>Taxa 0% no Pix</strong></div><div class=\"ln w85\"></div><div class=\"ln w55\"></div></div></div><div class=\"ig04-hud\"><i class=\"tl\"></i><i class=\"tr\"></i><i class=\"bl\"></i><i class=\"br\"></i><span class=\"rec\">● FOCUS 1.3x</span></div></div>",
+      "cssTemplate": ".ig04-root{position:relative;width:360px;height:640px;background:#E2E8F0;display:flex;align-items:center;justify-content:center;overflow:hidden}.ig04-cam{display:flex;align-items:center;justify-content:center}.ig04-doc{width:254px;padding:24px 22px;border-radius:18px;background:#FFFFFF;border:1.5px solid #CBD5E1;box-shadow:0 24px 48px rgba(15,23,42,0.15);display:flex;flex-direction:column;gap:12px}.ig04-doc small{font-size:9px;font-weight:900;letter-spacing:0.14em;color:#64748B}.ln{height:9px;border-radius:5px;background:#E2E8F0}.w70{width:70%}.w95{width:95%}.w85{width:85%}.w55{width:55%}.hi{position:relative;padding:8px 10px;border-radius:8px;overflow:hidden;background:#F8FAFC}.hi .bar{position:absolute;inset:0;width:0;background:#FDE047;z-index:0}.hi strong{position:relative;z-index:1;font-size:20px;font-weight:900;color:#0F172A;display:block;text-align:center}.ig04-hud{position:absolute;inset:28px;pointer-events:none;opacity:0}.ig04-hud i{position:absolute;width:22px;height:22px;border:3px solid #EF4444}.ig04-hud .tl{top:0;left:0;border-right:0;border-bottom:0}.ig04-hud .tr{top:0;right:0;border-left:0;border-bottom:0}.ig04-hud .bl{bottom:0;left:0;border-right:0;border-top:0}.ig04-hud .br{bottom:0;right:0;border-left:0;border-top:0}.ig04-hud .rec{position:absolute;top:12px;right:14px;padding:4px 10px;border-radius:6px;background:#EF4444;color:#fff;font-size:10px;font-weight:900;letter-spacing:0.08em}",
+      "gsapTimeline": "tl.from('.ig04-doc',{y:30,opacity:0,duration:0.38,ease:'power2.out'},0.12);tl.to('.ig04-cam',{scale:1.26,duration:0.50,ease:'power4.inOut'},0.60);tl.to('.ig04-hud',{opacity:1,duration:0.2},0.95);tl.to('.hi .bar',{width:'100%',duration:0.42,ease:'power2.out'},1.00);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-05-phone-mockup",
+      "name": "05 · Phone Mockup Notification (IG)",
+      "category": "Na tela",
+      "subcategory": "device-mockup",
+      "description": "Smartphone 3D realista em 360×640 com Dynamic Island, push notification de Pix e card de saldo separados sem sobreposição.",
+      "whenToUse": "Mostrar aplicativo mobile, notificação de venda caindo ou painel financeiro no celular.",
+      "durationSec": 5,
+      "energyLevel": "medium",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "phone",
+        "mockup",
+        "notification",
+        "pix"
+      ],
+      "camera": {
+        "movement": "tilt-rotate",
+        "perspectivePx": 1150,
+        "zoomRange": [
+          0.95,
+          1.03
+        ],
+        "rotationDeg": {
+          "x": 6,
+          "y": -10,
+          "z": 0
+        },
+        "easing": "power3.out"
+      },
+      "lighting": {
+        "style": "glass-reflection",
+        "direction": "top-left",
+        "glowToken": "palette.pixAccent",
+        "shadowStyle": "0 32px 64px rgba(0,0,0,0.75)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "radial-glow",
+        "ambientFx": "none",
+        "backdropBlurPx": 12
+      },
+      "subject": {
+        "type": "device",
+        "behavior": "3d-tilt",
+        "framing": "center-hero",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.45,
+        "exitSec": 0.25,
+        "easing": "back.out(1.4)",
+        "transitionIn": "slide-up",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:emerald-aura",
+          "L1:iphone-chassis",
+          "L2:pix-toast",
+          "L3:balance-chart",
+          "L4:glass-glare"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "notification",
+        "sfxTriggerOffsetSec": 0.95,
+        "volumeRange": [
+          0.35,
+          0.44
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "notification",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2354_message_pop_alert_ogg",
+            "label": "iPhone 3D Entra",
+            "vol": 0.35
+          },
+          {
+            "offsetSec": 0.95,
+            "sfxRole": "notification",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2354_message_pop_alert_ogg",
+            "label": "Push Pix Recebido",
+            "vol": 0.42
+          },
+          {
+            "offsetSec": 1.55,
+            "sfxRole": "money",
+            "sfxAssetId": "assets_audio_sfx_money_mixkit_2841_coin_win_bling_ogg",
+            "label": "Saldo + Gráfico",
+            "vol": 0.42
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "sans",
+        "weight": 800,
+        "tracking": "-0.01em",
+        "textTransform": "none",
+        "highlightMode": "color"
+      },
+      "physics": {
+        "springStiffness": 230,
+        "springDamping": 16,
+        "staggerSec": 0.15,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.08,
+        "saturation": 1.1,
+        "vignetteStrength": 0.3,
+        "lutPreset": "fintech-dark"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Tilt 3D",
+          "kind": "camera",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Perspectiva 1150px"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Aura Esmeralda",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Glow fintech escuro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Chassi iPhone",
+          "kind": "subject",
+          "startSec": 0.12,
+          "endSec": 5,
+          "detail": "248×470px central"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Push Notification",
+          "kind": "typography",
+          "startSec": 0.95,
+          "endSec": 5,
+          "detail": "Pix +R$ 249,90"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Saldo + Barras",
+          "kind": "subject",
+          "startSec": 1.55,
+          "endSec": 5,
+          "detail": "Crescimento vertical"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Reflexo Vidro",
+          "kind": "lighting",
+          "startSec": 1.95,
+          "endSec": 2.8,
+          "detail": "Sweep especular"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "toastTitle",
+          "label": "Notificação",
+          "type": "text",
+          "required": true,
+          "defaultValue": "Pix Recebido +R$ 249,90"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig05-root\"><div class=\"ig05-aura\"></div><div class=\"ig05-phone\"><div class=\"status\"><span>09:41</span><div class=\"island\"></div><span>5G</span></div><div class=\"toast\"><div class=\"ico\">✓</div><div class=\"tcopy\"><small>AGORA MESMO</small><strong>Pix +R$ 249,90</strong></div></div><div class=\"bal\"><small>SALDO DISPONÍVEL</small><strong>R$ 14.890</strong><div class=\"bars\"><i class=\"b1\"></i><i class=\"b2\"></i><i class=\"b3\"></i><i class=\"b4\"></i><i class=\"b5\"></i></div></div><div class=\"glare\"></div></div></div>",
+      "cssTemplate": ".ig05-root{position:relative;width:360px;height:640px;background:radial-gradient(circle at 50% 48%,#064E3B,#020617 75%);display:flex;align-items:center;justify-content:center;perspective:1150px;overflow:hidden}.ig05-aura{position:absolute;width:280px;height:280px;border-radius:50%;background:radial-gradient(circle,rgba(16,185,129,0.4),transparent 70%);filter:blur(22px)}.ig05-phone{position:relative;width:248px;height:476px;border-radius:38px;border:4px solid #334155;background:linear-gradient(175deg,#0F172A,#070B14);padding:16px 16px 20px;box-shadow:0 32px 64px rgba(0,0,0,0.78);display:flex;flex-direction:column;gap:16px;overflow:hidden}.status{display:flex;align-items:center;justify-content:space-between;font-size:10px;font-weight:800;color:#94A3B8;padding:0 4px}.island{width:76px;height:18px;border-radius:999px;background:#000}.toast{display:flex;align-items:center;gap:10px;padding:12px;border-radius:18px;background:rgba(16,185,129,0.18);border:1.5px solid #10B981}.toast .ico{width:30px;height:30px;border-radius:50%;background:#10B981;color:#020617;font-size:14px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}.tcopy small{display:block;font-size:9px;font-weight:800;color:#6EE7B7;letter-spacing:0.08em}.tcopy strong{display:block;font-size:14px;font-weight:900;color:#fff;margin-top:2px}.bal{margin-top:auto;padding:18px 16px;border-radius:22px;background:rgba(30,41,59,0.72);border:1px solid rgba(148,163,184,0.22)}.bal small{display:block;font-size:10px;font-weight:800;color:#94A3B8;letter-spacing:0.1em}.bal strong{display:block;font-size:26px;font-weight:900;color:#fff;margin-top:4px}.bars{display:flex;align-items:flex-end;gap:8px;height:86px;margin-top:16px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.15)}.bars i{flex:1;border-radius:6px 6px 2px 2px;background:linear-gradient(180deg,#34D399,#059669);display:block;transform-origin:bottom}.bars .b1{height:35%}.bars .b2{height:52%}.bars .b3{height:48%}.bars .b4{height:76%}.bars .b5{height:100%;background:linear-gradient(180deg,#6EE7B7,#10B981)}.glare{position:absolute;inset:-40px;background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,0.2) 50%,transparent 58%);transform:translateX(-120%);pointer-events:none}",
+      "gsapTimeline": "tl.from('.ig05-phone',{y:70,rotateY:-18,rotateX:8,opacity:0,duration:0.52,ease:'back.out(1.3)'},0.12);tl.from('.toast',{y:-28,scale:0.88,opacity:0,duration:0.40,ease:'back.out(1.8)'},0.95);tl.from('.bal',{y:24,opacity:0,duration:0.38,ease:'power2.out'},1.55);tl.from('.bars i',{scaleY:0,stagger:0.08,duration:0.36,ease:'back.out(1.5)'},1.62);tl.to('.glare',{x:'130%',duration:0.85,ease:'power2.inOut'},1.95);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-06-checklist",
+      "name": "06 · Animated Checklist (IG)",
+      "category": "Listas & Passos",
+      "subcategory": "progressive-checklist",
+      "description": "Checklist vertical espaçado em 360×640 com 3 etapas que marcam check esmeralda no tempo exato de cada pop sonoro.",
+      "whenToUse": "Apresentar 3 passos, entregáveis ou benefícios sequenciais sincronizados com a voz.",
+      "durationSec": 5,
+      "energyLevel": "medium",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "checklist",
+        "steps",
+        "stagger"
+      ],
+      "camera": {
+        "movement": "static-drift",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          1,
+          1.03
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "sine.inOut"
+      },
+      "lighting": {
+        "style": "clean-softbox",
+        "direction": "top",
+        "glowToken": "palette.pixAccent",
+        "shadowStyle": "0 18px 38px rgba(0,0,0,0.5)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "subtle-grid",
+        "ambientFx": "none",
+        "backdropBlurPx": 0
+      },
+      "subject": {
+        "type": "ui-list",
+        "behavior": "stagger-check",
+        "framing": "center-list",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "back.out(1.6)",
+        "transitionIn": "slide-up",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dark-grid",
+          "L1:header",
+          "L2:item-1",
+          "L3:item-2",
+          "L4:item-3-progress"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "pop",
+        "sfxTriggerOffsetSec": 0.55,
+        "volumeRange": [
+          0.34,
+          0.42
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "whoosh",
+            "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1491_arrow_whoosh_ogg",
+            "label": "Título Lista",
+            "vol": 0.32
+          },
+          {
+            "offsetSec": 0.55,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Check Etapa 1",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 1.2,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Check Etapa 2",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 1.85,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Check Etapa 3 (100%)",
+            "vol": 0.42
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "sans",
+        "weight": 800,
+        "tracking": "-0.01em",
+        "textTransform": "none",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 230,
+        "springDamping": 16,
+        "staggerSec": 0.65,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.05,
+        "saturation": 1.08,
+        "vignetteStrength": 0.25,
+        "lutPreset": "social-dark-pop"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Grid Escuro",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Fundo studio"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Header Lista",
+          "kind": "typography",
+          "startSec": 0.12,
+          "endSec": 5,
+          "detail": "Título + badge"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Item 01",
+          "kind": "subject",
+          "startSec": 0.55,
+          "endSec": 5,
+          "detail": "Roteiro sincronizado"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Item 02",
+          "kind": "subject",
+          "startSec": 1.2,
+          "endSec": 5,
+          "detail": "Cenas dinâmicas 3D"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Item 03 + Barra",
+          "kind": "subject",
+          "startSec": 1.85,
+          "endSec": 5,
+          "detail": "Master -14 LUFS"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "items",
+          "label": "3 Itens",
+          "type": "list",
+          "required": true,
+          "defaultValue": [
+            "Roteiro sincronizado",
+            "Cenas dinâmicas 3D",
+            "Master -14 LUFS"
+          ]
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig06-root\"><div class=\"ig06-box\"><div class=\"ig06-head\"><span>06 · CHECKLIST</span><h2>Tudo Pronto</h2></div><div class=\"ig06-row r1\"><span class=\"chk\">✓</span><div><b>Roteiro sincronizado</b><small>Timestamps exatos</small></div></div><div class=\"ig06-row r2\"><span class=\"chk\">✓</span><div><b>Cenas dinâmicas 3D</b><small>Palco 360×640 sem colisão</small></div></div><div class=\"ig06-row r3\"><span class=\"chk\">✓</span><div><b>Master -14 LUFS</b><small>SFX global real</small></div></div><div class=\"ig06-prog\"><div class=\"fill\"></div></div></div></div>",
+      "cssTemplate": ".ig06-root{width:360px;height:640px;background:radial-gradient(circle at 50% 30%,#111827,#030712 80%);display:flex;align-items:center;justify-content:center;padding:24px}.ig06-box{width:312px;display:flex;flex-direction:column;gap:14px}.ig06-head span{display:inline-block;padding:5px 12px;border-radius:999px;background:rgba(16,185,129,0.16);border:1px solid rgba(16,185,129,0.45);color:#6EE7B7;font-size:10px;font-weight:900;letter-spacing:0.14em}.ig06-head h2{margin:8px 0 2px;font-size:26px;font-weight:900;color:#fff}.ig06-row{display:flex;align-items:center;gap:14px;padding:15px 16px;border-radius:18px;background:rgba(15,23,42,0.94);border:1.5px solid rgba(148,163,184,0.2);box-shadow:0 14px 28px rgba(0,0,0,0.45)}.ig06-row .chk{width:30px;height:30px;border-radius:10px;background:#10B981;color:#020617;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;flex-shrink:0;box-shadow:0 0 16px rgba(16,185,129,0.5)}.ig06-row b{display:block;font-size:14px;font-weight:800;color:#F8FAFC}.ig06-row small{display:block;font-size:11px;color:#94A3B8;margin-top:2px}.ig06-prog{height:8px;border-radius:999px;background:#1E293B;overflow:hidden;margin-top:4px}.ig06-prog .fill{height:100%;width:0;background:linear-gradient(90deg,#10B981,#34D399)}",
+      "gsapTimeline": "tl.from('.ig06-head',{y:-18,opacity:0,duration:0.35,ease:'power2.out'},0.12);tl.from('.r1',{x:-32,opacity:0,duration:0.36,ease:'back.out(1.6)'},0.55);tl.from('.r1 .chk',{scale:0,rotate:-45,duration:0.3,ease:'back.out(2.2)'},0.55);tl.to('.ig06-prog .fill',{width:'33%',duration:0.3},0.60);tl.from('.r2',{x:-32,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.20);tl.from('.r2 .chk',{scale:0,rotate:-45,duration:0.3,ease:'back.out(2.2)'},1.20);tl.to('.ig06-prog .fill',{width:'66%',duration:0.3},1.25);tl.from('.r3',{x:-32,opacity:0,duration:0.36,ease:'back.out(1.6)'},1.85);tl.from('.r3 .chk',{scale:0,rotate:-45,duration:0.3,ease:'back.out(2.2)'},1.85);tl.to('.ig06-prog .fill',{width:'100%',duration:0.35},1.90);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-07-headline-wall",
+      "name": "07 · Headline Wall Cascade (IG)",
+      "category": "Tipografia & Destaque",
+      "subcategory": "kinetic-typography",
+      "description": "Parede tipográfica de alto impacto em 360×640 com 3 linhas em máscara e linha final iluminada no exato instante do som de impacto.",
+      "whenToUse": "Hook de abertura forte ou frase de virada para capturar atenção imediata.",
+      "durationSec": 4,
+      "energyLevel": "high",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "headline",
+        "kinetic-type",
+        "bold"
+      ],
+      "camera": {
+        "movement": "punch-in",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          0.96,
+          1.05
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power3.out"
+      },
+      "lighting": {
+        "style": "neon-accent",
+        "direction": "center",
+        "glowToken": "palette.highlight",
+        "shadowStyle": "0 0 30px rgba(56,189,248,0.45)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "kinetic-lines",
+        "ambientFx": "none",
+        "backdropBlurPx": 0
+      },
+      "subject": {
+        "type": "typography",
+        "behavior": "word-cascade",
+        "framing": "full-bleed",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.28,
+        "exitSec": 0.25,
+        "easing": "power4.out",
+        "transitionIn": "cut",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dark-canvas",
+          "L1:line-1",
+          "L2:line-2",
+          "L3:impact-line-3",
+          "L4:sub-pill"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "impact",
+        "sfxTriggerOffsetSec": 0.72,
+        "volumeRange": [
+          0.36,
+          0.45
+        ],
+        "beatSync": true,
+        "bgmCategory": "high-energy",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "money",
+            "sfxAssetId": "assets_audio_sfx_money_mixkit_1993_coins_chime_ogg",
+            "label": "Linha 1",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.4,
+            "sfxRole": "whoosh",
+            "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1491_arrow_whoosh_ogg",
+            "label": "Linha 2",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.72,
+            "sfxRole": "impact",
+            "sfxAssetId": "assets_audio_sfx_impact_mixkit_1143_cinematic_whoosh_impact_ogg",
+            "label": "Impacto Linha 3",
+            "vol": 0.45
+          },
+          {
+            "offsetSec": 1.25,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Subtítulo Pill",
+            "vol": 0.35
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.04em",
+        "textTransform": "uppercase",
+        "highlightMode": "glow"
+      },
+      "physics": {
+        "springStiffness": 260,
+        "springDamping": 16,
+        "staggerSec": 0.28,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.12,
+        "saturation": 1.15,
+        "vignetteStrength": 0.35,
+        "lutPreset": "high-contrast"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Punch",
+          "kind": "camera",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Scale 0.96→1.05"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Dark Poster",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Radial azul profundo"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · \"PARE DE\"",
+          "kind": "typography",
+          "startSec": 0.12,
+          "endSec": 4,
+          "detail": "Mask slide-up"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · \"EDITAR\"",
+          "kind": "typography",
+          "startSec": 0.4,
+          "endSec": 4,
+          "detail": "Mask slide-up"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · \"NO MANUAL\"",
+          "kind": "typography",
+          "startSec": 0.72,
+          "endSec": 4,
+          "detail": "Impacto gradiente"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Pílula Rodapé",
+          "kind": "overlay",
+          "startSec": 1.25,
+          "endSec": 4,
+          "detail": "Tag complementar"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "lines",
+          "label": "3 Linhas",
+          "type": "list",
+          "required": true,
+          "defaultValue": [
+            "PARE DE",
+            "EDITAR",
+            "NO MANUAL"
+          ]
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig07-root\"><div class=\"ig07-tag\">07 · HEADLINE WALL</div><div class=\"ig07-wall\"><div class=\"msk\"><span class=\"ln l1\">PARE DE</span></div><div class=\"msk\"><span class=\"ln l2\">EDITAR</span></div><div class=\"msk\"><span class=\"ln l3\">NO MANUAL</span></div></div><div class=\"ig07-sub\">Fluxo 100% automatizado</div></div>",
+      "cssTemplate": ".ig07-root{width:360px;height:640px;background:radial-gradient(circle at 50% 48%,#0F172A,#020617 78%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px}.ig07-tag{padding:6px 14px;border-radius:999px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);color:#7DD3FC;font-size:10px;font-weight:800;letter-spacing:0.18em}.ig07-wall{display:flex;flex-direction:column;align-items:center;gap:6px}.msk{overflow:hidden;padding:4px 12px}.ln{display:block;font-size:46px;line-height:1.04;font-weight:900;letter-spacing:-0.04em;color:#F8FAFC;text-align:center}.l3{background:linear-gradient(90deg,#38BDF8,#60A5FA,#C084FC);-webkit-background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 0 24px rgba(56,189,248,0.5))}.ig07-sub{padding:10px 20px;border-radius:999px;background:#0F172A;border:1px solid #334155;color:#CBD5E1;font-size:12px;font-weight:700}",
+      "gsapTimeline": "tl.from('.l1',{y:62,opacity:0,duration:0.32,ease:'power4.out'},0.12);tl.from('.l2',{y:62,opacity:0,duration:0.32,ease:'power4.out'},0.40);tl.from('.l3',{y:68,scale:1.2,opacity:0,duration:0.38,ease:'back.out(1.7)'},0.72);tl.from('.ig07-sub',{y:18,opacity:0,duration:0.34,ease:'back.out(1.6)'},1.25);tl.to('.ig07-wall',{scale:1.04,duration:2.5,ease:'sine.inOut'},1.3);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-08-zoom-through-cut",
+      "name": "08 · Zoom-Through Portal (IG)",
+      "category": "Transições",
+      "subcategory": "zoom-through",
+      "description": "Portal luminoso atravessado pela câmera com riser crescente, flash no ponto de travessia (0.98s) e revelação limpa da nova cena.",
+      "whenToUse": "Transição cinematográfica entre dois atos do vídeo ou mudança de contexto.",
+      "durationSec": 4,
+      "energyLevel": "high",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "zoom-through",
+        "portal",
+        "transition"
+      ],
+      "camera": {
+        "movement": "zoom-through",
+        "perspectivePx": 750,
+        "zoomRange": [
+          0.8,
+          6
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 3
+        },
+        "easing": "expo.in"
+      },
+      "lighting": {
+        "style": "radial-flash",
+        "direction": "center",
+        "glowToken": "palette.highlight",
+        "shadowStyle": "0 0 44px rgba(56,189,248,0.5)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "speed-lines",
+        "ambientFx": "warp-flash",
+        "backdropBlurPx": 14
+      },
+      "subject": {
+        "type": "portal-frame",
+        "behavior": "fly-through",
+        "framing": "center-tunnel",
+        "depthSandwich": true,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.3,
+        "exitSec": 0.25,
+        "easing": "expo.in",
+        "transitionIn": "zoom-in",
+        "transitionOut": "zoom-out",
+        "zLayers": [
+          "L0:next-scene",
+          "L1:portal-gate",
+          "L2:warp-flash",
+          "L3:revealed-chips"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "impact",
+        "sfxTriggerOffsetSec": 0.98,
+        "volumeRange": [
+          0.36,
+          0.45
+        ],
+        "beatSync": true,
+        "bgmCategory": "high-energy",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "paper",
+            "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
+            "label": "Riser Aproximação",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 0.98,
+            "sfxRole": "impact",
+            "sfxAssetId": "assets_audio_sfx_impact_mixkit_1143_cinematic_whoosh_impact_ogg",
+            "label": "Travessia Portal",
+            "vol": 0.45
+          },
+          {
+            "offsetSec": 1.45,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Chips Nova Cena",
+            "vol": 0.38
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "uppercase",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 280,
+        "springDamping": 18,
+        "staggerSec": 0.12,
+        "particleBurst": "sparks"
+      },
+      "colorGrading": {
+        "contrast": 1.15,
+        "saturation": 1.16,
+        "vignetteStrength": 0.4,
+        "lutPreset": "cinema-warp"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Fly-Through",
+          "kind": "camera",
+          "startSec": 0.55,
+          "endSec": 1.15,
+          "detail": "Expo Zoom 1x → 6.5x"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Portal Inicial",
+          "kind": "subject",
+          "startSec": 0.12,
+          "endSec": 1.12,
+          "detail": "Moldura ciano neon"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Flash Travessia",
+          "kind": "lighting",
+          "startSec": 0.96,
+          "endSec": 1.25,
+          "detail": "Pico luminoso 0.98s"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Cena Revelada",
+          "kind": "backdrop",
+          "startSec": 1.02,
+          "endSec": 4,
+          "detail": "Novo card central"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Chips de Recursos",
+          "kind": "typography",
+          "startSec": 1.45,
+          "endSec": 4,
+          "detail": "3 pílulas inferiores"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "nextTitle",
+          "label": "Título Revelado",
+          "type": "text",
+          "required": true,
+          "defaultValue": "NOVO CENÁRIO"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig08-root\"><div class=\"ig08-dest\"><span class=\"k\">ATO 02 · REVELADO</span><strong>NOVO CENÁRIO</strong><div class=\"chips\"><i>3D</i><i>ÁUDIO</i><i>60FPS</i></div></div><div class=\"ig08-gate-wrap\"><div class=\"ig08-gate\"><span>08 · PORTAL</span><b>ENTRAR</b></div></div><div class=\"ig08-flash\"></div></div>",
+      "cssTemplate": ".ig08-root{position:relative;width:360px;height:640px;background:radial-gradient(circle,#0B132B,#020617 75%);display:flex;align-items:center;justify-content:center;overflow:hidden}.ig08-gate-wrap{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:4}.ig08-gate{width:196px;height:276px;border-radius:28px;border:3.5px solid #38BDF8;background:radial-gradient(circle,rgba(56,189,248,0.26),rgba(15,23,42,0.94));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;box-shadow:0 0 48px rgba(56,189,248,0.5)}.ig08-gate span{font-size:10px;font-weight:800;letter-spacing:0.2em;color:#7DD3FC}.ig08-gate b{font-size:22px;font-weight:900;letter-spacing:0.14em;color:#fff}.ig08-dest{position:relative;z-index:2;width:296px;padding:28px 22px;border-radius:24px;background:rgba(15,23,42,0.92);border:1.5px solid rgba(167,139,250,0.5);text-align:center;opacity:0}.ig08-dest .k{display:block;font-size:10px;font-weight:800;letter-spacing:0.2em;color:#C4B5FD}.ig08-dest strong{display:block;font-size:28px;font-weight:900;color:#fff;margin-top:8px}.ig08-dest .chips{display:flex;justify-content:center;gap:8px;margin-top:16px}.ig08-dest .chips i{font-style:normal;padding:6px 12px;border-radius:999px;background:#1E1B4B;border:1px solid #818CF8;font-size:10px;font-weight:800;color:#E0E7FF}.ig08-flash{position:absolute;inset:0;background:radial-gradient(circle,#E0F2FE,transparent 72%);opacity:0;z-index:6;pointer-events:none}",
+      "gsapTimeline": "tl.from('.ig08-gate',{scale:0.6,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.12);tl.to('.ig08-gate-wrap',{scale:6.5,opacity:0,duration:0.58,ease:'expo.in'},0.55);tl.to('.ig08-flash',{opacity:0.9,duration:0.08},0.96).to('.ig08-flash',{opacity:0,duration:0.30},1.04);tl.fromTo('.ig08-dest',{scale:0.82,opacity:0},{scale:1,opacity:1,duration:0.42,ease:'back.out(1.6)'},1.04);tl.from('.ig08-dest .chips i',{y:14,opacity:0,stagger:0.1,duration:0.3,ease:'back.out(1.7)'},1.45);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-09-chart-grow",
+      "name": "09 · Chart Grow & Cash Bell (IG)",
+      "category": "Dados & Gráficos",
+      "subcategory": "growth-chart",
+      "description": "Painel analítico 360×640 com 4 barras verticais crescentes, linha SVG de tendência e disparo de sino financeiro no pico +312%.",
+      "whenToUse": "Comprovar crescimento de faturamento, vendas, ROI ou performance comparativa.",
+      "durationSec": 5,
+      "energyLevel": "high",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "chart",
+        "growth",
+        "money",
+        "kpi"
+      ],
+      "camera": {
+        "movement": "dolly-in",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          0.97,
+          1.04
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power2.out"
+      },
+      "lighting": {
+        "style": "emerald-glow",
+        "direction": "bottom-up",
+        "glowToken": "palette.pixAccent",
+        "shadowStyle": "0 24px 48px rgba(16,185,129,0.2)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "chart-grid",
+        "ambientFx": "none",
+        "backdropBlurPx": 8
+      },
+      "subject": {
+        "type": "data-viz",
+        "behavior": "bar-grow",
+        "framing": "center-card",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "power3.out",
+        "transitionIn": "slide-up",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:emerald-bg",
+          "L1:analytics-card",
+          "L2:bars-1-to-4",
+          "L3:trend-svg",
+          "L4:kpi-pill"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "money",
+        "sfxTriggerOffsetSec": 1.35,
+        "volumeRange": [
+          0.35,
+          0.45
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.3,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Barra Q1",
+            "vol": 0.32
+          },
+          {
+            "offsetSec": 0.62,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Barra Q2",
+            "vol": 0.34
+          },
+          {
+            "offsetSec": 0.94,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Barra Q3",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 1.35,
+            "sfxRole": "money",
+            "sfxAssetId": "assets_audio_sfx_money_mixkit_1999_cash_register_bell_ogg",
+            "label": "Pico Q4 +312%",
+            "vol": 0.45
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.03em",
+        "textTransform": "uppercase",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 220,
+        "springDamping": 14,
+        "staggerSec": 0.32,
+        "particleBurst": "confetti"
+      },
+      "colorGrading": {
+        "contrast": 1.08,
+        "saturation": 1.12,
+        "vignetteStrength": 0.28,
+        "lutPreset": "fintech-dark"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Studio Fintech",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Radial verde escuro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Card Analítico",
+          "kind": "subject",
+          "startSec": 0.1,
+          "endSec": 5,
+          "detail": "312px glass card"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Barras Q1 → Q4",
+          "kind": "subject",
+          "startSec": 0.3,
+          "endSec": 1.65,
+          "detail": "Stagger 0.32s"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Curva SVG",
+          "kind": "overlay",
+          "startSec": 0.45,
+          "endSec": 1.55,
+          "detail": "Stroke draw"
+        },
+        {
+          "id": "l4",
+          "label": "L4 · Badge +312%",
+          "kind": "typography",
+          "startSec": 1.35,
+          "endSec": 5,
+          "detail": "Sino + pop verde"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "kpiValue",
+          "label": "Métrica Pico",
+          "type": "text",
+          "required": true,
+          "defaultValue": "+312%"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig09-root\"><div class=\"ig09-card\"><div class=\"top\"><div><small>RECEITA RECORRENTE</small><h3>Escala Mensal</h3></div><span class=\"kpi\">+312%</span></div><div class=\"plot\"><svg class=\"trend\" viewBox=\"0 0 260 150\"><path d=\"M22 124 L92 98 L166 64 L238 18\" fill=\"none\" stroke=\"#6EE7B7\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg><div class=\"bars\"><div class=\"b b1\"><span>28%</span></div><div class=\"b b2\"><span>49%</span></div><div class=\"b b3\"><span>71%</span></div><div class=\"b b4\"><span>100%</span></div></div></div><div class=\"axis\"><span>MÊS 1</span><span>MÊS 2</span><span>MÊS 3</span><span>MÊS 4</span></div></div></div>",
+      "cssTemplate": ".ig09-root{width:360px;height:640px;background:radial-gradient(circle at 50% 45%,#064E3B,#020617 76%);display:flex;align-items:center;justify-content:center;padding:24px}.ig09-card{width:312px;padding:24px 22px;border-radius:26px;background:rgba(15,23,42,0.94);border:1.5px solid rgba(16,185,129,0.5);box-shadow:0 28px 56px rgba(0,0,0,0.7)}.ig09-card .top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px}.top small{display:block;font-size:10px;font-weight:800;letter-spacing:0.14em;color:#6EE7B7}.top h3{margin:4px 0 0;font-size:20px;font-weight:900;color:#fff}.kpi{padding:7px 14px;border-radius:999px;background:#10B981;color:#020617;font-size:15px;font-weight:900;box-shadow:0 0 22px rgba(16,185,129,0.55)}.plot{position:relative;height:186px;display:flex;align-items:flex-end;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.22)}.trend{position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none}.trend path{stroke-dasharray:280;stroke-dashoffset:280}.bars{width:100%;height:160px;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-items:end}.b{border-radius:12px 12px 4px 4px;background:linear-gradient(180deg,#34D399,#059669);transform-origin:bottom;display:flex;align-items:flex-start;justify-content:center;padding-top:8px}.b span{font-size:10px;font-weight:900;color:#022C22}.b1{height:30%}.b2{height:50%}.b3{height:72%}.b4{height:100%;background:linear-gradient(180deg,#A7F3D0,#10B981);box-shadow:0 0 26px rgba(16,185,129,0.5)}.axis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;text-align:center;padding-top:10px;font-size:10px;font-weight:800;color:#94A3B8}",
+      "gsapTimeline": "tl.from('.ig09-card',{y:34,opacity:0,duration:0.38,ease:'power3.out'},0.10);tl.from('.b1',{scaleY:0,duration:0.36,ease:'back.out(1.4)'},0.30);tl.from('.b2',{scaleY:0,duration:0.36,ease:'back.out(1.4)'},0.62);tl.from('.b3',{scaleY:0,duration:0.36,ease:'back.out(1.4)'},0.94);tl.from('.b4',{scaleY:0,duration:0.42,ease:'back.out(1.6)'},1.35);tl.to('.trend path',{strokeDashoffset:0,duration:1.1,ease:'power2.out'},0.45);tl.from('.kpi',{scale:0.2,opacity:0,duration:0.4,ease:'back.out(2)'},1.35);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-10-pull-back-reveal",
+      "name": "10 · Pull-Back Context Reveal (IG)",
+      "category": "Movimento de Câmera",
+      "subcategory": "pull-back-reveal",
+      "description": "Macro fechado no botão central que recua suavemente revelando 4 módulos periféricos organizados em grade Bento 360×640.",
+      "whenToUse": "Mostrar que uma ação simples do usuário aciona toda uma engrenagem completa por trás.",
+      "durationSec": 5,
+      "energyLevel": "medium",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "pull-back",
+        "reveal",
+        "context"
+      ],
+      "camera": {
+        "movement": "pull-back",
+        "perspectivePx": 1100,
+        "zoomRange": [
+          1.75,
+          1
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power3.inOut"
+      },
+      "lighting": {
+        "style": "ambient-glow",
+        "direction": "center",
+        "glowToken": "palette.accent",
+        "shadowStyle": "0 20px 44px rgba(0,0,0,0.55)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "dot-matrix",
+        "ambientFx": "none",
+        "backdropBlurPx": 10
+      },
+      "subject": {
+        "type": "grid-context",
+        "behavior": "zoom-out-reveal",
+        "framing": "center-to-wide",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "power3.inOut",
+        "transitionIn": "cut",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dot-grid",
+          "L1:hero-center-pill",
+          "L2:top-modules",
+          "L3:bottom-modules"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "whoosh",
+        "sfxTriggerOffsetSec": 0.55,
+        "volumeRange": [
+          0.34,
+          0.42
+        ],
+        "beatSync": true,
+        "bgmCategory": "calm-explainer",
+        "sfxCues": [
+          {
+            "offsetSec": 0.55,
+            "sfxRole": "camera",
+            "sfxAssetId": "assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg",
+            "label": "Câmera Pull-Back",
+            "vol": 0.4
+          },
+          {
+            "offsetSec": 1.25,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Módulos Superiores",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 1.55,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Módulos Inferiores",
+            "vol": 0.38
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "uppercase",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 200,
+        "springDamping": 18,
+        "staggerSec": 0.14,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.06,
+        "saturation": 1.06,
+        "vignetteStrength": 0.3,
+        "lutPreset": "social-dark-pop"
+      },
+      "timelineLayers": [
+        {
+          "id": "cam",
+          "label": "Câmera Pull-Back",
+          "kind": "camera",
+          "startSec": 0.55,
+          "endSec": 1.65,
+          "detail": "Scale 1.75x → 1.0x"
+        },
+        {
+          "id": "l0",
+          "label": "L0 · Grid Pontilhado",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Canvas escuro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Núcleo \"1 CLIQUE\"",
+          "kind": "typography",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Foco inicial macro"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Módulos Topo",
+          "kind": "subject",
+          "startSec": 1.25,
+          "endSec": 5,
+          "detail": "Roteiro + Mídia"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Módulos Base",
+          "kind": "subject",
+          "startSec": 1.55,
+          "endSec": 5,
+          "detail": "Narração + Render"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "centerWord",
+          "label": "Núcleo Central",
+          "type": "text",
+          "required": true,
+          "defaultValue": "1 CLIQUE"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig10-root\"><div class=\"ig10-bento\"><div class=\"mod m-top\"><small>ETAPA 01</small><b>ROTEIRO IA</b></div><div class=\"mod m-top\"><small>ETAPA 02</small><b>MÍDIA & SFX</b></div><div class=\"center\"><span>GATILHO SIMPLES</span><strong>1 CLIQUE</strong></div><div class=\"mod m-bot\"><small>ETAPA 03</small><b>VOZ NEURAL</b></div><div class=\"mod m-bot\"><small>ETAPA 04</small><b>RENDER MP4</b></div></div></div>",
+      "cssTemplate": ".ig10-root{width:360px;height:640px;background:radial-gradient(#1E293B 1.3px,transparent 1.3px),#070B14;background-size:20px 20px;display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden}.ig10-bento{width:312px;display:grid;grid-template-columns:1fr 1fr;gap:14px}.center{grid-column:span 2;padding:24px 18px;border-radius:22px;background:linear-gradient(135deg,#1C75BC,#3B82F6);border:2px solid #7DD3FC;text-align:center;box-shadow:0 20px 44px rgba(37,99,235,0.45)}.center span{display:block;font-size:10px;font-weight:800;letter-spacing:0.2em;color:#DBEAFE}.center strong{display:block;font-size:28px;font-weight:900;color:#fff;margin-top:4px}.mod{padding:20px 14px;border-radius:18px;background:rgba(15,23,42,0.95);border:1.5px solid #334155;text-align:center}.mod small{display:block;font-size:9px;font-weight:800;letter-spacing:0.14em;color:#38BDF8}.mod b{display:block;font-size:13px;font-weight:900;color:#F8FAFC;margin-top:6px}",
+      "gsapTimeline": "tl.set('.ig10-bento',{scale:1.75});tl.set('.mod',{opacity:0,scale:0.8});tl.to('.ig10-bento',{scale:1,duration:1.05,ease:'power3.inOut'},0.55);tl.to('.m-top',{opacity:1,scale:1,stagger:0.1,duration:0.34,ease:'back.out(1.6)'},1.25);tl.to('.m-bot',{opacity:1,scale:1,stagger:0.1,duration:0.34,ease:'back.out(1.6)'},1.55);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-11-paper-cut",
+      "name": "11 · Paper Cut Collage (IG)",
+      "category": "Textura & Colagem",
+      "subcategory": "paper-cutout",
+      "description": "Colagem editorial estilo Vox com folha física, fita adesiva superior e carimbo vermelho batendo sincronizado com som de papel.",
+      "whenToUse": "Explicações jornalísticas, estudos de caso, provas documentais ou storytelling orgânico.",
+      "durationSec": 5,
+      "energyLevel": "medium",
+      "supportsMedia": true,
+      "tags": [
+        "instagram-extracted",
+        "paper-cut",
+        "collage",
+        "editorial"
+      ],
+      "camera": {
+        "movement": "stop-motion-drift",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          1,
+          1.03
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": -2
+        },
+        "easing": "steps(6)"
+      },
+      "lighting": {
+        "style": "paper-shadow",
+        "direction": "top-left",
+        "glowToken": "none",
+        "shadowStyle": "10px 12px 0 rgba(28,25,23,0.88)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "kraft-paper",
+        "polarity": "light",
+        "texture": "paper-grain",
+        "ambientFx": "stop-motion",
+        "backdropBlurPx": 0
+      },
+      "subject": {
+        "type": "paper-cutout",
+        "behavior": "slide-and-tape",
+        "framing": "center-collage",
+        "depthSandwich": true,
+        "requiresTransparentCutout": true
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "back.out(1.4)",
+        "transitionIn": "slide-left",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:kraft-table",
+          "L1:paper-card",
+          "L2:masking-tape",
+          "L3:red-stamp"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "paper",
+        "sfxTriggerOffsetSec": 0.16,
+        "volumeRange": [
+          0.35,
+          0.44
+        ],
+        "beatSync": true,
+        "bgmCategory": "calm-explainer",
+        "sfxCues": [
+          {
+            "offsetSec": 0.16,
+            "sfxRole": "whoosh",
+            "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1490_fast_whoosh_ogg",
+            "label": "Recorte Desliza",
+            "vol": 0.4
+          },
+          {
+            "offsetSec": 0.68,
+            "sfxRole": "paper",
+            "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
+            "label": "Fita Adesiva",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 1.15,
+            "sfxRole": "impact",
+            "sfxAssetId": "assets_audio_sfx_camera_mixkit_1133_camera_shutter_click_ogg",
+            "label": "Batida Carimbo",
+            "vol": 0.42
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "editorial",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "uppercase",
+        "highlightMode": "underline"
+      },
+      "physics": {
+        "springStiffness": 190,
+        "springDamping": 18,
+        "staggerSec": 0.2,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.04,
+        "saturation": 0.96,
+        "vignetteStrength": 0.22,
+        "lutPreset": "editorial-paper"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Mesa Papel Kraft",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Textura bege orgânica"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Folha Recortada",
+          "kind": "subject",
+          "startSec": 0.16,
+          "endSec": 5,
+          "detail": "Sombra dura editorial"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Fita Crepe",
+          "kind": "overlay",
+          "startSec": 0.68,
+          "endSec": 5,
+          "detail": "Fixação no topo"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Carimbo APROVADO",
+          "kind": "typography",
+          "startSec": 1.15,
+          "endSec": 5,
+          "detail": "Slam scale 2.2→1"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "headline",
+          "label": "Título do Recorte",
+          "type": "text",
+          "required": true,
+          "defaultValue": "PROVA DOCUMENTAL"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig11-root\"><div class=\"ig11-card\"><div class=\"tape\"></div><small>DOSSIÊ #11 · VERIFICADO</small><strong>PROVA REAL</strong><p>Estética física de recorte com textura editorial e contraste limpo.</p><div class=\"stamp\">VALIDADO ✓</div></div></div>",
+      "cssTemplate": ".ig11-root{width:360px;height:640px;background:radial-gradient(circle,#EAE2D6,#D5C9B6);display:flex;align-items:center;justify-content:center;padding:28px}.ig11-card{position:relative;width:296px;padding:32px 26px;background:#FFFDF9;border:2.5px solid #1C1917;box-shadow:10px 12px 0 #1C1917;color:#1C1917;transform:rotate(-2deg)}.ig11-card .tape{position:absolute;top:-14px;left:50%;transform:translateX(-50%) rotate(2deg);width:96px;height:26px;background:rgba(251,191,36,0.62);border:1px solid rgba(180,83,9,0.35)}.ig11-card small{display:block;font-size:10px;font-weight:900;letter-spacing:0.16em;color:#78716C}.ig11-card strong{display:block;font-size:30px;font-weight:900;margin-top:8px;letter-spacing:-0.03em}.ig11-card p{font-size:14px;line-height:1.45;color:#44403C;margin:12px 0 20px;font-weight:600}.ig11-card .stamp{display:inline-block;padding:7px 16px;border:3px solid #DC2626;border-radius:6px;color:#DC2626;font-size:13px;font-weight:900;letter-spacing:0.14em;transform:rotate(-4deg)}",
+      "gsapTimeline": "tl.from('.ig11-card',{x:-90,y:24,rotate:-12,opacity:0,duration:0.44,ease:'back.out(1.4)'},0.16);tl.from('.ig11-card .tape',{scaleX:0,opacity:0,duration:0.26,ease:'power2.out'},0.68);tl.from('.ig11-card .stamp',{scale:2.3,opacity:0,duration:0.24,ease:'power4.in'},1.15);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-12-doodle-boil",
+      "name": "12 · Doodle Boil Sketch (IG)",
+      "category": "Textura & Colagem",
+      "subcategory": "hand-drawn-boil",
+      "description": "Caderno quadriculado 360×640 com palavra central, marcação circular e seta desenhadas em SVG com vibração boil.",
+      "whenToUse": "Explicar um conceito de forma didática, leve e próxima, como um rascunho ao vivo.",
+      "durationSec": 4,
+      "energyLevel": "medium",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "doodle",
+        "sketch",
+        "svg-draw"
+      ],
+      "camera": {
+        "movement": "static",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          1,
+          1.02
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "none"
+      },
+      "lighting": {
+        "style": "flat-editorial",
+        "direction": "top",
+        "glowToken": "none",
+        "shadowStyle": "none",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "sketchbook",
+        "polarity": "light",
+        "texture": "notebook-grid",
+        "ambientFx": "line-boil",
+        "backdropBlurPx": 0
+      },
+      "subject": {
+        "type": "svg-doodle",
+        "behavior": "stroke-draw",
+        "framing": "center-hero",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.3,
+        "exitSec": 0.25,
+        "easing": "power2.out",
+        "transitionIn": "fade-in",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:notebook-grid",
+          "L1:hero-title",
+          "L2:red-underline",
+          "L3:blue-arrow-note"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "paper",
+        "sfxTriggerOffsetSec": 0.38,
+        "volumeRange": [
+          0.32,
+          0.42
+        ],
+        "beatSync": true,
+        "bgmCategory": "calm-explainer",
+        "sfxCues": [
+          {
+            "offsetSec": 0.12,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Texto Entra",
+            "vol": 0.34
+          },
+          {
+            "offsetSec": 0.38,
+            "sfxRole": "paper",
+            "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
+            "label": "Risco Vermelho",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 0.9,
+            "sfxRole": "paper",
+            "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
+            "label": "Seta Azul + Nota",
+            "vol": 0.38
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "none",
+        "highlightMode": "underline"
+      },
+      "physics": {
+        "springStiffness": 180,
+        "springDamping": 14,
+        "staggerSec": 0.2,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.04,
+        "saturation": 1.02,
+        "vignetteStrength": 0.08,
+        "lutPreset": "sketch-clean"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Folha Quadriculada",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Grid 24px claro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Título Central",
+          "kind": "typography",
+          "startSec": 0.12,
+          "endSec": 4,
+          "detail": "O SEGREDO"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Sublinhado SVG",
+          "kind": "subject",
+          "startSec": 0.38,
+          "endSec": 4,
+          "detail": "Traço vermelho vivo"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Seta + Nota",
+          "kind": "overlay",
+          "startSec": 0.9,
+          "endSec": 4,
+          "detail": "Boil frame-a-frame"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "word",
+          "label": "Palavra Rabiscada",
+          "type": "text",
+          "required": true,
+          "defaultValue": "O SEGREDO"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig12-root\"><div class=\"ig12-note\">anote isso ↓</div><div class=\"ig12-word\">O SEGREDO</div><svg class=\"ig12-svg\" viewBox=\"0 0 280 90\"><path class=\"u\" d=\"M18 22 Q 140 4, 262 20\" fill=\"none\" stroke=\"#EF4444\" stroke-width=\"7\" stroke-linecap=\"round\"/><path class=\"a\" d=\"M190 78 Q 236 66, 246 32\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"5\" stroke-linecap=\"round\"/><path class=\"ah\" d=\"M234 38 L247 30 L253 44\" fill=\"none\" stroke=\"#2563EB\" stroke-width=\"5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div>",
+      "cssTemplate": ".ig12-root{width:360px;height:640px;background-color:#FAF8F5;background-image:linear-gradient(#E5E7EB 1px,transparent 1px),linear-gradient(90deg,#E5E7EB 1px,transparent 1px);background-size:24px 24px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px}.ig12-note{font-size:15px;font-weight:800;color:#2563EB;margin-bottom:10px;transform:rotate(-4deg)}.ig12-word{font-size:44px;font-weight:900;color:#111827;letter-spacing:-0.03em}.ig12-svg{width:280px;height:90px;overflow:visible}.ig12-svg .u{stroke-dasharray:270;stroke-dashoffset:270}.ig12-svg .a{stroke-dasharray:110;stroke-dashoffset:110}.ig12-svg .ah{opacity:0}",
+      "gsapTimeline": "tl.from('.ig12-word',{scale:0.82,opacity:0,duration:0.32,ease:'back.out(1.6)'},0.12);tl.to('.ig12-svg .u',{strokeDashoffset:0,duration:0.45,ease:'power2.out'},0.38);tl.from('.ig12-note',{y:-10,opacity:0,duration:0.28},0.88);tl.to('.ig12-svg .a',{strokeDashoffset:0,duration:0.36,ease:'power2.out'},0.90);tl.to('.ig12-svg .ah',{opacity:1,duration:0.1},1.22);tl.to('.ig12-svg',{rotation:1.6,y:-2,duration:0.14,yoyo:true,repeat:14,ease:'steps(1)'},1.30);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-13-glass-type",
+      "name": "13 · Glassmorphism Type (IG)",
+      "category": "Tipografia & Destaque",
+      "subcategory": "glass-type",
+      "description": "Cartão de vidro fosco 360×640 sobre esferas cromáticas animadas com reflexo diagonal sincronizado ao som cristalino.",
+      "whenToUse": "Destacar conceito premium, marca, tecnologia ou frase-chave sofisticada.",
+      "durationSec": 5,
+      "energyLevel": "medium",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "glassmorphism",
+        "blur",
+        "modern"
+      ],
+      "camera": {
+        "movement": "float-3d",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          0.98,
+          1.03
+        ],
+        "rotationDeg": {
+          "x": 4,
+          "y": -4,
+          "z": 0
+        },
+        "easing": "sine.inOut"
+      },
+      "lighting": {
+        "style": "specular-glass",
+        "direction": "top-left",
+        "glowToken": "palette.highlight",
+        "shadowStyle": "0 28px 56px rgba(0,0,0,0.5)",
+        "specularSweep": true
+      },
+      "environment": {
+        "backdropType": "gradient-orbs",
+        "polarity": "dark",
+        "texture": "frosted-glass",
+        "ambientFx": "floating-orbs",
+        "backdropBlurPx": 20
+      },
+      "subject": {
+        "type": "glass-panel",
+        "behavior": "float-and-sweep",
+        "framing": "center-card",
+        "depthSandwich": true,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.45,
+        "exitSec": 0.25,
+        "easing": "power3.out",
+        "transitionIn": "fade-in",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:deep-night",
+          "L1:aurora-orbs",
+          "L2:frosted-card",
+          "L3:specular-sweep"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "confirm",
+        "sfxTriggerOffsetSec": 0.8,
+        "volumeRange": [
+          0.32,
+          0.42
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.14,
+            "sfxRole": "riser",
+            "sfxAssetId": "assets_audio_sfx_riser_mixkit_790_cinematic_trailer_riser_ogg",
+            "label": "Placa Glass Entra",
+            "vol": 0.34
+          },
+          {
+            "offsetSec": 0.8,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Brilho Especular",
+            "vol": 0.4
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "none",
+        "highlightMode": "glow"
+      },
+      "physics": {
+        "springStiffness": 180,
+        "springDamping": 18,
+        "staggerSec": 0.15,
+        "particleBurst": "bokeh"
+      },
+      "colorGrading": {
+        "contrast": 1.06,
+        "saturation": 1.12,
+        "vignetteStrength": 0.25,
+        "lutPreset": "apple-glass"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Esferas Aurora",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 5,
+          "detail": "Ciano + Violeta em órbita"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Placa Frosted",
+          "kind": "subject",
+          "startSec": 0.14,
+          "endSec": 5,
+          "detail": "Blur 20px + borda translúcida"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Tipografia",
+          "kind": "typography",
+          "startSec": 0.22,
+          "endSec": 5,
+          "detail": "Glass UI Pro"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Sweep Especular",
+          "kind": "lighting",
+          "startSec": 0.8,
+          "endSec": 1.65,
+          "detail": "Reflexo 45°"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "title",
+          "label": "Título no Vidro",
+          "type": "text",
+          "required": true,
+          "defaultValue": "Glass UI Pro"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig13-root\"><div class=\"orb o1\"></div><div class=\"orb o2\"></div><div class=\"ig13-glass\"><span class=\"k\">13 · DESIGN PREMIUM</span><strong>Glass UI Pro</strong><p>Profundidade óptica real em 9:16</p><div class=\"sweep\"></div></div></div>",
+      "cssTemplate": ".ig13-root{position:relative;width:360px;height:640px;background:#050816;display:flex;align-items:center;justify-content:center;padding:24px;overflow:hidden}.orb{position:absolute;border-radius:50%;filter:blur(28px)}.o1{width:210px;height:210px;background:#38BDF8;top:120px;left:18px;opacity:0.65}.o2{width:220px;height:220px;background:#A855F7;bottom:120px;right:18px;opacity:0.6}.ig13-glass{position:relative;z-index:2;width:308px;padding:38px 26px;border-radius:28px;background:rgba(255,255,255,0.1);border:1.5px solid rgba(255,255,255,0.3);backdrop-filter:blur(20px);text-align:center;box-shadow:0 28px 56px rgba(0,0,0,0.5);overflow:hidden}.ig13-glass .k{display:block;font-size:10px;letter-spacing:0.22em;color:#BAE6FD;font-weight:800}.ig13-glass strong{display:block;font-size:34px;font-weight:900;color:#fff;margin-top:10px;letter-spacing:-0.02em}.ig13-glass p{margin:10px 0 0;font-size:13px;color:#E2E8F0;font-weight:600}.ig13-glass .sweep{position:absolute;inset:0;background:linear-gradient(110deg,transparent 36%,rgba(255,255,255,0.35) 50%,transparent 64%);transform:translateX(-120%)}",
+      "gsapTimeline": "tl.to('.o1',{x:34,y:24,duration:2.5,yoyo:true,repeat:1,ease:'sine.inOut'},0);tl.to('.o2',{x:-34,y:-24,duration:2.5,yoyo:true,repeat:1,ease:'sine.inOut'},0);tl.from('.ig13-glass',{scale:0.86,y:28,opacity:0,duration:0.48,ease:'back.out(1.4)'},0.14);tl.to('.ig13-glass .sweep',{x:'130%',duration:0.85,ease:'power2.inOut'},0.80);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-14-number-cards-flip",
+      "name": "14 · Number Cards Flip CTA (IG)",
+      "category": "CTA & Retenção",
+      "subcategory": "interactive-cards",
+      "description": "Três cartas 3D numeradas virando sequencialmente em 360×640 seguidas de pílula de chamada para comentário.",
+      "whenToUse": "CTA de alto engajamento pedindo para comentar códigos, números ou palavras-chave.",
+      "durationSec": 4,
+      "energyLevel": "high",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "cta",
+        "cards",
+        "flip-3d",
+        "comments"
+      ],
+      "camera": {
+        "movement": "static-drift",
+        "perspectivePx": 950,
+        "zoomRange": [
+          0.98,
+          1.03
+        ],
+        "rotationDeg": {
+          "x": 4,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power2.out"
+      },
+      "lighting": {
+        "style": "ambient-glow",
+        "direction": "center",
+        "glowToken": "palette.accent",
+        "shadowStyle": "0 20px 40px rgba(0,0,0,0.55)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "none",
+        "ambientFx": "none",
+        "backdropBlurPx": 8
+      },
+      "subject": {
+        "type": "card-trio",
+        "behavior": "3d-flip",
+        "framing": "center-row",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "back.out(1.6)",
+        "transitionIn": "slide-up",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:indigo-bg",
+          "L1:card-01",
+          "L2:card-02-03",
+          "L3:cta-pill"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "pop",
+        "sfxTriggerOffsetSec": 0.22,
+        "volumeRange": [
+          0.34,
+          0.42
+        ],
+        "beatSync": true,
+        "bgmCategory": "high-energy",
+        "sfxCues": [
+          {
+            "offsetSec": 0.22,
+            "sfxRole": "click",
+            "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+            "label": "Flip Carta 01",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.5,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Flip Carta 05",
+            "vol": 0.36
+          },
+          {
+            "offsetSec": 0.78,
+            "sfxRole": "pop",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+            "label": "Flip Carta 12",
+            "vol": 0.38
+          },
+          {
+            "offsetSec": 1.15,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "CTA Comentário",
+            "vol": 0.42
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "display",
+        "weight": 900,
+        "tracking": "-0.02em",
+        "textTransform": "uppercase",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 230,
+        "springDamping": 16,
+        "staggerSec": 0.28,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.06,
+        "saturation": 1.1,
+        "vignetteStrength": 0.28,
+        "lutPreset": "social-dark-pop"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Studio Indigo",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Radial escuro"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Carta #01",
+          "kind": "subject",
+          "startSec": 0.22,
+          "endSec": 4,
+          "detail": "Flip 3D 90°→0°"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Cartas #05 e #12",
+          "kind": "subject",
+          "startSec": 0.5,
+          "endSec": 4,
+          "detail": "Stagger 0.28s"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Botão CTA",
+          "kind": "typography",
+          "startSec": 1.15,
+          "endSec": 4,
+          "detail": "COMENTE 3 NÚMEROS"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "ctaText",
+          "label": "Texto do CTA",
+          "type": "text",
+          "required": true,
+          "defaultValue": "COMENTE 3 NÚMEROS"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig14-root\"><span class=\"k\">ESCOLHA SEUS FAVORITOS</span><div class=\"ig14-row\"><div class=\"nc n1\"><b>01</b><small>ORBIT</small></div><div class=\"nc n2\"><b>05</b><small>PHONE</small></div><div class=\"nc n3\"><b>12</b><small>DOODLE</small></div></div><div class=\"ig14-cta\">💬 COMENTE 3 NÚMEROS</div></div>",
+      "cssTemplate": ".ig14-root{width:360px;height:640px;background:radial-gradient(circle,#1E1B4B,#020617 76%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px;perspective:950px}.ig14-root .k{font-size:10px;font-weight:800;letter-spacing:0.2em;color:#A5B4FC}.ig14-row{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;width:312px}.nc{height:126px;border-radius:18px;background:linear-gradient(155deg,#3B82F6,#1D4ED8);border:2px solid #93C5FD;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;box-shadow:0 18px 36px rgba(0,0,0,0.6)}.nc b{font-size:32px;font-weight:900;color:#fff;line-height:1}.nc small{font-size:9px;font-weight:800;letter-spacing:0.12em;color:#DBEAFE}.ig14-cta{padding:14px 24px;border-radius:999px;background:#F8FAFC;color:#0F172A;font-size:13px;font-weight:900;letter-spacing:0.08em;box-shadow:0 16px 32px rgba(0,0,0,0.45)}",
+      "gsapTimeline": "tl.from('.n1',{rotateY:95,scale:0.75,opacity:0,duration:0.38,ease:'back.out(1.6)'},0.22);tl.from('.n2',{rotateY:95,scale:0.75,opacity:0,duration:0.38,ease:'back.out(1.6)'},0.50);tl.from('.n3',{rotateY:95,scale:0.75,opacity:0,duration:0.38,ease:'back.out(1.6)'},0.78);tl.from('.ig14-cta',{y:22,scale:0.9,opacity:0,duration:0.36,ease:'back.out(1.7)'},1.15);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    },
+    {
+      "id": "ig-15-follow-cta-pill",
+      "name": "15 · Follow Button Click CTA (IG)",
+      "category": "CTA & Retenção",
+      "subcategory": "profile-follow-cta",
+      "description": "Card de perfil social 360×640 onde o cursor move até o botão Seguir, clica em 0.95s e converte para Seguindo ✓ em verde.",
+      "whenToUse": "Fechamento de Reels/Shorts/TikTok para converter audiência em seguidores.",
+      "durationSec": 4,
+      "energyLevel": "medium",
+      "supportsMedia": false,
+      "tags": [
+        "instagram-extracted",
+        "follow",
+        "cta",
+        "cursor-click"
+      ],
+      "camera": {
+        "movement": "dolly-in",
+        "perspectivePx": 1000,
+        "zoomRange": [
+          0.98,
+          1.04
+        ],
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "easing": "power2.out"
+      },
+      "lighting": {
+        "style": "clean-softbox",
+        "direction": "center",
+        "glowToken": "palette.accent",
+        "shadowStyle": "0 24px 48px rgba(0,0,0,0.6)",
+        "specularSweep": false
+      },
+      "environment": {
+        "backdropType": "dark-studio",
+        "polarity": "dark",
+        "texture": "none",
+        "ambientFx": "none",
+        "backdropBlurPx": 8
+      },
+      "subject": {
+        "type": "ui-pill",
+        "behavior": "cursor-click",
+        "framing": "center-card",
+        "depthSandwich": false,
+        "requiresTransparentCutout": false
+      },
+      "motion": {
+        "enterSec": 0.35,
+        "exitSec": 0.25,
+        "easing": "back.out(1.6)",
+        "transitionIn": "slide-up",
+        "transitionOut": "fade-out",
+        "zLayers": [
+          "L0:dark-bg",
+          "L1:profile-card",
+          "L2:follow-button",
+          "L3:pointer-cursor"
+        ]
+      },
+      "audio": {
+        "suggestedSfx": "click",
+        "sfxTriggerOffsetSec": 0.95,
+        "volumeRange": [
+          0.36,
+          0.44
+        ],
+        "beatSync": true,
+        "bgmCategory": "corporate-uplifting",
+        "sfxCues": [
+          {
+            "offsetSec": 0.15,
+            "sfxRole": "camera",
+            "sfxAssetId": "assets_audio_sfx_camera_mixkit_1133_camera_shutter_click_ogg",
+            "label": "Card Perfil Entra",
+            "vol": 0.34
+          },
+          {
+            "offsetSec": 0.95,
+            "sfxRole": "click",
+            "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+            "label": "Clique em Seguir",
+            "vol": 0.42
+          },
+          {
+            "offsetSec": 1.12,
+            "sfxRole": "confirm",
+            "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+            "label": "Seguindo ✓",
+            "vol": 0.4
+          }
+        ]
+      },
+      "typography": {
+        "fontRole": "sans",
+        "weight": 800,
+        "tracking": "-0.01em",
+        "textTransform": "none",
+        "highlightMode": "pill"
+      },
+      "physics": {
+        "springStiffness": 240,
+        "springDamping": 16,
+        "staggerSec": 0.15,
+        "particleBurst": "none"
+      },
+      "colorGrading": {
+        "contrast": 1.05,
+        "saturation": 1.08,
+        "vignetteStrength": 0.25,
+        "lutPreset": "social-dark-pop"
+      },
+      "timelineLayers": [
+        {
+          "id": "l0",
+          "label": "L0 · Studio Dark",
+          "kind": "backdrop",
+          "startSec": 0,
+          "endSec": 4,
+          "detail": "Fundo escuro limpo"
+        },
+        {
+          "id": "l1",
+          "label": "L1 · Card @suamarca",
+          "kind": "subject",
+          "startSec": 0.15,
+          "endSec": 4,
+          "detail": "312px central"
+        },
+        {
+          "id": "l2",
+          "label": "L2 · Cursor Seta",
+          "kind": "overlay",
+          "startSec": 0.5,
+          "endSec": 1.5,
+          "detail": "Aproxima e clica"
+        },
+        {
+          "id": "l3",
+          "label": "L3 · Estado Seguindo ✓",
+          "kind": "typography",
+          "startSec": 1.08,
+          "endSec": 4,
+          "detail": "Verde esmeralda"
+        }
+      ],
+      "variablesSchema": [
+        {
+          "key": "handle",
+          "label": "@ do Perfil",
+          "type": "text",
+          "required": true,
+          "defaultValue": "@suamarca"
+        }
+      ],
+      "htmlTemplate": "<div class=\"ig15-root\"><div class=\"ig15-card\"><div class=\"av\">VS</div><div class=\"meta\"><strong>@suamarca</strong><small>Vídeos novos todos os dias</small></div><div class=\"btn\"><span class=\"b-follow\">Seguir</span><span class=\"b-done\">Seguindo ✓</span></div><div class=\"cur\">▲</div></div></div>",
+      "cssTemplate": ".ig15-root{width:360px;height:640px;background:radial-gradient(circle,#111827,#020617 76%);display:flex;align-items:center;justify-content:center;padding:24px}.ig15-card{position:relative;width:312px;padding:20px 18px;border-radius:24px;background:#0F172A;border:1.5px solid #334155;display:flex;align-items:center;gap:12px;box-shadow:0 28px 56px rgba(0,0,0,0.7)}.av{width:48px;height:48px;border-radius:50%;background:linear-gradient(135deg,#38BDF8,#2563EB);display:flex;align-items:center;justify-content:center;font-weight:900;font-size:15px;color:#fff;flex-shrink:0}.meta{flex:1;min-width:0}.meta strong{display:block;font-size:15px;color:#fff;font-weight:900}.meta small{display:block;font-size:11px;color:#94A3B8;margin-top:2px}.btn{position:relative;width:98px;height:36px;border-radius:12px;background:#3B82F6;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:#fff;flex-shrink:0;overflow:hidden}.b-done{position:absolute;inset:0;background:#10B981;color:#020617;display:flex;align-items:center;justify-content:center;opacity:0}.cur{position:absolute;right:34px;bottom:-16px;font-size:20px;color:#fff;transform:rotate(-25deg);filter:drop-shadow(0 4px 8px rgba(0,0,0,0.8))}",
+      "gsapTimeline": "tl.from('.ig15-card',{y:32,opacity:0,duration:0.38,ease:'back.out(1.5)'},0.15);tl.from('.cur',{x:42,y:42,opacity:0,duration:0.42,ease:'power2.out'},0.50);tl.to('.btn',{scale:0.88,duration:0.09},0.95).to('.btn',{scale:1,duration:0.24,ease:'back.out(2)'},1.05);tl.to('.b-done',{opacity:1,duration:0.15},1.05);",
+      "source": "extracted",
+      "sourceVideoUrl": "https://www.instagram.com/reel/Dg-HVUPK9MK/"
+    }
+  ]
+}

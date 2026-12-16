@@ -11,14 +11,29 @@ const config: Config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        gold: {
+          50: "#fdfaf0",
+          100: "#faf2d6",
+          200: "#f4e1a3",
+          300: "#edd070",
+          400: "#e5be45",
+          500: "#d4af37",
+          600: "#b88e23",
+          700: "#946d1b",
+          800: "#78571b",
+          900: "#63481a",
+          950: "#38260b",
+        },
         studio: {
-          dark: "#0b0f19",
-          card: "#111827",
-          border: "#1f293d",
-          accent: "#6366f1",
-          gold: "#eab308",
-          neon: "#06b6d4",
-          purple: "#a855f7"
+          dark: "#050505",
+          surface: "#0a0a0a",
+          card: "#111111",
+          border: "#27272a",
+          accent: "#d4af37",
+          gold: "#d4af37",
+          goldLight: "#f4e1a3",
+          grey: "#71717a",
+          silver: "#a1a1aa",
         }
       },
       fontFamily: {
@@ -33,8 +48,8 @@ const config: Config = {
       },
       keyframes: {
         pulseGlow: {
-          "0%, 100%": { opacity: "1", filter: "drop-shadow(0 0 15px rgba(99,102,241,0.6))" },
-          "50%": { opacity: "0.7", filter: "drop-shadow(0 0 5px rgba(99,102,241,0.2))" },
+          "0%, 100%": { opacity: "1", filter: "drop-shadow(0 0 15px rgba(212,175,55,0.55))" },
+          "50%": { opacity: "0.75", filter: "drop-shadow(0 0 5px rgba(212,175,55,0.2))" },
         },
         scaleIn: {
           "0%": { opacity: "0", transform: "scale(0.92)" },

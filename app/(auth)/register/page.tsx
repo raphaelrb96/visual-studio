@@ -52,55 +52,55 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#070a12] relative overflow-hidden selection:bg-indigo-500 selection:text-white">
+    <div className="min-h-screen w-full flex items-center justify-center p-4 sm:p-6 lg:p-8 bg-[#050505] relative overflow-hidden selection:bg-gold-500 selection:text-black">
       {/* Background Glows & Grid */}
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#1f293710_1px,transparent_1px),linear-gradient(to_bottom,#1f293710_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] pointer-events-none" />
-      <div className="absolute -top-40 -right-40 w-96 h-96 bg-purple-600/25 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-indigo-500/20 rounded-full blur-[130px] pointer-events-none" />
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-cyan-600/10 rounded-full blur-[160px] pointer-events-none" />
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#27272a10_1px,transparent_1px),linear-gradient(to_bottom,#27272a10_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_50%,#000_70%,transparent_100%)] pointer-events-none" />
+      <div className="absolute -top-40 -right-40 w-96 h-96 bg-zinc-700/20 rounded-full blur-[130px] pointer-events-none" />
+      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-zinc-800/20 rounded-full blur-[130px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-zinc-700/10 rounded-full blur-[160px] pointer-events-none" />
 
       <div className="w-full max-w-5xl z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Lado Esquerdo: Promessa de facilidade */}
         <div className="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-8 pr-4">
           <div>
             <Link href="/" className="inline-flex items-center gap-3 group mb-8">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-500 via-indigo-600 to-cyan-400 p-[1.5px] shadow-xl shadow-indigo-500/20 group-hover:scale-105 transition-transform duration-300">
-                <div className="w-full h-full bg-[#0b0f19] rounded-2xl flex items-center justify-center">
-                  <Film className="w-6 h-6 text-indigo-400" />
+              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-zinc-500 via-gold-600 to-gold-400 p-[1.5px] shadow-xl shadow-gold-500/20 group-hover:scale-105 transition-transform duration-300">
+                <div className="w-full h-full bg-[#0a0a0a] rounded-2xl flex items-center justify-center">
+                  <Film className="w-6 h-6 text-gold-400" />
                 </div>
               </div>
               <div>
                 <span className="text-xl font-black tracking-tight text-white block">Visual Studio</span>
-                <span className="text-[10px] text-cyan-400 font-bold uppercase tracking-wider">Vídeos no Piloto Automático</span>
+                <span className="text-[10px] text-gold-400 font-bold uppercase tracking-wider">Vídeos no Piloto Automático</span>
               </div>
             </Link>
 
             <h1 className="text-3xl font-extrabold text-white tracking-tight leading-snug">
-              Comece a postar <span className="bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400 bg-clip-text text-transparent">vídeos profissionais todos os dias</span>.
+              Comece a postar <span className="bg-gradient-to-r from-gold-400 via-gold-300 to-zinc-400 bg-clip-text text-transparent">vídeos profissionais todos os dias</span>.
             </h1>
-            <p className="mt-4 text-slate-400 text-sm leading-relaxed">
+            <p className="mt-4 text-zinc-400 text-sm leading-relaxed">
               Crie sua conta gratuita em segundos. Economize horas de edição cansativa e aumente seu alcance nas redes sociais.
             </p>
           </div>
 
-          <div className="space-y-4 pt-4 border-t border-slate-800/80">
+          <div className="space-y-4 pt-4 border-t border-zinc-800/80">
             <div className="flex items-start gap-3">
-              <div className="p-1 rounded-lg bg-emerald-500/10 text-emerald-400 shrink-0 mt-0.5">
+              <div className="p-1 rounded-lg bg-gold-500/10 text-gold-400 shrink-0 mt-0.5">
                 <CheckCircle2 className="w-4 h-4" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-slate-200">100% Gratuito para Testar</p>
-                <p className="text-[11px] text-slate-400">Gere seus primeiros vídeos sem precisar colocar cartão de crédito.</p>
+                <p className="text-xs font-semibold text-zinc-200">100% Gratuito para Testar</p>
+                <p className="text-[11px] text-zinc-400">Gere seus primeiros vídeos sem precisar colocar cartão de crédito.</p>
               </div>
             </div>
 
             <div className="flex items-start gap-3">
-              <div className="p-1 rounded-lg bg-indigo-500/10 text-indigo-400 shrink-0 mt-0.5">
+              <div className="p-1 rounded-lg bg-gold-500/10 text-gold-400 shrink-0 mt-0.5">
                 <Zap className="w-4 h-4" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-slate-200">Resultado Imediato</p>
-                <p className="text-[11px] text-slate-400">Vídeos prontos para postar no Instagram Reels, TikTok e YouTube Shorts.</p>
+                <p className="text-xs font-semibold text-zinc-200">Resultado Imediato</p>
+                <p className="text-[11px] text-zinc-400">Vídeos prontos para postar no Instagram Reels, TikTok e YouTube Shorts.</p>
               </div>
             </div>
           </div>
@@ -111,27 +111,27 @@ export default function RegisterPage() {
           {/* Mobile Header */}
           <div className="lg:hidden text-center mb-6">
             <Link href="/" className="inline-flex items-center gap-2 mb-2">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-purple-500 to-cyan-400 flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-zinc-500 to-gold-400 flex items-center justify-center">
                 <Film className="w-5 h-5 text-white" />
               </div>
               <span className="text-xl font-black text-white">Visual Studio</span>
             </Link>
-            <p className="text-xs text-slate-400">Comece a gerar vídeos em menos de 1 minuto</p>
+            <p className="text-xs text-zinc-400">Comece a gerar vídeos em menos de 1 minuto</p>
           </div>
 
-          <div className="relative rounded-3xl bg-[#0e1424]/85 backdrop-blur-2xl p-7 sm:p-9 shadow-2xl border border-white/10 ring-1 ring-white/5">
+          <div className="relative rounded-3xl bg-[#111111]/85 backdrop-blur-2xl p-7 sm:p-9 shadow-2xl border border-white/10 ring-1 ring-white/5">
             <div className="flex items-center justify-between mb-6">
               <div>
                 <h2 className="text-2xl font-bold text-white tracking-tight">Criar Conta Gratuita</h2>
-                <p className="text-xs text-slate-400 mt-1">Leva menos de 30 segundos</p>
+                <p className="text-xs text-zinc-400 mt-1">Leva menos de 30 segundos</p>
               </div>
-              <span className="p-2 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
+              <span className="p-2 rounded-xl bg-zinc-500/10 text-zinc-400 border border-zinc-500/20">
                 <Sparkles className="w-5 h-5" />
               </span>
             </div>
 
             {error && (
-              <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-rose-300 text-xs flex items-start gap-2">
+              <div className="mb-5 p-3.5 rounded-xl bg-zinc-500/10 border border-zinc-500/25 text-zinc-300 text-xs flex items-start gap-2">
                 <span className="font-bold shrink-0">Atenção:</span>
                 <span>{error}</span>
               </div>
@@ -142,7 +142,7 @@ export default function RegisterPage() {
               type="button"
               onClick={handleGoogleSignIn}
               disabled={loading || googleLoading}
-              className="w-full py-3.5 px-4 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-slate-600 text-white font-medium text-sm flex items-center justify-center gap-3 transition-all duration-200 shadow-sm active:scale-[0.99] disabled:opacity-50 mb-5 group"
+              className="w-full py-3.5 px-4 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-700/80 hover:border-zinc-600 text-white font-medium text-sm flex items-center justify-center gap-3 transition-all duration-200 shadow-sm active:scale-[0.99] disabled:opacity-50 mb-5 group"
             >
               <svg className="w-4 h-4 shrink-0 transition-transform group-hover:scale-110" viewBox="0 0 24 24">
                 <path
@@ -166,61 +166,61 @@ export default function RegisterPage() {
             </button>
 
             <div className="relative flex items-center justify-center mb-5">
-              <div className="border-t border-slate-800 w-full" />
-              <span className="bg-[#0e1424] px-3 text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+              <div className="border-t border-zinc-800 w-full" />
+              <span className="bg-[#111111] px-3 text-[11px] font-semibold tracking-wider text-zinc-500 uppercase">
                 Ou cadastre-se com e-mail
               </span>
-              <div className="border-t border-slate-800 w-full" />
+              <div className="border-t border-zinc-800 w-full" />
             </div>
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
                   Seu Nome
                 </label>
                 <div className="relative group">
-                  <User className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-purple-400 transition-colors" />
+                  <User className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-zinc-400 transition-colors" />
                   <input
                     type="text"
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="ex: Lucas Ribeiro"
-                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
+                    className="w-full bg-zinc-900/90 border border-zinc-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
                   Seu E-mail
                 </label>
                 <div className="relative group">
-                  <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-purple-400 transition-colors" />
+                  <Mail className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-zinc-400 transition-colors" />
                   <input
                     type="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="seu@email.com"
-                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
+                    className="w-full bg-zinc-900/90 border border-zinc-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-300 mb-1.5 uppercase tracking-wider">
+                <label className="block text-xs font-semibold text-zinc-300 mb-1.5 uppercase tracking-wider">
                   Sua Senha
                 </label>
                 <div className="relative group">
-                  <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-purple-400 transition-colors" />
+                  <Lock className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 group-focus-within:text-zinc-400 transition-colors" />
                   <input
                     type="password"
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Mínimo 8 caracteres"
-                    className="w-full bg-slate-900/90 border border-slate-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
+                    className="w-full bg-zinc-900/90 border border-zinc-700/80 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-zinc-500 focus:ring-1 focus:ring-zinc-500 transition-all"
                   />
                 </div>
               </div>
@@ -228,7 +228,7 @@ export default function RegisterPage() {
               <button
                 type="submit"
                 disabled={loading || googleLoading}
-                className="w-full mt-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-purple-600 via-indigo-600 to-cyan-500 hover:from-purple-500 hover:to-cyan-400 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-purple-600/25 transition-all duration-200 hover:shadow-purple-500/40 active:scale-[0.99]"
+                className="w-full mt-2 py-3.5 px-4 rounded-xl bg-gradient-to-r from-zinc-600 via-gold-600 to-gold-500 hover:from-zinc-500 hover:to-gold-400 disabled:opacity-50 text-white font-bold text-sm flex items-center justify-center gap-2 shadow-lg shadow-zinc-600/25 transition-all duration-200 hover:shadow-zinc-500/40 active:scale-[0.99]"
               >
                 {loading ? (
                   <span className="flex items-center gap-2">
@@ -244,10 +244,10 @@ export default function RegisterPage() {
               </button>
             </form>
 
-            <div className="mt-6 pt-5 border-t border-slate-800/80 text-center">
-              <p className="text-xs text-slate-400">
+            <div className="mt-6 pt-5 border-t border-zinc-800/80 text-center">
+              <p className="text-xs text-zinc-400">
                 Já possui uma conta?{' '}
-                <Link href="/login" className="text-indigo-400 hover:text-indigo-300 font-semibold underline-offset-4 hover:underline transition-colors">
+                <Link href="/login" className="text-gold-400 hover:text-gold-300 font-semibold underline-offset-4 hover:underline transition-colors">
                   Fazer login
                 </Link>
               </p>

@@ -632,12 +632,12 @@ export default function MediaLibraryPage() {
       <div
         className={`w-full h-full p-4 flex flex-col justify-between transition-colors ${
           isPlaying
-            ? 'bg-gradient-to-br from-indigo-950/70 via-[#0b101d] to-cyan-950/50'
-            : 'bg-gradient-to-br from-slate-900/90 to-[#070b15]'
+            ? 'bg-gradient-to-br from-[#0a0a0a] via-[#0a0a0a] to-[#050505]'
+            : 'bg-gradient-to-br from-zinc-900/90 to-[#050505]'
         }`}
       >
         <div className="flex items-center justify-between gap-2 pr-8">
-          <span className="px-2 py-0.5 rounded-md bg-violet-500/15 border border-violet-500/30 text-[10px] font-bold text-violet-300 truncate">
+          <span className="px-2 py-0.5 rounded-md bg-zinc-500/15 border border-zinc-500/30 text-[10px] font-bold text-zinc-300 truncate">
             {asset.groupLabel}
           </span>
         </div>
@@ -649,10 +649,10 @@ export default function MediaLibraryPage() {
             onClick={() => handleTogglePlay(asset)}
             className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
               !asset.url
-                ? 'bg-slate-800 text-slate-600'
+                ? 'bg-zinc-800 text-zinc-600'
                 : isPlaying
-                ? 'bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/30'
-                : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                ? 'bg-gold-400 text-zinc-950 shadow-lg shadow-gold-500/30'
+                : 'bg-gold-600 hover:bg-gold-500 text-black'
             }`}
           >
             {!asset.url ? (
@@ -673,9 +673,9 @@ export default function MediaLibraryPage() {
               value={isPlaying ? audioCurrentTime : 0}
               onChange={handleSeek}
               disabled={!isPlaying}
-              className="w-full accent-cyan-400 h-1.5 bg-slate-800 rounded-lg cursor-pointer"
+              className="w-full accent-gold-400 h-1.5 bg-zinc-800 rounded-lg cursor-pointer"
             />
-            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400">
+            <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
               <span>{isPlaying ? formatTime(audioCurrentTime) : '0:00'}</span>
               <span>{formatTime(totalDur)}</span>
             </div>
@@ -691,10 +691,10 @@ export default function MediaLibraryPage() {
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <FolderOpen className="w-6 h-6 text-cyan-400" />
+            <FolderOpen className="w-6 h-6 text-gold-400" />
             Biblioteca de Mídia
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
+          <p className="text-sm text-zinc-400 mt-1">
             Classificação por tipo de arquivo, categorias reais do acervo e favoritos por marca.
           </p>
         </div>
@@ -728,7 +728,7 @@ export default function MediaLibraryPage() {
           )}
 
           {scope === 'brand' && activeBrand && (
-            <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-500 text-white text-xs font-bold shadow-lg hover:opacity-95 transition-opacity">
+            <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity">
               {uploading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
@@ -749,7 +749,7 @@ export default function MediaLibraryPage() {
       </div>
 
       {/* Abas SÓ por Tipo de Arquivo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
         <div className="flex flex-wrap gap-2">
           {TYPE_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -764,13 +764,13 @@ export default function MediaLibraryPage() {
                 }}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
                   isActive
-                    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
-                    : 'bg-slate-900/40 text-slate-400 border-slate-800 hover:text-slate-200'
+                    ? 'bg-gold-500/15 text-gold-300 border-gold-500/40'
+                    : 'bg-zinc-900/40 text-zinc-400 border-zinc-800 hover:text-zinc-200'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
                 {tab.label}
-                <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300">
+                <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-300">
                   {count}
                 </span>
               </button>
@@ -784,11 +784,11 @@ export default function MediaLibraryPage() {
             onClick={() => setOnlyFavorites(!onlyFavorites)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
               onlyFavorites
-                ? 'bg-amber-500/15 text-amber-300 border-amber-400/50'
-                : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-amber-300'
+                ? 'bg-gold-500/15 text-gold-300 border-gold-400/50'
+                : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-gold-300'
             }`}
           >
-            <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-amber-400' : ''}`} />
+            <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-gold-400' : ''}`} />
             Favoritos de {activeBrand.name}
           </button>
         )}
@@ -797,13 +797,13 @@ export default function MediaLibraryPage() {
       {/* Filtros baseados nos metadados reais do documento (subcategory / type) */}
       {availableGroups.length > 0 && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-500 font-semibold">Categorias:</span>
+          <span className="text-zinc-500 font-semibold">Categorias:</span>
           <button
             onClick={() => setSelectedGroup('ALL')}
             className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
               selectedGroup === 'ALL'
-                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
-                : 'bg-slate-900/50 text-slate-400 border-slate-800 hover:text-white'
+                ? 'bg-gold-500/15 text-gold-300 border-gold-500/40'
+                : 'bg-zinc-900/50 text-zinc-400 border-zinc-800 hover:text-white'
             }`}
           >
             Todos ({typeAssets.length})
@@ -814,8 +814,8 @@ export default function MediaLibraryPage() {
               onClick={() => setSelectedGroup(grp)}
               className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
                 selectedGroup === grp
-                  ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40'
-                  : 'bg-slate-900/50 text-slate-400 border-slate-800 hover:text-white'
+                  ? 'bg-gold-500/15 text-gold-300 border-gold-500/40'
+                  : 'bg-zinc-900/50 text-zinc-400 border-zinc-800 hover:text-white'
               }`}
             >
               {grp}
@@ -826,20 +826,20 @@ export default function MediaLibraryPage() {
 
       {/* Grid de Assets */}
       {loading && scope === 'brand' ? (
-        <div className="flex items-center justify-center py-20 gap-3 text-slate-400 text-sm">
-          <Loader2 className="w-5 h-5 animate-spin text-cyan-400" />
+        <div className="flex items-center justify-center py-20 gap-3 text-zinc-400 text-sm">
+          <Loader2 className="w-5 h-5 animate-spin text-gold-400" />
           <span>Carregando biblioteca de mídia...</span>
         </div>
       ) : scope === 'brand' && brands.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0b101d] border border-slate-800 text-center space-y-2">
-          <Building2 className="w-10 h-10 text-slate-600 mx-auto" />
+        <div className="p-12 rounded-2xl bg-[#0a0a0a] border border-zinc-800 text-center space-y-2">
+          <Building2 className="w-10 h-10 text-zinc-600 mx-auto" />
           <p className="text-sm font-bold text-white">Nenhuma marca encontrada</p>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-zinc-400">
             Crie uma marca em <strong>Marcas & Brand Kits</strong> ou mude o seletor acima para <strong>Assets Globais</strong>.
           </p>
         </div>
       ) : displayedAssets.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0b101d] border border-slate-800/80 text-center text-xs text-slate-500">
+        <div className="p-12 rounded-2xl bg-[#0a0a0a] border border-zinc-800/80 text-center text-xs text-zinc-500">
           Nenhum arquivo encontrado em <strong>{activeTypeMeta.label}</strong>.
         </div>
       ) : (
@@ -850,11 +850,11 @@ export default function MediaLibraryPage() {
             return (
             <div
               key={asset.id}
-              className={`rounded-2xl bg-[#0b101d] border overflow-hidden flex flex-col justify-between ${
-                isFav ? 'border-amber-400/40' : 'border-slate-800'
+              className={`rounded-2xl bg-[#0a0a0a] border overflow-hidden flex flex-col justify-between ${
+                isFav ? 'border-gold-400/40' : 'border-zinc-800'
               }`}
             >
-              <div className="aspect-video bg-[#060913] flex items-center justify-center overflow-hidden relative">
+              <div className="aspect-video bg-[#050505] flex items-center justify-center overflow-hidden relative">
                 {activeBrand && (
                   <button
                     type="button"
@@ -866,41 +866,41 @@ export default function MediaLibraryPage() {
                     }
                     className={`absolute top-2 right-2 z-10 p-1.5 rounded-lg backdrop-blur-md transition-colors ${
                       isFav
-                        ? 'text-amber-400 bg-amber-500/20 border border-amber-400/40'
-                        : 'text-slate-300 bg-black/55 hover:text-amber-300 border border-white/10'
+                        ? 'text-gold-400 bg-gold-500/20 border border-gold-400/40'
+                        : 'text-zinc-300 bg-black/55 hover:text-gold-300 border border-white/10'
                     }`}
                   >
-                    <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-400' : ''}`} />
+                    <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-gold-400' : ''}`} />
                   </button>
                 )}
                 {asset.fileType === 'code' ? (
-                  <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-slate-900 to-[#080d1a]">
-                    <div className="w-11 h-11 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center mb-2">
-                      <FileCode2 className="w-5 h-5 text-indigo-400" />
+                  <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-zinc-900 to-[#050505]">
+                    <div className="w-11 h-11 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-2">
+                      <FileCode2 className="w-5 h-5 text-gold-400" />
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 text-[10px] font-mono font-bold">
+                    <span className="px-2 py-0.5 rounded bg-gold-500/20 text-gold-300 text-[10px] font-mono font-bold">
                       .{asset.ext}
                     </span>
-                    <span className="text-[11px] text-slate-400 font-mono mt-1.5 truncate max-w-full px-2">
+                    <span className="text-[11px] text-zinc-400 font-mono mt-1.5 truncate max-w-full px-2">
                       {asset.filename}
                     </span>
                   </div>
                 ) : asset.fileType === '3d' ? (
-                  <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-slate-900 to-[#080d1a]">
-                    <div className="w-11 h-11 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center mb-2">
-                      <Box className="w-5 h-5 text-cyan-400" />
+                  <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-zinc-900 to-[#050505]">
+                    <div className="w-11 h-11 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-2">
+                      <Box className="w-5 h-5 text-gold-400" />
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 text-[10px] font-mono font-bold">
+                    <span className="px-2 py-0.5 rounded bg-gold-500/20 text-gold-300 text-[10px] font-mono font-bold">
                       3D • .{asset.ext}
                     </span>
-                    <span className="text-[11px] text-slate-400 font-mono mt-1.5 truncate max-w-full px-2">
+                    <span className="text-[11px] text-zinc-400 font-mono mt-1.5 truncate max-w-full px-2">
                       {asset.filename}
                     </span>
                   </div>
                 ) : asset.fileType === 'music' || asset.fileType === 'sfx' ? (
                   renderAudioPlayer(asset)
                 ) : !asset.url ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-slate-600" />
+                  <Loader2 className="w-5 h-5 animate-spin text-zinc-600" />
                 ) : asset.fileType === 'video' ? (
                   <video
                     src={asset.url}
@@ -919,12 +919,12 @@ export default function MediaLibraryPage() {
               </div>
 
               {/* Rodapé do Card */}
-              <div className="p-3 flex items-center justify-between gap-2 border-t border-slate-800/80">
+              <div className="p-3 flex items-center justify-between gap-2 border-t border-zinc-800/80">
                 <div className="min-w-0">
-                  <p className="text-xs font-medium text-slate-200 truncate" title={asset.relative_path}>
+                  <p className="text-xs font-medium text-zinc-200 truncate" title={asset.relative_path}>
                     {asset.filename}
                   </p>
-                  <p className="text-[10px] text-slate-500 truncate">
+                  <p className="text-[10px] text-zinc-500 truncate">
                     {asset.groupLabel}
                     {asset.size_bytes ? ` • ${formatBytes(asset.size_bytes)}` : ''}
                   </p>
@@ -933,7 +933,7 @@ export default function MediaLibraryPage() {
                       type="button"
                       onClick={() => handleEditFavoriteDescription(asset)}
                       title="Editar descrição de uso para a IA"
-                      className="text-[10px] text-amber-300/90 hover:text-amber-200 truncate block text-left mt-0.5 max-w-full"
+                      className="text-[10px] text-gold-300/90 hover:text-gold-200 truncate block text-left mt-0.5 max-w-full"
                     >
                       ★ {favMeta?.usageDescription || 'Editar descrição de uso...'}
                     </button>
@@ -946,7 +946,7 @@ export default function MediaLibraryPage() {
                       target="_blank"
                       rel="noreferrer"
                       title="Abrir arquivo"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                     </a>
@@ -954,10 +954,10 @@ export default function MediaLibraryPage() {
                   <button
                     onClick={() => handleCopyUrl(asset)}
                     title="Copiar URL"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-cyan-400 hover:bg-slate-800"
+                    className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-400 hover:bg-zinc-800"
                   >
                     {copiedId === asset.id ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      <Check className="w-3.5 h-3.5 text-gold-400" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -966,7 +966,7 @@ export default function MediaLibraryPage() {
                     <button
                       onClick={() => handleDelete(asset.id)}
                       title="Excluir"
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/10"
+                      className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-400 hover:bg-zinc-500/10"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
