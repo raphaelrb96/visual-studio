@@ -1,7 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
-import { resolveBrandFavoriteAudios, signStoragePath } from '@/lib/server/favorite-audio-resolver';
+import {
+  PUBLIC_STORAGE_BASE_URL,
+  buildPublicStorageUrl,
+  extractStorageObjectPath,
+  resolveBrandFavoriteAudios,
+} from '@/lib/server/favorite-audio-resolver';
 
+/**
+ * GET /api/studio/media-routes?uid=...&brandId=...
+ * v5.0 — Retorna o Mapa Limpo de Rotas Públicas (apenas storage paths + publicBaseUrl),
+ * SEM URLs assinadas gigantes e SEM rotas de SFX (os SFX já são nativos nos 45 efeitos).
+ */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -14,9 +24,10 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'uid e brandId são obrigatórios' }, { status: 400 });
     }
 
-    const [brandSnap, assetsSnap] = await Promise.all([
+    const [brandSnap, assetsSnap, globalMusicSnap] = await Promise.all([
       adminDb.collection('users').doc(uid).collection('brands').doc(brandId).get(),
       adminDb.collection('users').doc(uid).collection('brands').doc(brandId).collection('assets').get(),
+      adminDb.collection('global_audio_assets').where('type', '==', 'music').limit(40).get().catch(() => null),
     ]);
 
     const brandDoc = brandSnap.exists ? brandSnap.data() || {} : {};
@@ -25,58 +36,76 @@ export async function GET(req: NextRequest) {
       : [];
     const favoriteAudios = await resolveBrandFavoriteAudios(uid, brandId, favoriteAudioIds);
 
-    const brandRoutes: Record<string, Array<{ name: string; localPath: string; storageUrl: string }>> = {};
+    // 1. Rotas limpas da Marca (sem URL assinada!)
+    const brandMap: Record<string, string[]> = {};
+    const brandRoutesCompat: Record<string, Array<{ name: string; path: string; localPath: string; publicUrl: string }>> = {};
+
     for (const d of assetsSnap.docs) {
       const data = d.data() || {};
-      const rel = String(data.relative_path || `brands/${brandId}/assets/${data.filename || d.id}`);
-      const cat = String(data.category || 'general');
-      const signed = await signStoragePath(String(data.url || data.gs_url || data.storage_path || ''));
-      if (!signed) continue;
-      if (!brandRoutes[cat]) brandRoutes[cat] = [];
-      brandRoutes[cat].push({
-        name: String(data.filename || d.id),
-        localPath: rel,
-        storageUrl: signed,
+      const cat = String(data.category || 'general').toLowerCase();
+      const rawRef = String(data.storage_path || data.gs_url || data.url || '');
+      const objectPath = extractStorageObjectPath(rawRef);
+      if (!objectPath) continue;
+      if (categoryFilter && !cat.includes(categoryFilter)) continue;
+      const name = String(data.filename || objectPath.split('/').pop() || d.id);
+      if (fileFilter && !name.toLowerCase().includes(fileFilter) && !objectPath.toLowerCase().includes(fileFilter)) {
+        continue;
+      }
+
+      if (!brandMap[cat]) brandMap[cat] = [];
+      if (!brandMap[cat].includes(objectPath)) brandMap[cat].push(objectPath);
+
+      if (!brandRoutesCompat[cat]) brandRoutesCompat[cat] = [];
+      brandRoutesCompat[cat].push({
+        name,
+        path: objectPath,
+        localPath: String(data.relative_path || `brands/${brandId}/assets/${name}`),
+        publicUrl: buildPublicStorageUrl(objectPath),
       });
     }
 
-    const audioRoutes: Record<string, Array<{ name: string; role: string; localPath: string; storageUrl: string }>> = {};
+    // 2. Rotas limpas de Trilhas Musicais (BGM) — favoritas da marca + catálogo global (ZERO SFX!)
+    const bgmMap: Record<string, string[]> = {};
+    const pushBgm = (catRaw: string, rawPathOrUrl: string) => {
+      const objectPath = extractStorageObjectPath(rawPathOrUrl);
+      if (!objectPath) return;
+      const cat = String(catRaw || 'general').toLowerCase();
+      if (categoryFilter && !`bgm.${cat}`.includes(categoryFilter)) return;
+      if (fileFilter && !objectPath.toLowerCase().includes(fileFilter)) return;
+      if (!bgmMap[cat]) bgmMap[cat] = [];
+      if (!bgmMap[cat].includes(objectPath)) bgmMap[cat].push(objectPath);
+    };
+
     for (const a of favoriteAudios) {
-      const key = a.role === 'bgm' ? `music.${a.category || 'general'}` : `sfx.${a.role}`;
-      if (!audioRoutes[key]) audioRoutes[key] = [];
-      audioRoutes[key].push({
-        name: a.filename,
-        role: a.role,
-        localPath: a.localPath,
-        storageUrl: a.storageUrl,
-      });
+      if (a.role === 'bgm') {
+        pushBgm(a.category || 'favorite', a.storageUrl || a.localPath);
+      }
     }
 
-    const filterItems = <T extends { name: string }>(arr: T[]) =>
-      fileFilter ? arr.filter((i) => i.name.toLowerCase().includes(fileFilter)) : arr;
-
-    const filteredBrandRoutes: typeof brandRoutes = {};
-    for (const [k, list] of Object.entries(brandRoutes)) {
-      if (categoryFilter && !k.toLowerCase().includes(categoryFilter)) continue;
-      const matched = filterItems(list);
-      if (matched.length > 0) filteredBrandRoutes[k] = matched;
-    }
-
-    const filteredAudioRoutes: typeof audioRoutes = {};
-    for (const [k, list] of Object.entries(audioRoutes)) {
-      if (categoryFilter && !k.toLowerCase().includes(categoryFilter)) continue;
-      const matched = filterItems(list);
-      if (matched.length > 0) filteredAudioRoutes[k] = matched;
+    if (globalMusicSnap && !globalMusicSnap.empty) {
+      for (const doc of globalMusicSnap.docs) {
+        const d = doc.data() || {};
+        pushBgm(String(d.category || 'general'), String(d.storagePath || d.storage_path || d.gs_url || d.url || ''));
+      }
     }
 
     return NextResponse.json({
       ok: true,
+      schemaVersion: '5.0.0',
       brandId,
-      brandRoutes: filteredBrandRoutes,
-      audioRoutes: filteredAudioRoutes,
+      storage: {
+        publicBaseUrl: PUBLIC_STORAGE_BASE_URL,
+        urlPattern: '{publicBaseUrl}/{path}',
+      },
+      mediaRoutes: {
+        brand: brandMap,
+        bgm: bgmMap,
+      },
+      // Compatibilidade para leitores antigos
+      brandRoutes: brandRoutesCompat,
     });
   } catch (err) {
     console.error('[GET /api/studio/media-routes] error:', err);
-    return NextResponse.json({ error: 'Erro ao montar mapa de rotas de mídia' }, { status: 500 });
+    return NextResponse.json({ error: 'Erro ao montar mapa de rotas públicas de mídia' }, { status: 500 });
   }
 }

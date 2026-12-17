@@ -82,10 +82,10 @@ export default function DashboardPage() {
         <div className="space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 text-xs font-bold">
             <Zap className="w-3.5 h-3.5 fill-gold-400" />
-            <span>VideoTurbo • Estúdio Conectado ao Firebase</span>
+            <span>Dashboard • VideoTurbo</span>
           </div>
           <h1 className="text-3xl font-black tracking-tight text-white">
-            Olá, {user?.displayName || 'Criador'} — pronto para produzir?
+            Dashboard — Olá, {user?.displayName || 'Criador'}
           </h1>
           <p className="text-sm text-zinc-300 leading-relaxed">
             Gerencie suas marcas, suba mídias na nuvem, escolha modelos em prévia 9:16 e monte prompts completos para gerar seus vídeos.
@@ -98,7 +98,7 @@ export default function DashboardPage() {
             className="px-5 py-3 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black font-bold text-sm flex items-center gap-2 shadow-lg shadow-gold-600/25"
           >
             <Sparkles className="w-4 h-4" />
-            <span>Novo Prompt de Vídeo</span>
+            <span>Planejar Vídeo</span>
           </Link>
           <Link
             href="/media"

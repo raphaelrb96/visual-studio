@@ -1,38 +1,36 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
+  ArrowLeft,
   Sparkles,
   Sliders,
-  RotateCcw,
   Copy,
   Check,
-  Download,
   ChevronDown,
   ChevronUp,
   Loader2,
-  Building2,
   FileText,
   Clock,
   Palette,
   Mic,
   Headphones,
   CheckCircle2,
-  Package,
   Save,
   Send,
   Layers,
   Paperclip,
+  ShieldCheck,
+  Clapperboard,
+  Wand2,
+  BookmarkCheck,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
-import { savePromptProject } from '@/app/lib/videoturbo-db';
-import type { RegistryStyleEntry } from '@/lib/style-registry';
-import {
-  STUDIO_EFFECT_PRESETS,
-  EffectPresetCategory,
-} from '@/lib/effect-presets';
-import { BrandKit } from '@/lib/brands-catalog';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
+import type { VideoModelRecord } from '@/lib/video-models';
+import type { VisualEffectRecord } from '@/app/api/studio/effects/route';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import {
   createPlannedJob,
@@ -44,6 +42,14 @@ import {
   updatePlannedJob,
 } from '@/lib/planning-db';
 import BrandVaultPlanPanel from '@/components/studio/BrandVaultPlanPanel';
+import {
+  BrandRichSelector,
+  VideoModelPickerModal,
+  VisualStylePickerModal,
+  VisualEffectsPickerModal,
+  VisualSummaryPickerCard,
+} from '@/components/studio/PlanVisualSelectors';
+import type { StageBrandPalette, StageSkinStyle } from '@/components/effects/EffectStageFrame';
 import { createRenderJob, updateJobPromptText } from '@/lib/job-queue-db';
 import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
 import type { JobManifestAsset } from '@/types/job-queue';
@@ -69,13 +75,6 @@ const TRANSITION_OPTIONS = [
 
 const DURATION_OPTIONS = [15, 20, 30, 45, 60, 90];
 
-const PRESET_CATEGORIES: EffectPresetCategory[] = [
-  'Atrás de você',
-  'Movimento',
-  'Na tela',
-  'Visual',
-];
-
 type AccordionKey =
   | 'briefing'
   | 'format'
@@ -84,35 +83,82 @@ type AccordionKey =
   | 'audio'
   | 'delivery';
 
-export default function PromptGeneratorPage() {
+const INPUT_CLS =
+  'w-full bg-zinc-950/90 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500 transition-colors';
+
+function StudioToggle({
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  label: string;
+  hint?: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={`w-full p-3 rounded-xl border text-left flex items-center justify-between gap-3 transition-all ${
+        checked
+          ? 'bg-gold-500/15 border-gold-400/50 text-white'
+          : 'bg-zinc-950/70 border-zinc-800/90 text-zinc-300 hover:border-zinc-700'
+      }`}
+    >
+      <div className="min-w-0">
+        <span className="text-xs font-bold text-white block">{label}</span>
+        {hint && <span className="text-[10px] text-zinc-400 block mt-0.5">{hint}</span>}
+      </div>
+      <span
+        className={`w-10 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+          checked ? 'bg-gold-500 justify-end' : 'bg-zinc-800 justify-start'
+        }`}
+      >
+        <span className="w-4 h-4 rounded-full bg-white shadow" />
+      </span>
+    </button>
+  );
+}
+
+export default function VideoPlanningPage() {
   const router = useRouter();
   const params = useParams<{ planId?: string }>();
   const activePlanId = params?.planId;
   const searchParams = useSearchParams();
   const urlStyle = searchParams.get('style');
   const urlBrand = searchParams.get('brand') || searchParams.get('brandId');
+  const urlModel = searchParams.get('model') || searchParams.get('modelId');
 
-  const [styles, setStyles] = useState<RegistryStyleEntry[]>([]);
-  const [loadingStyles, setLoadingStyles] = useState(true);
+  // Catálogos reais v5.0
+  const [models, setModels] = useState<VideoModelRecord[]>([]);
+  const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
+  const [effects, setEffects] = useState<VisualEffectRecord[]>([]);
+
+  const [selectedModelId, setSelectedModelId] = useState<string>('');
   const [selectedStyleId, setSelectedStyleId] = useState<string>('automatico');
   const [selectedBrandId, setSelectedBrandId] = useState<string>('');
-  const [styleTokens, setStyleTokens] = useState<Record<string, unknown> | null>(null);
+  const [selectedEffectIds, setSelectedEffectIds] = useState<string[]>([]);
+
+  // Modais Imersivos de Prévia Visual
+  const [modelModalOpen, setModelModalOpen] = useState(false);
+  const [styleModalOpen, setStyleModalOpen] = useState(false);
+  const [effectsModalOpen, setEffectsModalOpen] = useState(false);
+
   const [savingPreset, setSavingPreset] = useState(false);
   const [savedPreset, setSavedPreset] = useState(false);
 
   // Modo: Automático vs Manual
   const [mode, setMode] = useState<'auto' | 'manual'>('manual');
-
-  // Modo Automático
   const [autoSummary, setAutoSummary] = useState('');
-
-  // Presets de Efeitos selecionados
-  const [selectedPresets, setSelectedPresets] = useState<string[]>([]);
 
   // Accordions abertos
   const [openAccordions, setOpenAccordions] = useState<Record<AccordionKey, boolean>>({
     briefing: true,
-    format: false,
+    format: true,
     visual: false,
     narration: false,
     audio: false,
@@ -139,7 +185,7 @@ export default function PromptGeneratorPage() {
   const [syncSubtitles, setSyncSubtitles] = useState(true);
   const [endCard, setEndCard] = useState(true);
 
-  // 3. Visual e Movimento
+  // 3. Visual, Movimento & Slots Polimórficos v5.0
   const [primaryColor, setPrimaryColor] = useState('');
   const [secondaryColor, setSecondaryColor] = useState('');
   const [sceneBg, setSceneBg] = useState('Seguir o modelo (alternar claro e escuro)');
@@ -149,6 +195,8 @@ export default function PromptGeneratorPage() {
   const [imageType, setImageType] = useState('Foto realista de estúdio');
   const [logoPath, setLogoPath] = useState('');
   const [searchArchiveOrg, setSearchArchiveOrg] = useState(true);
+  const [allowPolymorphicCreativeSlots, setAllowPolymorphicCreativeSlots] = useState(true);
+  const [allowDynamicEffectExtension, setAllowDynamicEffectExtension] = useState(true);
 
   // 4. Narração
   const [ttsVoice, setTtsVoice] = useState('pt-BR-AntonioNeural (Masculina firme)');
@@ -157,7 +205,7 @@ export default function PromptGeneratorPage() {
 
   // 5. Trilha e SFX
   const [bgmStyle, setBgmStyle] = useState('Leve, moderna e comercial');
-  const [sfxLevel, setSfxLevel] = useState('Tátil e limpo (whooshes, pops, impactos sutis)');
+  const [sfxLevel, setSfxLevel] = useState('SFX nativo pré-definido de cada efeito (100% sincronizado)');
   const [bgmDucking, setBgmDucking] = useState('-12 dB durante a fala');
 
   // 6. Entrega e Qualidade
@@ -167,10 +215,8 @@ export default function PromptGeneratorPage() {
 
   const { user } = useAuth();
   const [copied, setCopied] = useState(false);
-  const [savingDb, setSavingDb] = useState(false);
-  const [savedDb, setSavedDb] = useState(false);
 
-  // Estado do Planejamento (v2.0.0) quando aberto em /create/[planId]
+  // Estado do Rascunho / Planejamento v5.0
   const [loadedPlan, setLoadedPlan] = useState<PlannedJobRecord | null>(null);
   const [planAssets, setPlanAssets] = useState<JobManifestAsset[]>([]);
   const [planBeats, setPlanBeats] = useState<PlanBeat[]>([]);
@@ -178,45 +224,175 @@ export default function PromptGeneratorPage() {
   const [strategy, setStrategy] = useState<PlanStrategy>({});
   const [scheduledFor, setScheduledFor] = useState('');
   const [outputFilename, setOutputFilename] = useState('');
-  const [savingPlan, setSavingPlan] = useState(false);
-  const [savedPlan, setSavedPlan] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [savedDraft, setSavedDraft] = useState(false);
   const [executingJob, setExecutingJob] = useState(false);
 
-  // Pre-preenche o formulário a partir do sessionStorage ou do Firestore (/create/[planId])
+  const [brands, setBrands] = useState<UserBrandKit[]>([]);
+
+  // Carrega catálogos reais em paralelo
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const raw = window.sessionStorage.getItem('vt_create_prefill');
-        if (raw) {
-          const data = JSON.parse(raw) as {
-            brandId?: string;
-            styleId?: string;
-            title?: string;
-            idea?: string;
-            prompt?: string;
-            cta?: string;
-            voice?: string;
-            durationSec?: number;
-          };
-          if (data.brandId) setSelectedBrandId(data.brandId);
-          if (data.styleId) setSelectedStyleId(data.styleId);
-          if (data.title) setBrandOrTopic(data.title);
-          if (data.idea || data.prompt) {
-            const text = data.idea || data.prompt || '';
-            setAutoSummary(text);
-            setMainMessage(text);
+    fetch('/api/studio/models')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data?.models)) {
+          setModels(data.models);
+          if (urlModel) {
+            const match = data.models.find((m: VideoModelRecord) => m.id === urlModel);
+            if (match) handleSelectModel(match);
           }
-          if (data.cta) setCtaText(data.cta);
-          if (data.voice) setTtsVoice(data.voice);
-          if (typeof data.durationSec === 'number') setDurationSec(data.durationSec);
-          window.sessionStorage.removeItem('vt_create_prefill');
         }
-      } catch {
-        // ignore invalid prefill
+      })
+      .catch(() => {});
+
+    fetch('/api/studio/styles')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data?.styles)) {
+          setStyles(data.styles);
+          if (urlStyle) {
+            const match = data.styles.find((s: VisualStyleRecord) => s.id === urlStyle);
+            if (match) setSelectedStyleId(match.id);
+          }
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/studio/effects')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data?.effects)) {
+          setEffects(data.effects);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlStyle, urlModel]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = subscribeUserBrands(user.uid, setBrands);
+    return () => unsub();
+  }, [user?.uid]);
+
+  const activeBrand: UserBrandKit | null = useMemo(
+    () => brands.find((b) => b.id === selectedBrandId) || null,
+    [brands, selectedBrandId]
+  );
+
+  const activeModel: VideoModelRecord | null = useMemo(
+    () => models.find((m) => m.id === selectedModelId) || null,
+    [models, selectedModelId]
+  );
+
+  const activeStyle: VisualStyleRecord | null = useMemo(
+    () => styles.find((s) => s.id === selectedStyleId) || null,
+    [styles, selectedStyleId]
+  );
+
+  const effectById = useMemo(() => new Map(effects.map((e) => [e.id, e])), [effects]);
+
+  const activeSkinStyle: StageSkinStyle | null = useMemo(
+    () =>
+      activeStyle
+        ? {
+            id: activeStyle.id,
+            googleFontsUrl: activeStyle.googleFontsUrl,
+            cssSkinOverride: activeStyle.cssSkinOverride,
+          }
+        : null,
+    [activeStyle]
+  );
+
+  const brandPalette: StageBrandPalette | null = useMemo(() => {
+    const p =
+      primaryColor ||
+      (Array.isArray(activeBrand?.colors?.brand) ? activeBrand?.colors?.brand[0]?.hex : undefined) ||
+      activeBrand?.accentColor;
+    const s =
+      secondaryColor ||
+      (Array.isArray(activeBrand?.colors?.surfaces) ? activeBrand?.colors?.surfaces[0]?.hex : undefined);
+    if (!p && !s) return null;
+    return { primary: p, accent: p, secondary: s };
+  }, [primaryColor, secondaryColor, activeBrand]);
+
+  // Efeitos de prévia para os cards do Resumo do Manifesto
+  const sampleStyleEffect = useMemo(
+    () => effectById.get('cover-star') || effectById.get('ig-01-orbit') || effects[0] || null,
+    [effectById, effects]
+  );
+
+  const modelPreviewEffect = useMemo(() => {
+    if (!activeModel?.scenes?.length) return null;
+    return effectById.get(activeModel.scenes[0].effectId) || sampleStyleEffect;
+  }, [activeModel, effectById, sampleStyleEffect]);
+
+  const firstSelectedEffect = useMemo(() => {
+    if (selectedEffectIds.length === 0) return null;
+    return effectById.get(selectedEffectIds[0]) || null;
+  }, [selectedEffectIds, effectById]);
+
+  // Ao selecionar um Modelo de Vídeo, aplica automaticamente o Estilo e todos os Efeitos do modelo
+  const handleSelectModel = (model: VideoModelRecord | null) => {
+    if (!model) {
+      setSelectedModelId('');
+      return;
+    }
+    setSelectedModelId(model.id);
+    if (model.defaultStyleId) setSelectedStyleId(model.defaultStyleId);
+    if (typeof model.totalDurationSec === 'number' && model.totalDurationSec > 0) {
+      setDurationSec(model.totalDurationSec);
+    }
+    if (model.bgmCategory) setBgmStyle(model.bgmCategory);
+    if (Array.isArray(model.scenes) && model.scenes.length > 0) {
+      const uniqueModelEffects = Array.from(
+        new Set(model.scenes.map((s) => s.effectId).filter(Boolean))
+      );
+      setSelectedEffectIds(uniqueModelEffects);
+      const avgDur = Math.round(
+        model.scenes.reduce((acc, s) => acc + (s.durationSec || 5), 0) / model.scenes.length
+      );
+      if (avgDur >= 1 && avgDur <= 10) setSceneDurationSec(avgDur);
+    }
+  };
+
+  // Prefill via sessionStorage
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.sessionStorage.getItem('vt_create_prefill');
+      if (raw) {
+        const data = JSON.parse(raw) as {
+          brandId?: string;
+          styleId?: string;
+          modelId?: string;
+          title?: string;
+          idea?: string;
+          prompt?: string;
+          cta?: string;
+          voice?: string;
+          durationSec?: number;
+        };
+        if (data.brandId) setSelectedBrandId(data.brandId);
+        if (data.styleId) setSelectedStyleId(data.styleId);
+        if (data.modelId) setSelectedModelId(data.modelId);
+        if (data.title) setBrandOrTopic(data.title);
+        if (data.idea || data.prompt) {
+          const text = data.idea || data.prompt || '';
+          setAutoSummary(text);
+          setMainMessage(text);
+        }
+        if (data.cta) setCtaText(data.cta);
+        if (data.voice) setTtsVoice(data.voice);
+        if (typeof data.durationSec === 'number') setDurationSec(data.durationSec);
+        window.sessionStorage.removeItem('vt_create_prefill');
       }
+    } catch {
+      // ignore invalid prefill
     }
   }, []);
 
+  // Hidratação de planejamento existente (/create/[planId])
   useEffect(() => {
     if (!activePlanId || !user?.uid || !urlBrand) return;
     let cancelled = false;
@@ -224,6 +400,7 @@ export default function PromptGeneratorPage() {
       if (cancelled || !plan) return;
       setLoadedPlan(plan);
       setSelectedBrandId(plan.brandId);
+      if (plan.modelId) setSelectedModelId(plan.modelId);
       if (plan.styleId) setSelectedStyleId(plan.styleId);
       if (plan.title) setBrandOrTopic(plan.title);
 
@@ -278,39 +455,17 @@ export default function PromptGeneratorPage() {
       if (plan.scheduledFor) setScheduledFor(plan.scheduledFor);
       if (plan.outputFilename) setOutputFilename(plan.outputFilename);
 
-      const rawPresets = (plan.vault_refs as { presets?: unknown } | undefined)?.presets;
-      const ARCHETYPE_TO_PRESET: Record<string, string> = {
-        orbit_ecosystem: 'orbit',
-        phone_fan_carousel: 'phone-fan',
-        bento_grid_reveal: 'place-in-grid',
-        progressive_checklist: 'todo',
-        chat_bubble_dialogue: 'comment-box',
-        hook_punch: 'split-headline',
-        spatial_3d_device: 'glass-widgets',
-        sticker_cutout_hero: 'cover-star',
-        growth_chart_confetti: 'spotlight',
-      };
-      const validPresetIds = new Set(STUDIO_EFFECT_PRESETS.map((p) => p.id));
-
-      if (Array.isArray(rawPresets) && rawPresets.length > 0) {
-        const cleaned = rawPresets
-          .map((p) => String(p).replace(/^\//, '').trim())
-          .filter((p) => validPresetIds.has(p));
-        setSelectedPresets(cleaned.length > 0 ? cleaned : ['glass-widgets', 'todo', 'split-headline']);
+      if (Array.isArray(plan.selectedEffectIds) && plan.selectedEffectIds.length > 0) {
+        setSelectedEffectIds(plan.selectedEffectIds);
       } else if (Array.isArray(plan.beats) && plan.beats.length > 0) {
         const derived = Array.from(
           new Set(
             plan.beats
-              .flatMap((b) => [
-                b.effect_id ? String(b.effect_id).replace(/^\//, '') : '',
-                b.visual_archetype ? ARCHETYPE_TO_PRESET[b.visual_archetype] || '' : '',
-              ])
-              .filter((id) => validPresetIds.has(id))
+              .map((b) => (b.effect_id ? String(b.effect_id).replace(/^\//, '').trim() : ''))
+              .filter(Boolean)
           )
         );
-        setSelectedPresets(
-          derived.length > 0 ? derived : ['glass-widgets', 'todo', 'split-headline', 'orbit']
-        );
+        if (derived.length > 0) setSelectedEffectIds(derived);
       }
     });
     return () => {
@@ -318,266 +473,22 @@ export default function PromptGeneratorPage() {
     };
   }, [activePlanId, user?.uid, urlBrand]);
 
-  const handleSavePlanning = async () => {
-    if (!user?.uid) return;
-    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
-    if (!targetBrand) {
-      alert('Selecione uma marca antes de salvar o planejamento.');
-      return;
-    }
-
-    setSavingPlan(true);
-    try {
-      const title =
-        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Plano';
-      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
-
-      const production_config = {
-        ...(loadedPlan?.production_config || {}),
-        duration_sec: durationSec,
-        scene_duration_sec: sceneDurationSec,
-        aspect_ratio: aspectRatio.includes('16:9')
-          ? '16:9'
-          : aspectRatio.includes('1:1')
-            ? '1:1'
-            : '9:16',
-        fps: parseInt(fps, 10) || 30,
-        pace: 'dynamic_1s_microcuts',
-      };
-
-      if (activePlanId && loadedPlan) {
-        await updatePlannedJob(
-          user.uid,
-          loadedPlan.brandId,
-          activePlanId,
-          {
-            title,
-            idea,
-            generatedPrompt: generatedPrompt,
-            styleId: selectedStyleId,
-            strategy,
-            production_config,
-            scheduledFor: scheduledFor || undefined,
-            outputFilename: outputFilename || undefined,
-            manifestAssets: planAssets,
-            beats: planBeats,
-          },
-          loadedPlan.sourceCollection
-        );
-      } else {
-        await createPlannedJob(user.uid, {
-          brandId: targetBrand,
-          styleId: selectedStyleId,
-          title,
-          idea,
-          generatedPrompt,
-          priority: 'normal',
-          order: 99,
-          status: 'ready',
-          strategy,
-          production_config,
-          scheduledFor: scheduledFor || undefined,
-          outputFilename: outputFilename || undefined,
-          manifestAssets: planAssets,
-          preflight: planPreflight,
-          beats: planBeats,
-        });
-      }
-      setSavedPlan(true);
-      setTimeout(() => setSavedPlan(false), 2200);
-    } finally {
-      setSavingPlan(false);
-    }
-  };
-
-  const handleExecuteJob = async () => {
-    if (!user?.uid) return;
-    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
-    if (!targetBrand) {
-      alert('Selecione uma marca para iniciar o trabalho.');
-      return;
-    }
-
-    setExecutingJob(true);
-    try {
-      const title =
-        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Vídeo';
-      let favoriteAudios: Array<{
-        rawId: string;
-        cleanId: string;
-        filename: string;
-        category: string;
-        role: 'bgm' | 'whoosh' | 'pop' | 'click' | 'camera' | 'money' | 'notification' | 'paper' | 'confirm' | 'swipe' | 'maximize';
-        storageUrl: string;
-        localPath: string;
-        recommendedVolume: number;
-      }> = [];
-      if ((activeBrand?.favoriteAudioIds?.length || 0) > 0) {
-        try {
-          const res = await fetch(
-            `/api/studio/brands/${encodeURIComponent(targetBrand)}/favorites?uid=${encodeURIComponent(user.uid)}`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data?.favoriteAudios)) favoriteAudios = data.favoriteAudios;
-          }
-        } catch {
-          // ignore
-        }
-      }
-
-      const favoriteAssets = activeBrand?.favoriteAssets || [];
-      const favManifest = favoriteAssets
-        .filter((f) => f.url && /^https?:\/\//i.test(f.url))
-        .map((f) => ({
-          name: f.filename,
-          storageUrl: f.url!,
-          localPath: f.relative_path || `brands/${targetBrand}/assets/${f.filename}`,
-          required: true,
-        }));
-      const favAudioManifest = favoriteAudios.map((a) => ({
-        name: a.filename,
-        storageUrl: a.storageUrl,
-        localPath: a.localPath,
-        required: true,
-      }));
-      const seenLocal = new Set(planAssets.map((m) => m.localPath));
-      const mergedAssets = [
-        ...planAssets,
-        ...[...favManifest, ...favAudioManifest].filter((f) => !seenLocal.has(f.localPath)),
-      ];
-
-      const { id: jobId, jobToken } = await createRenderJob({
-        uid: user.uid,
-        brandId: targetBrand,
-        styleId: selectedStyleId,
-        title,
-        priority: loadedPlan?.priority || 'normal',
-        manifestAssets: mergedAssets,
-      });
-
-      const localPrompt = buildLocalExecutionPrompt({
-        jobId,
-        jobToken,
-        uid: user.uid,
-        brandId: targetBrand,
-        styleId: selectedStyleId,
-        projectId: activePlanId ? `plan_${activePlanId}` : `create_${jobId}`,
-        title,
-        briefing: generatedPrompt,
-        manifestAssets: mergedAssets,
-        favoriteAssets,
-        favoriteAudios,
-        preflight: planPreflight,
-      });
-
-      await updateJobPromptText(user.uid, targetBrand, jobId, localPrompt);
-
-      if (activePlanId && loadedPlan) {
-        await updatePlannedJob(
-          user.uid,
-          loadedPlan.brandId,
-          activePlanId,
-          { status: 'dispatched', renderJobId: jobId },
-          loadedPlan.sourceCollection
-        );
-      }
-
-      router.push('/engine');
-    } finally {
-      setExecutingJob(false);
-    }
-  };
-
-  const handleSaveToDb = async () => {
-    setSavingDb(true);
-    try {
-      await savePromptProject({
-        userId: user?.uid || 'public_workspace',
-        title: brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || activeStyle?.name || 'Novo Vídeo',
-        styleId: activeStyle?.id || selectedStyleId,
-        styleName: activeStyle?.name || 'Modelo VideoTurbo',
-        brandId: selectedBrandId || undefined,
-        mode,
-        durationSec,
-        promptText: generatedPrompt,
-        selectedPresets,
-      });
-      setSavedDb(true);
-      setTimeout(() => setSavedDb(false), 2200);
-    } catch (err) {
-      console.error('Erro ao salvar prompt no Firebase:', err);
-      alert('Não foi possível salvar no banco. Verifique as regras do Firestore.');
-    } finally {
-      setSavingDb(false);
-    }
-  };
-
-  // Carrega estilos reais do registry
+  // Aplica Brand Kit se vier na URL assim que brands carregar
   useEffect(() => {
-    fetch('/api/studio/styles')
-      .then((r) => r.json())
-      .then((data) => {
-        if (Array.isArray(data?.styles) && data.styles.length > 0) {
-          setStyles(data.styles);
-          if (urlStyle) {
-            const match = data.styles.find((s: RegistryStyleEntry) => s.id === urlStyle);
-            if (match) {
-              setSelectedStyleId(match.id);
-              if (match.attributes?.fps) setFps(`${match.attributes.fps} fps`);
-            }
-          }
-        }
-      })
-      .catch(() => {})
-      .finally(() => setLoadingStyles(false));
-  }, [urlStyle]);
-
-  // Aplica Brand Kit se vier na URL
-  useEffect(() => {
-    if (urlBrand) {
+    if (urlBrand && brands.length > 0 && !selectedBrandId) {
       applyBrandKit(urlBrand);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlBrand]);
-
-  // Carrega tokens do estilo selecionado
-  useEffect(() => {
-    if (!selectedStyleId || selectedStyleId === 'automatico') {
-      setStyleTokens(null);
-      return;
-    }
-    fetch(`/api/studio/styles?id=${encodeURIComponent(selectedStyleId)}`)
-      .then((r) => r.json())
-      .then((data) => setStyleTokens(data?.tokens || null))
-      .catch(() => setStyleTokens(null));
-  }, [selectedStyleId]);
-
-  const activeStyle = useMemo(
-    () => styles.find((s) => s.id === selectedStyleId) || null,
-    [styles, selectedStyleId]
-  );
-
-  const [brands, setBrands] = useState<UserBrandKit[]>([]);
-
-  useEffect(() => {
-    if (!user?.uid) return;
-    const unsub = subscribeUserBrands(user.uid, setBrands);
-    return () => unsub();
-  }, [user?.uid]);
-
-  const activeBrand: UserBrandKit | null = useMemo(
-    () => brands.find((b) => b.id === selectedBrandId) || null,
-    [brands, selectedBrandId]
-  );
+  }, [urlBrand, brands]);
 
   const applyBrandKit = async (brandId: string) => {
     setSelectedBrandId(brandId);
     setSavedPreset(false);
+    if (!brandId) return;
     const b = brands.find((item) => item.id === brandId);
     if (!b) return;
     setBrandOrTopic(`${b.name}${b.segment ? ` — ${b.segment}` : ''}`);
-    setMainMessage(b.tagline || '');
+    if (!mainMessage) setMainMessage(b.tagline || '');
     setAudience(b.communication?.audience || '');
     setRegion(b.communication?.region || '');
     setCtaText(b.communication?.defaultCta || '');
@@ -590,9 +501,9 @@ export default function PromptGeneratorPage() {
     setSecondaryColor(
       (Array.isArray(b.colors?.surfaces) ? b.colors.surfaces[0]?.hex : undefined) || ''
     );
-    setTtsVoice(b.defaultVoice || '');
-    setBgmStyle(b.videoPrefs?.bgm || '');
-    setSfxLevel(b.videoPrefs?.sfx || '');
+    setTtsVoice(b.defaultVoice || 'pt-BR-AntonioNeural (Masculina firme)');
+    if (b.videoPrefs?.bgm) setBgmStyle(b.videoPrefs.bgm);
+    if (b.videoPrefs?.sfx) setSfxLevel(b.videoPrefs.sfx);
     setFps(`${b.defaultFps || 30} fps`);
     setExtraNotes(b.videoPrefs?.forbidden ? `Proibido nesta marca: ${b.videoPrefs.forbidden}` : '');
 
@@ -601,46 +512,30 @@ export default function PromptGeneratorPage() {
       const data = await res.json();
       if (data?.exists && data?.preset) {
         const p = data.preset;
+        if (typeof p.selectedModelId === 'string') setSelectedModelId(p.selectedModelId);
         if (typeof p.selectedStyleId === 'string') setSelectedStyleId(p.selectedStyleId);
         if (p.mode === 'auto' || p.mode === 'manual') setMode(p.mode);
-        if (typeof p.autoSummary === 'string') setAutoSummary(p.autoSummary);
-        if (Array.isArray(p.selectedPresets)) setSelectedPresets(p.selectedPresets);
-        if (typeof p.brandOrTopic === 'string') setBrandOrTopic(p.brandOrTopic);
-        if (typeof p.mainMessage === 'string') setMainMessage(p.mainMessage);
-        if (typeof p.audience === 'string') setAudience(p.audience);
-        if (typeof p.region === 'string') setRegion(p.region);
-        if (typeof p.objective === 'string') setObjective(p.objective);
-        if (typeof p.ctaText === 'string') setCtaText(p.ctaText);
-        if (typeof p.pronunciation === 'string') setPronunciation(p.pronunciation);
+        if (Array.isArray(p.selectedEffectIds)) setSelectedEffectIds(p.selectedEffectIds);
         if (typeof p.durationSec === 'number') setDurationSec(p.durationSec);
         if (typeof p.aspectRatio === 'string') setAspectRatio(p.aspectRatio);
         if (typeof p.platform === 'string') setPlatform(p.platform);
         if (typeof p.fps === 'string') setFps(p.fps);
-        if (p.cutPacing === 'Calmo' || p.cutPacing === 'Dinâmico' || p.cutPacing === 'Frenético') setCutPacing(p.cutPacing);
         if (typeof p.hookStyle === 'string') setHookStyle(p.hookStyle);
         if (typeof p.syncSubtitles === 'boolean') setSyncSubtitles(p.syncSubtitles);
         if (typeof p.endCard === 'boolean') setEndCard(p.endCard);
         if (typeof p.primaryColor === 'string') setPrimaryColor(p.primaryColor);
         if (typeof p.secondaryColor === 'string') setSecondaryColor(p.secondaryColor);
-        if (typeof p.sceneBg === 'string') setSceneBg(p.sceneBg);
-        if (typeof p.typography === 'string') setTypography(p.typography);
-        if (typeof p.motionIntensity === 'string') setMotionIntensity(p.motionIntensity);
-        if (Array.isArray(p.transitions)) setTransitions(p.transitions);
-        if (typeof p.imageType === 'string') setImageType(p.imageType);
-        if (typeof p.logoPath === 'string') setLogoPath(p.logoPath);
-        if (typeof p.searchArchiveOrg === 'boolean') setSearchArchiveOrg(p.searchArchiveOrg);
         if (typeof p.bgmStyle === 'string') setBgmStyle(p.bgmStyle);
         if (typeof p.sfxLevel === 'string') setSfxLevel(p.sfxLevel);
-        if (typeof p.extraNotes === 'string') setExtraNotes(p.extraNotes);
       }
     } catch {
-      // Sem preset salvo ainda; mantém os defaults do BrandKit
+      // Sem preset salvo ainda
     }
   };
 
   const handleSaveBrandPreset = async () => {
     if (!selectedBrandId) {
-      alert('Selecione uma marca no topo antes de salvar a predefinição.');
+      alert('Selecione uma marca no Resumo do Manifesto antes de salvar as predefinições.');
       return;
     }
     setSavingPreset(true);
@@ -652,18 +547,12 @@ export default function PromptGeneratorPage() {
         body: JSON.stringify({
           brandId: selectedBrandId,
           preset: {
+            selectedModelId,
             selectedStyleId,
+            selectedEffectIds,
             mode,
-            autoSummary,
-            selectedPresets,
-            brandOrTopic,
-            mainMessage,
-            audience,
-            region,
-            objective,
-            ctaText,
-            pronunciation,
             durationSec,
+            sceneDurationSec,
             aspectRatio,
             platform,
             fps,
@@ -680,6 +569,8 @@ export default function PromptGeneratorPage() {
             imageType,
             logoPath,
             searchArchiveOrg,
+            allowPolymorphicCreativeSlots,
+            allowDynamicEffectExtension,
             ttsVoice,
             bgmStyle,
             sfxLevel,
@@ -691,31 +582,15 @@ export default function PromptGeneratorPage() {
       setSavedPreset(true);
       setTimeout(() => setSavedPreset(false), 3000);
     } catch (err) {
-      console.error('Erro ao salvar predefinição da marca:', err);
-      alert('Não foi possível salvar a predefinição no diretório da marca.');
+      console.error('Erro ao salvar predefinições da marca:', err);
+      alert('Não foi possível salvar as predefinições da marca.');
     } finally {
       setSavingPreset(false);
     }
   };
 
-  const handleClear = () => {
-    setSelectedBrandId('');
-    setAutoSummary('');
-    setSelectedPresets([]);
-    setBrandOrTopic('');
-    setMainMessage('');
-    setAudience('');
-    setRegion('');
-    setCtaText('');
-    setPronunciation('');
-    setPrimaryColor('');
-    setSecondaryColor('');
-    setLogoPath('');
-    setExtraNotes('');
-  };
-
-  const togglePreset = (id: string) => {
-    setSelectedPresets((prev) =>
+  const toggleEffect = (id: string) => {
+    setSelectedEffectIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
@@ -730,132 +605,107 @@ export default function PromptGeneratorPage() {
     setOpenAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Monta o Prompt Completo pronto para colar no Antigravity
+  // Monta o Prompt Unificado v5.0
   const generatedPrompt = useMemo(() => {
     const isAutoStyle = selectedStyleId === 'automatico';
     const styleName = isAutoStyle
-      ? 'Automático (Mix Inteligente de Estilos)'
-      : activeStyle?.name || 'Style Pack';
-    const styleId = isAutoStyle
-      ? 'automatico'
-      : activeStyle?.id || selectedStyleId || 'industrial-kinetic-collage';
+      ? 'Automático (Mix Inteligente de Temas v5.0)'
+      : activeStyle?.name || selectedStyleId;
+    const modelLabel = activeModel
+      ? `${activeModel.name} (${activeModel.id} · ${activeModel.scenes.length} cenas)`
+      : 'Livre (Modelo Efêmero em Runtime)';
     const skillsHeader = SKILL_PILLS.join(' ');
-    const chosenPresetObjs = STUDIO_EFFECT_PRESETS.filter((p) =>
-      selectedPresets.includes(p.id)
-    );
+    const estBlocks = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
+    const essentialList = activeBrand?.essentialAssets || [];
 
     const brandEnrichmentBlock = activeBrand
-      ? `\n## BRAND KIT ATIVO: ${activeBrand.name} (${activeBrand.dirPath || activeBrand.brandKey || activeBrand.id})
-- Paleta da Marca: ${(Array.isArray(activeBrand.colors?.brand) ? activeBrand.colors.brand : []).map((c) => `${c.label} (${c.hex})`).join(', ') || activeBrand.accentColor || 'N/A'}
-- Cores Semânticas: ${(Array.isArray(activeBrand.colors?.semantic) ? activeBrand.colors.semantic : []).map((c) => `${c.label} (${c.hex})`).join(', ') || 'N/A'}
-- Superfícies: ${(Array.isArray(activeBrand.colors?.surfaces) ? activeBrand.colors.surfaces : []).map((c) => `${c.label} (${c.hex})`).join(', ') || 'N/A'}
-- Tipografia: Display: ${activeBrand.typography?.display || 'Inter'} | Editorial: ${activeBrand.typography?.editorial || 'Inter'} | Body: ${activeBrand.typography?.body || 'Inter'} | Mono: ${activeBrand.typography?.mono || 'JetBrains Mono'}
-- Ativos & Mídia da Marca: Consultar diretório ${activeBrand.dirPath || activeBrand.brandKey || activeBrand.id}/ (logos, B-rolls, referências visuais e presets salvos)
+      ? `\n## BRAND KIT ATIVO (BRAND LOCK): ${activeBrand.name} (${activeBrand.id})
+- Paleta Oficial: ${(Array.isArray(activeBrand.colors?.brand) ? activeBrand.colors.brand : []).map((c) => `${c.label} (${c.hex})`).join(', ') || primaryColor || activeBrand.accentColor || 'N/A'}
+- Superfícies: ${(Array.isArray(activeBrand.colors?.surfaces) ? activeBrand.colors.surfaces : []).map((c) => `${c.label} (${c.hex})`).join(', ') || secondaryColor || 'N/A'}
+- Tipografia: Display: ${activeBrand.typography?.display || 'Inter'} | Body: ${activeBrand.typography?.body || 'Inter'}
 - Pronúncia TTS: ${activeBrand.ttsPronunciation || activeBrand.name}
-- CTA Padrão: ${activeBrand.communication?.defaultCta || 'N/A'}
-- Regras da Marca: ${activeBrand.videoPrefs?.approvedStyle || 'N/A'} | Proibido: ${activeBrand.videoPrefs?.forbidden || 'N/A'}`
+- CTA Padrão: ${activeBrand.communication?.defaultCta || ctaText || 'N/A'}
+- Mídias Essenciais Obrigatórias (${essentialList.length}): ${essentialList.length > 0 ? essentialList.map((e) => e.filename).join(', ') : 'Nenhuma marcada'}`
       : '';
 
-    const styleInstruction = isAutoStyle
-      ? `Modo de Estilo AUTOMÁTICO: Escolha, crie ou faça um mix inteligente dos melhores estilos de styles/registry.json com base no tema do vídeo, usando o máximo da sua capacidade criativa com todas as referências, transições e ativos disponíveis.`
-      : `Use o modelo "${styleName}" (${styleId}) como base e mantenha tema, texto e ativos nas variáveis do projeto (nunca dentro do estilo).`;
+    const effectsBlock =
+      selectedEffectIds.length > 0
+        ? `\n## EFEITOS VISUAIS SELECIONADOS (${selectedEffectIds.length})\n- Sequência/Pool: ${selectedEffectIds.join(', ')}\n- Regra v5.0: manter fielmente animações, timeline GSAP e SFX nativos pré-definidos de cada efeito; preencher apenas variáveis de texto e slots criativos \`[data-media-slot]\`.`
+        : '\n## EFEITOS VISUAIS\n- Seleção livre a partir dos 45 efeitos reais (`GET /api/studio/effects`), sem repetir o mesmo efeito em sequência.';
 
-    const estBlocks = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
-    const scalableSection = `
-## FLUXO ESCALÁVEL POR CENAS DE ${sceneDurationSec}s (MOTOR LOCAL v3.1)
-- **Velocidade da Cena (\`scene_duration_sec\`)**: **${sceneDurationSec}s** (configurável de 1s a 10s) → **${estBlocks} cena(s)** para \`${durationSec}s\` (\`node scripts/partition_video_scenes.js <projectDir> ${sceneDurationSec}\`).
-- **Scene Composer + 3 Camadas Pós-Narração**:
-  1. Roteiro + Narração Base TTS (\`saveSubtitles: true\`) → gera \`narration_timeline.json\` com timestamps reais.
-  2. Loop por Cena \`1..${estBlocks}\` (${sceneDurationSec}s/cena): Análise Semântica → Coleta Seletiva via Mapa de Rotas (1–2 mídias/cena) → **Scene Composer** (Camera Rig 3D + Iluminação + Atores 2D/3D + Efeitos de \`GET /api/studio/effects\` ou gerados em runtime via \`custom_html/css/gsap\`).
-  3. Encaixe Final (\`concat_rendered_scenes.js\`) + Trilha Principal + SFX de Transição nas emendas de ${sceneDurationSec}s + Thumbnail IA/Código.`;
+    const v5CapabilitiesBlock = `
+## ARQUITETURA UNIFICADA v5.0 (MOTOR ESCALÁVEL)
+- **Modelo de Vídeo**: ${modelLabel}
+- **Tema & Estilo Visual**: ${styleName} (\`${selectedStyleId}\`)
+- **Velocidade da Cena (\`scene_duration_sec\`)**: **${sceneDurationSec}s** → **${estBlocks} cena(s)** para \`${durationSec}s\`
+- **Slots Criativos Polimórficos (\`[data-media-slot]\`)**: ${allowPolymorphicCreativeSlots ? 'ATIVADO (IA pode preencher slots não-textuais com image, gif, video, ai_image, html_gsap ou json_lottie)' : 'Somente fotos/vídeos estáticos'}
+- **Extensão Dinâmica de Efeitos**: ${allowDynamicEffectExtension ? 'ATIVADO (IA pode estender listas/cards/duração com código mantendo o design system)' : 'Duração fixa padrão'}
+- **Rotas Públicas & SFX Nativo**: Não buscar nem inventar SFX — usar SFX pré-definido de cada efeito via rotas públicas do Cloud Storage.`;
 
     if (mode === 'auto') {
       return `${skillsHeader}
 
-# PEDIDO DE VÍDEO (MODO AUTOMÁTICO) — ${styleName}
-Crie um vídeo profissional em português do Brasil. ${styleInstruction} Eu só descrevi a ideia geral; você decide os detalhes técnicos e criativos com base no meu resumo.
-
-## 1. RESUMO DO QUE EU QUERO
-${autoSummary.trim() || '[escreva aqui um resumo do que você quer no vídeo]'}
+# PLANEJAMENTO DE VÍDEO v5.0 (MODO AUTOMÁTICO) — ${brandOrTopic.trim() || styleName}
 ${brandEnrichmentBlock}
-${scalableSection}
+${v5CapabilitiesBlock}
+${effectsBlock}
 
-## 2. DECISÕES QUE EU DELEGO A VOCÊ
-Para cada item abaixo, escolha a melhor opção para o tema:
-- Duração-alvo (${durationSec}s / ${estBlocks} blocos de 10s), legenda karaoke ancorada na paleta da marca, voz TTS natural (+0%), trilha sonora e SFX 1:1 alinhados aos eventos visuais.
-- Mantenha conteúdo, texto e ativos exclusivamente em projects/<projeto>/variables.json (nunca altere o Style Pack).
-- Rode revisão visual quadro a quadro (impeccable-visual-qa) antes de entregar o MP4 final.`;
+## RESUMO DA IDEIA
+${autoSummary.trim() || '[Descreva aqui a ideia central do vídeo]'}
+
+## DIRETRIZES DE EXECUÇÃO v5.0
+- Duração-alvo: ${durationSec}s (${estBlocks} cenas de ~${sceneDurationSec}s), legenda karaoke ancorada na paleta da marca (Brand Lock), narração contínua com timestamps reais e Contact Sheet QA antes do MP4 final.`.trim();
     }
-
-    const estScenes = Math.max(1, durationSec);
-    const estWords = Math.round(durationSec * 2.5);
-
-    const presetsSection =
-      chosenPresetObjs.length > 0
-        ? `\n## PRESETS DE EFEITOS SELECIONADOS (${chosenPresetObjs.length})\n${chosenPresetObjs
-            .map((p) => `- ${p.promptBlock}`)
-            .join('\n')}\n`
-        : '';
 
     return `${skillsHeader}
 
-# PEDIDO DE VÍDEO — ${styleName}
-Crie um vídeo profissional em português do Brasil, seguindo exatamente as especificações abaixo. ${styleInstruction}
+# PLANEJAMENTO DE VÍDEO v5.0 — ${brandOrTopic.trim() || styleName}
 ${brandEnrichmentBlock}
-${scalableSection}
+${v5CapabilitiesBlock}
+${effectsBlock}
 
 ## 1. BRIEFING
-- Marca / produto / assunto: ${brandOrTopic.trim() || '[escreva aqui o produto ou tema do vídeo]'}
-- Mensagem principal (o que aparece e é falado): ${mainMessage.trim() || '[escreva os pontos principais]'}
+- Marca / produto / assunto: ${brandOrTopic.trim() || '[definir tema do vídeo]'}
+- Mensagem principal: ${mainMessage.trim() || '[definir pontos principais]'}
 - Público-alvo: ${audience.trim() || 'Público geral interessado no tema'}
 - Região / praça: ${region.trim() || 'Brasil'}
 - Objetivo: ${objective}
-- Chamada para ação (CTA): ${ctaText.trim() || 'Definir CTA direto e claro'}
-- Pronúncia correta (TTS): ${pronunciation.trim() || 'Padrão português do Brasil'}
+- CTA final: ${ctaText.trim() || 'Definir CTA direto e claro'}
+- Pronúncia TTS: ${pronunciation.trim() || 'Padrão português do Brasil'}
 
 ## 2. FORMATO, TEMPO E RITMO
-- Duração-alvo: ${durationSec}s (${estBlocks} blocos de 10s · ~${estScenes} cenas de 1s · ~${estWords} palavras)
-- Proporção: ${aspectRatio}
-- Canal de publicação: ${platform}
-- FPS: ${fps}
-- Ritmo dos cortes: ${cutPacing} (1.0s micro-cuts com legenda karaoke ancorada)
-- Gancho (3 primeiros segundos): ${hookStyle}
-- Legendas sincronizadas na tela: ${syncSubtitles ? 'Sim' : 'Não'}
-- Cartela final (logo + CTA): ${endCard ? 'Sim' : 'Não'}
-${presetsSection}
+- Duração-alvo: ${durationSec}s (~${estBlocks} cenas de ${sceneDurationSec}s)
+- Proporção: ${aspectRatio} | Canal: ${platform} | FPS: ${fps}
+- Ritmo dos cortes: ${cutPacing} | Gancho: ${hookStyle}
+- Legendas karaoke sincronizadas: ${syncSubtitles ? 'Sim' : 'Não'} | Cartela final: ${endCard ? 'Sim' : 'Não'}
+
 ## 3. VISUAL E MOVIMENTO
-- Cor principal: ${primaryColor.trim() || 'Seguir paleta do Style Pack'}
-- Cor de apoio: ${secondaryColor.trim() || 'Seguir paleta do Style Pack'}
-- Fundo das cenas: ${sceneBg}
-- Tipografia: ${typography}
-- Intensidade do movimento: ${motionIntensity}
-- Transições preferidas: ${transitions.length > 0 ? transitions.join(', ') : 'Seguir o modelo'}
-- Tipo de imagem / B-roll: ${imageType}
-- Logo / identidade: ${logoPath.trim() || 'Opcional'}
-- Buscar referências no Archive.org antes de gerar imagens: ${searchArchiveOrg ? 'Sim' : 'Não'}
+- Brand Lock (Cor principal / apoio): ${primaryColor.trim() || 'Paleta oficial da marca'} / ${secondaryColor.trim() || 'Superfície do tema'}
+- Fundo: ${sceneBg} | Tipografia: ${typography} | Movimento: ${motionIntensity}
+- Transições: ${transitions.length > 0 ? transitions.join(', ') : 'Seguir o modelo'}
+- Referências visuais: ${imageType} | Archive.org: ${searchArchiveOrg ? 'Sim' : 'Não'}
+${logoPath.trim() ? `- Logo / identidade: ${logoPath.trim()}` : ''}
 
-## 4. NARRAÇÃO (TTS)
-- Voz: ${ttsVoice}
-- Velocidade: ${ttsSpeed}
-- Tom de voz: ${ttsTone}
-
-## 5. TRILHA E EFEITOS SONOROS
-- Trilha sonora (BGM): ${bgmStyle}
-- Efeitos sonoros (SFX): ${sfxLevel}
-- Mixagem / Ducking: ${bgmDucking}
-
-## 6. ENTREGA E QUALIDADE
-- Motor prioritário: ${renderEngine}
-- Revisão Visual QA (Contact Sheet): ${visualQa ? 'Obrigatória antes da entrega final' : 'Opcional'}
+## 4. NARRAÇÃO, TRILHA E ENTREGA
+- Voz TTS: ${ttsVoice} | Velocidade: ${ttsSpeed} | Tom: ${ttsTone}
+- BGM: ${bgmStyle} | SFX: ${sfxLevel} | Ducking: ${bgmDucking}
+- Motor: ${renderEngine} | QA Visual: ${visualQa ? 'Obrigatório' : 'Opcional'}
+${strategy.pillar || strategy.persona || strategy.funnel_stage ? `- Estratégia DOP: Pilar=${strategy.pillar || 'N/A'} | Persona=${strategy.persona || 'N/A'} | Funil=${strategy.funnel_stage || 'N/A'}` : ''}
+${scheduledFor ? `- Agendamento: ${scheduledFor}` : ''}
+${outputFilename ? `- Arquivo Final (Vault): ${outputFilename}` : ''}
 ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim();
   }, [
-    activeStyle,
     selectedStyleId,
-    selectedPresets,
+    activeStyle,
+    activeModel,
+    selectedEffectIds,
     mode,
     autoSummary,
     activeBrand,
     durationSec,
+    sceneDurationSec,
+    allowPolymorphicCreativeSlots,
+    allowDynamicEffectExtension,
     brandOrTopic,
     mainMessage,
     audience,
@@ -887,8 +737,221 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
     bgmDucking,
     renderEngine,
     visualQa,
+    strategy,
+    scheduledFor,
+    outputFilename,
     extraNotes,
   ]);
+
+  // Salvar Rascunho (status: 'draft')
+  const handleSaveDraft = async () => {
+    if (!user?.uid) return;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!targetBrand) {
+      alert('Selecione uma marca no Resumo do Manifesto antes de salvar o rascunho.');
+      return;
+    }
+
+    setSavingDraft(true);
+    try {
+      const title =
+        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Rascunho de Vídeo';
+      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
+
+      const production_config = {
+        ...(loadedPlan?.production_config || {}),
+        duration_sec: durationSec,
+        scene_duration_sec: sceneDurationSec,
+        aspect_ratio: aspectRatio.includes('16:9')
+          ? '16:9'
+          : aspectRatio.includes('1:1')
+            ? '1:1'
+            : '9:16',
+        fps: parseInt(fps, 10) || 30,
+        pace: cutPacing,
+        palette_lock: [primaryColor, secondaryColor].filter(Boolean),
+        narration: { voice: ttsVoice, rate: ttsSpeed, tone: ttsTone },
+        audio: { bgm_track_id: bgmStyle, sfx_profile: sfxLevel },
+        delivery: { engine: renderEngine, visual_qa: visualQa },
+      };
+
+      if (activePlanId && loadedPlan) {
+        await updatePlannedJob(
+          user.uid,
+          loadedPlan.brandId,
+          activePlanId,
+          {
+            title,
+            idea,
+            generatedPrompt,
+            styleId: selectedStyleId,
+            modelId: selectedModelId || undefined,
+            selectedEffectIds,
+            status: 'draft',
+            strategy,
+            production_config,
+            scheduledFor: scheduledFor || undefined,
+            outputFilename: outputFilename || undefined,
+            manifestAssets: planAssets,
+            beats: planBeats,
+          },
+          loadedPlan.sourceCollection
+        );
+      } else {
+        await createPlannedJob(user.uid, {
+          brandId: targetBrand,
+          styleId: selectedStyleId,
+          modelId: selectedModelId || undefined,
+          selectedEffectIds,
+          title,
+          idea,
+          generatedPrompt,
+          priority: 'normal',
+          order: 99,
+          status: 'draft',
+          strategy,
+          production_config,
+          scheduledFor: scheduledFor || undefined,
+          outputFilename: outputFilename || undefined,
+          manifestAssets: planAssets,
+          preflight: planPreflight,
+          beats: planBeats,
+        });
+      }
+      setSavedDraft(true);
+      setTimeout(() => setSavedDraft(false), 2400);
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const handleExecuteJob = async () => {
+    if (!user?.uid) return;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!targetBrand) {
+      alert('Selecione uma marca no Resumo do Manifesto para iniciar o trabalho.');
+      return;
+    }
+
+    setExecutingJob(true);
+    try {
+      const title =
+        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Vídeo';
+
+      let favoriteAudios: Array<{
+        rawId: string;
+        cleanId: string;
+        filename: string;
+        category: string;
+        role:
+          | 'bgm'
+          | 'whoosh'
+          | 'pop'
+          | 'click'
+          | 'camera'
+          | 'money'
+          | 'notification'
+          | 'paper'
+          | 'confirm'
+          | 'swipe'
+          | 'maximize';
+        storageUrl: string;
+        localPath: string;
+        recommendedVolume: number;
+      }> = [];
+
+      if ((activeBrand?.favoriteAudioIds?.length || 0) > 0) {
+        try {
+          const res = await fetch(
+            `/api/studio/brands/${encodeURIComponent(targetBrand)}/favorites?uid=${encodeURIComponent(user.uid)}`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (Array.isArray(data?.favoriteAudios)) favoriteAudios = data.favoriteAudios;
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const essentialAssets = activeBrand?.essentialAssets || [];
+      const favoriteAssets = activeBrand?.favoriteAssets || [];
+
+      const essManifest = essentialAssets
+        .filter((e) => e.url && /^https?:\/\//i.test(e.url))
+        .map((e) => ({
+          name: e.filename,
+          storageUrl: e.url!,
+          localPath: e.relative_path || `brands/${targetBrand}/assets/${e.filename}`,
+          required: true,
+        }));
+      const favManifest = favoriteAssets
+        .filter((f) => f.url && /^https?:\/\//i.test(f.url))
+        .map((f) => ({
+          name: f.filename,
+          storageUrl: f.url!,
+          localPath: f.relative_path || `brands/${targetBrand}/assets/${f.filename}`,
+          required: true,
+        }));
+      const favAudioManifest = favoriteAudios.map((a) => ({
+        name: a.filename,
+        storageUrl: a.storageUrl,
+        localPath: a.localPath,
+        required: true,
+      }));
+
+      const seenLocal = new Set(planAssets.map((m) => m.localPath));
+      const mergedAssets = [
+        ...planAssets,
+        ...[...essManifest, ...favManifest, ...favAudioManifest].filter((f) => {
+          if (seenLocal.has(f.localPath)) return false;
+          seenLocal.add(f.localPath);
+          return true;
+        }),
+      ];
+
+      const { id: jobId, jobToken } = await createRenderJob({
+        uid: user.uid,
+        brandId: targetBrand,
+        styleId: selectedStyleId,
+        title,
+        priority: loadedPlan?.priority || 'normal',
+        manifestAssets: mergedAssets,
+      });
+
+      const localPrompt = buildLocalExecutionPrompt({
+        jobId,
+        jobToken,
+        uid: user.uid,
+        brandId: targetBrand,
+        styleId: selectedStyleId,
+        projectId: activePlanId ? `plan_${activePlanId}` : `create_${jobId}`,
+        title,
+        briefing: generatedPrompt,
+        manifestAssets: mergedAssets,
+        essentialAssets,
+        favoriteAssets,
+        favoriteAudios,
+        preflight: planPreflight,
+      });
+
+      await updateJobPromptText(user.uid, targetBrand, jobId, localPrompt);
+
+      if (activePlanId && loadedPlan) {
+        await updatePlannedJob(
+          user.uid,
+          loadedPlan.brandId,
+          activePlanId,
+          { status: 'dispatched', renderJobId: jobId },
+          loadedPlan.sourceCollection
+        );
+      }
+
+      router.push('/engine');
+    } finally {
+      setExecutingJob(false);
+    }
+  };
 
   const handleCopyPrompt = () => {
     navigator.clipboard.writeText(generatedPrompt);
@@ -896,1044 +959,1055 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
     setTimeout(() => setCopied(false), 1800);
   };
 
-  // Exporta Pacote Completo (.json) para anexar direto no chat do Antigravity
-  const handleDownloadPackage = () => {
-    const fpsNum = parseInt(fps, 10) || 30;
-    const pkg = {
-      schema_version: 'visual-studio-bundle-v1',
-      created_at: new Date().toISOString(),
-      prompt_markdown: generatedPrompt,
-      skills: SKILL_PILLS,
-      style: activeStyle
-        ? {
-            id: activeStyle.id,
-            name: activeStyle.name,
-            path: `render-engine/${activeStyle.path}`,
-            tokens: styleTokens,
-          }
-        : null,
-      brand_kit: activeBrand || null,
-      effect_presets: STUDIO_EFFECT_PRESETS.filter((p) => selectedPresets.includes(p.id)).map(
-        ({ id, name, category, promptBlock }) => ({ id, name, category, promptBlock })
-      ),
-      production_config: {
-        mode,
-        fps: fpsNum,
-        duration_sec: durationSec,
-        aspect_ratio: aspectRatio,
-        platform,
-        cut_pacing: cutPacing,
-        hook_style: hookStyle,
-        sync_subtitles: syncSubtitles,
-        end_card: endCard,
-        transitions,
-        motion_intensity: motionIntensity,
-        search_archive_org: searchArchiveOrg,
-        narration: { voice: ttsVoice, speed: ttsSpeed, tone: ttsTone, pronunciation },
-        audio: { bgm: bgmStyle, sfx: sfxLevel, ducking: bgmDucking },
-        delivery: { engine: renderEngine, visual_qa: visualQa, extra_notes: extraNotes },
-      },
-    };
-
-    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `antigravity_bundle_${selectedStyleId || 'video'}_${Date.now()}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  };
+  const estScenes = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
+  const essentialCount = activeBrand?.essentialAssets?.length || 0;
 
   return (
-    <div className="max-w-[1400px] mx-auto px-6 py-8 space-y-8">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Gerador de Prompt
-          </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Configure o Brand Kit, a velocidade de cena (1s–10s), os efeitos visuais e o storyboard para salvar no planejamento ou disparar no motor local.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-start">
-          {/* Quick Brand Kit selector */}
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0a0a0a] border border-zinc-800">
-            <Building2 className="w-3.5 h-3.5 text-gold-400" />
-            <select
-              value={selectedBrandId}
-              onChange={(e) => applyBrandKit(e.target.value)}
-              className="bg-transparent text-xs font-bold text-zinc-200 focus:outline-none cursor-pointer"
+    <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col">
+      {/* Immersive Sticky Top Bar (Limpa — sem seletor de marca nem botões extras) */}
+      <header className="sticky top-0 z-30 bg-[#070709]/92 backdrop-blur-xl border-b border-zinc-800/80">
+        <div className="max-w-[1640px] mx-auto px-5 sm:px-7 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <Link
+              href={activePlanId ? '/planning' : '/new'}
+              className="w-9 h-9 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center text-zinc-300 hover:text-white transition-colors shrink-0"
+              title="Voltar"
             >
-              <option value="" className="bg-zinc-900">
-                Brand Kit: Nenhum
-              </option>
-              {brands.map((b) => (
-                <option key={b.id} value={b.id} className="bg-zinc-900">
-                  Marca: {b.name}
-                </option>
-              ))}
-            </select>
-          </div>
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
 
-          <button
-            onClick={handleClear}
-            className="px-3.5 py-2 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-zinc-300 flex items-center gap-1.5"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>Limpar campos</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Step 1: Tipo de Prompt (Automático vs Manual) — Modelos de estilo aposentados em favor da Biblioteca de Efeitos */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2.5">
-          <span className="w-5 h-5 rounded-full bg-gold-600 text-black text-[11px] font-black flex items-center justify-center">
-            1
-          </span>
-          <h2 className="text-sm font-extrabold text-white">Tipo de prompt</h2>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
-          <button
-            type="button"
-            onClick={() => setMode('auto')}
-            className={`p-4 rounded-2xl border text-left transition-all ${
-              mode === 'auto'
-                ? 'bg-gold-600/20 border-gold-400 text-black'
-                : 'bg-[#0a0a0a] border-zinc-800 text-zinc-300 hover:border-zinc-700'
-            }`}
-          >
-            <div className="flex items-center gap-2 text-xs font-extrabold">
-              <Sparkles className="w-4 h-4 text-gold-400" />
-              <span>Automático</span>
-            </div>
-            <p className="text-[11px] text-zinc-400 mt-1">
-              Você resume o que quer e a IA sugere o resto
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode('manual')}
-            className={`p-4 rounded-2xl border text-left transition-all ${
-              mode === 'manual'
-                ? 'bg-gold-600/20 border-gold-400 text-black'
-                : 'bg-[#0a0a0a] border-zinc-800 text-zinc-300 hover:border-zinc-700'
-            }`}
-          >
-            <div className="flex items-center gap-2 text-xs font-extrabold">
-              <Sliders className="w-4 h-4 text-gold-400" />
-              <span>Manual</span>
-            </div>
-            <p className="text-[11px] text-zinc-400 mt-1">
-              Você controla cada detalhe do vídeo
-            </p>
-          </button>
-        </div>
-      </section>
-
-      {/* Presets de Efeitos (20 presets em 4 colunas) — visível no modo Manual */}
-      {mode === 'manual' && (
-        <section className="space-y-3">
-          <div className="flex items-center gap-2.5">
-            <span className="w-5 h-5 rounded-full bg-gold-500/20 border border-gold-400/40 text-gold-300 text-[11px] font-black flex items-center justify-center">
-              +
-            </span>
-            <h2 className="text-sm font-extrabold text-white">Presets de Efeitos</h2>
-            <span className="px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-[11px] font-bold text-gold-300">
-              {selectedPresets.length} selecionados
-            </span>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-            {PRESET_CATEGORIES.map((cat) => {
-              const items = STUDIO_EFFECT_PRESETS.filter((p) => p.category === cat);
-              return (
-                <div key={cat} className="space-y-2.5">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
-                    {cat} ({items.length})
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h1 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">
+                  Planejamento de Vídeo
+                </h1>
+                <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-400/35 text-[10px] font-black text-gold-300 shrink-0">
+                  v5.0
+                </span>
+                {activePlanId && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-300 shrink-0">
+                    Editando Rascunho
                   </span>
-                  <div className="grid grid-cols-2 gap-2">
-                    {items.map((preset) => {
-                      const active = selectedPresets.includes(preset.id);
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          title={preset.summary}
-                          onClick={() => togglePreset(preset.id)}
-                          className={`p-2 rounded-xl border text-left transition-all flex flex-col gap-1.5 ${
-                            active
-                              ? 'bg-gold-600/25 border-gold-400 shadow-[0_0_15px_rgba(212,175,55,0.2)]'
-                              : 'bg-zinc-950/70 border-zinc-800 hover:border-zinc-600'
-                          }`}
-                        >
-                          <div
-                            className="w-full aspect-[14/9] rounded-md overflow-hidden"
-                            dangerouslySetInnerHTML={{ __html: preset.thumbSvg }}
-                          />
-                          <div className="text-[10px] font-mono truncate">
-                            <span className="text-zinc-500 mr-1">{preset.num}</span>
-                            <span className={active ? 'text-gold-300 font-bold' : 'text-zinc-200'}>
-                              {preset.name}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Step 3 + Right Sticky Prompt Box */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Left: Form / Accordions (7 cols) */}
-        <div className="lg:col-span-7 space-y-3">
-          <div className="flex items-center gap-2.5 mb-2">
-            <span className="w-5 h-5 rounded-full bg-gold-600 text-black text-[11px] font-black flex items-center justify-center">
-              3
-            </span>
-            <h2 className="text-sm font-extrabold text-white">
-              {mode === 'auto' ? 'Descreva o que você quer' : 'Personalize o vídeo'}
-            </h2>
-          </div>
-
-          {mode === 'auto' ? (
-            <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3">
-              <label className="text-xs font-bold text-zinc-300 block">
-                Resumo do vídeo (marca, assunto, o que quer comunicar)
-              </label>
-              <textarea
-                rows={5}
-                value={autoSummary}
-                onChange={(e) => setAutoSummary(e.target.value)}
-                placeholder="Ex: Quero um vídeo para a Incomtec, minha loja de informática em Manaus, destacando a entrega em 30 minutos."
-                className="w-full bg-zinc-950 border border-zinc-800 rounded-xl p-3.5 text-xs text-white focus:outline-none focus:border-gold-500"
-              />
-              <p className="text-[11px] text-zinc-500">
-                Todo o resto (duração, ritmo, cores, voz, trilha, efeitos, formato) será sugerido pela própria IA, que escolhe a melhor opção para o seu tema.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {/* Accordion 1: Briefing */}
-              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => toggleAccordion('briefing')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <FileText className="w-4 h-4 text-zinc-400" />
-                    <div>
-                      <p className="text-sm font-extrabold text-white">Briefing</p>
-                      <p className="text-[11px] text-zinc-400">O quê, para quem e com qual objetivo</p>
-                    </div>
-                  </div>
-                  {openAccordions.briefing ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-                </button>
-                {openAccordions.briefing && (
-                  <div className="px-5 pb-5 pt-1 space-y-3 border-t border-zinc-800/70">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Marca, produto ou assunto</label>
-                      <input
-                        type="text"
-                        value={brandOrTopic}
-                        onChange={(e) => setBrandOrTopic(e.target.value)}
-                        placeholder="Ex: Incomtec — loja online de informática e T.I."
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">O que deve aparecer e ser falado</label>
-                      <textarea
-                        rows={3}
-                        value={mainMessage}
-                        onChange={(e) => setMainMessage(e.target.value)}
-                        placeholder="Ex: entrega em 30 minutos em Manaus, estoque real, atendimento rápido..."
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Público-alvo</label>
-                        <input
-                          type="text"
-                          value={audience}
-                          onChange={(e) => setAudience(e.target.value)}
-                          placeholder="Ex: gamers, empresas, estudantes"
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Região / praça</label>
-                        <input
-                          type="text"
-                          value={region}
-                          onChange={(e) => setRegion(e.target.value)}
-                          placeholder="Ex: Manaus — AM"
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Objetivo do vídeo</label>
-                        <select
-                          value={objective}
-                          onChange={(e) => setObjective(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                        >
-                          <option>Vender / gerar conversão</option>
-                          <option>Educar / explicar um conceito</option>
-                          <option>Gerar autoridade e seguidores</option>
-                          <option>Lançamento de produto / app</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Chamada para ação (final)</label>
-                        <input
-                          type="text"
-                          value={ctaText}
-                          onChange={(e) => setCtaText(e.target.value)}
-                          placeholder="Ex: Peça agora no site"
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Nomes e siglas com pronúncia correta</label>
-                      <input
-                        type="text"
-                        value={pronunciation}
-                        onChange={(e) => setPronunciation(e.target.value)}
-                        placeholder="Ex: Incomtec = In-com-tec; TI = T.I.; SSD = S.S.D."
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 py-2 text-xs text-white"
-                      />
-                    </div>
-                  </div>
                 )}
               </div>
+              <p className="text-[11px] text-zinc-400 truncate hidden sm:block">
+                Arquitetura v5.0 — Brand Lock, Prévias Visuais Reais e Manifesto Unificado para Motor Local & IA na Nuvem.
+              </p>
+            </div>
+          </div>
 
-              {/* Accordion 2: Formato e Tempo */}
-              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              disabled={savingDraft}
+              onClick={handleSaveDraft}
+              className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/45 text-xs font-extrabold text-white flex items-center gap-1.5 transition-colors"
+            >
+              {savingDraft ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-gold-400" />
+              ) : savedDraft ? (
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+              ) : (
+                <Save className="w-3.5 h-3.5 text-gold-400" />
+              )}
+              <span>{savedDraft ? 'Rascunho Salvo!' : 'Salvar Rascunho'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={executingJob}
+              onClick={handleExecuteJob}
+              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-gold-600/25 transition-all"
+            >
+              {executingJob ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+              <span>{executingJob ? 'Iniciando...' : 'Iniciar Trabalho'}</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* 3-Column Immersive Workspace (Zero scroll-inside-scroll) */}
+      <main className="flex-1 max-w-[1640px] w-full mx-auto px-5 sm:px-7 py-6">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* COLUNA 1 (Esquerda · 3 cols · Sticky): Resumo do Manifesto v5.0 + Seletor de Marca + Prévias Visuais */}
+          <aside className="xl:col-span-3 space-y-4 xl:sticky xl:top-20">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70">
+                <span className="text-[11px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
+                  <Wand2 className="w-3.5 h-3.5" />
+                  Resumo do Manifesto v5.0
+                </span>
+                <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-300">
+                  {durationSec}s · ~{estScenes}c
+                </span>
+              </div>
+
+              {/* Seletor de Marca com Logomarca Real DENTRO do Resumo do Manifesto */}
+              <BrandRichSelector
+                brands={brands}
+                selectedBrandId={selectedBrandId}
+                onSelectBrand={applyBrandKit}
+                manifestAssets={planAssets}
+              />
+
+              {activeBrand && essentialCount > 0 && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-[10px] font-bold text-emerald-300">
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>{essentialCount} mídia(s) essencial(is) obrigatória(s) ativa(s).</span>
+                </div>
+              )}
+
+              {/* 3 Cards de Seleção Atual com Prévia Visual Real -> Abrem Modal Imersivo */}
+              <div className="space-y-2.5 pt-1">
+                <VisualSummaryPickerCard
+                  label="Modelo de Vídeo"
+                  title={activeModel ? activeModel.name : 'Nenhum modelo fixo'}
+                  subtitle={
+                    activeModel
+                      ? `${activeModel.scenes.length} cenas • ${activeModel.totalDurationSec}s`
+                      : 'Livre (modelo efêmero em runtime)'
+                  }
+                  badge={activeModel ? 'MODELO' : 'LIVRE'}
+                  previewEffect={modelPreviewEffect}
+                  skinStyle={activeSkinStyle}
+                  brandPalette={brandPalette}
+                  emptyIcon={<Clapperboard className="w-5 h-5" />}
+                  onOpenModal={() => setModelModalOpen(true)}
+                />
+
+                <VisualSummaryPickerCard
+                  label="Tema & Estilo"
+                  title={activeStyle ? activeStyle.name : 'Automático (IA)'}
+                  subtitle={
+                    activeStyle
+                      ? `${activeStyle.family} • ${activeStyle.surfaceFx?.material || 'Design System'}`
+                      : 'IA escolhe o melhor tema visual'
+                  }
+                  badge={activeStyle ? 'ATIVO' : 'AUTO'}
+                  previewEffect={activeStyle ? sampleStyleEffect : null}
+                  skinStyle={activeSkinStyle}
+                  brandPalette={brandPalette}
+                  emptyIcon={<Palette className="w-5 h-5" />}
+                  onOpenModal={() => setStyleModalOpen(true)}
+                />
+
+                <VisualSummaryPickerCard
+                  label="Efeitos Visuais"
+                  title={
+                    selectedEffectIds.length > 0
+                      ? `${selectedEffectIds.length} efeito(s) selecionado(s)`
+                      : 'Nenhum selecionado'
+                  }
+                  subtitle={
+                    selectedEffectIds.length > 0
+                      ? selectedEffectIds.slice(0, 3).join(', ') +
+                        (selectedEffectIds.length > 3 ? ` +${selectedEffectIds.length - 3}` : '')
+                      : 'Seleção automática dos 45 efeitos'
+                  }
+                  badge={selectedEffectIds.length > 0 ? `${selectedEffectIds.length} FX` : 'AUTO'}
+                  previewEffect={firstSelectedEffect}
+                  skinStyle={activeSkinStyle}
+                  brandPalette={brandPalette}
+                  emptyIcon={<Layers className="w-5 h-5" />}
+                  onOpenModal={() => setEffectsModalOpen(true)}
+                />
+              </div>
+
+              {/* Métricas rápidas */}
+              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800/70">
+                <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80">
+                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Ritmo</span>
+                  <span className="text-xs font-extrabold text-white">{sceneDurationSec}s / cena</span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80">
+                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Anexos</span>
+                  <span className="text-xs font-extrabold text-white flex items-center gap-1">
+                    <Paperclip className="w-3 h-3 text-emerald-400" />
+                    {planAssets.length} arquivo(s)
+                  </span>
+                </div>
+              </div>
+
+              {/* Salvar Predefinições (dentro do Resumo do Manifesto) */}
+              <button
+                type="button"
+                disabled={savingPreset || !selectedBrandId}
+                onClick={handleSaveBrandPreset}
+                className={`w-full py-2.5 px-3.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+                  selectedBrandId
+                    ? 'bg-zinc-900 hover:bg-zinc-800 border-gold-500/40 text-white'
+                    : 'bg-zinc-950 border-zinc-800 text-zinc-500 cursor-not-allowed'
+                }`}
+              >
+                {savingPreset ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-gold-400" />
+                ) : savedPreset ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                ) : (
+                  <BookmarkCheck className="w-3.5 h-3.5 text-gold-400" />
+                )}
+                <span>
+                  {savedPreset
+                    ? 'Predefinições Salvas!'
+                    : selectedBrandId
+                      ? 'Salvar Predefinições da Marca'
+                      : 'Selecione uma marca para predefinir'}
+                </span>
+              </button>
+            </div>
+          </aside>
+
+          {/* COLUNA 2 (Centro · 5 cols): Configuração Fluida do Planejamento v5.0 */}
+          <div className="xl:col-span-5 space-y-5">
+            {/* Switch Automático vs Manual (Títulos brancos quando checados!) */}
+            <section className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-extrabold text-white">Modo de Planejamento</h2>
+                  <p className="text-[11px] text-zinc-400">
+                    Resumo rápido com IA ou controle total de cada container.
+                  </p>
+                </div>
+
+                <div className="inline-flex p-1 rounded-xl bg-zinc-950 border border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setMode('auto')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                      mode === 'auto'
+                        ? 'bg-gold-500/25 border border-gold-400 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+                    <span>Automático</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMode('manual')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold flex items-center gap-1.5 transition-all ${
+                      mode === 'manual'
+                        ? 'bg-gold-500/25 border border-gold-400 text-white'
+                        : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    }`}
+                  >
+                    <Sliders className="w-3.5 h-3.5 text-gold-400" />
+                    <span>Manual</span>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => toggleAccordion('format')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
+                  onClick={() => setMode('auto')}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    mode === 'auto'
+                      ? 'bg-gradient-to-br from-gold-500/20 via-gold-500/10 to-zinc-950 border-gold-400 text-white'
+                      : 'bg-zinc-950/70 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                  }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <Clock className="w-4 h-4 text-gold-400" />
-                    <div>
-                      <p className="text-sm font-extrabold text-white">Formato e Tempo</p>
-                      <p className="text-[11px] text-zinc-400">Duração, proporção, ritmo e gancho</p>
-                    </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                      <Sparkles className="w-3.5 h-3.5 text-gold-400" />
+                      Automático
+                    </span>
+                    {mode === 'auto' && (
+                      <span className="px-1.5 py-0.5 rounded bg-gold-500 text-black text-[9px] font-black">
+                        ATIVO
+                      </span>
+                    )}
                   </div>
-                  {openAccordions.format ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
+                  <p className="text-[11px] text-zinc-300/90 mt-1 leading-relaxed">
+                    Descreva a ideia central e a IA resolve o resto.
+                  </p>
                 </button>
-                {openAccordions.format && (
-                  <div className="px-5 pb-5 pt-2 space-y-4 border-t border-zinc-800/70">
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-zinc-300 block">Duração do vídeo</label>
-                      <div className="flex flex-wrap gap-2">
-                        {DURATION_OPTIONS.map((d) => (
-                          <button
-                            key={d}
-                            type="button"
-                            onClick={() => setDurationSec(d)}
-                            className={`px-3 py-1 rounded-full text-xs font-bold ${
-                              durationSec === d
-                                ? 'bg-gold-600 text-black'
-                                : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'
-                            }`}
+
+                <button
+                  type="button"
+                  onClick={() => setMode('manual')}
+                  className={`p-3.5 rounded-xl border text-left transition-all ${
+                    mode === 'manual'
+                      ? 'bg-gradient-to-br from-gold-500/20 via-gold-500/10 to-zinc-950 border-gold-400 text-white'
+                      : 'bg-zinc-950/70 border-zinc-800 text-zinc-300 hover:border-zinc-700'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-white flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-gold-400" />
+                      Manual
+                    </span>
+                    {mode === 'manual' && (
+                      <span className="px-1.5 py-0.5 rounded bg-gold-500 text-black text-[9px] font-black">
+                        ATIVO
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-zinc-300/90 mt-1 leading-relaxed">
+                    Controle total sobre briefing, ritmo, áudio e estratégia.
+                  </p>
+                </button>
+              </div>
+            </section>
+
+            {/* Containers do Manifesto v5.0 */}
+            {mode === 'auto' ? (
+              <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-3.5">
+                <label className="text-xs font-extrabold text-white block">
+                  Ideia central do vídeo (marca, oferta, público e mensagem)
+                </label>
+                <textarea
+                  rows={5}
+                  value={autoSummary}
+                  onChange={(e) => setAutoSummary(e.target.value)}
+                  placeholder="Ex: Vídeo de 45 segundos destacando entrega expressa em 30 minutos, estoque local real e atendimento via WhatsApp."
+                  className={INPUT_CLS}
+                />
+                <div className="space-y-2 pt-1">
+                  <StudioToggle
+                    checked={allowPolymorphicCreativeSlots}
+                    onChange={setAllowPolymorphicCreativeSlots}
+                    label="Slots Criativos Polimórficos"
+                    hint="IA pode injetar imagem, GIF, vídeo, AI Image ou HTML+GSAP nos slots."
+                  />
+                  <StudioToggle
+                    checked={allowDynamicEffectExtension}
+                    onChange={setAllowDynamicEffectExtension}
+                    label="Extensão Dinâmica de Efeitos"
+                    hint="Permite estender listas e cards quando o roteiro pedir mais itens."
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {/* Accordion 1: Briefing */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('briefing')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Briefing & Copy</p>
+                        <p className="text-[11px] text-zinc-400">Tema, mensagem central, público, objetivo e CTA</p>
+                      </div>
+                    </div>
+                    {openAccordions.briefing ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.briefing && (
+                    <div className="px-5 pb-5 pt-3 space-y-3.5 border-t border-zinc-800/70">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Marca, produto ou assunto</label>
+                        <input
+                          type="text"
+                          value={brandOrTopic}
+                          onChange={(e) => setBrandOrTopic(e.target.value)}
+                          placeholder="Ex: Incomtec — loja online de informática e T.I."
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">O que deve aparecer e ser falado</label>
+                        <textarea
+                          rows={3}
+                          value={mainMessage}
+                          onChange={(e) => setMainMessage(e.target.value)}
+                          placeholder="Ex: entrega em 30 minutos em Manaus, estoque real, atendimento rápido..."
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Público-alvo</label>
+                          <input
+                            type="text"
+                            value={audience}
+                            onChange={(e) => setAudience(e.target.value)}
+                            placeholder="Ex: gamers, empresas, estudantes"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Região / praça</label>
+                          <input
+                            type="text"
+                            value={region}
+                            onChange={(e) => setRegion(e.target.value)}
+                            placeholder="Ex: Manaus — AM"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Objetivo do vídeo</label>
+                          <select
+                            value={objective}
+                            onChange={(e) => setObjective(e.target.value)}
+                            className={INPUT_CLS}
                           >
-                            {d}s
-                          </button>
-                        ))}
+                            <option>Vender / gerar conversão</option>
+                            <option>Educar / explicar um conceito</option>
+                            <option>Gerar autoridade e seguidores</option>
+                            <option>Lançamento de produto / app</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Chamada para ação (CTA)</label>
+                          <input
+                            type="text"
+                            value={ctaText}
+                            onChange={(e) => setCtaText(e.target.value)}
+                            placeholder="Ex: Peça agora no site"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Pronúncia correta (TTS)</label>
+                        <input
+                          type="text"
+                          value={pronunciation}
+                          onChange={(e) => setPronunciation(e.target.value)}
+                          placeholder="Ex: Incomtec = In-com-tec; TI = T.I.; SSD = S.S.D."
+                          className={INPUT_CLS}
+                        />
                       </div>
                     </div>
+                  )}
+                </div>
 
-                    {/* Velocidade da Cena (1s a 10s) */}
-                    <div className="space-y-2 p-3 rounded-xl bg-zinc-950/70 border border-zinc-800/90">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-bold text-zinc-300">
-                          Velocidade da Cena (1s a 10s)
-                        </label>
-                        <span className="text-[11px] font-mono font-bold text-gold-400">
-                          {sceneDurationSec}s / cena → ~{Math.max(1, Math.ceil(durationSec / sceneDurationSec))} cenas
-                        </span>
+                {/* Accordion 2: Formato e Tempo */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('format')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Clock className="w-4 h-4" />
                       </div>
-                      <input
-                        type="range"
-                        min={1}
-                        max={10}
-                        step={1}
-                        value={sceneDurationSec}
-                        onChange={(e) => setSceneDurationSec(Number(e.target.value))}
-                        className="w-full accent-gold-500"
-                      />
-                      <div className="flex flex-wrap gap-1.5">
-                        {[1, 2, 3, 5, 6, 8, 10].map((sec) => (
-                          <button
-                            key={sec}
-                            type="button"
-                            onClick={() => setSceneDurationSec(sec)}
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
-                              sceneDurationSec === sec
-                                ? 'bg-gold-600 text-black'
-                                : 'bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white'
-                            }`}
-                          >
-                            {sec}s
-                          </button>
-                        ))}
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Formato, Tempo & Ritmo</p>
+                        <p className="text-[11px] text-zinc-400">
+                          {durationSec}s totais • {sceneDurationSec}s/cena (~{estScenes} cenas) • {fps}
+                        </p>
                       </div>
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Proporção</label>
-                        <select
-                          value={aspectRatio}
-                          onChange={(e) => setAspectRatio(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        >
-                          <option>Vertical 9:16 (1080×1920)</option>
-                          <option>Vertical 9:16 (720×1280)</option>
-                          <option>Horizontal 16:9 (1920×1080)</option>
-                          <option>Quadrado 1:1 (1080×1080)</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Onde vai ser publicado</label>
-                        <select
-                          value={platform}
-                          onChange={(e) => setPlatform(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        >
-                          <option>Reels, TikTok e Shorts</option>
-                          <option>Anúncio Pago (Meta / TikTok Ads)</option>
-                          <option>YouTube (Horizontal)</option>
-                          <option>WhatsApp / VSL</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Quadros por segundo</label>
-                        <select
-                          value={fps}
-                          onChange={(e) => setFps(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        >
-                          <option>24 fps</option>
-                          <option>25 fps</option>
-                          <option>30 fps</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300 block">Ritmo dos cortes</label>
-                        <div className="flex gap-2">
-                          {(['1.0s Micro-cuts', 'Dinâmico', 'Calmo'] as const).map((r) => (
+                    {openAccordions.format ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.format && (
+                    <div className="px-5 pb-5 pt-3 space-y-4 border-t border-zinc-800/70">
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-bold text-zinc-300 block">Duração do vídeo</label>
+                        <div className="flex flex-wrap gap-2">
+                          {DURATION_OPTIONS.map((d) => (
                             <button
-                              key={r}
+                              key={d}
                               type="button"
-                              onClick={() => setCutPacing(r)}
-                              className={`flex-1 py-1.5 rounded-full text-xs font-bold ${
-                                cutPacing === r
-                                  ? 'bg-gold-600 text-black'
-                                  : 'bg-zinc-950 border border-zinc-800 text-zinc-400'
+                              onClick={() => setDurationSec(d)}
+                              className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                                durationSec === d
+                                  ? 'bg-gold-500/20 border-gold-400 text-white'
+                                  : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
                               }`}
                             >
-                              {r}
+                              {d}s
                             </button>
                           ))}
                         </div>
                       </div>
-                    </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Abertura (gancho dos 3 primeiros segundos)</label>
-                      <select
-                        value={hookStyle}
-                        onChange={(e) => setHookStyle(e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      >
-                        <option>Pergunta direta ao espectador</option>
-                        <option>Afirmação contraintuitiva de impacto</option>
-                        <option>Prova visual imediata do produto</option>
-                        <option>Dado numérico chocante na tela</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-2 pt-1">
-                      <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
+                      <div className="space-y-2.5 p-3.5 rounded-xl bg-zinc-950/80 border border-zinc-800">
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="text-[11px] font-bold text-zinc-200">
+                            Velocidade da Cena (1s a 10s)
+                          </label>
+                          <span className="text-[11px] font-mono font-bold text-gold-300">
+                            {sceneDurationSec}s / cena → ~{estScenes} cenas
+                          </span>
+                        </div>
                         <input
-                          type="checkbox"
-                          checked={syncSubtitles}
-                          onChange={(e) => setSyncSubtitles(e.target.checked)}
-                          className="rounded accent-gold-500"
+                          type="range"
+                          min={1}
+                          max={10}
+                          step={1}
+                          value={sceneDurationSec}
+                          onChange={(e) => setSceneDurationSec(Number(e.target.value))}
+                          className="w-full accent-gold-500"
                         />
-                        <span>Legendas word-focus karaoke sincronizadas na paleta da marca</span>
-                      </label>
-                      {activeBrand && (
-                        <p className="text-[11px] text-gold-300 font-semibold">
-                          ★ {activeBrand.favoriteAudioIds?.length || 0} áudio(s)/SFX favoritos serão sincronizados em 1.0s
-                        </p>
-                      )}
-                      <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={endCard}
-                          onChange={(e) => setEndCard(e.target.checked)}
-                          className="rounded accent-gold-500"
-                        />
-                        <span>Terminar com cartela final (logo + chamada)</span>
-                      </label>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Accordion 3: Visual e Movimento */}
-              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => toggleAccordion('visual')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <Palette className="w-4 h-4 text-gold-400" />
-                    <div>
-                      <p className="text-sm font-extrabold text-white">Visual e Movimento</p>
-                      <p className="text-[11px] text-zinc-400">Cores, tipografia, transições e imagens</p>
-                    </div>
-                  </div>
-                  {openAccordions.visual ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-                </button>
-                {openAccordions.visual && (
-                  <div className="px-5 pb-5 pt-2 space-y-4 border-t border-zinc-800/70">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Cor principal</label>
-                        <input
-                          type="text"
-                          value={primaryColor}
-                          onChange={(e) => setPrimaryColor(e.target.value)}
-                          placeholder="Ex: Vermelho Rubi (#C8102E) ou manter original"
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Cor de apoio</label>
-                        <input
-                          type="text"
-                          value={secondaryColor}
-                          onChange={(e) => setSecondaryColor(e.target.value)}
-                          placeholder="Ex: Preto e creme"
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Fundo das cenas</label>
-                        <select
-                          value={sceneBg}
-                          onChange={(e) => setSceneBg(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        >
-                          <option>Seguir o modelo (alternar claro e escuro)</option>
-                          <option>Escuro cinematográfico (Dark Studio)</option>
-                          <option>Editorial claro (Creme / Papel)</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Tipografia</label>
-                        <select
-                          value={typography}
-                          onChange={(e) => setTypography(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        >
-                          <option>Seguir o modelo</option>
-                          <option>Sans-serif pesada + Mono</option>
-                          <option>Editorial Serif + Sans limpa</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-zinc-300 block">Intensidade do movimento</label>
-                      <div className="flex gap-2">
-                        {(['Sutil', 'Média', 'Alta'] as const).map((lvl) => (
-                          <button
-                            key={lvl}
-                            type="button"
-                            onClick={() => setMotionIntensity(lvl)}
-                            className={`px-3.5 py-1.5 rounded-full text-xs font-bold ${
-                              motionIntensity === lvl
-                                ? 'bg-gold-600 text-black'
-                                : 'bg-zinc-950 border border-zinc-800 text-zinc-400'
-                            }`}
-                          >
-                            {lvl}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[11px] font-bold text-zinc-300 block">Transições preferidas</label>
-                      <div className="flex flex-wrap gap-2">
-                        {TRANSITION_OPTIONS.map((tr) => {
-                          const active = transitions.includes(tr);
-                          return (
+                        <div className="flex flex-wrap gap-1.5">
+                          {[1, 2, 3, 5, 6, 8, 10].map((sec) => (
                             <button
-                              key={tr}
+                              key={sec}
                               type="button"
-                              onClick={() => toggleTransition(tr)}
-                              className={`px-3 py-1.5 rounded-full text-xs font-bold ${
-                                active
-                                  ? 'bg-gold-600 text-black'
-                                  : 'bg-zinc-950 border border-zinc-800 text-zinc-400 hover:text-white'
+                              onClick={() => setSceneDurationSec(sec)}
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                                sceneDurationSec === sec
+                                  ? 'bg-gold-500/20 border-gold-400 text-white'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
                               }`}
                             >
-                              {tr}
+                              {sec}s
                             </button>
-                          );
-                        })}
+                          ))}
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Tipo de imagem</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Proporção</label>
+                          <select
+                            value={aspectRatio}
+                            onChange={(e) => setAspectRatio(e.target.value)}
+                            className={INPUT_CLS}
+                          >
+                            <option>Vertical 9:16 (1080×1920)</option>
+                            <option>Vertical 9:16 (720×1280)</option>
+                            <option>Horizontal 16:9 (1920×1080)</option>
+                            <option>Quadrado 1:1 (1080×1080)</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Canal de publicação</label>
+                          <select
+                            value={platform}
+                            onChange={(e) => setPlatform(e.target.value)}
+                            className={INPUT_CLS}
+                          >
+                            <option>Reels, TikTok e Shorts</option>
+                            <option>Anúncio Pago (Meta / TikTok Ads)</option>
+                            <option>YouTube (Horizontal)</option>
+                            <option>WhatsApp / VSL</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">FPS</label>
+                          <select
+                            value={fps}
+                            onChange={(e) => setFps(e.target.value)}
+                            className={INPUT_CLS}
+                          >
+                            <option>24 fps</option>
+                            <option>25 fps</option>
+                            <option>30 fps</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300 block">Ritmo dos cortes</label>
+                          <div className="flex gap-1.5">
+                            {(['1.0s Micro-cuts', 'Dinâmico', 'Calmo'] as const).map((r) => (
+                              <button
+                                key={r}
+                                type="button"
+                                onClick={() => setCutPacing(r)}
+                                className={`flex-1 py-2 rounded-xl text-[10px] font-bold border transition-all ${
+                                  cutPacing === r
+                                    ? 'bg-gold-500/20 border-gold-400 text-white'
+                                    : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                {r}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Gancho dos 3 primeiros segundos</label>
                         <select
-                          value={imageType}
-                          onChange={(e) => setImageType(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+                          value={hookStyle}
+                          onChange={(e) => setHookStyle(e.target.value)}
+                          className={INPUT_CLS}
                         >
-                          <option>Foto realista de estúdio</option>
-                          <option>Recortes PNG / Colagem editorial</option>
-                          <option>UI / Telas do produto em 3D</option>
-                          <option>B-roll documental / Archive.org</option>
+                          <option>Pergunta direta ao espectador</option>
+                          <option>Afirmação contraintuitiva de impacto</option>
+                          <option>Prova visual imediata do produto</option>
+                          <option>Dado numérico chocante na tela</option>
                         </select>
                       </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Logo / identidade (caminho ou link)</label>
-                        <input
-                          type="text"
-                          value={logoPath}
-                          onChange={(e) => setLogoPath(e.target.value)}
-                          placeholder="Opcional"
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
+
+                      <div className="space-y-2 pt-1">
+                        <StudioToggle
+                          checked={syncSubtitles}
+                          onChange={setSyncSubtitles}
+                          label="Legenda Karaoke Brand Lock"
+                          hint="Destaque palavra-por-palavra na cor oficial da marca."
+                        />
+                        <StudioToggle
+                          checked={endCard}
+                          onChange={setEndCard}
+                          label="Cartela Final (Logo + CTA)"
+                          hint="Encerramento com identidade e chamada para ação."
                         />
                       </div>
                     </div>
-
-                    <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={searchArchiveOrg}
-                        onChange={(e) => setSearchArchiveOrg(e.target.checked)}
-                        className="rounded accent-gold-500"
-                      />
-                      <span>Buscar referências no Archive.org antes de gerar imagens</span>
-                    </label>
-                  </div>
-                )}
-              </div>
-
-              {/* Accordion 4: Narração */}
-              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => toggleAccordion('narration')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <Mic className="w-4 h-4 text-gold-400" />
-                    <div>
-                      <p className="text-sm font-extrabold text-white">Narração</p>
-                      <p className="text-[11px] text-zinc-400">Voz, velocidade, tom e pronúncia</p>
-                    </div>
-                  </div>
-                  {openAccordions.narration ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-                </button>
-                {openAccordions.narration && (
-                  <div className="px-5 pb-5 pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-800/70">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Voz TTS</label>
-                      <input
-                        type="text"
-                        value={ttsVoice}
-                        onChange={(e) => setTtsVoice(e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
-                      <input
-                        type="text"
-                        value={ttsSpeed}
-                        onChange={(e) => setTtsSpeed(e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Tom</label>
-                      <input
-                        type="text"
-                        value={ttsTone}
-                        onChange={(e) => setTtsTone(e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Accordion 5: Trilha e Efeitos Sonoros */}
-              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => toggleAccordion('audio')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <Headphones className="w-4 h-4 text-zinc-400" />
-                    <div>
-                      <p className="text-sm font-extrabold text-white">Trilha e Efeitos Sonoros</p>
-                      <p className="text-[11px] text-zinc-400">Música, SFX e mixagem</p>
-                    </div>
-                  </div>
-                  {openAccordions.audio ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-                </button>
-                {openAccordions.audio && (
-                  <div className="px-5 pb-5 pt-2 space-y-3 border-t border-zinc-800/70">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Trilha sonora (BGM)</label>
-                      <input
-                        type="text"
-                        value={bgmStyle}
-                        onChange={(e) => setBgmStyle(e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Efeitos sonoros (SFX)</label>
-                        <input
-                          type="text"
-                          value={sfxLevel}
-                          onChange={(e) => setSfxLevel(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[11px] font-bold text-zinc-300">Mixagem / Ducking</label>
-                        <input
-                          type="text"
-                          value={bgmDucking}
-                          onChange={(e) => setBgmDucking(e.target.value)}
-                          className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Accordion 6: Entrega e Qualidade */}
-              <div className="rounded-2xl bg-[#0a0a0a] border border-zinc-800 overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => toggleAccordion('delivery')}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50"
-                >
-                  <div className="flex items-center gap-3">
-                    <CheckCircle2 className="w-4 h-4 text-gold-400" />
-                    <div>
-                      <p className="text-sm font-extrabold text-white">Entrega e Qualidade</p>
-                      <p className="text-[11px] text-zinc-400">Motor, revisão e extras</p>
-                    </div>
-                  </div>
-                  {openAccordions.delivery ? <ChevronUp className="w-4 h-4 text-zinc-400" /> : <ChevronDown className="w-4 h-4 text-zinc-400" />}
-                </button>
-                {openAccordions.delivery && (
-                  <div className="px-5 pb-5 pt-2 space-y-3 border-t border-zinc-800/70">
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Motor de renderização</label>
-                      <select
-                        value={renderEngine}
-                        onChange={(e) => setRenderEngine(e.target.value)}
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      >
-                        <option>HyperFrames (Apache 2.0)</option>
-                        <option>Remotion</option>
-                        <option>FFmpeg Nativo</option>
-                        <option>Motion Canvas (MIT)</option>
-                      </select>
-                    </div>
-                    <label className="flex items-center gap-2 text-xs text-zinc-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={visualQa}
-                        onChange={(e) => setVisualQa(e.target.checked)}
-                        className="rounded accent-gold-500"
-                      />
-                      <span>Exigir revisão visual quadro a quadro (Contact Sheet QA)</span>
-                    </label>
-                    <div className="space-y-1">
-                      <label className="text-[11px] font-bold text-zinc-300">Observações extras / mídias anexas</label>
-                      <textarea
-                        rows={2}
-                        value={extraNotes}
-                        onChange={(e) => setExtraNotes(e.target.value)}
-                        placeholder="Ex: Regras de marca, assets locais em render-engine/assets/..."
-                        className="w-full bg-zinc-950 border border-zinc-800 rounded-xl px-3 py-2 text-xs text-white"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Painel Orientado ao Brand Kit & Vault (DOP, Anexos, Beats) */}
-          <BrandVaultPlanPanel
-            uid={user?.uid}
-            activeBrand={activeBrand}
-            topicTitle={brandOrTopic}
-            strategy={strategy}
-            onStrategyChange={setStrategy}
-            scheduledFor={scheduledFor}
-            onScheduledForChange={setScheduledFor}
-            outputFilename={outputFilename}
-            onOutputFilenameChange={setOutputFilename}
-            manifestAssets={planAssets}
-            onManifestAssetsChange={setPlanAssets}
-            beats={planBeats}
-            onBeatsChange={setPlanBeats}
-            sceneDurationSec={sceneDurationSec}
-          />
-        </div>
-
-        {/* Right Sticky Panel: Estilo Escolhido + Pedido Pronto para Copiar (5 cols) */}
-        <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
-          {/* Card Estilo Escolhido */}
-          {activeStyle && (
-            <div className="p-4 rounded-2xl bg-[#0a0a0a] border border-zinc-800 flex items-center gap-4">
-              <div className="w-16 h-28 rounded-xl overflow-hidden bg-black border border-zinc-700 shrink-0">
-                {activeStyle.preview_video && (
-                  <video
-                    key={activeStyle.preview_video}
-                    src={activeStyle.preview_video}
-                    muted
-                    loop
-                    autoPlay
-                    playsInline
-                    className="w-full h-full object-cover"
-                  />
-                )}
-              </div>
-              <div className="min-w-0 space-y-1.5">
-                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
-                  ESTILO ESCOLHIDO
-                </span>
-                <h3 className="text-sm font-black text-white leading-tight">{activeStyle.name}</h3>
-                <p className="text-[11px] text-zinc-400 line-clamp-1">
-                  {activeStyle.category} • {activeStyle.video_type}
-                </p>
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
-                    {mode === 'auto' ? 'Automático' : `${durationSec}s`}
-                  </span>
-                  {mode === 'manual' && (
-                    <>
-                      <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
-                        {fps}
-                      </span>
-                      <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-300">
-                        {cutPacing}
-                      </span>
-                    </>
                   )}
-                  {activeBrand && (
-                    <span className="px-2 py-0.5 rounded-md bg-gold-500/20 border border-gold-400/30 text-[10px] font-bold text-gold-300">
-                      {activeBrand.name}
-                    </span>
+                </div>
+
+                {/* Accordion 3: Visual, Slots Polimórficos & Movimento */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('visual')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Palette className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Visual, Slots Polimórficos & Movimento</p>
+                        <p className="text-[11px] text-zinc-400">Brand Lock, transições, referências e liberdade criativa IA</p>
+                      </div>
+                    </div>
+                    {openAccordions.visual ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.visual && (
+                    <div className="px-5 pb-5 pt-3 space-y-4 border-t border-zinc-800/70">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Cor principal (Brand Lock)</label>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-9 h-9 rounded-xl border border-zinc-700 shrink-0"
+                              style={{ backgroundColor: /^#/.test(primaryColor) ? primaryColor : '#D4AF37' }}
+                            />
+                            <input
+                              type="text"
+                              value={primaryColor}
+                              onChange={(e) => setPrimaryColor(e.target.value)}
+                              placeholder="Ex: #C8102E ou seguir marca"
+                              className={INPUT_CLS}
+                            />
+                          </div>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Cor de apoio</label>
+                          <div className="flex items-center gap-2">
+                            <span
+                              className="w-9 h-9 rounded-xl border border-zinc-700 shrink-0"
+                              style={{ backgroundColor: /^#/.test(secondaryColor) ? secondaryColor : '#18181b' }}
+                            />
+                            <input
+                              type="text"
+                              value={secondaryColor}
+                              onChange={(e) => setSecondaryColor(e.target.value)}
+                              placeholder="Ex: #0B0F19 ou seguir tema"
+                              className={INPUT_CLS}
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Fundo das cenas</label>
+                          <select
+                            value={sceneBg}
+                            onChange={(e) => setSceneBg(e.target.value)}
+                            className={INPUT_CLS}
+                          >
+                            <option>Seguir o modelo (alternar claro e escuro)</option>
+                            <option>Escuro cinematográfico (Dark Studio)</option>
+                            <option>Editorial claro (Creme / Papel)</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Tipografia</label>
+                          <select
+                            value={typography}
+                            onChange={(e) => setTypography(e.target.value)}
+                            className={INPUT_CLS}
+                          >
+                            <option>Seguir o modelo</option>
+                            <option>Sans-serif pesada + Mono</option>
+                            <option>Editorial Serif + Sans limpa</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-bold text-zinc-300 block">Intensidade do movimento</label>
+                        <div className="flex gap-2">
+                          {(['Sutil', 'Média', 'Alta'] as const).map((lvl) => (
+                            <button
+                              key={lvl}
+                              type="button"
+                              onClick={() => setMotionIntensity(lvl)}
+                              className={`px-4 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
+                                motionIntensity === lvl
+                                  ? 'bg-gold-500/20 border-gold-400 text-white'
+                                  : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              {lvl}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="space-y-2">
+                        <label className="text-[11px] font-bold text-zinc-300 block">Transições preferidas</label>
+                        <div className="flex flex-wrap gap-2">
+                          {TRANSITION_OPTIONS.map((tr) => {
+                            const active = transitions.includes(tr);
+                            return (
+                              <button
+                                key={tr}
+                                type="button"
+                                onClick={() => toggleTransition(tr)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                                  active
+                                    ? 'bg-gold-500/20 border-gold-400 text-white'
+                                    : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-white'
+                                }`}
+                              >
+                                {tr}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Tipo de imagem / referência</label>
+                          <select
+                            value={imageType}
+                            onChange={(e) => setImageType(e.target.value)}
+                            className={INPUT_CLS}
+                          >
+                            <option>Foto realista de estúdio</option>
+                            <option>Recortes PNG / Colagem editorial</option>
+                            <option>UI / Telas do produto em 3D</option>
+                            <option>B-roll documental / Archive.org</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Logo / identidade (caminho)</label>
+                          <input
+                            type="text"
+                            value={logoPath}
+                            onChange={(e) => setLogoPath(e.target.value)}
+                            placeholder="Opcional (ou Mídia Essencial)"
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-2 pt-1">
+                        <StudioToggle
+                          checked={allowPolymorphicCreativeSlots}
+                          onChange={setAllowPolymorphicCreativeSlots}
+                          label="Slots Criativos Polimórficos"
+                          hint="Imagem, GIF, vídeo, AI Image ou HTML+GSAP livre no slot."
+                        />
+                        <StudioToggle
+                          checked={allowDynamicEffectExtension}
+                          onChange={setAllowDynamicEffectExtension}
+                          label="Extensão Dinâmica de Efeitos"
+                          hint="Permite estender listas/cards via código quando necessário."
+                        />
+                        <StudioToggle
+                          checked={searchArchiveOrg}
+                          onChange={setSearchArchiveOrg}
+                          label="Buscar referências públicas (Openverse / Wikimedia / Archive.org)"
+                          hint="Coleta gratuita sem API key antes de acionar geração IA."
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 4: Narração */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('narration')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Mic className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Narração (TTS)</p>
+                        <p className="text-[11px] text-zinc-400">{ttsVoice} • {ttsSpeed}</p>
+                      </div>
+                    </div>
+                    {openAccordions.narration ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.narration && (
+                    <div className="px-5 pb-5 pt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-800/70">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Voz TTS</label>
+                        <input
+                          type="text"
+                          value={ttsVoice}
+                          onChange={(e) => setTtsVoice(e.target.value)}
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
+                        <input
+                          type="text"
+                          value={ttsSpeed}
+                          onChange={(e) => setTtsSpeed(e.target.value)}
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Tom</label>
+                        <input
+                          type="text"
+                          value={ttsTone}
+                          onChange={(e) => setTtsTone(e.target.value)}
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 5: Trilha e SFX */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('audio')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Headphones className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Trilha Sonora & SFX Nativo</p>
+                        <p className="text-[11px] text-zinc-400">BGM + Ducking (SFX sincronizado nativamente em cada efeito)</p>
+                      </div>
+                    </div>
+                    {openAccordions.audio ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.audio && (
+                    <div className="px-5 pb-5 pt-3 space-y-3 border-t border-zinc-800/70">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Trilha sonora (BGM)</label>
+                        <input
+                          type="text"
+                          value={bgmStyle}
+                          onChange={(e) => setBgmStyle(e.target.value)}
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Perfil de SFX</label>
+                          <input
+                            type="text"
+                            value={sfxLevel}
+                            onChange={(e) => setSfxLevel(e.target.value)}
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Mixagem / Ducking</label>
+                          <input
+                            type="text"
+                            value={bgmDucking}
+                            onChange={(e) => setBgmDucking(e.target.value)}
+                            className={INPUT_CLS}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 6: Entrega e Qualidade */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('delivery')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <CheckCircle2 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Entrega, Motor & QA Visual</p>
+                        <p className="text-[11px] text-zinc-400">{renderEngine} • Contact Sheet QA</p>
+                      </div>
+                    </div>
+                    {openAccordions.delivery ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.delivery && (
+                    <div className="px-5 pb-5 pt-3 space-y-3 border-t border-zinc-800/70">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Motor de renderização</label>
+                        <select
+                          value={renderEngine}
+                          onChange={(e) => setRenderEngine(e.target.value)}
+                          className={INPUT_CLS}
+                        >
+                          <option>HyperFrames (Apache 2.0)</option>
+                          <option>Remotion</option>
+                          <option>FFmpeg Nativo</option>
+                          <option>Motion Canvas (MIT)</option>
+                        </select>
+                      </div>
+                      <StudioToggle
+                        checked={visualQa}
+                        onChange={setVisualQa}
+                        label="Exigir revisão visual quadro a quadro (Contact Sheet QA)"
+                        hint="Valida enquadramento, contraste e sincronia antes do MP4 final."
+                      />
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Observações extras / regras</label>
+                        <textarea
+                          rows={2}
+                          value={extraNotes}
+                          onChange={(e) => setExtraNotes(e.target.value)}
+                          placeholder="Ex: Regras específicas de compliance, termos proibidos..."
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                    </div>
                   )}
                 </div>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Card Pedido Pronto para Copiar */}
-          <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-3.5">
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
-                  PEDIDO PRONTO PARA COPIAR
-                </span>
-                <h3 className="text-sm font-extrabold text-white">
-                  Cole este texto no chat do Antigravity
-                </h3>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">
-                {generatedPrompt.length} letras
-              </span>
-            </div>
-
-            {/* Skill slash-command pills */}
-            <div className="flex flex-wrap gap-1.5">
-              {SKILL_PILLS.map((pill) => (
-                <span
-                  key={pill}
-                  className="px-2 py-0.5 rounded-md bg-gold-500/15 border border-gold-500/25 text-[10px] font-mono text-gold-300"
-                >
-                  {pill}
-                </span>
-              ))}
-            </div>
-
-            <textarea
-              readOnly
-              value={generatedPrompt}
-              rows={13}
-              className="w-full rounded-xl bg-black/70 border border-zinc-800 p-3.5 text-[11px] font-mono text-zinc-200 leading-relaxed focus:outline-none resize-y"
+            {/* Estratégia DOP, Agendamento, Anexos do Vault & Beats */}
+            <BrandVaultPlanPanel
+              uid={user?.uid}
+              activeBrand={activeBrand}
+              topicTitle={brandOrTopic}
+              strategy={strategy}
+              onStrategyChange={setStrategy}
+              scheduledFor={scheduledFor}
+              onScheduledForChange={setScheduledFor}
+              outputFilename={outputFilename}
+              onOutputFilenameChange={setOutputFilename}
+              manifestAssets={planAssets}
+              onManifestAssetsChange={setPlanAssets}
+              beats={planBeats}
+              onBeatsChange={setPlanBeats}
+              sceneDurationSec={sceneDurationSec}
             />
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {/* COLUNA 3 (Direita · 4 cols · Sticky): Prompt Unificado v5.0 — APENAS botão Copiar Prompt */}
+          <aside className="xl:col-span-4 xl:sticky xl:top-20">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70">
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
+                    PROMPT UNIFICADO v5.0
+                  </span>
+                  <h3 className="text-xs font-extrabold text-white mt-0.5">
+                    Pronto para Motor Local ou API Gemini
+                  </h3>
+                </div>
+                <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">
+                  {generatedPrompt.length} chars
+                </span>
+              </div>
+
+              <textarea
+                readOnly
+                value={generatedPrompt}
+                rows={22}
+                className="w-full rounded-xl bg-black/80 border border-zinc-800 p-4 text-[11px] font-mono text-zinc-200 leading-relaxed focus:outline-none resize-none"
+              />
+
               <button
                 type="button"
                 onClick={handleCopyPrompt}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-1.5 shadow-lg shadow-gold-600/25"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all"
               >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                <span>{copied ? 'Copiado!' : 'Copiar'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={savingDb}
-                onClick={handleSaveToDb}
-                className="py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/40 text-gold-300 text-xs font-black flex items-center justify-center gap-1.5"
-              >
-                {savingDb ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : savedDb ? (
-                  <Check className="w-3.5 h-3.5 text-gold-400" />
-                ) : (
-                  <Save className="w-3.5 h-3.5" />
-                )}
-                <span>{savedDb ? 'Salvo!' : 'Salvar'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleDownloadPackage}
-                className="py-2.5 px-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-gold-300 text-xs font-black flex items-center justify-center gap-1.5"
-              >
-                <Package className="w-3.5 h-3.5" />
-                <span>Pacote</span>
+                {copied ? <Check className="w-4 h-4 stroke-[3]" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? 'Prompt v5.0 Copiado!' : 'Copiar Prompt'}</span>
               </button>
             </div>
-
-            {/* Ações Principais: Salvar Planejamento & Executar Trabalho */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                disabled={savingPlan}
-                onClick={handleSavePlanning}
-                className="py-3 px-4 rounded-xl bg-zinc-800 hover:bg-zinc-700 border border-gold-500/40 text-gold-300 text-xs font-black flex items-center justify-center gap-2 transition-colors"
-              >
-                {savingPlan ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : savedPlan ? (
-                  <CheckCircle2 className="w-4 h-4 text-gold-400" />
-                ) : (
-                  <Save className="w-4 h-4" />
-                )}
-                <span>{savedPlan ? 'Planejamento Salvo!' : 'Salvar Planejamento'}</span>
-              </button>
-
-              <button
-                type="button"
-                disabled={executingJob}
-                onClick={handleExecuteJob}
-                className="py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all"
-              >
-                {executingJob ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                <span>{executingJob ? 'Iniciando...' : 'Executar Trabalho'}</span>
-              </button>
-            </div>
-
-            {(planBeats.length > 0 || planAssets.length > 0) && (
-              <div className="p-3.5 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-2 text-xs">
-                {planBeats.length > 0 && (
-                  <div className="flex items-center gap-2 text-gold-300 font-semibold">
-                    <Layers className="w-3.5 h-3.5" />
-                    <span>Roteiro decupado: {planBeats.length} cenas carregadas</span>
-                  </div>
-                )}
-                {planAssets.length > 0 && (
-                  <div className="flex items-center gap-2 text-gold-300 font-semibold">
-                    <Paperclip className="w-3.5 h-3.5" />
-                    <span>Anexos vinculados: {planAssets.length} arquivo(s) no manifest</span>
-                  </div>
-                )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              disabled={savingPreset || !selectedBrandId}
-              onClick={handleSaveBrandPreset}
-              title={
-                selectedBrandId
-                  ? `Salvar predefinições em brands/${selectedBrandId}/preset.json`
-                  : 'Selecione uma marca no topo para salvar a predefinição'
-              }
-              className={`w-full py-2.5 px-3 rounded-xl border text-xs font-black flex items-center justify-center gap-2 transition-colors ${
-                selectedBrandId
-                  ? 'bg-[#0a0a0a] hover:bg-zinc-900 border-gold-500/40 text-gold-300'
-                  : 'bg-zinc-900/50 border-zinc-800 text-zinc-500 cursor-not-allowed'
-              }`}
-            >
-              {savingPreset ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : savedPreset ? (
-                <CheckCircle2 className="w-3.5 h-3.5 text-gold-400" />
-              ) : (
-                <Save className="w-3.5 h-3.5" />
-              )}
-              <span>
-                {savedPreset
-                  ? `Predefinição salva em brands/${selectedBrandId}/preset.json!`
-                  : selectedBrandId
-                    ? `Salvar Predefinição da Marca (${activeBrand?.name || selectedBrandId})`
-                    : 'Selecione uma marca para salvar predefinições'}
-              </span>
-            </button>
-          </div>
+          </aside>
         </div>
-      </div>
+      </main>
+
+      {/* Modais Imersivos com Prévias Visuais Reais (Portal document.body) */}
+      <VideoModelPickerModal
+        open={modelModalOpen}
+        onClose={() => setModelModalOpen(false)}
+        models={models}
+        styles={styles}
+        effects={effects}
+        selectedModelId={selectedModelId}
+        brandPalette={brandPalette}
+        onSelectModel={handleSelectModel}
+      />
+
+      <VisualStylePickerModal
+        open={styleModalOpen}
+        onClose={() => setStyleModalOpen(false)}
+        styles={styles}
+        sampleEffect={sampleStyleEffect}
+        selectedStyleId={selectedStyleId}
+        brandPalette={brandPalette}
+        onSelectStyle={setSelectedStyleId}
+      />
+
+      <VisualEffectsPickerModal
+        open={effectsModalOpen}
+        onClose={() => setEffectsModalOpen(false)}
+        effects={effects}
+        selectedEffectIds={selectedEffectIds}
+        activeStyle={activeStyle}
+        brandPalette={brandPalette}
+        activeModel={activeModel}
+        onToggleEffect={toggleEffect}
+        onClearEffects={() => setSelectedEffectIds([])}
+        onRestoreModelEffects={() => {
+          if (!activeModel) return;
+          const uniqueModelEffects = Array.from(
+            new Set(activeModel.scenes.map((s) => s.effectId).filter(Boolean))
+          );
+          setSelectedEffectIds(uniqueModelEffects);
+        }}
+      />
     </div>
   );
 }

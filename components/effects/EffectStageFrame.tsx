@@ -220,7 +220,7 @@ ${brandOverrideCss}
     fit();
     var isControlled = ${isControlled ? 'true' : 'false'};
     var dur = ${Number(durationSec) || 5};
-    var tl = gsap.timeline(isControlled ? { paused: true } : { repeat: -1, repeatDelay: 0.55 });
+    var tl = gsap.timeline(isControlled ? { paused: true } : { repeat: -1, repeatDelay: 0.30 });
     var palette = {
       primary: ${JSON.stringify(brandPalette?.primary || '#2563EB')},
       accent: ${JSON.stringify(brandPalette?.accent || '#38BDF8')},

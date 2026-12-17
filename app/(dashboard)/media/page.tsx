@@ -18,6 +18,7 @@ import {
   Play,
   Pause,
   Star,
+  ShieldCheck,
 } from 'lucide-react';
 import {
   collection,
@@ -403,6 +404,18 @@ export default function MediaLibraryPage() {
   }, []);
 
   const activeBrand = brands.find((b) => b.id === selectedBrandId) || null;
+  const essentialAssetsMap = useMemo(() => {
+    const map = new Map<string, BrandFavoriteAsset>();
+    for (const f of activeBrand?.essentialAssets || []) {
+      map.set(f.id, f);
+    }
+    return map;
+  }, [activeBrand]);
+  const essentialIds = useMemo(() => {
+    const set = new Set<string>();
+    essentialAssetsMap.forEach((_v, k) => set.add(k));
+    return set;
+  }, [essentialAssetsMap]);
   const favoriteAssetsMap = useMemo(() => {
     const map = new Map<string, BrandFavoriteAsset>();
     for (const f of activeBrand?.favoriteAssets || []) {
@@ -441,9 +454,12 @@ export default function MediaLibraryPage() {
       list = list.filter((a) => favoriteIds.has(a.id));
     }
 
-    // Prioriza favoritos da marca no topo em qualquer consulta/aba
+    // Prioriza Essenciais primeiro, depois Favoritos da marca no topo em qualquer consulta/aba
     if (activeBrand) {
       list = [...list].sort((a, b) => {
+        const ea = essentialIds.has(a.id) ? 0 : 1;
+        const eb = essentialIds.has(b.id) ? 0 : 1;
+        if (ea !== eb) return ea - eb;
         const fa = favoriteIds.has(a.id) ? 0 : 1;
         const fb = favoriteIds.has(b.id) ? 0 : 1;
         return fa - fb;
@@ -451,7 +467,7 @@ export default function MediaLibraryPage() {
     }
 
     return list;
-  }, [typeAssets, selectedGroup, onlyFavorites, activeBrand, favoriteIds]);
+  }, [typeAssets, selectedGroup, onlyFavorites, activeBrand, favoriteIds, essentialIds]);
 
   const activeTypeMeta = TYPE_TABS.find((t) => t.id === activeType)!;
 
@@ -506,6 +522,36 @@ export default function MediaLibraryPage() {
       return `Trilha sonora estilo ${asset.groupLabel} (${asset.filename}) — manter contínua durante blocos desse clima narrativo.`;
     }
     return `Asset ${asset.fileType.toUpperCase()} (${asset.groupLabel}) — usar como referência ou elemento visual padrão da marca.`;
+  };
+
+  const handleToggleEssential = async (asset: ResolvedAsset) => {
+    if (!user?.uid || !activeBrand) return;
+    const currentList = [...(activeBrand.essentialAssets || [])];
+    const existsIdx = currentList.findIndex((f) => f.id === asset.id);
+
+    if (existsIdx >= 0) {
+      const nextList = currentList.filter((f) => f.id !== asset.id);
+      await updateUserBrand(user.uid, activeBrand.id, {
+        essentialAssets: nextList,
+      });
+    } else {
+      const newEss: BrandFavoriteAsset = {
+        id: asset.id,
+        scope,
+        fileType: asset.fileType,
+        filename: asset.filename,
+        groupLabel: asset.groupLabel,
+        usageDescription: defaultUsageDescription(asset),
+        storage_path: asset.storage_path || undefined,
+        relative_path: asset.relative_path || undefined,
+        url: asset.url || undefined,
+        isEssential: true,
+      };
+      currentList.push(newEss);
+      await updateUserBrand(user.uid, activeBrand.id, {
+        essentialAssets: currentList,
+      });
+    }
   };
 
   const handleToggleFavorite = async (asset: ResolvedAsset) => {
@@ -695,7 +741,11 @@ export default function MediaLibraryPage() {
             Biblioteca de Mídia
           </h1>
           <p className="text-sm text-zinc-400 mt-1">
-            Classificação por tipo de arquivo, categorias reais do acervo e favoritos por marca.
+            Classificação por tipo de arquivo,{' '}
+            <span className="text-emerald-300 font-semibold">Essenciais</span>{' '}
+            (obrigatórios em todo planejamento e vídeo) e{' '}
+            <span className="text-gold-300 font-semibold">Favoritos</span>{' '}
+            (prioritários no topo).
           </p>
         </div>
 
@@ -845,33 +895,61 @@ export default function MediaLibraryPage() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
           {displayedAssets.map((asset) => {
+            const isEss = essentialIds.has(asset.id);
             const isFav = favoriteIds.has(asset.id);
             const favMeta = favoriteAssetsMap.get(asset.id);
             return (
             <div
               key={asset.id}
               className={`rounded-2xl bg-[#0a0a0a] border overflow-hidden flex flex-col justify-between ${
-                isFav ? 'border-gold-400/40' : 'border-zinc-800'
+                isEss
+                  ? 'border-emerald-400/50'
+                  : isFav
+                  ? 'border-gold-400/40'
+                  : 'border-zinc-800'
               }`}
             >
               <div className="aspect-video bg-[#050505] flex items-center justify-center overflow-hidden relative">
+                {isEss && (
+                  <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-emerald-500/90 text-black text-[9px] font-black uppercase tracking-wider shadow">
+                    ESSENCIAL
+                  </span>
+                )}
                 {activeBrand && (
-                  <button
-                    type="button"
-                    onClick={() => handleToggleFavorite(asset)}
-                    title={
-                      isFav
-                        ? `Remover dos favoritos de ${activeBrand.name}`
-                        : `Favoritar para ${activeBrand.name} (enviar em todos os prompts)`
-                    }
-                    className={`absolute top-2 right-2 z-10 p-1.5 rounded-lg backdrop-blur-md transition-colors ${
-                      isFav
-                        ? 'text-gold-400 bg-gold-500/20 border border-gold-400/40'
-                        : 'text-zinc-300 bg-black/55 hover:text-gold-300 border border-white/10'
-                    }`}
-                  >
-                    <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-gold-400' : ''}`} />
-                  </button>
+                  <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleEssential(asset)}
+                      title={
+                        isEss
+                          ? `Remover dos Essenciais obrigatórios de ${activeBrand.name}`
+                          : `Marcar como Essencial (obrigatório em todo planejamento e vídeo de ${activeBrand.name})`
+                      }
+                      className={`p-1.5 rounded-lg backdrop-blur-md transition-colors ${
+                        isEss
+                          ? 'text-emerald-300 bg-emerald-500/25 border border-emerald-400/50'
+                          : 'text-zinc-300 bg-black/55 hover:text-emerald-300 border border-white/10'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleFavorite(asset)}
+                      title={
+                        isFav
+                          ? `Remover dos favoritos de ${activeBrand.name}`
+                          : `Favoritar para ${activeBrand.name} (prioritário no topo)`
+                      }
+                      className={`p-1.5 rounded-lg backdrop-blur-md transition-colors ${
+                        isFav
+                          ? 'text-gold-400 bg-gold-500/20 border border-gold-400/40'
+                          : 'text-zinc-300 bg-black/55 hover:text-gold-300 border border-white/10'
+                      }`}
+                    >
+                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-gold-400' : ''}`} />
+                    </button>
+                  </div>
                 )}
                 {asset.fileType === 'code' ? (
                   <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-zinc-900 to-[#050505]">

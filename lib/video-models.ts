@@ -80,7 +80,81 @@ export interface VideoModelRecord {
   scenes: VideoModelScene[];
 }
 
-export const BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
+export const EFFECT_NATURAL_DURATION: Record<string, number> = {
+  'reject-stamp': 2.6,
+  'ig-08-zoom-through-cut': 2.8,
+  'split-headline': 2.8,
+  'tape-label': 2.8,
+  'ig-07-headline-wall': 3.0,
+  'swipe': 3.0,
+  'tap': 3.0,
+  'led-sign': 3.0,
+  'cover-star': 3.0,
+  'ig-03-frame-break': 3.2,
+  'ig-04-digital-zoom': 3.2,
+  'ig-12-doodle-boil': 3.2,
+  'ig-15-follow-cta-pill': 3.2,
+  'locked-on': 3.2,
+  'huge-strike': 3.4,
+  'spotlight': 3.8,
+  'ig-11-paper-cut': 3.8,
+  'backdrop-word': 4.0,
+  'rabbit-hole': 4.0,
+  'phone-fan': 4.0,
+  'glass-widgets': 4.0,
+  'moody': 4.2,
+  'ig-13-glass-type': 4.2,
+  'comment-box': 4.2,
+  'lineup': 4.2,
+  'ig-14-number-cards-flip': 4.2,
+  'metric-ring-burst': 4.2,
+  'countdown-urgency': 4.2,
+  'ig-05-phone-mockup': 4.5,
+  'map-route-pin': 4.5,
+  'orbit': 5.6,
+  'todo': 5.6,
+  'place-in-grid': 5.6,
+  'ig-01-orbit': 5.8,
+  'ig-10-pull-back-reveal': 5.8,
+  'daily-30min-routine-dial': 5.8,
+  'pix-split-flow-pipeline': 5.8,
+  'six-channel-radar-hub': 5.8,
+  'growth-chart-confetti': 5.8,
+  'search-bar-typing': 5.8,
+  'ig-06-checklist': 6.0,
+  'ig-09-chart-grow': 6.0,
+  'live-notification-stack': 6.0,
+  'chat-bubble-dialogue': 6.0,
+  'ig-02-ui-world': 6.5,
+};
+
+function applyDynamicModelPacing(rawModels: VideoModelRecord[]): VideoModelRecord[] {
+  return rawModels.map((m) => {
+    let cursor = 0;
+    const scenes = m.scenes.map((sc) => {
+      const naturalDur = EFFECT_NATURAL_DURATION[sc.effectId] || sc.durationSec || 4.0;
+      const startSec = Math.round(cursor * 10) / 10;
+      cursor += naturalDur;
+      return {
+        ...sc,
+        startSec,
+        durationSec: naturalDur,
+      };
+    });
+    const durs = scenes.map((s) => s.durationSec);
+    const minD = Math.min(...durs).toFixed(1);
+    const maxD = Math.max(...durs).toFixed(1);
+    const totalSec = Math.round(cursor * 10) / 10;
+    return {
+      ...m,
+      totalDurationSec: Math.round(totalSec),
+      pacingLabel: `${scenes.length} Cenas · Dinâmico (${minD}s–${maxD}s)`,
+      scenes,
+    };
+  });
+}
+
+const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
   // 1. 30 SEGUNDOS (6 cenas x 5s)
   {
     id: 'model-30s-ai-hook-sprint',
@@ -617,3 +691,5 @@ export const BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
     ],
   },
 ];
+
+export const BUILTIN_VIDEO_MODELS: VideoModelRecord[] = applyDynamicModelPacing(RAW_BUILTIN_VIDEO_MODELS);

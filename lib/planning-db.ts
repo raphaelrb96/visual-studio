@@ -111,6 +111,8 @@ export interface PlannedJobRecord {
   userId?: string;
   brandId: string;
   styleId: string;
+  modelId?: string;
+  selectedEffectIds?: string[];
   title: string;
   idea: string;
   generatedPrompt: string;
@@ -261,6 +263,10 @@ function normalizePlanDoc(
     uid,
     brandId: String(raw.brandId || raw.brand_id || meta.brand_id || brandId),
     styleId: String(raw.styleId || raw.style_id || vis.style_id || 'spatial-3d-editorial-ui'),
+    modelId: (raw.modelId || raw.model_id) ? String(raw.modelId || raw.model_id) : undefined,
+    selectedEffectIds: Array.isArray(raw.selectedEffectIds || raw.effect_ids)
+      ? ((raw.selectedEffectIds || raw.effect_ids) as unknown[]).map((x) => String(x)).filter(Boolean)
+      : undefined,
     title: String(raw.title || raw.name || raw.topic || brief.topic || `Plano ${id.slice(0, 6)}`),
     idea: String(
       (typeof raw.idea === 'string' ? raw.idea : '') ||

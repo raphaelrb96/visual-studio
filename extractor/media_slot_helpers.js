@@ -6,7 +6,7 @@ function svgDataUri(svg) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg.replace(/\s+/g, ' ').trim())}`;
 }
 
-function draftPhotoWide(label = 'FOTO / B-ROLL', c1 = '#0F766E', c2 = '#0F172A') {
+function draftPhotoWide(label = 'FOTO / B-ROLL', c1 = '#52525B', c2 = '#18181B') {
   return svgDataUri(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
   <defs>
@@ -15,8 +15,8 @@ function draftPhotoWide(label = 'FOTO / B-ROLL', c1 = '#0F766E', c2 = '#0F172A')
       <stop offset="100%" stop-color="${c2}"/>
     </linearGradient>
     <radialGradient id="s" cx="72%" cy="28%" r="55%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.45"/>
-      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#D4D4D8" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#09090B" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="320" height="180" fill="url(#g)"/>
@@ -35,12 +35,12 @@ function draftPhotoWide(label = 'FOTO / B-ROLL', c1 = '#0F766E', c2 = '#0F172A')
     <path d="M14 152 V166 H28"/>
     <path d="M292 166 H306 V152"/>
   </g>
-  <rect x="92" y="72" width="136" height="36" rx="18" fill="rgba(2,6,23,0.72)" stroke="rgba(255,255,255,0.28)"/>
-  <text x="160" y="94" fill="#F8FAFC" font-family="sans-serif" font-size="11" font-weight="800" text-anchor="middle" letter-spacing="1.4">${label}</text>
+  <rect x="92" y="72" width="136" height="36" rx="18" fill="rgba(9,9,11,0.72)" stroke="rgba(255,255,255,0.28)"/>
+  <text x="160" y="94" fill="#FAFAFA" font-family="sans-serif" font-size="11" font-weight="800" text-anchor="middle" letter-spacing="1.4">${label}</text>
 </svg>`);
 }
 
-function draftPhotoPortrait(label = 'IMAGEM 9:16', c1 = '#1D4ED8', c2 = '#020617') {
+function draftPhotoPortrait(label = 'IMAGEM 9:16', c1 = '#3F3F46', c2 = '#09090B') {
   return svgDataUri(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320">
   <defs>
@@ -50,7 +50,7 @@ function draftPhotoPortrait(label = 'IMAGEM 9:16', c1 = '#1D4ED8', c2 = '#020617
     </linearGradient>
     <radialGradient id="s" cx="50%" cy="32%" r="55%">
       <stop offset="0%" stop-color="#34D399" stop-opacity="0.38"/>
-      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#09090B" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="240" height="320" fill="url(#g)"/>
@@ -69,12 +69,12 @@ function draftPhotoPortrait(label = 'IMAGEM 9:16', c1 = '#1D4ED8', c2 = '#020617
     <path d="M16 290 V304 H30"/>
     <path d="M210 304 H224 V290"/>
   </g>
-  <rect x="48" y="144" width="144" height="34" rx="17" fill="rgba(2,6,23,0.75)" stroke="rgba(255,255,255,0.28)"/>
-  <text x="120" y="165" fill="#F8FAFC" font-family="sans-serif" font-size="11" font-weight="800" text-anchor="middle" letter-spacing="1.4">${label}</text>
+  <rect x="48" y="144" width="144" height="34" rx="17" fill="rgba(9,9,11,0.75)" stroke="rgba(255,255,255,0.28)"/>
+  <text x="120" y="165" fill="#FAFAFA" font-family="sans-serif" font-size="11" font-weight="800" text-anchor="middle" letter-spacing="1.4">${label}</text>
 </svg>`);
 }
 
-function draftPhotoSquare(label = 'FOTO SLOT', c1 = '#047857', c2 = '#0F172A') {
+function draftPhotoSquare(label = 'FOTO SLOT', c1 = '#047857', c2 = '#18181B') {
   return svgDataUri(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
   <defs>
@@ -86,12 +86,12 @@ function draftPhotoSquare(label = 'FOTO SLOT', c1 = '#047857', c2 = '#0F172A') {
   <rect width="200" height="200" fill="url(#g)"/>
   <path d="M0 164 L54 108 L104 146 L148 92 L200 144 L200 200 L0 200 Z" fill="rgba(255,255,255,0.13)"/>
   <circle cx="144" cy="56" r="18" fill="rgba(255,255,255,0.24)"/>
-  <rect x="34" y="84" width="132" height="30" rx="15" fill="rgba(2,6,23,0.72)" stroke="rgba(255,255,255,0.26)"/>
-  <text x="100" y="103" fill="#F8FAFC" font-family="sans-serif" font-size="10" font-weight="800" text-anchor="middle" letter-spacing="1.2">${label}</text>
+  <rect x="34" y="84" width="132" height="30" rx="15" fill="rgba(9,9,11,0.72)" stroke="rgba(255,255,255,0.26)"/>
+  <text x="100" y="103" fill="#FAFAFA" font-family="sans-serif" font-size="10" font-weight="800" text-anchor="middle" letter-spacing="1.2">${label}</text>
 </svg>`);
 }
 
-function draftBgPhoto(c1 = '#1E293B', c2 = '#020617') {
+function draftBgPhoto(c1 = '#27272A', c2 = '#09090B') {
   return svgDataUri(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 640">
   <defs>
@@ -100,12 +100,12 @@ function draftBgPhoto(c1 = '#1E293B', c2 = '#020617') {
       <stop offset="100%" stop-color="${c2}"/>
     </linearGradient>
     <radialGradient id="r1" cx="25%" cy="22%" r="48%">
-      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+      <stop offset="0%" stop-color="#D4D4D8" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#09090B" stop-opacity="0"/>
     </radialGradient>
     <radialGradient id="r2" cx="80%" cy="76%" r="52%">
       <stop offset="0%" stop-color="#10B981" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#020617" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#09090B" stop-opacity="0"/>
     </radialGradient>
   </defs>
   <rect width="360" height="640" fill="url(#g)"/>
@@ -115,13 +115,13 @@ function draftBgPhoto(c1 = '#1E293B', c2 = '#020617') {
 </svg>`);
 }
 
-function draftSticker(symbol = '✦', accent = '#38BDF8') {
+function draftSticker(symbol = '✦', accent = '#D4D4D8') {
   return svgDataUri(`
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
   <defs>
     <linearGradient id="sg" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0%" stop-color="${accent}"/>
-      <stop offset="100%" stop-color="#1D4ED8"/>
+      <stop offset="100%" stop-color="#3F3F46"/>
     </linearGradient>
   </defs>
   <rect x="8" y="8" width="80" height="80" rx="22" fill="url(#sg)" stroke="#FFFFFF" stroke-width="3"/>

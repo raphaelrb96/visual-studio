@@ -5,6 +5,70 @@ const DEFAULT_BUCKET =
   process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET ||
   'videoturbobr.firebasestorage.app';
 
+export const PUBLIC_STORAGE_BASE_URL = `https://storage.googleapis.com/${DEFAULT_BUCKET}`;
+
+/**
+ * Extrai o caminho limpo (storage object path) de qualquer formato:
+ * gs://bucket/path, firebasestorage.googleapis.com/v0/b/.../o/<encoded>, storage.googleapis.com/bucket/path ou path direto.
+ */
+export function extractStorageObjectPath(raw?: string): string {
+  if (!raw) return '';
+  const s = String(raw).trim();
+  if (!s) return '';
+
+  if (s.startsWith('gs://')) {
+    const without = s.slice('gs://'.length);
+    const idx = without.indexOf('/');
+    return idx > 0 ? without.slice(idx + 1).replace(/^\/+/, '') : '';
+  }
+
+  if (/^https?:\/\//i.test(s)) {
+    try {
+      const u = new URL(s);
+      // Firebase Storage download URL: /v0/b/<bucket>/o/<encodedPath>
+      const fbMatch = u.pathname.match(/^\/v0\/b\/[^/]+\/o\/(.+)$/);
+      if (fbMatch && fbMatch[1]) {
+        return decodeURIComponent(fbMatch[1]).replace(/^\/+/, '');
+      }
+      // GCS direct URL: /<bucket>/<path>
+      if (u.hostname === 'storage.googleapis.com') {
+        const parts = u.pathname.replace(/^\/+/, '').split('/');
+        if (parts.length >= 2) {
+          return decodeURIComponent(parts.slice(1).join('/'));
+        }
+      }
+    } catch {
+      // ignore invalid URL
+    }
+    return '';
+  }
+
+  return s.replace(/^\/+/, '');
+}
+
+export function buildPublicStorageUrl(objectPath: string): string {
+  const clean = String(objectPath || '').replace(/^\/+/, '');
+  if (!clean) return '';
+  return `${PUBLIC_STORAGE_BASE_URL}/${clean.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+export async function ensurePublicStoragePath(
+  raw?: string
+): Promise<{ path: string; publicUrl: string } | null> {
+  const objectPath = extractStorageObjectPath(raw);
+  if (!objectPath) return null;
+  try {
+    const bucket = admin.storage().bucket(DEFAULT_BUCKET);
+    await bucket.file(objectPath).makePublic();
+  } catch {
+    // Pode já estar público via ACL/Uniform Bucket Access ou sem permissão de alterar ACL; segue com URL pública padrão.
+  }
+  return {
+    path: objectPath,
+    publicUrl: buildPublicStorageUrl(objectPath),
+  };
+}
+
 export async function signStoragePath(
   storagePathOrGsUrl?: string
 ): Promise<string> {

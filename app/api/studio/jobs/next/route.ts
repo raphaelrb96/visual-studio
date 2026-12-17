@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
 import {
+  PUBLIC_STORAGE_BASE_URL,
+  buildPublicStorageUrl,
+  extractStorageObjectPath,
   resolveBrandFavoriteAudios,
-  signStoragePath,
 } from '@/lib/server/favorite-audio-resolver';
 import type { BrandFavoriteAsset, UserBrandKit } from '@/lib/brands-db';
 import type { PlannedJobRecord } from '@/lib/planning-db';
@@ -141,6 +143,9 @@ export async function GET(req: NextRequest) {
       const favoriteAssets = Array.isArray(brandDoc.favoriteAssets)
         ? (brandDoc.favoriteAssets as BrandFavoriteAsset[])
         : [];
+      const essentialAssets = Array.isArray(brandDoc.essentialAssets)
+        ? (brandDoc.essentialAssets as BrandFavoriteAsset[])
+        : [];
       const favoriteAudioIds = Array.isArray(brandDoc.favoriteAudioIds)
         ? (brandDoc.favoriteAudioIds as string[])
         : [];
@@ -227,25 +232,21 @@ export async function GET(req: NextRequest) {
       const brandPreferences = prefsSnap.exists ? prefsSnap.data() || null : null;
       const stylePackDoc = styleSnap && styleSnap.exists ? styleSnap.data() || null : null;
 
-      const privateBrandManifest: JobManifestAsset[] = (
-        await Promise.all(
-          brandAssetsSnap.docs.map(async (d) => {
-            const data = d.data() || {};
-            const filename = String(data.filename || d.id);
-            const rawUrl = String(data.url || data.gs_url || data.storage_path || '');
-            const signedUrl = await signStoragePath(rawUrl);
-            if (!signedUrl) return null;
-            return {
-              name: filename,
-              storageUrl: signedUrl,
-              localPath: String(
-                data.relative_path || `brands/${next.brandId}/assets/${filename}`
-              ),
-              required: true,
-            };
-          })
-        )
-      ).filter((x): x is JobManifestAsset => Boolean(x));
+      const privateBrandManifest: JobManifestAsset[] = brandAssetsSnap.docs
+        .map((d) => {
+          const data = d.data() || {};
+          const filename = String(data.filename || d.id);
+          const rawUrl = String(data.storage_path || data.gs_url || data.url || '');
+          const objectPath = extractStorageObjectPath(rawUrl);
+          if (!objectPath) return null;
+          return {
+            name: filename,
+            storageUrl: buildPublicStorageUrl(objectPath),
+            localPath: objectPath,
+            required: true,
+          };
+        })
+        .filter((x): x is JobManifestAsset => Boolean(x));
 
       const jobManifest = next.manifestAssets.filter(
         (m) => !m.storageUrl.includes('/global/') || favoriteIdsSet.has(m.name)
@@ -288,7 +289,7 @@ export async function GET(req: NextRequest) {
       const mediaRoutes: Record<string, Array<{ name: string; localPath: string; storageUrl: string }>> = {};
       for (const item of privateBrandManifest) {
         const parts = item.localPath.split('/');
-        const folderKey = parts.length >= 4 ? `brand.${parts[3]}` : 'brand.assets';
+        const folderKey = parts.length >= 3 ? `brand.${parts[2]}` : 'brand.assets';
         if (!mediaRoutes[folderKey]) mediaRoutes[folderKey] = [];
         mediaRoutes[folderKey].push({
           name: item.name,
@@ -296,13 +297,17 @@ export async function GET(req: NextRequest) {
           storageUrl: item.storageUrl,
         });
       }
+      // Apenas Trilhas Musicais (BGM) — SFX já são nativos nos 45 efeitos v4.2!
       for (const a of favoriteAudios) {
-        const key = a.role === 'bgm' ? `audio.music.${a.category || 'general'}` : `audio.sfx.${a.role}`;
+        if (a.role !== 'bgm') continue;
+        const bgmPath = extractStorageObjectPath(a.storageUrl || a.localPath);
+        if (!bgmPath) continue;
+        const key = `bgm.${a.category || 'favorite'}`;
         if (!mediaRoutes[key]) mediaRoutes[key] = [];
         mediaRoutes[key].push({
           name: a.filename,
-          localPath: a.localPath,
-          storageUrl: a.storageUrl,
+          localPath: bgmPath,
+          storageUrl: buildPublicStorageUrl(bgmPath),
         });
       }
 
@@ -324,13 +329,15 @@ export async function GET(req: NextRequest) {
         executionMode: next.executionMode,
         manifestAssets: logoAsset ? [logoAsset] : [],
         favoriteAssets,
-        favoriteAudios,
+        essentialAssets,
+        favoriteAudios: favoriteAudios.filter((a) => a.role === 'bgm'),
         preflight,
         scalableConfig,
         brandPreferences,
         stylePackDoc,
         availableBrandAssets,
         mediaRoutes,
+        publicStorageBaseUrl: PUBLIC_STORAGE_BASE_URL,
         appUrl: reqUrl.origin,
       });
 
@@ -340,6 +347,10 @@ export async function GET(req: NextRequest) {
         remainingInQueue: queuedJobs.length,
         job: {
           ...next,
+          storage: {
+            publicBaseUrl: PUBLIC_STORAGE_BASE_URL,
+            urlPattern: '{publicBaseUrl}/{path}',
+          },
           scalableConfig,
           mediaRoutes,
           brandKit: {

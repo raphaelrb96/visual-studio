@@ -8,12 +8,12 @@ const {
   draftSticker,
 } = require('./media_slot_helpers');
 
-const P_WIDE = draftPhotoWide('FOTO CENA · 16:9', '#0F766E', '#0F172A');
-const P_PORT = draftPhotoPortrait('FOTO HERO · 3:4', '#1D4ED8', '#020617');
-const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#047857', '#0F172A');
-const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#1D4ED8', '#0F172A');
-const P_BG = draftBgPhoto('#1E293B', '#020617');
-const P_STK = draftSticker('✓', '#10B981');
+const P_WIDE = draftPhotoWide('FOTO CENA · 16:9', '#52525B', '#18181B');
+const P_PORT = draftPhotoPortrait('FOTO HERO · 3:4', '#3F3F46', '#09090B');
+const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#52525B', '#18181B');
+const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#52525B', '#18181B');
+const P_BG = draftBgPhoto('#27272A', '#09090B');
+const P_STK = draftSticker('✓', '#E4E4E7');
 
 const BATCH_4_EFFECTS = [
   {
@@ -36,7 +36,7 @@ const BATCH_4_EFFECTS = [
     audio: {
       suggestedSfx: 'swipe',
       sfxCues: [
-        { offsetSec: 0.45, sfxRole: 'swipe', sfxAssetId: SFX.SWIPE, label: 'Swipe Lateral', vol: 0.42 },
+        { offsetSec: 0.45, sfxRole: 'swipe', sfxAssetId: SFX.WHOOSH_FAST, label: 'Swipe Lateral', vol: 0.42 },
         { offsetSec: 0.95, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Trava Card 02', vol: 0.36 },
       ],
     },
@@ -69,7 +69,7 @@ const BATCH_4_EFFECTS = [
     audio: {
       suggestedSfx: 'click',
       sfxCues: [
-        { offsetSec: 0.15, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Card CTA Entra', vol: 0.34 },
+        { offsetSec: 0.15, sfxRole: 'whoosh', sfxAssetId: SFX.CLICK_UI, label: 'Card CTA Entra', vol: 0.34 },
         { offsetSec: 0.78, sfxRole: 'click', sfxAssetId: SFX.CLICK_UI, label: 'Toque Tátil', vol: 0.44 },
         { offsetSec: 1.05, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Ativado ✓', vol: 0.38 },
       ],
@@ -138,7 +138,7 @@ const BATCH_4_EFFECTS = [
       sfxCues: [
         { offsetSec: 0.16, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Widget Foto', vol: 0.36 },
         { offsetSec: 0.55, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Widget Status', vol: 0.35 },
-        { offsetSec: 0.95, sfxRole: 'ding', sfxAssetId: SFX.GLASS_SHIMMER, label: 'Reflexo Sheen', vol: 0.38 },
+        { offsetSec: 0.95, sfxRole: 'ding', sfxAssetId: SFX.POP_UI, label: 'Reflexo Sheen', vol: 0.38 },
       ],
     },
     timelineLayers: [
@@ -239,7 +239,7 @@ const BATCH_4_EFFECTS = [
       suggestedSfx: 'impact',
       sfxCues: [
         { offsetSec: 0.14, sfxRole: 'paper', sfxAssetId: SFX.PAPER_SLIDE, label: 'Card Entra', vol: 0.34 },
-        { offsetSec: 0.86, sfxRole: 'impact', sfxAssetId: SFX.STAMP_HIT, label: 'Batida Carimbo', vol: 0.46 },
+        { offsetSec: 0.86, sfxRole: 'impact', sfxAssetId: SFX.IMPACT, label: 'Batida Carimbo', vol: 0.46 },
       ],
     },
     timelineLayers: [
@@ -303,8 +303,8 @@ const BATCH_4_EFFECTS = [
     audio: {
       suggestedSfx: 'whoosh',
       sfxCues: [
-        { offsetSec: 0.16, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Abertura Cinema', vol: 0.32 },
-        { offsetSec: 0.72, sfxRole: 'ding', sfxAssetId: SFX.DING_TRIANGLE, label: 'Frase Editorial', vol: 0.36 },
+        { offsetSec: 0.00, sfxRole: 'riser', sfxAssetId: SFX.RISER, label: 'Tensão Cinema', vol: 0.28, maxDurationSec: 0.55 },
+        { offsetSec: 0.55, sfxRole: 'impact', sfxAssetId: SFX.IMPACT, label: 'Frase Editorial', vol: 0.38 },
       ],
     },
     timelineLayers: [
@@ -312,7 +312,7 @@ const BATCH_4_EFFECTS = [
       { id: 'l1', label: 'L1 · Card Citação Editorial', kind: 'typography', startSec: 0.65, endSec: 5.0, detail: 'Contraste garantido' },
     ],
     htmlTemplate: `<div class="fx-stage b36-root"><img class="b36-full" data-media-slot="hero" src="${P_PORT}" alt=""/><div class="b36-veil"></div><div class="fx-card b36-box"><small>HISTÓRIA REAL</small><strong>Cada detalhe muda o resultado final.</strong><p>Atmosfera cinematográfica com foco total na mensagem</p></div></div>`,
-    cssTemplate: `.b36-full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}.b36-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,0.18),rgba(2,6,23,0.78));z-index:1}.b36-box{width:308px;padding:22px 20px;margin-top:160px;display:flex;flex-direction:column;gap:8px}.b36-box small{font-size:9.5px;font-weight:900;letter-spacing:0.2em}.b36-box strong{font-size:23px;font-weight:900;line-height:1.18}.b36-box p{margin:0;font-size:12px;opacity:0.82}`,
+    cssTemplate: `.b36-full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}.b36-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,9,11,0.18),rgba(9,9,11,0.82));z-index:1}.b36-box{position:relative;z-index:2;width:308px;padding:20px 18px;margin-top:auto;margin-bottom:16px;display:flex;flex-direction:column;gap:8px}.b36-box small{font-size:9.5px;font-weight:900;letter-spacing:0.2em}.b36-box strong{font-size:21px;font-weight:900;line-height:1.18}.b36-box p{margin:0;font-size:12px;opacity:0.82}`,
     gsapTimeline: `tl.to('.b36-full',{scale:1.1,duration:5,ease:'none'},0);tl.from('.b36-box',{y:34,opacity:0,duration:0.55,ease:'power3.out'},0.55);`,
     source: 'builtin',
   },

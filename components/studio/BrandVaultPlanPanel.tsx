@@ -141,6 +141,11 @@ export default function BrandVaultPlanPanel({
   const [vaultOpen, setVaultOpen] = useState(false);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
 
+  const essentialIdsSet = useMemo(() => {
+    const ess = activeBrand?.essentialAssets || [];
+    return new Set(ess.flatMap((f) => [f.id, f.filename, f.relative_path].filter(Boolean) as string[]));
+  }, [activeBrand?.essentialAssets]);
+
   const favoriteIdsSet = useMemo(() => {
     const favs = activeBrand?.favoriteAssets || [];
     return new Set(favs.flatMap((f) => [f.id, f.filename].filter(Boolean)));
@@ -149,11 +154,18 @@ export default function BrandVaultPlanPanel({
   const sortedVaultAssets = useMemo(() => {
     const withFlag = vaultAssets.map((item) => ({
       ...item,
+      isEssential:
+        essentialIdsSet.has(item.id) ||
+        essentialIdsSet.has(item.filename) ||
+        (item.relative_path ? essentialIdsSet.has(item.relative_path) : false),
       isFavorite: favoriteIdsSet.has(item.id) || favoriteIdsSet.has(item.filename),
     }));
-    withFlag.sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite));
-    return onlyFavorites ? withFlag.filter((item) => item.isFavorite) : withFlag;
-  }, [vaultAssets, favoriteIdsSet, onlyFavorites]);
+    withFlag.sort((a, b) => {
+      if (a.isEssential !== b.isEssential) return Number(b.isEssential) - Number(a.isEssential);
+      return Number(b.isFavorite) - Number(a.isFavorite);
+    });
+    return onlyFavorites ? withFlag.filter((item) => item.isFavorite || item.isEssential) : withFlag;
+  }, [vaultAssets, favoriteIdsSet, essentialIdsSet, onlyFavorites]);
 
   const minSceneSec = useMemo(() => {
     const vp = activeBrand?.videoPrefs as Record<string, unknown> | undefined;
@@ -190,6 +202,32 @@ export default function BrandVaultPlanPanel({
 
     return () => unsub();
   }, [uid, activeBrand?.id]);
+
+  // Auto-injeta todos os ativos Essenciais da Marca como obrigatórios no planejamento
+  useEffect(() => {
+    const essList = activeBrand?.essentialAssets || [];
+    if (!activeBrand?.id || essList.length === 0) return;
+
+    const existingLocals = new Set(manifestAssets.map((a) => a.localPath));
+    const missing: JobManifestAsset[] = [];
+
+    for (const ess of essList) {
+      const localPath = ess.relative_path || `brands/${activeBrand.id}/assets/${ess.filename}`;
+      if (!existingLocals.has(localPath)) {
+        existingLocals.add(localPath);
+        missing.push({
+          name: ess.filename,
+          storageUrl: ess.url || ess.storage_path || '',
+          localPath,
+          required: true,
+        });
+      }
+    }
+
+    if (missing.length > 0) {
+      onManifestAssetsChange([...missing, ...manifestAssets]);
+    }
+  }, [activeBrand?.id, activeBrand?.essentialAssets, manifestAssets, onManifestAssetsChange]);
 
   // Auto-gera nome padrão do Vault quando ainda não foi editado manualmente
   useEffect(() => {
@@ -257,37 +295,56 @@ export default function BrandVaultPlanPanel({
   return (
     <div className="space-y-4">
       {/* 1. Estratégia DOP & Agendamento */}
-      <div className="p-5 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-xs font-black uppercase tracking-wider text-gold-400 flex items-center gap-2">
-            <Target className="w-4 h-4" />
-            Estratégia DOP & Agendamento
-          </h3>
+      <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-800/70">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center text-gold-400">
+              <Target className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="text-sm font-extrabold text-white">Estratégia DOP & Agendamento</h3>
+              <p className="text-[11px] text-zinc-400">
+                Pilar editorial, persona, etapa do funil, data de publicação e nome do arquivo no Vault.
+              </p>
+            </div>
+          </div>
           {activeBrand && (
-            <span className="text-[10px] font-mono text-zinc-400">
-              Cena mín: {minSceneSec}s
+            <span className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-gold-300">
+              Cena alvo: {minSceneSec}s
             </span>
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
-              Pilar DOP
-            </label>
-            <Select
-              value={strategy.pillar || ''}
-              onChange={(val) => onStrategyChange({ ...strategy, pillar: val })}
-              options={[
-                { value: '', label: 'Selecionar pilar...' },
-                ...PILLARS.map((p) => ({ value: p.id, label: p.label })),
-              ]}
-              className="w-full"
-            />
+        {/* Pilar DOP — Pills Visuais */}
+        <div className="space-y-2">
+          <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
+            Pilar DOP
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {PILLARS.map((p) => {
+              const active = strategy.pillar === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => onStrategyChange({ ...strategy, pillar: active ? '' : p.id })}
+                  className={`px-3.5 py-2.5 rounded-xl border text-left text-xs font-bold transition-all ${
+                    active
+                      ? 'bg-gold-500/20 border-gold-400 text-white shadow-[0_0_16px_rgba(212,175,55,0.12)]'
+                      : 'bg-zinc-950/70 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              );
+            })}
           </div>
+        </div>
 
-          <div>
-            <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Persona */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
               Persona
             </label>
             <Select
@@ -301,39 +358,50 @@ export default function BrandVaultPlanPanel({
             />
           </div>
 
-          <div>
-            <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
+          {/* Etapa do Funil — Pills Visuais */}
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
               Etapa do Funil
             </label>
-            <Select
-              value={strategy.funnel_stage || ''}
-              onChange={(val) => onStrategyChange({ ...strategy, funnel_stage: val })}
-              options={[
-                { value: '', label: 'Selecionar funil...' },
-                ...FUNNEL_STAGES.map((f) => ({ value: f, label: f })),
-              ]}
-              className="w-full"
-            />
+            <div className="grid grid-cols-3 gap-2">
+              {FUNNEL_STAGES.map((f) => {
+                const active = strategy.funnel_stage === f;
+                return (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => onStrategyChange({ ...strategy, funnel_stage: active ? '' : f })}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-bold transition-all ${
+                      active
+                        ? 'bg-gold-500/20 border-gold-400 text-white shadow-[0_0_14px_rgba(212,175,55,0.12)]'
+                        : 'bg-zinc-950/70 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                    }`}
+                  >
+                    {f}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1 mb-1">
-              <Calendar className="w-3 h-3 text-gold-400" />
-              Agendado para
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-zinc-800/70">
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+              <Calendar className="w-3.5 h-3.5 text-gold-400" />
+              Agendamento da Publicação
             </label>
             <input
               type="datetime-local"
               value={scheduledFor ? scheduledFor.slice(0, 16) : ''}
               onChange={(e) => onScheduledForChange(e.target.value)}
-              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500 transition-colors"
             />
           </div>
 
-          <div>
-            <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1 mb-1">
-              <FileVideo className="w-3 h-3 text-gold-400" />
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+              <FileVideo className="w-3.5 h-3.5 text-gold-400" />
               Arquivo Final (The Vault)
             </label>
             <input
@@ -341,7 +409,7 @@ export default function BrandVaultPlanPanel({
               value={outputFilename}
               onChange={(e) => onOutputFilenameChange(e.target.value)}
               placeholder="YYYY-MM-DD_IG_REELS_TEMA_v01.mp4"
-              className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-gold-300 focus:outline-none focus:border-gold-500"
+              className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs font-mono text-gold-300 focus:outline-none focus:border-gold-500 transition-colors"
             />
           </div>
         </div>
@@ -404,7 +472,12 @@ export default function BrandVaultPlanPanel({
                   >
                     <div className="min-w-0">
                       <span className="text-xs font-semibold flex items-center gap-1.5 truncate">
-                        {item.isFavorite && (
+                        {item.isEssential && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-500/40 text-[9px] font-black text-emerald-300 shrink-0">
+                            ESSENCIAL · OBRIGATÓRIO
+                          </span>
+                        )}
+                        {item.isFavorite && !item.isEssential && (
                           <span className="text-[10px] text-gold-400 shrink-0">★</span>
                         )}
                         <span className="truncate">{item.filename}</span>

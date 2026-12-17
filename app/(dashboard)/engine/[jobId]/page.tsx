@@ -306,8 +306,17 @@ export default function JobDetailsPage() {
               <Activity className="w-5 h-5 text-gold-400" />
               <h1 className="text-2xl font-black text-white">{job.title}</h1>
             </div>
-            <p className="text-xs font-mono text-zinc-400 mt-1">
-              {job.brandId} • {job.styleId} • ID: {job.id}
+            <p className="text-xs font-mono text-zinc-400 mt-1 flex flex-wrap items-center gap-2">
+              <span>{job.brandId} • {job.styleId} • ID: {job.id}</span>
+              <span className="px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[10px] font-bold text-violet-300">
+                {job.executionEngine === 'cloud_api' ? 'API Nuvem' : 'Motor Local v5.0'}
+              </span>
+              <Link
+                href={`/editor?style=${encodeURIComponent(job.styleId || 'neon-line')}`}
+                className="px-2.5 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/40 text-[10px] font-bold text-gold-300 hover:bg-gold-500/25"
+              >
+                Abrir no Editor NLE →
+              </Link>
             </p>
           </div>
 

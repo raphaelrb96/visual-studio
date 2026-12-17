@@ -6,7 +6,6 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   Zap,
   LayoutDashboard,
-  Sparkles,
   Building2,
   Video,
   Palette,
@@ -31,19 +30,19 @@ import {
   subscribeActiveJob,
 } from '@/lib/job-queue-db';
 import { RenderJobRecord } from '@/types/job-queue';
+import { DashboardTopNavbar } from '@/components/studio/DashboardTopNavbar';
 
 const NAV_ITEMS = [
-  { label: 'Hub', href: '/dashboard', icon: LayoutDashboard },
-  { label: 'Marcas & Brand Kits', href: '/brands', icon: Building2 },
-  { label: 'Efeitos Visuais', href: '/effects', icon: Layers },
-  { label: 'Temas & Estilos', href: '/styles', icon: Palette },
-  { label: 'Modelos de Vídeo', href: '/templates', icon: Clapperboard },
-  { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
-  { label: 'Criar Vídeo', href: '/create', icon: Sparkles },
-  { label: 'Planejamento', href: '/planning', icon: CalendarClock },
+  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Planejamentos', href: '/planning', icon: CalendarClock },
   { label: 'Trabalhos', href: '/engine', icon: Activity },
-  { label: 'Vídeos Renderizados', href: '/videos', icon: Video },
-  { label: 'Skills', href: '/skills', icon: Star },
+  { label: 'Vídeos Gerados', href: '/videos', icon: Video },
+  { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
+  { label: 'Efeitos Visuais', href: '/effects', icon: Layers },
+  { label: 'Temas e Estilos', href: '/styles', icon: Palette },
+  { label: 'Modelos de Vídeo', href: '/templates', icon: Clapperboard },
+  { label: 'Minhas Marcas', href: '/brands', icon: Building2 },
+  { label: 'Agentes e Skills', href: '/skills', icon: Star },
 ];
 
 export default function DashboardLayout({
@@ -95,6 +94,11 @@ export default function DashboardLayout({
         </p>
       </div>
     );
+  }
+
+  // Layout imersivo para Planejamento de Vídeo (/create e /create/[planId]) — sem sidebar nem navbar global
+  if (pathname?.startsWith('/create')) {
+    return <div className="min-h-screen bg-[#050505] text-zinc-100">{children}</div>;
   }
 
   return (
@@ -202,8 +206,8 @@ export default function DashboardLayout({
             } ${isCollapsed ? 'p-2 text-center' : 'p-3'}`}
             title={
               activeJob
-                ? `${activeJob.title} (${activeJob.progress}%) - ${activeJob.currentStep}`
-                : 'Motor ocioso'
+                ? `Motor em Execução: ${activeJob.title} (${activeJob.progress}%) - ${activeJob.currentStep}`
+                : 'Motor Parado'
             }
           >
             {isCollapsed ? (
@@ -214,7 +218,7 @@ export default function DashboardLayout({
                   }`}
                 />
                 <span className="text-[10px] font-bold text-zinc-300">
-                  {activeJob ? `${activeJob.progress}%` : 'IDLE'}
+                  {activeJob ? `${activeJob.progress}%` : 'PARADO'}
                 </span>
               </div>
             ) : (
@@ -226,7 +230,7 @@ export default function DashboardLayout({
                         activeJob ? 'bg-gold-400 animate-pulse' : 'bg-zinc-600'
                       }`}
                     />
-                    {activeJob ? activeJob.title : 'Motor Ocioso'}
+                    {activeJob ? 'Motor em Execução' : 'Motor Parado'}
                   </span>
                   {activeJob && (
                     <span className="text-gold-400 shrink-0 ml-2">{activeJob.progress}%</span>
@@ -240,7 +244,9 @@ export default function DashboardLayout({
                         style={{ width: `${Math.min(100, Math.max(0, activeJob.progress))}%` }}
                       />
                     </div>
-                    <p className="text-[10px] text-zinc-400 truncate">{activeJob.currentStep}</p>
+                    <p className="text-[10px] text-zinc-400 truncate">
+                      {activeJob.title} • {activeJob.currentStep}
+                    </p>
                   </>
                 ) : (
                   <p className="text-[10px] text-zinc-500">Nenhum job em execução</p>
@@ -280,7 +286,10 @@ export default function DashboardLayout({
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0">{children}</main>
+      <div className="flex-1 min-w-0 flex flex-col">
+        <DashboardTopNavbar uid={user.uid} />
+        <main className="flex-1 min-w-0">{children}</main>
+      </div>
     </div>
   );
 }

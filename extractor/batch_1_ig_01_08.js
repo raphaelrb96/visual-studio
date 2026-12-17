@@ -33,13 +33,13 @@ const SFX = {
   TICK: 'assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_tick_fs384187_ogg',
 };
 
-const P_WIDE = draftPhotoWide('SLOT IMAGEM · 16:9', '#0F766E', '#0F172A');
-const P_PORT = draftPhotoPortrait('SLOT FOTO · 3:4', '#1D4ED8', '#020617');
-const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#047857', '#0F172A');
-const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#1D4ED8', '#0F172A');
-const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#7C3AED', '#0F172A');
-const P_BG = draftBgPhoto('#1E293B', '#020617');
-const P_STK = draftSticker('★', '#38BDF8');
+const P_WIDE = draftPhotoWide('SLOT IMAGEM · 16:9', '#52525B', '#18181B');
+const P_PORT = draftPhotoPortrait('SLOT FOTO · 3:4', '#3F3F46', '#09090B');
+const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#52525B', '#18181B');
+const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#52525B', '#18181B');
+const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#52525B', '#18181B');
+const P_BG = draftBgPhoto('#27272A', '#09090B');
+const P_STK = draftSticker('★', '#E4E4E7');
 
 const BATCH_1_EFFECTS = [
   {
@@ -76,7 +76,7 @@ const BATCH_1_EFFECTS = [
         { offsetSec: 0.85, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Foto Card 02', vol: 0.36 },
         { offsetSec: 1.20, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Foto Card 03', vol: 0.36 },
         { offsetSec: 1.60, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Hero Pill', vol: 0.42 },
-        { offsetSec: 2.05, sfxRole: 'ding', sfxAssetId: SFX.GLASS_SHIMMER, label: 'Brilho Especular', vol: 0.30 },
+        { offsetSec: 2.05, sfxRole: 'ding', sfxAssetId: SFX.DING_TRIANGLE, label: 'Brilho Especular', vol: 0.30 },
       ],
     },
     typography: { fontRole: 'display', weight: 900, tracking: '-0.03em', textTransform: 'uppercase', highlightMode: 'pill' },
@@ -127,7 +127,10 @@ const BATCH_1_EFFECTS = [
       beatSync: true,
       bgmCategory: 'corporate-uplifting',
       sfxCues: [
-        { offsetSec: 0.12, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Janela Entra', vol: 0.34 },
+        { offsetSec: 0.12, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_FAST, label: 'Janela Entra', vol: 0.34 },
+        { offsetSec: 0.34, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Take 01 Entra', vol: 0.32 },
+        { offsetSec: 0.42, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Take 02 Entra', vol: 0.32 },
+        { offsetSec: 0.50, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Take 03 Entra', vol: 0.32 },
         { offsetSec: 0.65, sfxRole: 'click', sfxAssetId: SFX.CLICK_UI, label: 'Seleciona Clip 02', vol: 0.40 },
         { offsetSec: 1.10, sfxRole: 'typing', sfxAssetId: SFX.TYPING_FAST, label: 'Digita Comando', vol: 0.36, maxDurationSec: 1.30 },
         { offsetSec: 2.45, sfxRole: 'click', sfxAssetId: SFX.CLICK_UI, label: 'Clique Executar', vol: 0.40 },
@@ -326,7 +329,7 @@ const BATCH_1_EFFECTS = [
       beatSync: true,
       bgmCategory: 'corporate-uplifting',
       sfxCues: [
-        { offsetSec: 0.12, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Foto + Cabeçalho', vol: 0.34 },
+        { offsetSec: 0.12, sfxRole: 'whoosh', sfxAssetId: SFX.PAPER_SLIDE, label: 'Foto + Cabeçalho', vol: 0.34 },
         { offsetSec: 0.55, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Item 01 ✓', vol: 0.38 },
         { offsetSec: 1.05, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Item 02 ✓', vol: 0.38 },
         { offsetSec: 1.55, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Item 03 Concluído ✓', vol: 0.42 },

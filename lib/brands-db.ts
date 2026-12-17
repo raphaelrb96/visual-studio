@@ -20,6 +20,7 @@ export interface BrandFavoriteAsset {
   storage_path?: string;
   relative_path?: string;
   url?: string;
+  isEssential?: boolean;
 }
 
 export interface ResolvedFavoriteAudio {
@@ -61,6 +62,7 @@ export interface UserBrandKit extends Partial<BrandKit> {
   ttsPronunciation?: string;
   favoriteAudioIds?: string[];
   favoriteAssets?: BrandFavoriteAsset[];
+  essentialAssets?: BrandFavoriteAsset[];
   uid?: string;
   createdAt?: unknown;
   updatedAt?: unknown;

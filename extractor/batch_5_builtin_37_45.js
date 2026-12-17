@@ -8,14 +8,14 @@ const {
   draftSticker,
 } = require('./media_slot_helpers');
 
-const P_WIDE = draftPhotoWide('IMAGEM CENA · 16:9', '#0F766E', '#0F172A');
-const P_PORT = draftPhotoPortrait('CAPA HERO · 3:4', '#1D4ED8', '#020617');
-const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#047857', '#0F172A');
-const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#1D4ED8', '#0F172A');
-const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#7C3AED', '#0F172A');
-const P_SQ4 = draftPhotoSquare('IMAGEM 04', '#B45309', '#0F172A');
-const P_BG = draftBgPhoto('#1E293B', '#020617');
-const P_STK = draftSticker('★', '#38BDF8');
+const P_WIDE = draftPhotoWide('IMAGEM CENA · 16:9', '#52525B', '#18181B');
+const P_PORT = draftPhotoPortrait('CAPA HERO · 3:4', '#3F3F46', '#09090B');
+const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#52525B', '#18181B');
+const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#52525B', '#18181B');
+const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#52525B', '#18181B');
+const P_SQ4 = draftPhotoSquare('IMAGEM 04', '#52525B', '#18181B');
+const P_BG = draftBgPhoto('#27272A', '#09090B');
+const P_STK = draftSticker('★', '#E4E4E7');
 
 const BATCH_5_EFFECTS = [
   {
@@ -143,7 +143,7 @@ const BATCH_5_EFFECTS = [
       suggestedSfx: 'notification',
       sfxCues: [
         { offsetSec: 0.25, sfxRole: 'notification', sfxAssetId: SFX.NOTIF_ALERT, label: 'Push #1', vol: 0.40 },
-        { offsetSec: 1.00, sfxRole: 'money', sfxAssetId: SFX.MONEY_BLING, label: 'Push #2', vol: 0.42 },
+        { offsetSec: 1.00, sfxRole: 'money', sfxAssetId: SFX.NOTIF_ALERT, label: 'Push #2', vol: 0.42 },
         { offsetSec: 1.75, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Push #3', vol: 0.42 },
       ],
     },

@@ -1,0 +1,42 @@
+{
+  "selectedModelId": "model-30s-ai-hook-sprint",
+  "selectedStyleId": "neon-line",
+  "selectedEffectIds": [
+    "cover-star",
+    "split-headline",
+    "ig-02-ui-world",
+    "ig-03-frame-break",
+    "metric-ring-burst",
+    "tap"
+  ],
+  "mode": "auto",
+  "durationSec": 23,
+  "sceneDurationSec": 4,
+  "aspectRatio": "Vertical 9:16 (1080×1920)",
+  "platform": "Reels, TikTok e Shorts",
+  "fps": "24 fps",
+  "cutPacing": "1.0s Micro-cuts",
+  "hookStyle": "Pergunta direta ao espectador",
+  "syncSubtitles": true,
+  "endCard": true,
+  "primaryColor": "#38BDF8",
+  "secondaryColor": "",
+  "sceneBg": "Seguir o modelo (alternar claro e escuro)",
+  "typography": "Seguir o modelo",
+  "motionIntensity": "Média",
+  "transitions": [
+    "Corte seco",
+    "Whip pan"
+  ],
+  "imageType": "Foto realista de estúdio",
+  "logoPath": "",
+  "searchArchiveOrg": true,
+  "allowPolymorphicCreativeSlots": true,
+  "allowDynamicEffectExtension": true,
+  "ttsVoice": "pt-BR-ThalitaMultilingualNeural",
+  "bgmStyle": "high-energy",
+  "sfxLevel": "SFX nativo pré-definido de cada efeito (100% sincronizado)",
+  "extraNotes": "Proibido nesta marca: Cenas com menos de 3 segundos piscando rapidamente (confusão mental),Flashes brancos ou inversão RGB agressiva,Repetir o mesmo template ou cutout 3D em cenas seguidas,Visual genérico de banco de imagens, neon exagerado sem propósito ou gráficos em inglês",
+  "brandId": "revendy",
+  "updatedAt": "2026-12-17T00:04:09.431Z"
+}

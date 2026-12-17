@@ -1,8 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Camera,
+  Check,
+  Copy,
   Layers,
   Loader2,
   Pause,
@@ -322,6 +325,22 @@ export default function EffectPreviewModal({
   const [isScrubbing, setIsScrubbing] = useState(false);
   const [muted, setMuted] = useState(false);
   const [lastTriggeredCueIdx, setLastTriggeredCueIdx] = useState<number | null>(null);
+  const [selectedTimelineItem, setSelectedTimelineItem] = useState<{
+    kind: 'audio' | 'layer';
+    trackCode: string;
+    title: string;
+    fullName: string;
+    assetId?: string;
+    timeLabel: string;
+    extra?: string;
+  } | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+
+  const handleCopyText = (key: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 1600);
+  };
 
   const playTimeRef = useRef(0);
   const firedCuesRef = useRef<Set<number>>(new Set());
@@ -574,9 +593,9 @@ export default function EffectPreviewModal({
   const realSyncedCount = resolvedCues.filter((c) => Boolean(c.asset?.url)).length;
   const booting = !stageReady || !audioReady;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 !m-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
       onClick={onClose}
     >
       <div
@@ -741,12 +760,25 @@ export default function EffectPreviewModal({
 
                     return (
                       <div key={layer.id} className="flex items-center gap-2">
-                        <div className="w-36 sm:w-44 shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900/90 border border-zinc-800/80">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedTimelineItem({
+                              kind: 'layer',
+                              trackCode: layer.kind.toUpperCase(),
+                              title: layer.label,
+                              fullName: layer.label,
+                              timeLabel: `${layer.startSec.toFixed(3)}s → ${layer.endSec.toFixed(3)}s (${Math.round(layer.startSec * 1000)}ms → ${Math.round(layer.endSec * 1000)}ms)`,
+                              extra: layer.detail || undefined,
+                            })
+                          }
+                          className="w-36 sm:w-44 shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900/90 hover:border-gold-400/60 border border-zinc-800/80 text-left transition-colors"
+                        >
                           {st.icon}
                           <span className="text-[10px] font-semibold text-zinc-200 truncate" title={layer.label}>
                             {layer.label}
                           </span>
-                        </div>
+                        </button>
                         <div
                           onMouseDown={(e) => {
                             setIsPlaying(false);
@@ -784,62 +816,145 @@ export default function EffectPreviewModal({
                     );
                   })}
 
-                  {/* Audio Track Row (SFX Cues) */}
-                  <div className="flex items-center gap-2 pt-1 border-t border-zinc-800/70">
-                    <div className="w-36 sm:w-44 shrink-0 flex items-center gap-1.5 px-2 py-1.5 rounded-lg bg-emerald-950/40 border border-emerald-500/30">
-                      <Volume2 className="w-3 h-3 text-emerald-400 shrink-0" />
-                      <span className="text-[10px] font-bold text-emerald-200 truncate">
-                        Áudio SFX ({resolvedCues.length})
-                      </span>
-                    </div>
-                    <div className="flex-1 relative h-11 rounded-lg bg-zinc-950 border border-emerald-500/20 overflow-hidden">
-                      <div
-                        className="absolute inset-y-0 left-0 bg-emerald-500/10 pointer-events-none"
-                        style={{ width: `${progressPct}%` }}
-                      />
-                      {resolvedCues.map((cue, idx) => {
-                        const rawLeft = (cue.offsetSec / duration) * 100;
-                        const clampedLeft = Math.min(90, Math.max(0.5, rawLeft));
-                        const isTriggered =
-                          lastTriggeredCueIdx === idx ||
-                          (playTime >= cue.offsetSec && playTime <= cue.offsetSec + 0.28);
-                        const shortLabel = cue.label || cue.sfxRole;
-                        return (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => {
-                              seekToTime(cue.offsetSec);
-                              triggerCueSound(cue, idx);
-                            }}
-                            title={
-                              cue.asset
-                                ? `${cue.asset.filename} @ ${cue.offsetSec}s (clique para ir ao frame + ouvir)`
-                                : `${cue.sfxRole} @ ${cue.offsetSec}s`
-                            }
-                            style={{ left: `${clampedLeft}%` }}
-                            className={`absolute top-1.5 px-2 py-1 rounded-md border text-[9px] font-mono font-bold transition-all flex items-center gap-1 max-w-[136px] truncate ${
-                              isTriggered
-                                ? 'bg-emerald-500 text-black border-emerald-300 scale-105 shadow-[0_0_14px_rgba(16,185,129,0.6)] z-20'
-                                : 'bg-emerald-500/20 text-emerald-200 border-emerald-500/45 hover:bg-emerald-500/35 z-10'
-                            }`}
-                          >
-                            <span>🔊</span>
-                            <span className="truncate">{shortLabel}</span>
-                            <span className="opacity-80 shrink-0">{cue.offsetSec}s</span>
-                          </button>
-                        );
-                      })}
-                      <div
-                        style={{ left: `${progressPct}%` }}
-                        className="absolute inset-y-0 w-0.5 bg-gold-400 pointer-events-none z-30"
-                      />
-                    </div>
+                  {/* Multi-Track Audio Rows (1 camada por cue SFX com nome real do arquivo + milissegundo exato) */}
+                  <div className="pt-1.5 border-t border-zinc-800/70 space-y-1.5">
+                    {resolvedCues.map((cue, idx) => {
+                      const rawLeft = Math.max(0, Math.min(96, (cue.offsetSec / duration) * 100));
+                      const clipDurSec = Math.max(0.28, Number(cue.maxDurationSec || 0.45));
+                      const widthPct = Math.max(12, Math.min(100 - rawLeft, (clipDurSec / duration) * 100));
+                      const exactMs = Math.round(cue.offsetSec * 1000);
+                      const realAudioName =
+                        cue.asset?.filename ||
+                        (cue.sfxAssetId ? `${cue.sfxAssetId.split('_').slice(-3).join('_')}` : `${cue.sfxRole}.ogg`);
+                      const isTriggered =
+                        lastTriggeredCueIdx === idx ||
+                        (playTime >= cue.offsetSec && playTime <= cue.offsetSec + Math.min(0.4, clipDurSec));
+
+                      return (
+                        <div key={idx} className="flex items-center gap-2">
+                          <div className="w-36 sm:w-44 shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-950/40 border border-emerald-500/30">
+                            <span className="px-1 py-0.5 rounded bg-emerald-500/20 text-[8px] font-mono font-black text-emerald-300 shrink-0">
+                              A{idx + 1}
+                            </span>
+                            <span
+                              className="text-[10px] font-mono font-bold text-emerald-100 truncate"
+                              title={`${realAudioName} @ ${exactMs}ms (${cue.label || cue.sfxRole})`}
+                            >
+                              {realAudioName}
+                            </span>
+                          </div>
+                          <div className="flex-1 relative h-8 rounded-lg bg-zinc-950 border border-emerald-500/20 overflow-hidden">
+                            {rulerTicks.map((sec) => (
+                              <div
+                                key={sec}
+                                style={{ left: `${Math.min(100, (sec / duration) * 100)}%` }}
+                                className="absolute inset-y-0 w-px bg-zinc-800/40 pointer-events-none"
+                              />
+                            ))}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                seekToTime(cue.offsetSec);
+                                triggerCueSound(cue, idx);
+                                setSelectedTimelineItem({
+                                  kind: 'audio',
+                                  trackCode: `A${idx + 1}`,
+                                  title: cue.label || cue.sfxRole,
+                                  fullName: realAudioName,
+                                  assetId: cue.sfxAssetId || cue.asset?.id,
+                                  timeLabel: `${cue.offsetSec.toFixed(3)}s (${exactMs}ms)`,
+                                  extra: `Role: ${cue.sfxRole} • Vol: ${cue.vol ?? 0.38}${cue.maxDurationSec ? ` • MaxDur: ${cue.maxDurationSec}s` : ''}`,
+                                });
+                              }}
+                              title={`${realAudioName} • Disparo exato: ${cue.offsetSec.toFixed(3)}s (${exactMs}ms) • ${cue.label || cue.sfxRole}`}
+                              style={{ left: `${rawLeft}%`, width: `${widthPct}%` }}
+                              className={`absolute top-1 bottom-1 px-2 rounded-md border text-[9px] font-mono font-bold transition-all flex items-center justify-between gap-1 overflow-hidden ${
+                                isTriggered
+                                  ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.6)] z-20'
+                                  : 'bg-emerald-500/20 text-emerald-100 border-emerald-500/45 hover:bg-emerald-500/35 z-10'
+                              }`}
+                            >
+                              <span className="truncate">🔊 {realAudioName}</span>
+                              <span className="opacity-90 shrink-0 font-black">{exactMs}ms</span>
+                            </button>
+                            <div
+                              style={{ left: `${progressPct}%` }}
+                              className="absolute inset-y-0 w-0.5 bg-gold-400 pointer-events-none z-30"
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
                 </div>
               </div>
             </div>
+
+            {/* Detalhes do Elemento Selecionado na Timeline (Copiar Nome / ID Completo) */}
+            {selectedTimelineItem && (
+              <div className="p-3.5 rounded-2xl bg-zinc-950 border border-gold-500/40 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black ${
+                        selectedTimelineItem.kind === 'audio'
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                          : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                      }`}
+                    >
+                      {selectedTimelineItem.trackCode}
+                    </span>
+                    <span className="text-xs font-black text-white">{selectedTimelineItem.title}</span>
+                    <span className="text-[11px] font-mono text-gold-400">{selectedTimelineItem.timeLabel}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTimelineItem(null)}
+                    className="text-zinc-500 hover:text-white"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div className="space-y-1.5 text-[11px] font-mono">
+                  <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#07090F] border border-zinc-800">
+                    <span className="text-zinc-200 break-all">{selectedTimelineItem.fullName}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyText('name', selectedTimelineItem.fullName)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-sans font-bold text-white shrink-0"
+                    >
+                      {copiedKey === 'name' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedKey === 'name' ? 'Copiado!' : 'Copiar Nome'}</span>
+                    </button>
+                  </div>
+
+                  {selectedTimelineItem.assetId && (
+                    <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#07090F] border border-zinc-800">
+                      <span className="text-zinc-400 break-all">ID: {selectedTimelineItem.assetId}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleCopyText(
+                            'full',
+                            `Efeito: ${effect.id} | Camada: ${selectedTimelineItem.trackCode} @ ${selectedTimelineItem.timeLabel} | Áudio: ${selectedTimelineItem.fullName} | AssetID: ${selectedTimelineItem.assetId}`
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-gold-500 text-black text-[10px] font-sans font-black shrink-0"
+                      >
+                        {copiedKey === 'full' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{copiedKey === 'full' ? 'Copiado!' : 'Copiar Ref. Completa'}</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {selectedTimelineItem.extra && (
+                    <div className="text-[10px] text-zinc-400 px-1">{selectedTimelineItem.extra}</div>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Schema v3.0 Metadata Grid */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -896,4 +1011,7 @@ export default function EffectPreviewModal({
       </div>
     </div>
   );
+
+  if (typeof document === 'undefined') return modalContent;
+  return createPortal(modalContent, document.body);
 }

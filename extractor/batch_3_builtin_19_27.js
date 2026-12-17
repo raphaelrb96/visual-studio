@@ -8,13 +8,13 @@ const {
   draftSticker,
 } = require('./media_slot_helpers');
 
-const P_WIDE = draftPhotoWide('IMAGEM CENA · 16:9', '#0F766E', '#0F172A');
-const P_PORT = draftPhotoPortrait('FOTO HERO · 3:4', '#1D4ED8', '#020617');
-const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#047857', '#0F172A');
-const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#1D4ED8', '#0F172A');
-const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#7C3AED', '#0F172A');
-const P_BG = draftBgPhoto('#1E293B', '#020617');
-const P_STK = draftSticker('★', '#38BDF8');
+const P_WIDE = draftPhotoWide('IMAGEM CENA · 16:9', '#52525B', '#18181B');
+const P_PORT = draftPhotoPortrait('FOTO HERO · 3:4', '#3F3F46', '#09090B');
+const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#52525B', '#18181B');
+const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#52525B', '#18181B');
+const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#52525B', '#18181B');
+const P_BG = draftBgPhoto('#27272A', '#09090B');
+const P_STK = draftSticker('★', '#E4E4E7');
 
 const BATCH_3_EFFECTS = [
   {
@@ -176,7 +176,7 @@ const BATCH_3_EFFECTS = [
       suggestedSfx: 'ding',
       sfxCues: [
         { offsetSec: 0.16, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_FAST, label: 'Painel Entra', vol: 0.34 },
-        { offsetSec: 0.55, sfxRole: 'ding', sfxAssetId: SFX.GLASS_SHIMMER, label: 'Neon Acende', vol: 0.42 },
+        { offsetSec: 0.55, sfxRole: 'ding', sfxAssetId: SFX.CONFIRM_POS, label: 'Neon Acende', vol: 0.42 },
       ],
     },
     timelineLayers: [
@@ -241,7 +241,7 @@ const BATCH_3_EFFECTS = [
     audio: {
       suggestedSfx: 'camera',
       sfxCues: [
-        { offsetSec: 0.16, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Busca Alvo', vol: 0.34 },
+        { offsetSec: 0.16, sfxRole: 'whoosh', sfxAssetId: SFX.CAMERA_MODERN, label: 'Busca Alvo', vol: 0.34 },
         { offsetSec: 0.72, sfxRole: 'camera', sfxAssetId: SFX.CAMERA_MODERN, label: 'Foco Travado', vol: 0.44 },
         { offsetSec: 1.05, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Alvo Confirmado', vol: 0.38 },
       ],
@@ -310,7 +310,7 @@ const BATCH_3_EFFECTS = [
       suggestedSfx: 'swipe',
       sfxCues: [
         { offsetSec: 0.16, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Tela Central', vol: 0.36 },
-        { offsetSec: 0.58, sfxRole: 'swipe', sfxAssetId: SFX.SWIPE, label: 'Leque Abre 3x', vol: 0.42 },
+        { offsetSec: 0.58, sfxRole: 'swipe', sfxAssetId: SFX.PAPER_SLIDE, label: 'Leque Abre 3x', vol: 0.42 },
         { offsetSec: 1.08, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Título Leque', vol: 0.38 },
       ],
     },

@@ -298,11 +298,12 @@ export default function VideoModelsPage() {
   };
 
   const totalElapsedSec = activeScene ? activeScene.startSec + sceneTime : 0;
-  const durationOptions = ['Todos', '30s', '45s', '60s', '75s', '90s'];
+  const durationOptions = ['Todos', 'Curtos (≤35s)', 'Médios (36s–60s)', 'Longos (>60s)'];
   const filteredModels = useMemo(() => {
     if (durationFilter === 'Todos') return models;
-    const sec = parseInt(durationFilter, 10);
-    return models.filter((m) => m.totalDurationSec === sec);
+    if (durationFilter.startsWith('Curtos')) return models.filter((m) => m.totalDurationSec <= 35);
+    if (durationFilter.startsWith('Médios')) return models.filter((m) => m.totalDurationSec > 35 && m.totalDurationSec <= 60);
+    return models.filter((m) => m.totalDurationSec > 60);
   }, [models, durationFilter]);
 
   return (
@@ -444,10 +445,10 @@ export default function VideoModelsPage() {
                       <span>Player {m.totalDurationSec}s + Trocar Estilo</span>
                     </button>
                     <Link
-                      href={`/create?model=${encodeURIComponent(m.id)}&style=${encodeURIComponent(m.defaultStyleId)}`}
+                      href={`/editor?model=${encodeURIComponent(m.id)}&style=${encodeURIComponent(m.defaultStyleId)}`}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-black hover:opacity-95"
                     >
-                      <span>Usar Modelo</span>
+                      <span>Abrir no Editor NLE</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
@@ -458,10 +459,10 @@ export default function VideoModelsPage() {
         </div>
       )}
 
-      {/* Modal Player Sequencial 60s com Troca de Estilo ao Vivo */}
+      {/* Modal Player Sequencial com Troca de Estilo ao Vivo */}
       {activeModel && activeScene && activeEffect && (
         <div
-          className="fixed inset-0 z-50 bg-black/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+          className="fixed inset-0 !m-0 z-[100] bg-black/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
           onClick={() => {
             setIsPlaying(false);
             setActiveModel(null);
@@ -620,7 +621,7 @@ export default function VideoModelsPage() {
                         >
                           <div className="flex items-center justify-between gap-1.5">
                             <span className="text-[10px] font-mono font-bold text-zinc-400">
-                              {sc.startSec}s–{sc.startSec + sc.durationSec}s
+                              {sc.startSec.toFixed(1)}s–{(sc.startSec + sc.durationSec).toFixed(1)}s · {sc.durationSec.toFixed(1)}s
                             </span>
                             <span
                               className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase border ${
@@ -642,14 +643,20 @@ export default function VideoModelsPage() {
                   </div>
                 </div>
 
-                {/* CTA Usar Modelo */}
-                <div className="flex justify-end">
+                {/* CTA Usar Modelo -> Editor NLE + Planejamento */}
+                <div className="flex flex-wrap items-center justify-end gap-2">
                   <Link
                     href={`/create?model=${encodeURIComponent(activeModel.id)}&style=${encodeURIComponent(selectedStyleId)}`}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold"
+                  >
+                    <span>Planejar Vídeo (/create)</span>
+                  </Link>
+                  <Link
+                    href={`/editor?model=${encodeURIComponent(activeModel.id)}&style=${encodeURIComponent(selectedStyleId)}`}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95"
                   >
                     <Sparkles className="w-4 h-4" />
-                    <span>Criar Vídeo com este Modelo + {activeStyle?.name}</span>
+                    <span>Abrir no Editor NLE + {activeStyle?.name}</span>
                   </Link>
                 </div>
               </div>

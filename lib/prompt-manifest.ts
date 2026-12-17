@@ -2,6 +2,7 @@ import { JobManifestAsset } from '@/types/job-queue';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
 import { BUILTIN_VISUAL_STYLES, getVisualStyleById } from '@/lib/visual-styles';
 import { BUILTIN_VIDEO_MODELS } from '@/lib/video-models';
+import { formatCompactEffectsForPrompt } from '@/lib/compact-effects-index';
 import type {
   BrandFavoriteAsset,
   ResolvedFavoriteAudio,
@@ -32,10 +33,13 @@ export interface LocalPromptParams {
   brand?: UserBrandKit;
   executionMode?: 'turbo' | 'manual';
   manifestAssets: JobManifestAsset[];
+  essentialAssets?: BrandFavoriteAsset[];
   favoriteAssets?: BrandFavoriteAsset[];
   favoriteAudios?: ResolvedFavoriteAudio[];
   availableBrandAssets?: JobManifestAsset[];
   mediaRoutes?: Record<string, Array<{ name: string; localPath: string; storageUrl: string }>>;
+  publicStorageBaseUrl?: string;
+  userReferences?: Array<{ id: string; kind: 'image' | 'video'; path: string; name?: string }>;
   scalableConfig?: ScalableBlockConfig;
   brandPreferences?: Record<string, unknown> | null;
   stylePackDoc?: Record<string, unknown> | null;
@@ -92,23 +96,21 @@ export function buildRuntimeBriefingFromPlan(
 
   const resolvedStyle = getVisualStyleById(plan.styleId) || BUILTIN_VISUAL_STYLES[0];
 
-  return `/video-script-architect /humanizer-copy /archive-org-visual-db /roto-cutout-compositor /impeccable-visual-qa
-
-# BRIEFING COMPILADO v4.0 (DB LIVE)
+  return `# BRIEFING COMPILADO v5.0 (DB LIVE)
 - **Marca**: ${brandName} (\`${plan.brandId}\`) | **Pronúncia TTS**: \`${ttsName}\`
 - **Tema & Estilo Visual (Capa Design System)**: \`${resolvedStyle.id}\` — **${resolvedStyle.name}** (${resolvedStyle.family} · material \`${resolvedStyle.surfaceFx.material}\` · motion \`${resolvedStyle.surfaceFx.motionFeel}\`)
-- **Paleta da Marca**: ${paletteLock}
+- **Brand Palette Lock**: ${paletteLock}
 - **Título**: ${plan.title}
 - **Ideia / Objetivo**: ${plan.idea}
 - **Estratégia**: Pilar=\`${plan.strategy?.pillar || 'Geral'}\` | Persona=\`${plan.strategy?.persona || 'Público-alvo'}\` | Funil=\`${plan.strategy?.funnel_stage || 'Topo'}\`
 - **Produção**: ${cfg.duration_sec || 60}s | ${cfg.resolution || '1080x1920'} (${cfg.aspect_ratio || '9:16'}) @ ${cfg.fps || 30}fps | Cena-alvo: ${cfg.scene_duration_sec || 5}s
 - **Voz Neural**: \`${cfg.narration?.voice || brand?.defaultVoice || 'pt-BR-ThalitaMultilingualNeural'}\` (${cfg.narration?.rate || '+0%'}) | **Master**: \`-14 LUFS\` | **Legenda**: \`word_focus_karaoke\`
 
-## ESTRUTURA CONCEITUAL & BLOCOS PLANEJADOS
+## ESTRUTURA CONCEITUAL & DIRETRIZES
 ${beatLines}
 
 ## EFEITOS VISUAIS SUGERIDOS (${presets.length})
-${presets.length > 0 ? presets.map((p) => `- \`${p}\``).join('\n') : '- Selecionar da biblioteca de 45 Efeitos Visuais sem repetir em sequência.'}`;
+${presets.length > 0 ? presets.map((p) => `- \`${p}\``).join('\n') : '- Selecionar do Índice Compacto de 45 Efeitos v4.2 sem repetir em sequência.'}`;
 }
 
 export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
@@ -118,12 +120,15 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
     process.env.NEXT_PUBLIC_APP_URL ||
     'http://localhost:3000';
 
+  const publicStorageBaseUrl =
+    params.publicStorageBaseUrl ||
+    `https://storage.googleapis.com/${process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || 'videoturbobr.firebasestorage.app'}`;
+
   const telemetryUrl = `${baseUrl}/api/studio/jobs/${params.jobId}/telemetry`;
   const approveUrl = `${baseUrl}/api/studio/jobs/${params.jobId}/approve?uid=${encodeURIComponent(params.uid)}&brandId=${encodeURIComponent(params.brandId)}&token=${encodeURIComponent(params.jobToken)}`;
   const mediaRoutesEndpoint = `${baseUrl}/api/studio/media-routes?uid=${encodeURIComponent(params.uid)}&brandId=${encodeURIComponent(params.brandId)}`;
   const effectsEndpoint = `${baseUrl}/api/studio/effects`;
   const stylesEndpoint = `${baseUrl}/api/studio/styles`;
-  const modelsEndpoint = `${baseUrl}/api/studio/models`;
   const audioStreamBase = `${baseUrl}/api/studio/effects/audio`;
 
   const resolvedStyle =
@@ -157,191 +162,188 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
 
   const brandName = params.brand?.name || params.brandId;
   const ttsPronunciation = params.brand?.ttsPronunciation || brandName;
-  const brandPalette = params.brand?.palette
-    ? JSON.stringify(params.brand.palette)
-    : JSON.stringify({
+  const brandPaletteObj = params.brand?.palette
+    ? params.brand.palette
+    : {
         primary: params.brand?.accentColor || resolvedStyle.tokens.primary,
         accent: resolvedStyle.tokens.accent,
         surface: resolvedStyle.tokens.surfaceBg,
-      });
+      };
 
   const resolvedIdea = params.plan?.idea || params.briefing || params.title;
   const planBriefingBlock = params.plan
     ? buildRuntimeBriefingFromPlan(params.plan, params.brand)
     : `Título: ${params.title}\nIdeia / Briefing: ${resolvedIdea}`;
 
-  const routesEntries = Object.entries(params.mediaRoutes || {});
-  const mediaRoutesLines =
-    routesEntries.length > 0
-      ? routesEntries
-          .map(
-            ([cat, items]) =>
-              `- **\`${cat}\`** (${items.length} arquivo(s)): ${items
-                .slice(0, 6)
-                .map((i) => `\`${i.name}\``)
-                .join(', ')}${items.length > 6 ? `, +${items.length - 6} mais` : ''}`
-          )
-          .join('\n')
-      : `- Consulte \`GET ${mediaRoutesEndpoint}\` sob demanda para listar mídias privadas da marca e favoritos.`;
+  // Monta Mapa Limpo de Rotas Públicas (APENAS paths, SEM URLs assinadas gigantes e SEM SFX!)
+  const brandRouteMap: Record<string, string[]> = {};
+  const bgmRouteMap: Record<string, string[]> = {};
+  for (const [cat, items] of Object.entries(params.mediaRoutes || {})) {
+    if (cat.startsWith('audio.sfx.') || cat.startsWith('sfx.')) continue;
+    const paths = items.map((i) => i.localPath).filter(Boolean);
+    if (paths.length === 0) continue;
+    if (cat.startsWith('bgm.') || cat.startsWith('audio.music.')) {
+      const cleanCat = cat.replace(/^(audio\.music\.|bgm\.)/, '');
+      bgmRouteMap[cleanCat] = paths;
+    } else {
+      const cleanCat = cat.replace(/^brand\./, '');
+      brandRouteMap[cleanCat] = paths;
+    }
+  }
 
-  const logoLine =
-    params.manifestAssets && params.manifestAssets.length > 0
-      ? `- **Logomarca (Único download inicial obrigatório)**: \`${params.manifestAssets[0].name}\` → \`${params.manifestAssets[0].localPath}\`\n  URL: ${params.manifestAssets[0].storageUrl}`
-      : `- **Logomarca**: consultar \`GET ${mediaRoutesEndpoint}&category=logo\` se necessário.`;
+  const essentialAssetsList = (params.essentialAssets || []).map((e) => ({
+    id: e.id,
+    filename: e.filename,
+    fileType: e.fileType,
+    path: e.relative_path || e.storage_path || e.filename,
+    usageDescription: e.usageDescription,
+  }));
 
-  const favAudios = params.favoriteAudios || [];
-  const favAudiosSummary =
-    favAudios.length > 0
-      ? favAudios
-          .slice(0, 12)
-          .map(
-            (a) =>
-              `- [${a.role.toUpperCase()}] \`${a.filename}\` (vol \`${a.recommendedVolume}\` | destino \`${a.localPath}\`)`
-          )
-          .join('\n')
-      : `- Usar os \`sfxAssetId\` nativos de cada Efeito Visual via \`GET ${audioStreamBase}/<sfxAssetId>\` (e BGM favorita via mapa de rotas).`;
+  const executionManifestJson = {
+    schemaVersion: '5.2.0',
+    job: {
+      jobId: params.jobId,
+      projectId: params.projectId,
+      uid: params.uid,
+      brandId: params.brandId,
+      executionMode: params.executionMode || 'turbo',
+      durationSec: totalDur,
+      sceneDurationSec: sceneSize,
+      estimatedScenes: estScenes,
+      enrichmentBatchSize: 3,
+      resolution: '1080x1920',
+      fps: 30,
+    },
+    brand: {
+      name: brandName,
+      ttsPronunciation,
+      voice: params.plan?.production_config?.narration?.voice || params.brand?.defaultVoice || 'pt-BR-ThalitaMultilingualNeural',
+      brandPaletteLock: brandPaletteObj,
+    },
+    style: {
+      id: resolvedStyle.id,
+      name: resolvedStyle.name,
+      family: resolvedStyle.family,
+      material: resolvedStyle.surfaceFx.material,
+      motionFeel: resolvedStyle.surfaceFx.motionFeel,
+    },
+    storage: {
+      publicBaseUrl: publicStorageBaseUrl,
+      urlPattern: '{publicBaseUrl}/{path}',
+      mediaRoutesEndpoint,
+    },
+    mediaRoutes: {
+      brand: brandRouteMap,
+      bgm: bgmRouteMap,
+    },
+    essentialAssets: essentialAssetsList,
+    userReferences: params.userReferences || [],
+    ephemeralModelRules: {
+      buildModelAtRuntime: true,
+      noConsecutiveEffectRepeat: true,
+      sfxHandledDeterministicallyByEffects: true,
+      forbidManualSfxSearch: true,
+      allowPolymorphicCreativeSlots: ['image', 'gif', 'video', 'ai_image', 'html_gsap', 'json_lottie'],
+      allowDynamicEffectExtension: true,
+    },
+    endpoints: {
+      telemetry: telemetryUrl,
+      approve: approveUrl,
+      effectsCatalog: effectsEndpoint,
+      styleDoc: `${stylesEndpoint}?id=${resolvedStyle.id}`,
+      sfxStreamBase: audioStreamBase,
+    },
+  };
 
   const modelSection = resolvedModel
-    ? `\n## [MODELO DE VÍDEO SELECIONADO — SEQUÊNCIA BASE (${resolvedModel.totalDurationSec}s)]\n- **Modelo**: \`${resolvedModel.id}\` — **${resolvedModel.name}** (${resolvedModel.pacingLabel})\n- **Sequência Base de Efeitos**:\n${resolvedModel.scenes
-        .map(
-          (s) =>
-            `  ${s.order}. [${s.startSec}s–${s.startSec + s.durationSec}s | ${s.act.toUpperCase()}] \`${s.effectId}\` — ${s.title}`
-        )
-        .join('\n')}\n> Adapte 100% dos textos e variáveis de cada cena acima para o assunto real desta marca (NUNCA mantenha textos de demonstração).\n`
-    : '';
-
-  const preflightBlock = params.preflight
-    ? `\n## [PREFLIGHT / DEPENDÊNCIAS LOCAIS]\n- CLI obrigatórios: \`${(params.preflight.required_cli || ['node', 'ffmpeg', 'ffprobe', 'curl.exe']).join('`, `')}\`\n- Pacotes NPM: \`${(params.preflight.required_npm || ['hyperframes', 'node-edge-tts', 'gsap']).join('`, `')}\`${
-        params.preflight.bootstrap_command
-          ? `\n\`\`\`powershell\n${params.preflight.bootstrap_command}\n\`\`\``
-          : ''
-      }\n`
+    ? `\n### Modelo Base Selecionado (${resolvedModel.totalDurationSec}s)\n- **${resolvedModel.name}** (\`${resolvedModel.id}\`)\n${resolvedModel.scenes
+        .map((s) => `  ${s.order}. [${s.startSec}s–${s.startSec + s.durationSec}s · ${s.act.toUpperCase()}] \`${s.effectId}\` — ${s.title}`)
+        .join('\n')}\n`
     : '';
 
   const manualBlock =
     params.executionMode === 'manual'
-      ? `\n## [MODO MANUAL ATIVO — CHECKPOINTS OBRIGATÓRIOS]\nVocê DEVE pausar nos checkpoints enviando \`status: "awaiting_approval"\` para \`${telemetryUrl}\` e aguardar aprovação em \`GET ${approveUrl}\` antes de avançar:\n1. **Checkpoint 1 (\`script_approval\`)**: Enviar roteiro completo + mapa de cenas (\`effectId\` escolhido para cada cena de \`${sceneSize}s\` + \`variablesOverride\` + duração TTS real).\n2. **Checkpoint 2 (\`blocks_approval\`)**: Ao concluir o loop das \`N\` cenas, enviar resumo cena a cena (efeito usado, estilo aplicado, mídias/prompts IA usados, SFX sincronizados e stills QA).\n3. **Checkpoint 3 (\`sound_approval\`)**: Exibir plano de BGM + mapa final de SFX antes da concatenação e masterização \`-14 LUFS\`.\n`
-      : `\n## [MODO TURBO ATIVO — EXECUÇÃO CONTÍNUA AUTÔNOMA]\nExecute Fase 1 → Loop da Fase 2 (Cenas \`1..N\`) → Fase 3 (Concatenação, Masterização, Thumbnail e Entrega) sem pausar em checkpoints, reportando telemetria detalhada a cada cena.\n`;
+      ? `\n## [MODO MANUAL — 2 CHECKPOINTS]\nPause enviando \`status: "awaiting_approval"\` para \`${telemetryUrl}\` e aguarde \`node scripts/wait_for_approval.js ${params.jobId} ${params.jobToken}\`:\n1. **Checkpoint 1 (\`script_approval\`)**: após Etapa 3 (roteiro + Modelo Efêmero + BGM escolhida + plano de referências).\n2. **Checkpoint 2 (\`scenes_approval\`)**: após Etapa 6 (todas as \`N\` cenas compiladas e renderizadas).\n`
+      : `\n## [MODO TURBO — EXECUÇÃO CONTÍNUA AUTÔNOMA]\nExecute Etapas 1 → 8 em sequência sem pausas, reportando telemetria a cada etapa.\n`;
 
-  return `# VIDEO TURBO v4.0 — PROMPT MESTRE DE EXECUÇÃO LOCAL (JOB ${params.jobId})
+  const compactEffectsList = formatCompactEffectsForPrompt();
 
-## [1. IDENTIFICAÇÃO, ENDPOINTS & TELEMETRIA OBRIGATÓRIA]
-- **JOB_ID**: \`${params.jobId}\` | **PROJECT_ID**: \`${params.projectId}\`
-- **UID**: \`${params.uid}\` | **BRAND_ID**: \`${params.brandId}\`
-- **STYLE_ID (Capa Visual v4.0)**: \`${resolvedStyle.id}\` (${resolvedStyle.name})
-- **LOG_ENDPOINT**: \`${telemetryUrl}\`
-- **JOB_TOKEN**: \`${params.jobToken}\`
-- **CATÁLOGO EFEITOS (45+ v3.1)**: \`GET ${effectsEndpoint}\`
-- **CATÁLOGO TEMAS & ESTILOS (27+ v4.0)**: \`GET ${stylesEndpoint}?id=${resolvedStyle.id}\`
-- **CATÁLOGO MODELOS DE VÍDEO**: \`GET ${modelsEndpoint}\`
-- **STREAM DE ÁUDIO SFX REAL (Zero CORS)**: \`GET ${audioStreamBase}/<sfxAssetId>\`
-- **MAPA DE ROTAS DA MARCA (Sob Demanda)**: \`GET ${mediaRoutesEndpoint}&category=<cat>&file=<nome>\`
+  return `# VIDEO TURBO v5.0 — PROMPT DE EXECUÇÃO ENXUTO & CLOUD-READY (JOB ${params.jobId})
 
-> **PASSO 0 — TELEMETRIA INICIAL OBRIGATÓRIA (COM \`modelUsed\`)**: Dispare imediatamente ao iniciar:
+## [1. RESUMO PARA LEITURA RÁPIDA]
+- **Projeto**: **${params.title}** (\`${params.projectId}\`) | **Marca**: **${brandName}** (TTS: \`${ttsPronunciation}\`)
+- **Estilo Visual (Capa)**: **${resolvedStyle.name}** (\`${resolvedStyle.id}\`) | **Paleta Travada da Marca**: \`${JSON.stringify(brandPaletteObj)}\`
+- **Ativos Essenciais Obrigatórios (${essentialAssetsList.length})**: ${essentialAssetsList.length > 0 ? essentialAssetsList.map((e) => `\`${e.filename}\``).join(', ') : 'Nenhum marcado ainda — adicione em /media'}
+- **Formato**: \`${totalDur}s\` divididos em **~${estScenes} cenas de ${sceneSize}s** (\`1080×1920 @ 30fps\`)
+- **Seu Papel como IA (Economia Máxima de Tokens + Liberdade Criativa nos Slots)**:
+  1. Analisar referências enviadas pelo usuário (se houver) seguindo o fluxo automático da Etapa 1.
+  2. Escrever o roteiro PT-BR, escolher **1 trilha sonora (BGM)** do mapa de rotas e montar o **Modelo Efêmero em Runtime** (sequência de \`effectId\` dos 45 efeitos sem repetir).
+  3. **Enriquecer variáveis de texto (\`variablesOverride\`)**, **estender o efeito se necessário** e preencher os **Slots Criativos Universais (\`[data-media-slot]\`)** com liberdade total: **imagem, GIF, vídeo, imagem IA, ou código animado \`html_gsap\` / \`json_lottie\`**!
+- **ESTÁ PROIBIDO (0 Tokens — Código Determinístico já resolve)**:
+  - ❌ **NÃO procure efeitos sonoros (SFX)**: todos os 45 efeitos já têm SFX cravados e sincronizados.
+  - ❌ **NÃO invente cores**: o **Brand Palette Lock** aplica automaticamente a paleta da marca e da legenda karaoke.
+  - ❌ **NÃO baixe biblioteca em massa**: monte a URL pública via \`${publicStorageBaseUrl}/{path}\` apenas dos arquivos escolhidos.
+
+> **PASSO 0 — TELEMETRIA INICIAL OBRIGATÓRIA (COM \`modelUsed\`)**:
 \`\`\`powershell
-curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"script_generation\\",\\"progress\\":5,\\"step\\":\\"Fase 1: Motor v4.0 conectado\\",\\"modelUsed\\":\\"<NOME_EXATO_DO_MODELO_IA>\\",\\"level\\":\\"INFO\\",\\"message\\":\\"Motor local conectado na Arquitetura v4.0 (Estilo: ${resolvedStyle.id})\\"}"
+curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"script_generation\\",\\"progress\\":5,\\"step\\":\\"Etapa 1: Motor v5.0 conectado\\",\\"modelUsed\\":\\"<NOME_EXATO_DO_MODELO_IA>\\",\\"level\\":\\"INFO\\",\\"message\\":\\"Motor v5.0 conectado (Estilo: ${resolvedStyle.id} | Storage Público)\\"}"
 \`\`\`
-${preflightBlock}${manualBlock}
-## [2. CAMADA 1 — TEMA & ESTILO VISUAL v4.0 (CAPA DESIGN SYSTEM OBRIGATÓRIA)]
-Todo efeito visual deste vídeo e toda imagem gerada por IA DEVEM vestir exatamente este Tema & Estilo:
-- **Estilo**: **${resolvedStyle.name}** (\`${resolvedStyle.id}\` · Família: \`${resolvedStyle.family}\`)
-- **Material & Textura**: \`${resolvedStyle.surfaceFx.material}\` | Overlay: \`${resolvedStyle.surfaceFx.textureOverlay}\` | Filtro CSS: \`${resolvedStyle.surfaceFx.cssFilter}\` | Sensação de Movimento: \`${resolvedStyle.surfaceFx.motionFeel}\`
-- **Tokens do Design System**:
-  - \`canvasBg\`: \`${resolvedStyle.tokens.canvasBg}\`
-  - \`surfaceBg\`: \`${resolvedStyle.tokens.surfaceBg}\` | \`borderColor\`: \`${resolvedStyle.tokens.borderColor}\` (${resolvedStyle.tokens.borderWidthPx}px ${resolvedStyle.tokens.borderStyle}, raio \`${resolvedStyle.tokens.radiusPx}px\`)
-  - \`primary\`: \`${resolvedStyle.tokens.primary}\` | \`secondary\`: \`${resolvedStyle.tokens.secondary}\` | \`accent\`: \`${resolvedStyle.tokens.accent}\`
-  - \`fontDisplay\`: \`${resolvedStyle.tokens.fontDisplay}\` | Google Fonts: \`${resolvedStyle.googleFontsUrl}\`
-- **Diretrizes Obrigatórias para Geração de Imagens IA (\`image-generator\`)**:
-  - **Prompt Prefix**: \`${resolvedStyle.aiDirectives.imagePromptPrefix}\`
-  - **Negative Prompt (Evitar)**: \`${resolvedStyle.aiDirectives.imagePromptNegative}\`
-  - **Iluminação**: \`${resolvedStyle.aiDirectives.lightingDirective}\` | **LUT**: \`${resolvedStyle.aiDirectives.colorGradingLut}\`
-- **Regra de Skinning**: Carregue \`cssSkinOverride\` e \`googleFontsUrl\` de \`GET ${stylesEndpoint}?id=${resolvedStyle.id}\` e injete sobre o palco \`360×640\` de **TODAS** as cenas, mantendo a identidade visual 100% coesa do segundo \`0s\` ao segundo \`${totalDur}s\`.
-
-## [3. CAMADA 2 — MARCA, OBJETIVO & BRIEFING]
-- **Marca**: **${brandName}** (\`${params.brandId}\`) | **Pronúncia TTS Obrigatória**: \`${ttsPronunciation}\`
-- **Paleta da Marca**: \`${brandPalette}\`
-- **Duração Alvo**: \`${totalDur}s\` | **Velocidade de Cena**: \`${sceneSize}s\` (~**${estScenes} cenas**) | **Resolução Final**: \`1080×1920\` (9:16, escala exata \`3x\` do palco virtual \`360×640\`) @ \`30fps\`
-
+${manualBlock}
+## [2. BRIEFING & DIREÇÃO DE CONTEÚDO]
 ${planBriefingBlock}
 ${modelSection}
-## [4. CAMADA 3 — MÍDIAS SOB DEMANDA & ÁUDIOS FAVORITOS (ZERO DOWNLOAD EM MASSA)]
-${logoLine}
-> **REGRA DE OURO**: NÃO baixe toda a biblioteca no início. Baixe cada mídia/áudio sob demanda na Fase 2 apenas quando uma cena específica realmente exigir.
+## [3. MANIFESTO JSON v5.0 (MAPA DE ROTAS PÚBLICAS — ZERO URL ASSINADA)]
+\`\`\`json
+${JSON.stringify(executionManifestJson, null, 2)}
+\`\`\`
 
-### Rotas Privadas & Favoritas Disponíveis
-${mediaRoutesLines}
+## [4. ÍNDICE COMPACTO DOS 45 EFEITOS v4.2 (SEM HTML/CSS)]
+${compactEffectsList}
 
-### Guia de Áudios Favoritos da Marca
-${favAudiosSummary}
+## [5. FILA OFICIAL DE EXECUÇÃO v5.0 (8 ETAPAS ESCALÁVEIS)]
 
-## [5. CAMADA 4 — REGRAS INEGOCIÁVEIS DE QUALIDADE, SINCRONIA & PROVA VISUAL]
-1. **Palco Virtual \`360×640\` → \`1080×1920\` (\`3x\`) & Zero Deformação**: Todo efeito v4.2 da coleção \`effects\` usa classes semânticas (\`.fx-stage\`, \`.fx-card\`, \`.fx-media-box\`, \`.fx-pill\`) ligadas às variáveis CSS \`--st-*\`. Nunca quebre proporções nem aplique overrides globais destrutivos.
-2. **Imagens Reais Obrigatórias em Cada Cena (\`[data-media-slot]\` — Zero "Motion Lyrics")**: TODOS os 45 efeitos v4.2 possuem containers dedicados de imagem (\`data-media-slot="hero"\`, \`"bg"\`, \`"card-1..3"\`, \`"sticker"\`). É **obrigatório** preencher os slots de imagem de cada cena com foto privada da marca OU busca pública sem API key via \`scripts/fetch_public_media.js\` (Openverse CC + Wikimedia Commons HD + Iconify Vector Stickers) sem repetir URL entre cenas.
-3. **Brand Palette Lock (Cores da Marca Sempre Prioritárias)**: A paleta oficial da marca (\`${brandPalette}\`) SEMPRE sobrescreve \`--st-primary\`, \`--st-accent\`, \`--st-on-primary\` e a cor ativa da legenda karaoke (\`#karaoke-bar .kw.active\`). Nunca deixe a cor de um estilo (ex.: roxo neon) sequestrar a identidade visual da marca!
-4. **Efeito Primeiro → Texto Real Depois (Zero Texto Genérico)**: Nunca deixe textos placeholder dos templates (\`"Título de Exemplo"\`, \`"Taxa 0%"\`, \`"CASO REAL"\`) no vídeo final! Substitua 100% das variáveis de \`variablesSchema[]\` pela copy real da fala daquela cena.
-5. **Zero Repetição Consecutiva de Efeitos**: Nunca use o mesmo \`effectId\` em duas cenas seguidas. Alterne categorias (Tipografia, 3D/UI, Dados/Gráficos, Listas, Transições, CTA).
-6. **Coerência Sonora & Sincronia \`< 1ms\`**:
-   - Use os \`audio.sfxCues[]\` reais de cada efeito (\`GET ${audioStreamBase}/<sfxAssetId>\`), cortando silêncio inicial dos \`.ogg\`.
-   - Impactos físicos (\`power4.in\`, carimbos) disparam no frame exato da colisão (\`startSec + duration\`).
-   - Sons contínuos (\`typing\`, \`riser\`) respeitam \`maxDurationSec\` igual à duração da animação visual.
-   - Repetir o mesmo som coerente (\`pop.ogg\`) em itens sequenciais de checklist/gráfico é correto; nunca aplique som sem relação com o movimento.
-7. **Cover Frame em \`0.0s\` & Legenda Interativa Karaoke**:
-   - Frame \`0.0s\` já deve estar visualmente forte e nítido (nunca tela preta).
-   - Legenda **word-focus karaoke** (\`2–4 palavras por card\`, margem lateral \`>= 90px\`, destaque palavra-por-palavra travado na cor da **Marca**, sem cobrir elementos centrais).
-8. **Telemetria Rica de Transparência**:
-   - Ao gerar qualquer imagem IA, envie log com \`details: { type: "ai_image_input", index, total, prompt, visualIntent, localPath }\`.
-   - Ao avaliar qualquer mídia pública (Openverse/Wikimedia/Iconify), envie log com \`details: { type: "public_media_url", query, url, accepted, reason }\`.
+### FASE 1 — Referências do Usuário, Direção Criativa & Modelo Efêmero (5% → 28%)
+1. **Etapa 1 · Análise Automática & Escalável de Referências do Usuário (\`status: "downloading_assets"\` · 10%)**:
+   - Verifique se existem arquivos anexados pelo usuário em \`userReferences[]\` (no manifesto ou pasta \`projects/${params.projectId}/refs/\`).
+   - Execute **1 ciclo independente por mídia anexada** usando \`node scripts/analyze_user_references.js projects/${params.projectId}\`:
+     - **Se Vídeo (\`kind: "video"\`)**: extraia o áudio (\`ffmpeg\`), transcreva **narração + efeitos sonoros/eventos com timestamps** em texto e peça à IA um resumo de **como usar o vídeo no projeto + cortes úteis de 5s (\`startSec\` → \`endSec\`)**.
+     - **Se Imagem (\`kind: "image"\`)**: envie a imagem **1 única vez** à IA para definir **como usá-la no projeto**.
+   - Grave o consolidado em \`projects/${params.projectId}/references_plan.json\`.
+2. **Etapa 2 · Roteiro + BGM + Modelo Efêmero em Runtime (\`status: "script_generation"\` · 18%)**:
+   - Gere \`projects/${params.projectId}/ephemeral_model.json\` (JSON estrito) contendo:
+     - \`bgmRoute\`: 1 única rota de música de \`mediaRoutes.bgm\` (ou consulte \`GET ${mediaRoutesEndpoint}&category=bgm\`).
+     - \`scenes[]\`: \`${estScenes}\` cenas com \`{ sceneIndex, act, effectId, durationSec, spoken }\` sem repetir \`effectId\` consecutivo.
+3. **Etapa 3 · Narração Contínua + Particionamento Real (\`status: "tts_audio"\` · 26%)**:
+   - Sintetize **1 único áudio contínuo** (\`node-edge-tts\`, \`rate: "+0%"\`) gerando \`narration.mp3\` + \`narration_timeline.json\` (\`words[]\`).
+   - Execute \`node scripts/partition_video_scenes.js projects/${params.projectId} ${sceneSize}\` ajustando \`startSec\`/\`endSec\` ao fim real de cada frase em \`scenes_queue.json\` e inicializando \`scenes_state.json\`.
+   - *(Modo Manual: pausa no Checkpoint 1 via \`wait_for_approval.js\`)*.
 
-## [6. CONTRATO OBRIGATÓRIO DA FILA DE TRABALHO ESCALÁVEL (PROIBIDO PULAR ETAPAS)]
-> **PROIBIÇÃO ABSOLUTA**: É estritamente proibido gerar o vídeo inteiro de uma vez, improvisar fora da fila ou usar o antigo \`compile_microscene_video.js\`. Você DEVE executar **TODAS as 12 etapas em ordem**, persistindo o estado real em \`scenes_queue.json\` e \`scenes_state.json\` e enviando telemetria em cada etapa!
+### FASE 2 — Enriquecimento em Micro-Lotes (3 cenas), Validação & Render em Fila (30% → 84%)
+4. **Etapa 4 · Enriquecimento de Variáveis, Extensão Livre & Slots Criativos Universais (Micro-Lotes de 3 Cenas · \`status: "compiling"\`)**:
+   - **Prioridade Absoluta: Coerência e Sincronia com a Narração Contínua.** Tudo o que for dito na narração deve ser animado visualmente no instante exato.
+   - **Extensão Dinâmica de Efeitos**: os efeitos base exibem 3 itens na prévia (ex.: checklist/lista). Se a narração citar **5, 10 ou 50 itens**, **ESTENDA o efeito** dividindo em sub-blocos paginados sincronizados com os timestamps de cada item falado (ou usando \`extendedItems[]\`), replicando o SFX coerente (\`pop.ogg\`) em cada item novo sem quebrar o palco \`360×640\`.
+   - **Slots Criativos Universais (\`[data-media-slot="hero|bg|card-1..3|sticker"]\`)**: cada slot é um container polimórfico livre para a IA renderizar o que ficar mais impressionante para a cena:
+     - \`"brandRoute:<path>"\` / \`"userRef:<id>"\` / \`"publicSearch:<query_en>"\` (foto, GIF ou vídeo).
+     - \`{ "type": "html_gsap", "html": "<div ...>...</div>", "css": "...", "gsap": "tl.from(...)" }\` (elemento 3D/2D/SVG animado criado em tempo de execução dentro do slot!).
+     - \`{ "type": "ai_image", "prompt": "..." }\` (imagem gerada com \`aiDirectives.imagePromptPrefix\` do estilo).
+   - **Ativos Essenciais Obrigatórios**: garanta que os itens em \`essentialAssets[]\` apareçam obrigatoriamente nas cenas adequadas (ex.: logomarca na abertura/CTA).
+   - Para cada lote de até 3 cenas pendentes em \`scenes_queue.json\`, gere apenas JSON preenchendo \`variablesOverride\`, \`extendedItems\` e \`slotAssignments\`.
+   - **Trava Estrita de SFX**: mantenha **100% os \`audio.sfxCues[]\` pré-definidos de cada efeito** (proibido improvisar ou adicionar SFX fora da lista nativa do efeito).
+5. **Etapa 5 · Porteiro Validador + Coleta Seletiva (\`status: "public_media_search"\`)**:
+   - Execute \`node scripts/validate_scene_blueprint.js projects/${params.projectId}\` (valida \`effectId\`, anti-repetição, \`maxChars\`, rotas e calcula \`sceneHash\` para cache/re-render parcial).
+   - Baixe apenas as mídias necessárias via \`scripts/resolve_media_url.js\` (\`${publicStorageBaseUrl}/{path}\`) e \`scripts/fetch_public_media.js\` (Openverse CC + Wikimedia HD + Iconify Vector, sem API key, logando \`public_media_url\`).
+6. **Etapa 6 · Compilação v5 + Render \`chunks/scene_00k.mp4\` (\`status: "rendering"\`)**:
+   - Compile via \`scripts/compile_v4_video.js\` (Efeito v4.2 + Estilo \`${resolvedStyle.id}\` sem deformação + **Brand Palette Lock** + suporte a \`<img>\` e \`<video>\` sincronizado frame a frame nos \`[data-media-slot]\` + legenda karaoke travada na cor da marca).
+   - Renderize \`chunks/scene_00k.mp4\` (\`1080×1920 @ 30fps\`), salve \`sceneHash\` e marque \`"done"\` em \`scenes_state.json\`. *(Pule cenas já \`"done"\` com mesmo \`sceneHash\`)*.
+   - *(Modo Manual: pausa no Checkpoint 2 ao terminar as \`N\` cenas)*.
 
-### Estrutura Obrigatória dos Arquivos da Fila Local (\`projects/${params.projectId}/\`)
-- **\`scenes_queue.json\`**: fila ordenada gerada na Etapa 3 com \`N = Math.ceil(totalSec / ${sceneSize})\` objetos:
-  \`{ "sceneIndex": k, "totalScenes": N, "startSec": ..., "endSec": ..., "durationSec": ${sceneSize}, "act": "...", "spoken": "...", "effectId": "<id_unico_sem_repetir>", "variablesOverride": { ... }, "needsMedia": true|false }\`
-- **\`scenes_state.json\`**: rastreador de retomada por cena (\`"pending" | "in_progress" | "compiled" | "rendered" | "done"\`). Ao iniciar o loop da Fase 2, sempre pule apenas cenas já marcadas como \`"done"\` com chunk MP4 válido em disco.
+### FASE 3 — Montagem Determinística, Áudio Nativo & Entrega (88% → 100% · 0 Tokens)
+7. **Etapa 7 · Concatenação + Áudio Nativo \`-14 LUFS\` (\`status: "rendering"\` · 92%)**:
+   - Execute \`node scripts/concat_rendered_scenes.js projects/${params.projectId}\` e \`scripts/v4_audio_builder.js\` usando **apenas os SFX nativos dos efeitos** + \`narration.mp3\` + \`bgmRoute\` (baixada via URL pública limpa) com ducking e master \`-14 LUFS\`.
+8. **Etapa 8 · Thumbnail + Upload + Telemetria Final (\`status: "done"\` · 100%)**:
+   - Gere \`thumbnail.jpg\` (IA ou \`generate_code_thumbnail.js\`), suba \`output.mp4\` e \`thumbnail.jpg\` e envie \`POST ${telemetryUrl}\` com \`status: "done"\`, \`progress: 100\`, \`modelUsed\`, \`tokensUsed\`, \`inputTokens\`, \`outputTokens\`, \`durationMs\` e \`details: { type: "video_delivered", videoId: "${params.jobId}", outputUrl, thumbnailUrl }\`.
 
----
-
-### FASE 1 — Global Inicial (1x por vídeo · Progresso 5% → 28%)
-1. **Etapa 1 — Carregar Catálogos & Materializar Marca/Estilo (\`status: "downloading_assets"\` · 8%)**:
-   - Busque \`GET ${stylesEndpoint}?id=${resolvedStyle.id}\` → grave \`projects/${params.projectId}/style.json\`.
-   - Busque \`GET ${effectsEndpoint}\` → grave catálogo local de referência dos 45 efeitos.
-   - Baixe apenas a logomarca (se necessária). **Zero download em massa.**
-2. **Etapa 2 — Roteiro Humanizado + Mapa de Efeitos (\`status: "script_generation"\` · 14%)**:
-   - Escreva o roteiro final em PT-BR natural (pronúncia \`${ttsPronunciation}\`, sem acelerar voz) já atribuindo **1 \`effectId\` distinto por cena de \`${sceneSize}s\`** (nunca repetir efeito consecutivo!) e preenchendo \`variablesOverride\` com texto real curto da marca.
-3. **Etapa 3 — Narração Base Contínua + Timestamps (\`status: "tts_audio"\` · 20%)**:
-   - Sintetize um único áudio contínuo (\`node-edge-tts\`, \`saveSubtitles: true\`, \`rate: "+0%"\`) gerando \`narration.mp3\` + \`narration_timeline.json\` (com \`words[]\` para legenda karaoke).
-4. **Etapa 4 — Particionar Fila Oficial de Cenas (\`status: "script_generation"\` · 25%)**:
-   - Execute \`node scripts/partition_video_scenes.js projects/${params.projectId} ${sceneSize}\` e enriqueça \`scenes_queue.json\` com \`effectId\` + \`variablesOverride\` de cada uma das \`N\` cenas + crie \`scenes_state.json\` com todas em \`"pending"\`.
-5. **Etapa 5 — Checkpoint 1 (\`status: "awaiting_approval"\` · 28%, se Modo Manual)**:
-   - Envie roteiro + tabela das \`N\` cenas (\`startSec–endSec | effectId | headline | spoken\`) na telemetria e pause executando \`node scripts/wait_for_approval.js ${params.jobId} ${params.jobToken}\`.
-
----
-
-### FASE 2 — Loop Escalável da Fila de Cenas (\`for k = 1 .. N\` · Progresso 30% → 84%)
-**Repita rigorosamente os 5 subpassos abaixo para CADA cena \`k\` em \`scenes_queue.json\` (uma por vez, nunca em bloco único gigante):**
-6. **Subpasso 2.1 — Análise Semântica & Variáveis da Cena \`k/N\` (\`status: "compiling"\`)**:
-   - Marque cena \`k\` como \`"in_progress"\` em \`scenes_state.json\`. Valide que 100% das variáveis do efeito \`effectId\` foram substituídas pela fala real da cena \`k\`.
-7. **Subpasso 2.2 — Coleta Seletiva de Mídias da Cena \`k/N\` (\`status: "public_media_search"\` / \`"ai_media_generation"\`)**:
-   - **Obrigatório em toda cena**: consulte primeiro \`GET ${mediaRoutesEndpoint}&category=<cat>\` (mídia privada da marca) e, se precisar de fotos/stickers contextuais, execute **\`scripts/fetch_public_media.js\`** (sem API key: **Openverse CC + Wikimedia Commons HD + Iconify Vector**) para preencher os \`[data-media-slot]\` (\`hero\`, \`card-1..3\`, \`sticker\`) sem repetir URL entre cenas — logando \`details: { type: "public_media_url", query, url, accepted, reason }\` na telemetria (ou gere via \`image-generator\` com \`aiDirectives.imagePromptPrefix\` se a cena exigir ilustração exclusiva).
-8. **Subpasso 2.3 — Compilação Visual v4.2 (Brand Lock + Mídia Real) + Áudio Exato da Cena \`k/N\` (\`status: "compiling"\` / \`"sound_search"\`)**:
-   - Compile a cena usando **\`scripts/compile_v4_video.js\` (\`compileV4Video\`)** — ele aplica o efeito v4.2 (\`360×640 → 1080×1920\`), injeta as imagens reais nos \`[data-media-slot]\`, aplica \`cssSkinOverride\` do estilo \`${resolvedStyle.id}\` SEM deformar layouts e trava **Brand Palette Lock** (\`--st-primary\`, \`--st-accent\` e \`#karaoke-bar .kw.active\` na paleta oficial da marca).
-   - Gere o áudio da cena usando **\`scripts/v4_audio_builder.js\` (\`buildV4MasterAudio\`)** com \`silenceremove\` + \`maxDurationSec\` + SFX reais do efeito via \`${audioStreamBase}/<sfxAssetId>\`.
-9. **Subpasso 2.4 — Render do Chunk \`chunks/scene_00k.mp4\` + QA Still (\`status: "rendering"\` / \`"qa_check"\`)**:
-   - Renderize 1–2 stills de verificação (zero sobreposição, contraste legível), renderize \`chunks/scene_00k.mp4\` em \`1080×1920 @ 30fps\`, marque cena \`k\` como \`"done"\` em \`scenes_state.json\` e envie progresso proporcional \`30 + Math.round((k / N) * 52)%\` na telemetria!
-10. **Etapa 10 — Checkpoint 2 (\`status: "awaiting_approval"\` · 84%, se Modo Manual)**:
-    - Após concluir TODAS as \`N\` cenas da fila, envie o resumo bloco a bloco (\`1..N\`) e aguarde \`node scripts/wait_for_approval.js ${params.jobId} ${params.jobToken}\`.
-
----
-
-### FASE 3 — Montagem Final, Thumbnail & Entrega (Progresso 88% → 100%)
-11. **Etapa 11 — Encaixe Final + BGM + Master \`-14 LUFS\` (\`status: "rendering"\` · 90%)**:
-    - Execute \`node scripts/concat_rendered_scenes.js projects/${params.projectId}\` para unir \`chunks/scene_001.mp4 .. scene_00N.mp4\`, aplicar a BGM favorita em \`0.16\` com sidechain ducking abaixo da narração e masterizar o MP4 final em \`-14 LUFS\`.
-12. **Etapa 12 — Thumbnail no Estilo + Entrega Final (\`status: "qa_check"\` → \`"done"\` · 95% → 100%)**:
-    - Gere \`thumbnail.jpg\` com IA seguindo \`aiDirectives.imagePromptPrefix\` do estilo \`${resolvedStyle.name}\` (fallback: \`node scripts/generate_code_thumbnail.js projects/${params.projectId} "${params.title}" "${brandName}"\`).
-    - Suba \`output.mp4\` e \`thumbnail.jpg\` no Storage (Signed URLs) e envie \`POST ${telemetryUrl}\` com \`status: "done"\`, \`progress: 100\`, \`modelUsed\`, \`tokensUsed\`, \`inputTokens\`, \`outputTokens\`, \`durationMs\` e \`details: { type: "video_delivered", videoId: "${params.jobId}", outputUrl, thumbnailUrl }\`.
-
-## [7. PRÓXIMO DA FILA]
+## [6. PRÓXIMO DA FILA]
 \`\`\`powershell
 curl.exe -s "${baseUrl}/api/studio/jobs/next?uid=${params.uid}&brandId=${params.brandId}&token=${params.jobToken}"
 \`\`\`

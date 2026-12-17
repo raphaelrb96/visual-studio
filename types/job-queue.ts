@@ -21,6 +21,7 @@ export type ApprovalStage =
   | 'script_approval'
   | 'media_approval'
   | 'blocks_approval'
+  | 'scenes_approval'
   | 'sound_approval';
 
 export interface JobBlockState {
@@ -64,6 +65,7 @@ export interface RenderJobRecord {
   title: string;
   status: RenderJobStatus;
   executionMode?: ExecutionMode;
+  executionEngine?: 'local' | 'cloud_api';
   approvalGate?: JobApprovalGate;
   priority: JobPriority;
   progress: number;
@@ -158,18 +160,16 @@ export interface UiPreferences {
 export const JOB_PIPELINE_STEPS: Array<{
   status: RenderJobStatus;
   label: string;
+  traits?: Array<'ai' | 'scalable' | 'user_interaction' | 'deterministic'>;
 }> = [
-  { status: 'queued', label: '1. Fila & Início' },
-  { status: 'script_generation', label: '2. Roteiro' },
-  { status: 'tts_audio', label: '3. Narração TTS' },
-  { status: 'ai_media_generation', label: '4. Mídia IA (10s)' },
-  { status: 'public_media_search', label: '5. Busca Pública' },
-  { status: 'visual_code_generation', label: '6. Código 2D/3D' },
-  { status: 'sound_search', label: '7. Sons 1:1' },
-  { status: 'compiling', label: '8. Compilação' },
-  { status: 'rendering', label: '9. Render Chunks' },
-  { status: 'qa_check', label: '10. Concat & QA' },
-  { status: 'done', label: '11. Entrega' },
+  { status: 'downloading_assets', label: '1. Referências (Loop N×)', traits: ['ai', 'scalable'] },
+  { status: 'script_generation', label: '2. Roteiro + BGM + Modelo', traits: ['ai'] },
+  { status: 'tts_audio', label: '3. Narração Contínua', traits: ['deterministic'] },
+  { status: 'compiling', label: '4. Enriquecer Lotes (3×)', traits: ['ai', 'scalable'] },
+  { status: 'public_media_search', label: '5. Validador & Mídias', traits: ['deterministic', 'scalable'] },
+  { status: 'rendering', label: '6. Render Chunks (Loop)', traits: ['deterministic', 'scalable'] },
+  { status: 'qa_check', label: '7. Concat & Áudio -14 LUFS', traits: ['deterministic'] },
+  { status: 'done', label: '8. Thumbnail & Entrega', traits: ['deterministic'] },
 ];
 
 export const ACTIVE_JOB_STATUSES: RenderJobStatus[] = [

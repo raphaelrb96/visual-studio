@@ -7,7 +7,7 @@
   "removedDuplicates": [
     "ig-14-number-cards-fan"
   ],
-  "verifiedAt": "2026-12-16T16:02:51.464Z",
+  "verifiedAt": "2026-12-16T22:27:41.142Z",
   "jobs": [
     {
       "jobIndex": 1,
@@ -15,11 +15,11 @@
       "name": "01 · Orbit Arc Photo Cards (IG)",
       "category": "3D & Ecossistema",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 5,
       "sfxCuesCount": 6,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 2,
@@ -27,11 +27,11 @@
       "name": "02 · UI World Prompt & Media Clips (IG)",
       "category": "Na tela",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 6.5,
       "layersCount": 5,
-      "sfxCuesCount": 5,
+      "sfxCuesCount": 8,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 3,
@@ -39,11 +39,11 @@
       "name": "03 · Frame Break 3D Photo (IG)",
       "category": "Na tela",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 3.2,
       "layersCount": 5,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 4,
@@ -51,11 +51,11 @@
       "name": "04 · Digital Zoom Photo Punch (IG)",
       "category": "Movimento de Câmera",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 3.2,
       "layersCount": 4,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 5,
@@ -63,11 +63,11 @@
       "name": "05 · Phone Feed + Notification (IG)",
       "category": "Na tela",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 4.5,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 6,
@@ -75,11 +75,11 @@
       "name": "06 · Animated Checklist + Photo (IG)",
       "category": "Listas & Passos",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 6,
       "layersCount": 4,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 7,
@@ -87,11 +87,11 @@
       "name": "07 · Editorial Photo + Headline Slam (IG)",
       "category": "Tipografia & Destaque",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 3,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 8,
@@ -99,11 +99,11 @@
       "name": "08 · Zoom-Through Photo Portal (IG)",
       "category": "Transições",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 2.8,
       "layersCount": 3,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 9,
@@ -111,11 +111,11 @@
       "name": "09 · Chart Grow + Visual Context (IG)",
       "category": "Dados & Gráficos",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 6,
       "layersCount": 4,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 10,
@@ -123,11 +123,11 @@
       "name": "10 · Pull-Back Photo Bento Reveal (IG)",
       "category": "Movimento de Câmera",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 4,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 11,
@@ -135,11 +135,11 @@
       "name": "11 · Paper Cut Polaroid Collage (IG)",
       "category": "Textura & Colagem",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 3.8,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 12,
@@ -147,11 +147,11 @@
       "name": "12 · Sketch Highlight + Photo (IG)",
       "category": "Textura & Colagem",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 3.2,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 13,
@@ -159,11 +159,11 @@
       "name": "13 · Glassmorphism Over Photo (IG)",
       "category": "Tipografia & Destaque",
       "source": "extracted",
-      "durationSec": 5,
+      "durationSec": 4.2,
       "layersCount": 3,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 14,
@@ -171,11 +171,11 @@
       "name": "14 · 3 Photo Cards Flip CTA (IG)",
       "category": "CTA & Retenção",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 4.2,
       "layersCount": 4,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 15,
@@ -183,11 +183,11 @@
       "name": "15 · Profile Banner + Follow CTA (IG)",
       "category": "CTA & Retenção",
       "source": "extracted",
-      "durationSec": 4,
+      "durationSec": 3.2,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 16,
@@ -195,11 +195,11 @@
       "name": "Relógio de Rotina 30 Min + Foto",
       "category": "Dados & Gráficos",
       "source": "ai-runtime",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 3,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 17,
@@ -207,11 +207,11 @@
       "name": "Pipeline Split Automático + Visual",
       "category": "Dados & Gráficos",
       "source": "ai-runtime",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 3,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 18,
@@ -219,11 +219,11 @@
       "name": "Radar Hub 6 Canais + Foto Central",
       "category": "3D & Ecossistema",
       "source": "ai-runtime",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 3,
-      "sfxCuesCount": 4,
+      "sfxCuesCount": 9,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 19,
@@ -231,11 +231,11 @@
       "name": "/orbit — Órbita 3D com Foto Central",
       "category": "3D & Ecossistema",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 5.6,
       "layersCount": 2,
       "sfxCuesCount": 5,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 20,
@@ -243,11 +243,11 @@
       "name": "/spotlight — Holofote sobre Foto & Palavra",
       "category": "Tipografia & Destaque",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3.8,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 21,
@@ -255,11 +255,11 @@
       "name": "/backdrop-word — Palavra Gigante Atrás da Foto",
       "category": "Atrás de você",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 22,
@@ -267,11 +267,11 @@
       "name": "/lineup — Fila de 3 Fotos em Perspectiva",
       "category": "Movimento",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4.2,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 23,
@@ -279,11 +279,11 @@
       "name": "/led-sign — Letreiro Neon + Foto Noturna",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 24,
@@ -291,11 +291,11 @@
       "name": "/huge-strike — Riscar Erro + Novo Caminho",
       "category": "Visual",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3.4,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 25,
@@ -303,11 +303,11 @@
       "name": "/locked-on — Mira Travada na Foto",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3.2,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 26,
@@ -315,11 +315,11 @@
       "name": "/rabbit-hole — Túnel 3D até a Foto",
       "category": "Movimento",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 27,
@@ -327,11 +327,11 @@
       "name": "/phone-fan — Leque 3D de 3 Telas Reais",
       "category": "3D & UI",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 28,
@@ -339,11 +339,11 @@
       "name": "/swipe — Carrossel de Fotos Deslizante",
       "category": "Transição",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 29,
@@ -351,11 +351,11 @@
       "name": "/tap — Card Visual + Clique CTA",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 30,
@@ -363,11 +363,11 @@
       "name": "/comment-box — Pergunta Social + Foto Resposta",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4.2,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 31,
@@ -375,11 +375,11 @@
       "name": "/glass-widgets — Widgets Vidro + Foto",
       "category": "3D & UI",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 32,
@@ -387,11 +387,11 @@
       "name": "/todo — Checklist Progressivo + Miniatura",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 5.6,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 33,
@@ -399,11 +399,11 @@
       "name": "/split-headline — Foto Split + Título Partido",
       "category": "Tipografia & Destaque",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 2.8,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 34,
@@ -411,11 +411,11 @@
       "name": "/reject-stamp — Foto + Carimbo de Alerta",
       "category": "Visual",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 2.6,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 35,
@@ -423,11 +423,11 @@
       "name": "/tape-label — Faixa Diagonal sobre Foto",
       "category": "Visual",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 2.8,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 36,
@@ -435,11 +435,11 @@
       "name": "/moody — Cinema Editorial Full-Bleed",
       "category": "Iluminação & Clima",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4.2,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 37,
@@ -447,11 +447,11 @@
       "name": "/cover-star — Capa Pôster com Foto (Frame 0)",
       "category": "Tipografia & Destaque",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 3,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 38,
@@ -459,11 +459,11 @@
       "name": "/place-in-grid — Grade Bento 2×2 Fotográfica",
       "category": "3D & UI",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 5.6,
       "layersCount": 2,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 39,
@@ -471,11 +471,11 @@
       "name": "Gráfico Crescente + Foto + Confetes",
       "category": "Dados & Métricas",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 2,
       "sfxCuesCount": 4,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 40,
@@ -483,11 +483,11 @@
       "name": "Pilha de Notificações + Wallpaper Real",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 6,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 41,
@@ -495,11 +495,11 @@
       "name": "Conversa Chat / DM com Foto Anexada",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 6,
       "layersCount": 3,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 42,
@@ -507,11 +507,11 @@
       "name": "Mapa + Rota Traçada (A → B) + Foto Destino",
       "category": "Movimento",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4.5,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 43,
@@ -519,11 +519,11 @@
       "name": "Barra de Busca + Resultados em Foto",
       "category": "Na tela",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 5.8,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 44,
@@ -531,11 +531,11 @@
       "name": "Anel de Progresso Circular + Foto",
       "category": "Dados & Métricas",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4.2,
       "layersCount": 2,
       "sfxCuesCount": 2,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     },
     {
       "jobIndex": 45,
@@ -543,11 +543,11 @@
       "name": "Contador de Urgência + Foto Oferta",
       "category": "Dados & Métricas",
       "source": "builtin",
-      "durationSec": 5,
+      "durationSec": 4.2,
       "layersCount": 2,
       "sfxCuesCount": 3,
       "status": "verified",
-      "verifiedAt": "2026-12-16T16:02:51.464Z"
+      "verifiedAt": "2026-12-16T22:27:41.142Z"
     }
   ]
 }

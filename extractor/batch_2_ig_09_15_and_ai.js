@@ -8,13 +8,13 @@ const {
   draftSticker,
 } = require('./media_slot_helpers');
 
-const P_WIDE = draftPhotoWide('FOTO CONTEXTO · 16:9', '#0F766E', '#0F172A');
-const P_PORT = draftPhotoPortrait('FOTO HERO · 3:4', '#1D4ED8', '#020617');
-const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#047857', '#0F172A');
-const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#1D4ED8', '#0F172A');
-const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#7C3AED', '#0F172A');
-const P_BG = draftBgPhoto('#1E293B', '#020617');
-const P_STK = draftSticker('⚡', '#10B981');
+const P_WIDE = draftPhotoWide('FOTO CONTEXTO · 16:9', '#52525B', '#18181B');
+const P_PORT = draftPhotoPortrait('FOTO HERO · 3:4', '#3F3F46', '#09090B');
+const P_SQ1 = draftPhotoSquare('IMAGEM 01', '#52525B', '#18181B');
+const P_SQ2 = draftPhotoSquare('IMAGEM 02', '#52525B', '#18181B');
+const P_SQ3 = draftPhotoSquare('IMAGEM 03', '#52525B', '#18181B');
+const P_BG = draftBgPhoto('#27272A', '#09090B');
+const P_STK = draftSticker('⚡', '#E4E4E7');
 
 const BATCH_2_EFFECTS = [
   {
@@ -145,7 +145,7 @@ const BATCH_2_EFFECTS = [
       sfxCues: [
         { offsetSec: 0.16, sfxRole: 'paper', sfxAssetId: SFX.PAPER_SLIDE, label: 'Polaroid Desliza', vol: 0.40 },
         { offsetSec: 0.68, sfxRole: 'paper', sfxAssetId: SFX.PAPER_TURN, label: 'Fita Adesiva', vol: 0.38 },
-        { offsetSec: 1.25, sfxRole: 'impact', sfxAssetId: SFX.STAMP_HIT, label: 'Carimbo Confirmado', vol: 0.44 },
+        { offsetSec: 1.25, sfxRole: 'impact', sfxAssetId: SFX.PAPER_TURN, label: 'Carimbo Confirmado', vol: 0.44 },
       ],
     },
     typography: { fontRole: 'display', weight: 900, tracking: '-0.02em', textTransform: 'uppercase', highlightMode: 'stamp' },
@@ -236,8 +236,8 @@ const BATCH_2_EFFECTS = [
       beatSync: true,
       bgmCategory: 'corporate-uplifting',
       sfxCues: [
-        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Vidro Entra', vol: 0.34 },
-        { offsetSec: 0.65, sfxRole: 'ding', sfxAssetId: SFX.GLASS_SHIMMER, label: 'Brilho Cristalino', vol: 0.40 },
+        { offsetSec: 0.14, sfxRole: 'paper', sfxAssetId: SFX.PAPER_SLIDE, label: 'Vidro Entra', vol: 0.34 },
+        { offsetSec: 0.65, sfxRole: 'ding', sfxAssetId: SFX.DING_TRIANGLE, label: 'Brilho Cristalino', vol: 0.38 },
       ],
     },
     typography: { fontRole: 'display', weight: 900, tracking: '-0.02em', textTransform: 'none', highlightMode: 'none' },
@@ -250,7 +250,7 @@ const BATCH_2_EFFECTS = [
     ],
     variablesSchema: [{ key: 'headline', label: 'Frase no Vidro', type: 'text', required: true, defaultValue: 'Design de Cinema' }],
     htmlTemplate: `<div class="fx-stage ig13-root"><img class="ig13-full" data-media-slot="hero" src="${P_PORT}" alt=""/><div class="ig13-veil"></div><div class="fx-card ig13-glass"><div class="ig13-sheen"></div><span class="fx-pill ig13-tag">ESTÉTICA PRO</span><h1>Design de Cinema</h1><p>Fotografia real combinada com vidro fosco e tipografia limpa</p></div></div>`,
-    cssTemplate: `.ig13-full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}.ig13-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(2,6,23,0.28),rgba(2,6,23,0.68));z-index:1}.ig13-glass{width:308px;padding:24px 20px;backdrop-filter:blur(14px);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}.ig13-tag{padding:5px 13px;font-size:9.5px;letter-spacing:0.16em}.ig13-glass h1{margin:0;font-size:28px;font-weight:900;line-height:1.12}.ig13-glass p{margin:0;font-size:12px;line-height:1.4;opacity:0.84}.ig13-sheen{position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,0.28) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none}`,
+    cssTemplate: `.ig13-full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0}.ig13-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(9,9,11,0.28),rgba(9,9,11,0.72));z-index:1}.ig13-glass{position:relative;z-index:2;overflow:hidden;width:308px;padding:24px 20px;backdrop-filter:blur(14px);text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}.ig13-tag{padding:5px 13px;font-size:9.5px;letter-spacing:0.16em}.ig13-glass h1{margin:0;font-size:26px;font-weight:900;line-height:1.12;position:relative;z-index:2}.ig13-glass p{margin:0;font-size:12px;line-height:1.4;opacity:0.84;position:relative;z-index:2}.ig13-sheen{position:absolute;inset:0;background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,0.22) 50%,transparent 70%);transform:translateX(-120%);pointer-events:none;z-index:1}`,
     gsapTimeline: `tl.to('.ig13-full',{scale:1.09,duration:5,ease:'none'},0);tl.from('.ig13-glass',{y:34,scale:0.9,opacity:0,duration:0.44,ease:'back.out(1.5)'},0.14);tl.to('.ig13-sheen',{x:'130%',duration:0.8,ease:'power2.inOut'},0.65);`,
     source: 'extracted',
     sourceVideoUrl: SOURCE_URL,
@@ -332,7 +332,7 @@ const BATCH_2_EFFECTS = [
       beatSync: true,
       bgmCategory: 'high-energy',
       sfxCues: [
-        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Card Perfil Entra', vol: 0.35 },
+        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.POP_UI, label: 'Card Perfil Entra', vol: 0.35 },
         { offsetSec: 1.05, sfxRole: 'click', sfxAssetId: SFX.CLICK_UI, label: 'Clique no Botão', vol: 0.44 },
         { offsetSec: 1.25, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Seguindo ✓', vol: 0.42 },
       ],
@@ -382,7 +382,7 @@ const BATCH_2_EFFECTS = [
       beatSync: true,
       bgmCategory: 'corporate-uplifting',
       sfxCues: [
-        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_ARROW, label: 'Mostrador Entra', vol: 0.34 },
+        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.TICK, label: 'Mostrador Entra', vol: 0.34 },
         { offsetSec: 0.55, sfxRole: 'tick', sfxAssetId: SFX.TICK, label: 'Bloco 01', vol: 0.38 },
         { offsetSec: 1.05, sfxRole: 'tick', sfxAssetId: SFX.TICK, label: 'Bloco 02', vol: 0.38 },
         { offsetSec: 1.55, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: '30 Min Concluído', vol: 0.42 },
@@ -430,7 +430,7 @@ const BATCH_2_EFFECTS = [
       bgmCategory: 'high-energy',
       sfxCues: [
         { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_FAST, label: 'Entrada Fluxo', vol: 0.35 },
-        { offsetSec: 0.55, sfxRole: 'money', sfxAssetId: SFX.MONEY_BLING, label: 'Valor Recebido', vol: 0.42 },
+        { offsetSec: 0.55, sfxRole: 'money', sfxAssetId: SFX.MONEY_BELL, label: 'Valor Recebido', vol: 0.42 },
         { offsetSec: 1.05, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Split 3 Destinos', vol: 0.38 },
         { offsetSec: 1.55, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Liquidado ✓', vol: 0.42 },
       ],
@@ -479,9 +479,14 @@ const BATCH_2_EFFECTS = [
       beatSync: true,
       bgmCategory: 'high-energy',
       sfxCues: [
-        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_FAST, label: 'Radar Ativa', vol: 0.36 },
-        { offsetSec: 0.55, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canais 1-3', vol: 0.36 },
-        { offsetSec: 1.05, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canais 4-6', vol: 0.36 },
+        { offsetSec: 0.14, sfxRole: 'whoosh', sfxAssetId: SFX.WHOOSH_FAST, label: 'Radar Ativa', vol: 0.34 },
+        { offsetSec: 0.18, sfxRole: 'camera', sfxAssetId: SFX.CAMERA_MODERN, label: 'Foto Central Foca', vol: 0.36 },
+        { offsetSec: 0.55, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canal 1 (Reels)', vol: 0.34 },
+        { offsetSec: 0.69, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canal 2 (Shorts)', vol: 0.34 },
+        { offsetSec: 0.83, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canal 3 (TikTok)', vol: 0.34 },
+        { offsetSec: 1.05, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canal 4 (Ads)', vol: 0.34 },
+        { offsetSec: 1.19, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canal 5 (Site)', vol: 0.34 },
+        { offsetSec: 1.33, sfxRole: 'pop', sfxAssetId: SFX.POP_UI, label: 'Canal 6 (Direct)', vol: 0.34 },
         { offsetSec: 1.55, sfxRole: 'confirm', sfxAssetId: SFX.CONFIRM_POS, label: 'Rede Conectada', vol: 0.40 },
       ],
     },
