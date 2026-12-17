@@ -974,6 +974,7 @@ export function VisualSummaryPickerCard({
   brandPalette,
   emptyIcon,
   onOpenModal,
+  onOpenFullscreen,
 }: {
   label: string;
   title: string;
@@ -984,6 +985,7 @@ export function VisualSummaryPickerCard({
   brandPalette?: StageBrandPalette | null;
   emptyIcon: React.ReactNode;
   onOpenModal: () => void;
+  onOpenFullscreen?: () => void;
 }) {
   return (
     <button
@@ -1011,6 +1013,7 @@ export function VisualSummaryPickerCard({
         )}
       </div>
 
+      {/* Actions */}
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center justify-between gap-1.5">
           <span className="text-[10px] font-black uppercase tracking-wider text-zinc-500">
@@ -1026,11 +1029,170 @@ export function VisualSummaryPickerCard({
           {title}
         </p>
         <p className="text-[10px] text-zinc-400 truncate">{subtitle}</p>
-        <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gold-400 pt-0.5">
-          <Maximize2 className="w-2.5 h-2.5" />
-          <span>Explorar com prévia visual</span>
-        </span>
+        <div className="flex items-center gap-3 pt-0.5">
+          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-gold-400">
+            <Layers className="w-2.5 h-2.5" />
+            <span>Trocar</span>
+          </span>
+          {onOpenFullscreen && (
+            <span
+              role="button"
+              tabIndex={0}
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenFullscreen();
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.stopPropagation();
+                  onOpenFullscreen();
+                }
+              }}
+              className="inline-flex items-center gap-1 text-[10px] font-bold text-zinc-300 hover:text-white px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 hover:border-gold-500/50 transition-colors"
+              title="Estender em tela cheia com seletor de formato"
+            >
+              <Maximize2 className="w-2.5 h-2.5 text-gold-400" />
+              <span>Estender</span>
+            </span>
+          )}
+        </div>
       </div>
     </button>
+  );
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+ * 7. Fullscreen Immersive Stage Previewer (Model / Style / Effects + Format)
+ * ────────────────────────────────────────────────────────────────────────── */
+export type FullscreenPreviewTarget = 'model' | 'style' | 'effects' | null;
+
+export function ImmersiveStageFullscreenModal({
+  target,
+  onClose,
+  title,
+  subtitle,
+  previewEffect,
+  skinStyle,
+  brandPalette,
+  aspectRatio,
+  onChangeAspectRatio,
+}: {
+  target: FullscreenPreviewTarget;
+  onClose: () => void;
+  title: string;
+  subtitle: string;
+  previewEffect: VisualEffectRecord | null;
+  skinStyle: StageSkinStyle | null;
+  brandPalette: StageBrandPalette | null;
+  aspectRatio: string;
+  onChangeAspectRatio: (next: string) => void;
+}) {
+  useEffect(() => {
+    if (!target) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, [target, onClose]);
+
+  if (!target || typeof document === 'undefined') return null;
+
+  const isHorizontal = aspectRatio.includes('16:9');
+  const isSquare = aspectRatio.includes('1:1');
+  const stageBoxClass = isHorizontal
+    ? 'w-full max-w-[920px] aspect-video'
+    : isSquare
+      ? 'h-[min(74vh,640px)] aspect-square'
+      : 'h-[min(78vh,740px)] aspect-[9/16]';
+
+  const FORMAT_OPTIONS = [
+    { label: '9:16 Vertical', value: 'Vertical 9:16 (1080×1920)' },
+    { label: '16:9 Horizontal', value: 'Horizontal 16:9 (1920×1080)' },
+    { label: '1:1 Quadrado', value: 'Quadrado 1:1 (1080×1080)' },
+  ];
+
+  return createPortal(
+    <div className="fixed inset-0 !m-0 z-[110] bg-black/95 backdrop-blur-2xl flex flex-col">
+      {/* Top Bar */}
+      <div className="px-6 py-4 border-b border-zinc-800/90 bg-[#08080a]/95 flex flex-wrap items-center justify-between gap-4 shrink-0">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-400/40 text-[10px] font-black uppercase text-gold-300">
+              {target === 'model' ? 'Modelo' : target === 'style' ? 'Tema & Estilo' : 'Efeito Visual'}
+            </span>
+            <h2 className="text-base sm:text-lg font-black text-white truncate">{title}</h2>
+          </div>
+          <p className="text-xs text-zinc-400 truncate mt-0.5">{subtitle}</p>
+        </div>
+
+        {/* Format Switcher */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex p-1 rounded-xl bg-zinc-950 border border-zinc-800">
+            {FORMAT_OPTIONS.map((fmt) => {
+              const active = aspectRatio.includes(fmt.label.split(' ')[0]);
+              return (
+                <button
+                  key={fmt.value}
+                  type="button"
+                  onClick={() => onChangeAspectRatio(fmt.value)}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all ${
+                    active
+                      ? 'bg-gold-500/25 border border-gold-400 text-white'
+                      : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                  }`}
+                >
+                  {fmt.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-9 h-9 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 flex items-center justify-center text-zinc-300 hover:text-white"
+            aria-label="Fechar tela cheia"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Centered Large Stage */}
+      <div className="flex-1 flex items-center justify-center p-6 overflow-hidden">
+        <div
+          className={`${stageBoxClass} rounded-2xl overflow-hidden border border-gold-500/35 bg-black shadow-[0_0_80px_rgba(212,175,55,0.12)] relative flex items-center justify-center transition-all duration-300`}
+        >
+          {previewEffect ? (
+            <EffectStageFrame
+              effectId={previewEffect.id}
+              name={previewEffect.name}
+              durationSec={previewEffect.durationSec || 5}
+              htmlTemplate={previewEffect.htmlTemplate}
+              cssTemplate={previewEffect.cssTemplate}
+              gsapTimeline={previewEffect.gsapTimeline}
+              activeStyle={skinStyle}
+              brandPalette={brandPalette}
+              mode="loop"
+              className="w-full h-full"
+            />
+          ) : (
+            <div className="text-center space-y-2 p-6">
+              <Sparkles className="w-10 h-10 text-gold-400 mx-auto" />
+              <p className="text-sm font-bold text-white">Prévia em modo Automático</p>
+              <p className="text-xs text-zinc-400">
+                Selecione um modelo, estilo ou efeito específico para visualizar a animação em tela cheia.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>,
+    document.body
   );
 }

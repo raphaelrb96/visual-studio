@@ -20,8 +20,6 @@ import {
   X,
   LogOut,
   Loader2,
-  PanelLeftClose,
-  PanelLeftOpen,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import {
@@ -85,6 +83,13 @@ export default function DashboardLayout({
     saveUiPreferences(user?.uid, { sidebarCollapsed: next });
   };
 
+  const isImmersiveEditor =
+    pathname === '/editor' ||
+    pathname.startsWith('/editor/') ||
+    pathname === '/video-editor' ||
+    pathname.startsWith('/video-editor/') ||
+    pathname.startsWith('/planning/editor');
+
   if (loading || !user) {
     return (
       <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col items-center justify-center gap-3">
@@ -92,6 +97,14 @@ export default function DashboardLayout({
         <p className="text-xs font-semibold text-zinc-400">
           Verificando sessão no VideoTurbo...
         </p>
+      </div>
+    );
+  }
+
+  if (isImmersiveEditor) {
+    return (
+      <div className="min-h-screen h-screen w-screen overflow-hidden bg-[#050505] text-zinc-100 flex flex-col">
+        {children}
       </div>
     );
   }
@@ -126,8 +139,8 @@ export default function DashboardLayout({
         } ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}`}
       >
         <div className="overflow-y-auto overflow-x-hidden pr-0.5">
-          {/* Logo + Collapse Button */}
-          <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} mb-7`}>
+          {/* Logo */}
+          <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-start'} mb-7`}>
             <Link href="/dashboard" className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30 shrink-0">
                 <Zap className="w-5 h-5 text-black fill-black" />
@@ -143,26 +156,7 @@ export default function DashboardLayout({
                 </div>
               )}
             </Link>
-            {!isCollapsed && (
-              <button
-                onClick={toggleCollapse}
-                title="Recolher sidebar"
-                className="hidden md:flex p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition-colors"
-              >
-                <PanelLeftClose className="w-4 h-4" />
-              </button>
-            )}
           </div>
-
-          {isCollapsed && (
-            <button
-              onClick={toggleCollapse}
-              title="Expandir sidebar"
-              className="hidden md:flex w-full justify-center p-2 mb-3 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800/70 transition-colors"
-            >
-              <PanelLeftOpen className="w-4 h-4" />
-            </button>
-          )}
 
           {/* Navigation Links */}
           <nav className="space-y-1">
@@ -287,7 +281,11 @@ export default function DashboardLayout({
 
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <DashboardTopNavbar uid={user.uid} />
+        <DashboardTopNavbar
+          uid={user.uid}
+          isSidebarCollapsed={isCollapsed}
+          onToggleSidebar={toggleCollapse}
+        />
         <main className="flex-1 min-w-0">{children}</main>
       </div>
     </div>

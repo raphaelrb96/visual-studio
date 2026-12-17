@@ -26,6 +26,7 @@ import {
   Clapperboard,
   Wand2,
   BookmarkCheck,
+  RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
@@ -48,6 +49,8 @@ import {
   VisualStylePickerModal,
   VisualEffectsPickerModal,
   VisualSummaryPickerCard,
+  ImmersiveStageFullscreenModal,
+  type FullscreenPreviewTarget,
 } from '@/components/studio/PlanVisualSelectors';
 import type { StageBrandPalette, StageSkinStyle } from '@/components/effects/EffectStageFrame';
 import { createRenderJob, updateJobPromptText } from '@/lib/job-queue-db';
@@ -147,6 +150,7 @@ export default function VideoPlanningPage() {
   const [modelModalOpen, setModelModalOpen] = useState(false);
   const [styleModalOpen, setStyleModalOpen] = useState(false);
   const [effectsModalOpen, setEffectsModalOpen] = useState(false);
+  const [fullscreenTarget, setFullscreenTarget] = useState<FullscreenPreviewTarget>(null);
 
   const [savingPreset, setSavingPreset] = useState(false);
   const [savedPreset, setSavedPreset] = useState(false);
@@ -959,6 +963,23 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
     setTimeout(() => setCopied(false), 1800);
   };
 
+  const handleClearAll = () => {
+    setSelectedModelId('');
+    setSelectedStyleId('automatico');
+    setSelectedEffectIds([]);
+    setAutoSummary('');
+    setBrandOrTopic('');
+    setMainMessage('');
+    setAudience('');
+    setRegion('');
+    setCtaText('');
+    setPronunciation('');
+    setPrimaryColor('');
+    setSecondaryColor('');
+    setLogoPath('');
+    setExtraNotes('');
+  };
+
   const estScenes = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
   const essentialCount = activeBrand?.essentialAssets?.length || 0;
 
@@ -999,6 +1020,16 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
           <div className="flex items-center gap-2.5">
             <button
               type="button"
+              onClick={handleClearAll}
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors"
+              title="Limpar todos os campos do planejamento"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Limpar tudo</span>
+            </button>
+
+            <button
+              type="button"
               disabled={savingDraft}
               onClick={handleSaveDraft}
               className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/45 text-xs font-extrabold text-white flex items-center gap-1.5 transition-colors"
@@ -1029,10 +1060,10 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
       {/* 3-Column Immersive Workspace (Zero scroll-inside-scroll) */}
       <main className="flex-1 max-w-[1640px] w-full mx-auto px-5 sm:px-7 py-6">
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* COLUNA 1 (Esquerda · 3 cols · Sticky): Resumo do Manifesto v5.0 + Seletor de Marca + Prévias Visuais */}
-          <aside className="xl:col-span-3 space-y-4 xl:sticky xl:top-20">
-            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70">
+          {/* COLUNA 1 (Esquerda · 3 cols · Fixa na tela, apenas conteúdo interno scrollável) */}
+          <aside className="xl:col-span-3 xl:sticky xl:top-20 xl:h-[calc(100vh-5.5rem)] xl:flex xl:flex-col">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 xl:flex-1 xl:min-h-0">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
                 <span className="text-[11px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                   <Wand2 className="w-3.5 h-3.5" />
                   Resumo do Manifesto v5.0
@@ -1042,98 +1073,103 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 </span>
               </div>
 
-              {/* Seletor de Marca com Logomarca Real DENTRO do Resumo do Manifesto */}
-              <BrandRichSelector
-                brands={brands}
-                selectedBrandId={selectedBrandId}
-                onSelectBrand={applyBrandKit}
-                manifestAssets={planAssets}
-              />
+              <div className="space-y-4 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1">
+                {/* Seletor de Marca com Logomarca Real DENTRO do Resumo do Manifesto */}
+                <BrandRichSelector
+                  brands={brands}
+                  selectedBrandId={selectedBrandId}
+                  onSelectBrand={applyBrandKit}
+                  manifestAssets={planAssets}
+                />
 
-              {activeBrand && essentialCount > 0 && (
-                <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-[10px] font-bold text-emerald-300">
-                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>{essentialCount} mídia(s) essencial(is) obrigatória(s) ativa(s).</span>
+                {activeBrand && essentialCount > 0 && (
+                  <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-[10px] font-bold text-emerald-300">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>{essentialCount} mídia(s) essencial(is) obrigatória(s) ativa(s).</span>
+                  </div>
+                )}
+
+                {/* 3 Cards de Seleção Atual com Prévia Visual Real -> Abrem Modal Imersivo ou Tela Cheia */}
+                <div className="space-y-2.5 pt-1">
+                  <VisualSummaryPickerCard
+                    label="Modelo de Vídeo"
+                    title={activeModel ? activeModel.name : 'Nenhum modelo fixo'}
+                    subtitle={
+                      activeModel
+                        ? `${activeModel.scenes.length} cenas • ${activeModel.totalDurationSec}s`
+                        : 'Livre (modelo efêmero em runtime)'
+                    }
+                    badge={activeModel ? 'MODELO' : 'LIVRE'}
+                    previewEffect={modelPreviewEffect}
+                    skinStyle={activeSkinStyle}
+                    brandPalette={brandPalette}
+                    emptyIcon={<Clapperboard className="w-5 h-5" />}
+                    onOpenModal={() => setModelModalOpen(true)}
+                    onOpenFullscreen={() => setFullscreenTarget('model')}
+                  />
+
+                  <VisualSummaryPickerCard
+                    label="Tema & Estilo"
+                    title={activeStyle ? activeStyle.name : 'Automático (IA)'}
+                    subtitle={
+                      activeStyle
+                        ? `${activeStyle.family} • ${activeStyle.surfaceFx?.material || 'Design System'}`
+                        : 'IA escolhe o melhor tema visual'
+                    }
+                    badge={activeStyle ? 'ATIVO' : 'AUTO'}
+                    previewEffect={activeStyle ? sampleStyleEffect : null}
+                    skinStyle={activeSkinStyle}
+                    brandPalette={brandPalette}
+                    emptyIcon={<Palette className="w-5 h-5" />}
+                    onOpenModal={() => setStyleModalOpen(true)}
+                    onOpenFullscreen={() => setFullscreenTarget('style')}
+                  />
+
+                  <VisualSummaryPickerCard
+                    label="Efeitos Visuais"
+                    title={
+                      selectedEffectIds.length > 0
+                        ? `${selectedEffectIds.length} efeito(s) selecionado(s)`
+                        : 'Nenhum selecionado'
+                    }
+                    subtitle={
+                      selectedEffectIds.length > 0
+                        ? selectedEffectIds.slice(0, 3).join(', ') +
+                          (selectedEffectIds.length > 3 ? ` +${selectedEffectIds.length - 3}` : '')
+                        : 'Seleção automática dos 45 efeitos'
+                    }
+                    badge={selectedEffectIds.length > 0 ? `${selectedEffectIds.length} FX` : 'AUTO'}
+                    previewEffect={firstSelectedEffect}
+                    skinStyle={activeSkinStyle}
+                    brandPalette={brandPalette}
+                    emptyIcon={<Layers className="w-5 h-5" />}
+                    onOpenModal={() => setEffectsModalOpen(true)}
+                    onOpenFullscreen={() => setFullscreenTarget('effects')}
+                  />
                 </div>
-              )}
 
-              {/* 3 Cards de Seleção Atual com Prévia Visual Real -> Abrem Modal Imersivo */}
-              <div className="space-y-2.5 pt-1">
-                <VisualSummaryPickerCard
-                  label="Modelo de Vídeo"
-                  title={activeModel ? activeModel.name : 'Nenhum modelo fixo'}
-                  subtitle={
-                    activeModel
-                      ? `${activeModel.scenes.length} cenas • ${activeModel.totalDurationSec}s`
-                      : 'Livre (modelo efêmero em runtime)'
-                  }
-                  badge={activeModel ? 'MODELO' : 'LIVRE'}
-                  previewEffect={modelPreviewEffect}
-                  skinStyle={activeSkinStyle}
-                  brandPalette={brandPalette}
-                  emptyIcon={<Clapperboard className="w-5 h-5" />}
-                  onOpenModal={() => setModelModalOpen(true)}
-                />
-
-                <VisualSummaryPickerCard
-                  label="Tema & Estilo"
-                  title={activeStyle ? activeStyle.name : 'Automático (IA)'}
-                  subtitle={
-                    activeStyle
-                      ? `${activeStyle.family} • ${activeStyle.surfaceFx?.material || 'Design System'}`
-                      : 'IA escolhe o melhor tema visual'
-                  }
-                  badge={activeStyle ? 'ATIVO' : 'AUTO'}
-                  previewEffect={activeStyle ? sampleStyleEffect : null}
-                  skinStyle={activeSkinStyle}
-                  brandPalette={brandPalette}
-                  emptyIcon={<Palette className="w-5 h-5" />}
-                  onOpenModal={() => setStyleModalOpen(true)}
-                />
-
-                <VisualSummaryPickerCard
-                  label="Efeitos Visuais"
-                  title={
-                    selectedEffectIds.length > 0
-                      ? `${selectedEffectIds.length} efeito(s) selecionado(s)`
-                      : 'Nenhum selecionado'
-                  }
-                  subtitle={
-                    selectedEffectIds.length > 0
-                      ? selectedEffectIds.slice(0, 3).join(', ') +
-                        (selectedEffectIds.length > 3 ? ` +${selectedEffectIds.length - 3}` : '')
-                      : 'Seleção automática dos 45 efeitos'
-                  }
-                  badge={selectedEffectIds.length > 0 ? `${selectedEffectIds.length} FX` : 'AUTO'}
-                  previewEffect={firstSelectedEffect}
-                  skinStyle={activeSkinStyle}
-                  brandPalette={brandPalette}
-                  emptyIcon={<Layers className="w-5 h-5" />}
-                  onOpenModal={() => setEffectsModalOpen(true)}
-                />
+                {/* Métricas rápidas */}
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800/70">
+                  <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80">
+                    <span className="text-[9px] font-bold uppercase text-zinc-500 block">Ritmo</span>
+                    <span className="text-xs font-extrabold text-white">{sceneDurationSec}s / cena</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80">
+                    <span className="text-[9px] font-bold uppercase text-zinc-500 block">Anexos</span>
+                    <span className="text-xs font-extrabold text-white flex items-center gap-1">
+                      <Paperclip className="w-3 h-3 text-emerald-400" />
+                      {planAssets.length} arquivo(s)
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              {/* Métricas rápidas */}
-              <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800/70">
-                <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80">
-                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Ritmo</span>
-                  <span className="text-xs font-extrabold text-white">{sceneDurationSec}s / cena</span>
-                </div>
-                <div className="p-2.5 rounded-xl bg-zinc-950/80 border border-zinc-800/80">
-                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Anexos</span>
-                  <span className="text-xs font-extrabold text-white flex items-center gap-1">
-                    <Paperclip className="w-3 h-3 text-emerald-400" />
-                    {planAssets.length} arquivo(s)
-                  </span>
-                </div>
-              </div>
-
-              {/* Salvar Predefinições (dentro do Resumo do Manifesto) */}
+              {/* Salvar Predefinições (fixo no rodapé do Resumo do Manifesto) */}
               <button
                 type="button"
                 disabled={savingPreset || !selectedBrandId}
                 onClick={handleSaveBrandPreset}
-                className={`w-full py-2.5 px-3.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all ${
+                className={`w-full py-2.5 px-3.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-2 transition-all shrink-0 ${
                   selectedBrandId
                     ? 'bg-zinc-900 hover:bg-zinc-800 border-gold-500/40 text-white'
                     : 'bg-zinc-950 border-zinc-800 text-zinc-500 cursor-not-allowed'
@@ -1931,10 +1967,10 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
             />
           </div>
 
-          {/* COLUNA 3 (Direita · 4 cols · Sticky): Prompt Unificado v5.0 — APENAS botão Copiar Prompt */}
-          <aside className="xl:col-span-4 xl:sticky xl:top-20">
-            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70">
+          {/* COLUNA 3 (Direita · 4 cols · Fixa na tela, apenas o prompt interno scrollável) */}
+          <aside className="xl:col-span-4 xl:sticky xl:top-20 xl:h-[calc(100vh-5.5rem)] xl:flex xl:flex-col">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 xl:flex-1 xl:min-h-0">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
                     PROMPT UNIFICADO v5.0
@@ -1952,13 +1988,13 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                 readOnly
                 value={generatedPrompt}
                 rows={22}
-                className="w-full rounded-xl bg-black/80 border border-zinc-800 p-4 text-[11px] font-mono text-zinc-200 leading-relaxed focus:outline-none resize-none"
+                className="w-full xl:flex-1 xl:min-h-0 rounded-xl bg-black/80 border border-zinc-800 p-4 text-[11px] font-mono text-zinc-200 leading-relaxed focus:outline-none resize-none overflow-y-auto"
               />
 
               <button
                 type="button"
                 onClick={handleCopyPrompt}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all"
+                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all shrink-0"
               >
                 {copied ? <Check className="w-4 h-4 stroke-[3]" /> : <Copy className="w-4 h-4" />}
                 <span>{copied ? 'Prompt v5.0 Copiado!' : 'Copiar Prompt'}</span>
@@ -2007,6 +2043,36 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
           );
           setSelectedEffectIds(uniqueModelEffects);
         }}
+      />
+
+      <ImmersiveStageFullscreenModal
+        target={fullscreenTarget}
+        onClose={() => setFullscreenTarget(null)}
+        title={
+          fullscreenTarget === 'model'
+            ? activeModel?.name || 'Modelo Livre (Runtime)'
+            : fullscreenTarget === 'style'
+              ? activeStyle?.name || 'Tema Automático'
+              : firstSelectedEffect?.name || 'Efeito Visual'
+        }
+        subtitle={
+          fullscreenTarget === 'model'
+            ? `${activeModel?.scenes.length || 0} cenas • ${durationSec}s`
+            : fullscreenTarget === 'style'
+              ? activeStyle?.family || 'Design System v4.0'
+              : `${selectedEffectIds.length} efeito(s) selecionado(s)`
+        }
+        previewEffect={
+          fullscreenTarget === 'model'
+            ? modelPreviewEffect || sampleStyleEffect
+            : fullscreenTarget === 'style'
+              ? sampleStyleEffect
+              : firstSelectedEffect || sampleStyleEffect
+        }
+        skinStyle={activeSkinStyle}
+        brandPalette={brandPalette}
+        aspectRatio={aspectRatio}
+        onChangeAspectRatio={setAspectRatio}
       />
     </div>
   );

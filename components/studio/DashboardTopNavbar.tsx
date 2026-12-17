@@ -10,12 +10,16 @@ import {
   Plus,
   Sparkles,
   Settings2,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from 'lucide-react';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import { loadUiPreferences, saveUiPreferences } from '@/lib/job-queue-db';
 
 interface DashboardTopNavbarProps {
   uid: string;
+  isSidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = [
@@ -33,7 +37,11 @@ const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = 
   { match: '/settings', title: 'Configurações', subtitle: 'Preferências da conta e integrações' },
 ];
 
-export function DashboardTopNavbar({ uid }: DashboardTopNavbarProps) {
+export function DashboardTopNavbar({
+  uid,
+  isSidebarCollapsed = false,
+  onToggleSidebar,
+}: DashboardTopNavbarProps) {
   const pathname = usePathname();
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [activeBrandId, setActiveBrandId] = useState<string | undefined>(undefined);
@@ -94,14 +102,30 @@ export function DashboardTopNavbar({ uid }: DashboardTopNavbarProps) {
 
   return (
     <header className="sticky top-0 z-30 h-16 px-4 sm:px-6 lg:px-8 bg-[#050505]/90 backdrop-blur-xl border-b border-zinc-800/80 flex items-center justify-between gap-4">
-      {/* Left: Current Page Title */}
-      <div className="min-w-0">
-        <h2 className="text-sm sm:text-base font-bold text-zinc-100 tracking-tight truncate">
-          {routeInfo.title}
-        </h2>
-        <p className="hidden sm:block text-[11px] text-zinc-500 truncate">
-          {routeInfo.subtitle}
-        </p>
+      {/* Left: Sidebar Toggle + Current Page Title */}
+      <div className="flex items-center gap-3 min-w-0">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title={isSidebarCollapsed ? 'Expandir sidebar' : 'Recolher sidebar'}
+            className="hidden md:flex items-center justify-center w-9 h-9 rounded-xl bg-[#0a0a0a] border border-zinc-800 text-zinc-400 hover:text-gold-400 hover:border-gold-500/40 transition-colors shrink-0"
+          >
+            {isSidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        )}
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-bold text-zinc-100 tracking-tight truncate">
+            {routeInfo.title}
+          </h2>
+          <p className="hidden sm:block text-[11px] text-zinc-500 truncate">
+            {routeInfo.subtitle}
+          </p>
+        </div>
       </div>
 
       {/* Right: Brand Selector + Criar Button */}
