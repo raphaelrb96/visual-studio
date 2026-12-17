@@ -208,6 +208,7 @@ export default function VideoPlanningPage() {
   const [ttsTone, setTtsTone] = useState('Confiante, direto e natural');
 
   // 5. Trilha e SFX
+  const [includeBgm, setIncludeBgm] = useState(true);
   const [bgmStyle, setBgmStyle] = useState('Leve, moderna e comercial');
   const [sfxLevel, setSfxLevel] = useState('SFX nativo pré-definido de cada efeito (100% sincronizado)');
   const [bgmDucking, setBgmDucking] = useState('-12 dB durante a fala');
@@ -609,7 +610,7 @@ export default function VideoPlanningPage() {
     setOpenAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Monta o Prompt Unificado v5.0
+  // Monta o Prompt Unificado v5.0 com 12 tópicos detalhados
   const generatedPrompt = useMemo(() => {
     const isAutoStyle = selectedStyleId === 'automatico';
     const styleName = isAutoStyle
@@ -617,87 +618,85 @@ export default function VideoPlanningPage() {
       : activeStyle?.name || selectedStyleId;
     const modelLabel = activeModel
       ? `${activeModel.name} (${activeModel.id} · ${activeModel.scenes.length} cenas)`
-      : 'Livre (Modelo Efêmero em Runtime)';
+      : 'Livre (Modelo montado sob medida em tempo de execução)';
     const skillsHeader = SKILL_PILLS.join(' ');
     const estBlocks = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
     const essentialList = activeBrand?.essentialAssets || [];
+    const ideaText =
+      mode === 'auto'
+        ? autoSummary.trim() || '[Descreva aqui a ideia central do vídeo]'
+        : mainMessage.trim() || brandOrTopic.trim() || '[Definir mensagem principal do vídeo]';
 
-    const brandEnrichmentBlock = activeBrand
-      ? `\n## BRAND KIT ATIVO (BRAND LOCK): ${activeBrand.name} (${activeBrand.id})
-- Paleta Oficial: ${(Array.isArray(activeBrand.colors?.brand) ? activeBrand.colors.brand : []).map((c) => `${c.label} (${c.hex})`).join(', ') || primaryColor || activeBrand.accentColor || 'N/A'}
-- Superfícies: ${(Array.isArray(activeBrand.colors?.surfaces) ? activeBrand.colors.surfaces : []).map((c) => `${c.label} (${c.hex})`).join(', ') || secondaryColor || 'N/A'}
-- Tipografia: Display: ${activeBrand.typography?.display || 'Inter'} | Body: ${activeBrand.typography?.body || 'Inter'}
-- Pronúncia TTS: ${activeBrand.ttsPronunciation || activeBrand.name}
-- CTA Padrão: ${activeBrand.communication?.defaultCta || ctaText || 'N/A'}
-- Mídias Essenciais Obrigatórias (${essentialList.length}): ${essentialList.length > 0 ? essentialList.map((e) => e.filename).join(', ') : 'Nenhuma marcada'}`
-      : '';
-
-    const effectsBlock =
-      selectedEffectIds.length > 0
-        ? `\n## EFEITOS VISUAIS SELECIONADOS (${selectedEffectIds.length})\n- Sequência/Pool: ${selectedEffectIds.join(', ')}\n- Regra v5.0: manter fielmente animações, timeline GSAP e SFX nativos pré-definidos de cada efeito; preencher apenas variáveis de texto e slots criativos \`[data-media-slot]\`.`
-        : '\n## EFEITOS VISUAIS\n- Seleção livre a partir dos 45 efeitos reais (`GET /api/studio/effects`), sem repetir o mesmo efeito em sequência.';
-
-    const v5CapabilitiesBlock = `
-## ARQUITETURA UNIFICADA v5.0 (MOTOR ESCALÁVEL)
-- **Modelo de Vídeo**: ${modelLabel}
-- **Tema & Estilo Visual**: ${styleName} (\`${selectedStyleId}\`)
-- **Velocidade da Cena (\`scene_duration_sec\`)**: **${sceneDurationSec}s** → **${estBlocks} cena(s)** para \`${durationSec}s\`
-- **Slots Criativos Polimórficos (\`[data-media-slot]\`)**: ${allowPolymorphicCreativeSlots ? 'ATIVADO (IA pode preencher slots não-textuais com image, gif, video, ai_image, html_gsap ou json_lottie)' : 'Somente fotos/vídeos estáticos'}
-- **Extensão Dinâmica de Efeitos**: ${allowDynamicEffectExtension ? 'ATIVADO (IA pode estender listas/cards/duração com código mantendo o design system)' : 'Duração fixa padrão'}
-- **Rotas Públicas & SFX Nativo**: Não buscar nem inventar SFX — usar SFX pré-definido de cada efeito via rotas públicas do Cloud Storage.`;
-
-    if (mode === 'auto') {
-      return `${skillsHeader}
-
-# PLANEJAMENTO DE VÍDEO v5.0 (MODO AUTOMÁTICO) — ${brandOrTopic.trim() || styleName}
-${brandEnrichmentBlock}
-${v5CapabilitiesBlock}
-${effectsBlock}
-
-## RESUMO DA IDEIA
-${autoSummary.trim() || '[Descreva aqui a ideia central do vídeo]'}
-
-## DIRETRIZES DE EXECUÇÃO v5.0
-- Duração-alvo: ${durationSec}s (${estBlocks} cenas de ~${sceneDurationSec}s), legenda karaoke ancorada na paleta da marca (Brand Lock), narração contínua com timestamps reais e Contact Sheet QA antes do MP4 final.`.trim();
-    }
+    const bgmLine = includeBgm
+      ? `Ativada — ${bgmStyle} (Ducking: ${bgmDucking})`
+      : 'Desativada — Vídeo apenas com narração e efeitos sonoros (SFX), sem trilha musical de fundo';
 
     return `${skillsHeader}
 
-# PLANEJAMENTO DE VÍDEO v5.0 — ${brandOrTopic.trim() || styleName}
-${brandEnrichmentBlock}
-${v5CapabilitiesBlock}
-${effectsBlock}
+# PLANEJAMENTO DE VÍDEO v5.0 (${mode === 'auto' ? 'MODO AUTOMÁTICO' : 'MODO MANUAL'}) — ${brandOrTopic.trim() || styleName}
 
-## 1. BRIEFING
-- Marca / produto / assunto: ${brandOrTopic.trim() || '[definir tema do vídeo]'}
-- Mensagem principal: ${mainMessage.trim() || '[definir pontos principais]'}
-- Público-alvo: ${audience.trim() || 'Público geral interessado no tema'}
-- Região / praça: ${region.trim() || 'Brasil'}
-- Objetivo: ${objective}
-- CTA final: ${ctaText.trim() || 'Definir CTA direto e claro'}
-- Pronúncia TTS: ${pronunciation.trim() || 'Padrão português do Brasil'}
+## 1. OBJETIVO E IDEIA CENTRAL
+- **Assunto / Produto**: ${brandOrTopic.trim() || activeBrand?.name || '[Definir assunto]'}
+- **Ideia Central**: ${ideaText}
+- **Objetivo**: ${objective}
+- **Público-alvo**: ${audience.trim() || 'Público geral interessado no tema'} (${region.trim() || 'Brasil'})
 
-## 2. FORMATO, TEMPO E RITMO
-- Duração-alvo: ${durationSec}s (~${estBlocks} cenas de ${sceneDurationSec}s)
-- Proporção: ${aspectRatio} | Canal: ${platform} | FPS: ${fps}
-- Ritmo dos cortes: ${cutPacing} | Gancho: ${hookStyle}
-- Legendas karaoke sincronizadas: ${syncSubtitles ? 'Sim' : 'Não'} | Cartela final: ${endCard ? 'Sim' : 'Não'}
+## 2. IDENTIDADE DA MARCA (BRAND LOCK)
+- **Marca Ativa**: ${activeBrand ? `${activeBrand.name} (${activeBrand.id})` : 'Nenhuma marca vinculada'}
+- **Paleta Oficial**: ${(Array.isArray(activeBrand?.colors?.brand) ? activeBrand.colors.brand : []).map((c) => `${c.label} (${c.hex})`).join(', ') || primaryColor.trim() || activeBrand?.accentColor || 'Seguir tema escolhido'}
+- **Cor de Apoio / Superfície**: ${secondaryColor.trim() || (Array.isArray(activeBrand?.colors?.surfaces) ? activeBrand.colors.surfaces[0]?.hex : '') || 'Seguir tema escolhido'}
+- **Mídias Essenciais Obrigatórias (${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => e.filename).join(', ') : 'Nenhuma marcada'}
 
-## 3. VISUAL E MOVIMENTO
-- Brand Lock (Cor principal / apoio): ${primaryColor.trim() || 'Paleta oficial da marca'} / ${secondaryColor.trim() || 'Superfície do tema'}
-- Fundo: ${sceneBg} | Tipografia: ${typography} | Movimento: ${motionIntensity}
-- Transições: ${transitions.length > 0 ? transitions.join(', ') : 'Seguir o modelo'}
-- Referências visuais: ${imageType} | Archive.org: ${searchArchiveOrg ? 'Sim' : 'Não'}
-${logoPath.trim() ? `- Logo / identidade: ${logoPath.trim()}` : ''}
+## 3. MODELO VISUAL E TEMA & ESTILO
+- **Modelo de Vídeo**: ${modelLabel}
+- **Tema & Estilo Visual**: ${styleName} (\`${selectedStyleId}\`)
+- **Fundo das Cenas**: ${sceneBg}
+- **Tipografia**: ${typography}
 
-## 4. NARRAÇÃO, TRILHA E ENTREGA
-- Voz TTS: ${ttsVoice} | Velocidade: ${ttsSpeed} | Tom: ${ttsTone}
-- BGM: ${bgmStyle} | SFX: ${sfxLevel} | Ducking: ${bgmDucking}
-- Motor: ${renderEngine} | QA Visual: ${visualQa ? 'Obrigatório' : 'Opcional'}
-${strategy.pillar || strategy.persona || strategy.funnel_stage ? `- Estratégia DOP: Pilar=${strategy.pillar || 'N/A'} | Persona=${strategy.persona || 'N/A'} | Funil=${strategy.funnel_stage || 'N/A'}` : ''}
-${scheduledFor ? `- Agendamento: ${scheduledFor}` : ''}
-${outputFilename ? `- Arquivo Final (Vault): ${outputFilename}` : ''}
-${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim();
+## 4. EFEITOS VISUAIS E DINÂMICA DE CENA
+- **Efeitos Selecionados (${selectedEffectIds.length})**: ${selectedEffectIds.length > 0 ? selectedEffectIds.join(', ') : 'Seleção automática dos 45 efeitos reais sem repetir em sequência'}
+- **Regra de Fidelidade**: Manter animações, timeline GSAP e SFX nativos de cada efeito, preenchendo apenas textos e espaços de mídia.
+- **Adaptação de Duração/Itens**: ${allowDynamicEffectExtension ? 'Ativada (ajustar quantidade de itens/cards conforme o roteiro)' : 'Duração padrão fixa'}
+
+## 5. FORMATO, DURAÇÃO E RITMO DE CORTES
+- **Duração Total**: ${durationSec}s (~${estBlocks} cenas de ${sceneDurationSec}s)
+- **Proporção / Canal**: ${aspectRatio} • ${platform} • ${fps}
+- **Ritmo e Movimento**: ${cutPacing} • Intensidade ${motionIntensity} • Transições: ${transitions.length > 0 ? transitions.join(', ') : 'Seguir modelo'}
+
+## 6. ROTEIRO E ESTRUTURA NARRATIVA
+- **Gancho (0–3s)**: ${hookStyle}
+- **Desenvolvimento**: Apresentar dor/desejo, prova visual e benefícios claros conectados à ideia central.
+- **Chamada para Ação (CTA)**: ${ctaText.trim() || activeBrand?.communication?.defaultCta || 'Definir CTA direto e claro'}
+- **Cartela Final**: ${endCard ? 'Sim (Logo + CTA)' : 'Não'}
+
+## 7. NARRAÇÃO (VOZ, VELOCIDADE E TOM)
+- **Voz TTS**: ${ttsVoice}
+- **Velocidade e Tom**: ${ttsSpeed} • ${ttsTone}
+- **Pronúncia Correta**: ${pronunciation.trim() || activeBrand?.ttsPronunciation || 'Padrão português do Brasil'}
+
+## 8. TRILHA SONORA (BGM) E EFEITOS SONOROS (SFX)
+- **Trilha Sonora (BGM)**: ${bgmLine}
+- **Efeitos Sonoros (SFX)**: ${sfxLevel} (usar exclusivamente os áudios pré-definidos de cada efeito)
+
+## 9. LEGENDAS KARAOKE E TIPOGRAFIA EM TELA
+- **Legendas Sincronizadas**: ${syncSubtitles ? 'Sim — estilo word-focus karaoke ancorado na cor principal da marca' : 'Não'}
+
+## 10. MÍDIAS, REFERÊNCIAS E CRIAÇÃO VISUAL
+- **Liberdade Visual nos Espaços de Mídia**: ${allowPolymorphicCreativeSlots ? 'Ativada (IA pode usar foto, vídeo, GIF, imagem gerada por IA ou animação em código)' : 'Somente fotos e vídeos tradicionais'}
+- **Estilo Visual das Imagens**: ${imageType}
+- **Busca em Bancos Públicos**: ${searchArchiveOrg ? 'Sim (Openverse, Wikimedia e Archive.org antes de gerar com IA)' : 'Não'}
+${logoPath.trim() ? `- **Logo / Identidade**: ${logoPath.trim()}` : ''}
+
+## 11. FLUXO DE EXECUÇÃO ESCALÁVEL (FASES 1, 2 E 3)
+- **Fase 1 (Global)**: Gerar roteiro completo, narração contínua com timestamps reais e dividir em blocos de ~${sceneDurationSec}s.
+- **Fase 2 (Por Cena 1..${estBlocks})**: Preencher variáveis de texto e mídias de cada cena sem repetir efeitos em sequência.
+- **Fase 3 (Finalização)**: Unir cenas, aplicar mixagem de áudio${includeBgm ? ' com trilha sonora' : ' sem trilha sonora'} e gerar arquivo final.
+
+## 12. ENTREGA, REVISÃO VISUAL (QA) E ARQUIVO FINAL
+- **Motor de Renderização**: ${renderEngine}
+- **Revisão Visual (Contact Sheet QA)**: ${visualQa ? 'Obrigatória antes da entrega final' : 'Opcional'}
+${outputFilename ? `- **Nome do Arquivo Final**: ${outputFilename}` : ''}
+${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.trim();
   }, [
     selectedStyleId,
     activeStyle,
@@ -708,6 +707,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
     activeBrand,
     durationSec,
     sceneDurationSec,
+    includeBgm,
     allowPolymorphicCreativeSlots,
     allowDynamicEffectExtension,
     brandOrTopic,
@@ -741,8 +741,6 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
     bgmDucking,
     renderEngine,
     visualQa,
-    strategy,
-    scheduledFor,
     outputFilename,
     extraNotes,
   ]);
@@ -1051,7 +1049,7 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-gold-600/25 transition-all"
             >
               {executingJob ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>{executingJob ? 'Iniciando...' : 'Iniciar Trabalho'}</span>
+              <span>{executingJob ? 'Gerando...' : 'Gerar Plano'}</span>
             </button>
           </div>
         </div>
@@ -1061,8 +1059,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
       <main className="flex-1 max-w-[1640px] w-full mx-auto px-5 sm:px-7 py-6">
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* COLUNA 1 (Esquerda · 3 cols · Fixa na tela, apenas conteúdo interno scrollável) */}
-          <aside className="xl:col-span-3 xl:sticky xl:top-20 xl:h-[calc(100vh-5.5rem)] xl:flex xl:flex-col">
-            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 xl:flex-1 xl:min-h-0">
+          <aside className="xl:col-span-3 xl:sticky xl:top-[76px] xl:h-[calc(100vh-96px)] xl:max-h-[calc(100vh-96px)] xl:overflow-hidden xl:flex xl:flex-col">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
                 <span className="text-[11px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                   <Wand2 className="w-3.5 h-3.5" />
@@ -1286,31 +1284,52 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
             </section>
 
-            {/* Containers do Manifesto v5.0 */}
+            {/* Containers do Planejamento v5.0 */}
             {mode === 'auto' ? (
-              <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-3.5">
-                <label className="text-xs font-extrabold text-white block">
-                  Ideia central do vídeo (marca, oferta, público e mensagem)
+              <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
+                <div className="space-y-2">
+                  <label className="text-xs font-extrabold text-white block">
+                    Ideia central do vídeo (marca, oferta, público e mensagem)
+                  </label>
+                  <textarea
+                    rows={5}
+                    value={autoSummary}
+                    onChange={(e) => setAutoSummary(e.target.value)}
+                    placeholder="Ex: Vídeo de 45 segundos destacando entrega expressa em 30 minutos, estoque local real e atendimento via WhatsApp."
+                    className={INPUT_CLS}
+                  />
+                </div>
+
+                {/* Checkbox de Trilha Sonora próximo da ideia central */}
+                <label className="flex items-center gap-3 p-3 rounded-xl bg-zinc-950/80 border border-zinc-800 hover:border-gold-500/40 cursor-pointer transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={includeBgm}
+                    onChange={(e) => setIncludeBgm(e.target.checked)}
+                    className="w-4 h-4 rounded accent-gold-500 cursor-pointer"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-white block">
+                      Incluir trilha sonora de fundo (BGM)
+                    </span>
+                    <span className="text-[10px] text-zinc-400 block">
+                      Se desmarcado, o vídeo terá apenas narração e efeitos sonoros (SFX).
+                    </span>
+                  </div>
                 </label>
-                <textarea
-                  rows={5}
-                  value={autoSummary}
-                  onChange={(e) => setAutoSummary(e.target.value)}
-                  placeholder="Ex: Vídeo de 45 segundos destacando entrega expressa em 30 minutos, estoque local real e atendimento via WhatsApp."
-                  className={INPUT_CLS}
-                />
+
                 <div className="space-y-2 pt-1">
                   <StudioToggle
                     checked={allowPolymorphicCreativeSlots}
                     onChange={setAllowPolymorphicCreativeSlots}
-                    label="Slots Criativos Polimórficos"
-                    hint="IA pode injetar imagem, GIF, vídeo, AI Image ou HTML+GSAP nos slots."
+                    label="Liberdade visual nos espaços de mídia"
+                    hint="A IA pode preencher os espaços visuais com foto, vídeo, GIF, imagem IA ou animação."
                   />
                   <StudioToggle
                     checked={allowDynamicEffectExtension}
                     onChange={setAllowDynamicEffectExtension}
-                    label="Extensão Dinâmica de Efeitos"
-                    hint="Permite estender listas e cards quando o roteiro pedir mais itens."
+                    label="Adaptar duração e quantidade de itens"
+                    hint="Ajusta automaticamente listas e cards conforme o tamanho do roteiro."
                   />
                 </div>
               </div>
@@ -1610,8 +1629,8 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         <Palette className="w-4 h-4" />
                       </div>
                       <div>
-                        <p className="text-sm font-extrabold text-white">Visual, Slots Polimórficos & Movimento</p>
-                        <p className="text-[11px] text-zinc-400">Brand Lock, transições, referências e liberdade criativa IA</p>
+                        <p className="text-sm font-extrabold text-white">Visual, Mídias & Movimento</p>
+                        <p className="text-[11px] text-zinc-400">Cores da marca, transições, referências e liberdade visual</p>
                       </div>
                     </div>
                     {openAccordions.visual ? (
@@ -1757,14 +1776,14 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
                         <StudioToggle
                           checked={allowPolymorphicCreativeSlots}
                           onChange={setAllowPolymorphicCreativeSlots}
-                          label="Slots Criativos Polimórficos"
-                          hint="Imagem, GIF, vídeo, AI Image ou HTML+GSAP livre no slot."
+                          label="Liberdade visual nos espaços de mídia"
+                          hint="Foto, vídeo, GIF, imagem IA ou animação em código nos espaços."
                         />
                         <StudioToggle
                           checked={allowDynamicEffectExtension}
                           onChange={setAllowDynamicEffectExtension}
-                          label="Extensão Dinâmica de Efeitos"
-                          hint="Permite estender listas/cards via código quando necessário."
+                          label="Adaptar duração e quantidade de itens"
+                          hint="Ajusta automaticamente listas e cards conforme o roteiro."
                         />
                         <StudioToggle
                           checked={searchArchiveOrg}
@@ -1948,28 +1967,30 @@ ${extraNotes.trim() ? `- Observações extras: ${extraNotes.trim()}` : ''}`.trim
               </div>
             )}
 
-            {/* Estratégia DOP, Agendamento, Anexos do Vault & Beats */}
-            <BrandVaultPlanPanel
-              uid={user?.uid}
-              activeBrand={activeBrand}
-              topicTitle={brandOrTopic}
-              strategy={strategy}
-              onStrategyChange={setStrategy}
-              scheduledFor={scheduledFor}
-              onScheduledForChange={setScheduledFor}
-              outputFilename={outputFilename}
-              onOutputFilenameChange={setOutputFilename}
-              manifestAssets={planAssets}
-              onManifestAssetsChange={setPlanAssets}
-              beats={planBeats}
-              onBeatsChange={setPlanBeats}
-              sceneDurationSec={sceneDurationSec}
-            />
+            {/* Agendamento e Mídias da Marca (oculto no modo Automático para manter simplicidade) */}
+            {mode === 'manual' && (
+              <BrandVaultPlanPanel
+                uid={user?.uid}
+                activeBrand={activeBrand}
+                topicTitle={brandOrTopic}
+                strategy={strategy}
+                onStrategyChange={setStrategy}
+                scheduledFor={scheduledFor}
+                onScheduledForChange={setScheduledFor}
+                outputFilename={outputFilename}
+                onOutputFilenameChange={setOutputFilename}
+                manifestAssets={planAssets}
+                onManifestAssetsChange={setPlanAssets}
+                beats={planBeats}
+                onBeatsChange={setPlanBeats}
+                sceneDurationSec={sceneDurationSec}
+              />
+            )}
           </div>
 
           {/* COLUNA 3 (Direita · 4 cols · Fixa na tela, apenas o prompt interno scrollável) */}
-          <aside className="xl:col-span-4 xl:sticky xl:top-20 xl:h-[calc(100vh-5.5rem)] xl:flex xl:flex-col">
-            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 xl:flex-1 xl:min-h-0">
+          <aside className="xl:col-span-4 xl:sticky xl:top-[76px] xl:h-[calc(100vh-96px)] xl:max-h-[calc(100vh-96px)] xl:overflow-hidden xl:flex xl:flex-col">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">

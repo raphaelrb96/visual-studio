@@ -41,6 +41,15 @@ const CREATION_OPTIONS: CreationOption[] = [
     eta: '3–5 min',
   },
   {
+    title: 'Editor de Vídeo Manual',
+    description:
+      'Abra o editor NLE imersivo pós-planejamento com infinitas camadas, variáveis por elemento, biblioteca de mídia da conta, container de IA e logs de trabalho.',
+    href: '/video-editor',
+    icon: Sparkles,
+    badge: 'NLE Pro',
+    eta: 'Avançado',
+  },
+  {
     title: 'Configurar modelo visual',
     description:
       'Combine Temas & Estilos (Design System v4.0) com sequências ordenadas de Efeitos Visuais atômicos 360×640, slots criativos polimórficos e efeitos sonoros sincronizados para montar modelos reutilizáveis e escalar suas produções.',

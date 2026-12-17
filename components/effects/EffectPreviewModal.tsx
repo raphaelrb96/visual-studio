@@ -20,6 +20,14 @@ import {
   Zap,
 } from 'lucide-react';
 import EffectStageFrame, { type EffectStageFrameHandle } from './EffectStageFrame';
+import UnifiedStudioTimeline from '@/components/studio/timeline/UnifiedStudioTimeline';
+import type {
+  StudioLayerKind,
+  StudioTimelineClip,
+  StudioTimelineProject,
+  StudioTimelineTrack,
+} from '@/types/studio-timeline';
+import { getDefaultVariablesForKind } from '@/types/studio-timeline';
 
 export interface SfxCue {
   offsetSec: number;
@@ -593,6 +601,138 @@ export default function EffectPreviewModal({
   const realSyncedCount = resolvedCues.filter((c) => Boolean(c.asset?.url)).length;
   const booting = !stageReady || !audioReady;
 
+  const [selectedUnifiedClipId, setSelectedUnifiedClipId] = useState<string | null>(null);
+  const [customTimelineProject, setCustomTimelineProject] = useState<StudioTimelineProject | null>(null);
+  const [timelineZoom, setTimelineZoom] = useState(110);
+
+  useEffect(() => {
+    const mapLayerKind = (kind: TimelineLayerItem['kind']): StudioLayerKind => {
+      if (kind === 'typography') return 'text';
+      if (kind === 'audio') return 'audio';
+      if (kind === 'backdrop' || kind === 'overlay') return 'media';
+      return 'effect';
+    };
+
+    const tracks: StudioTimelineTrack[] = [];
+    const clips: StudioTimelineClip[] = [];
+
+    layers.forEach((layer, idx) => {
+      const studioKind = mapLayerKind(layer.kind);
+      const trackId = `fx_trk_${layer.id}`;
+      tracks.push({
+        id: trackId,
+        code: `${studioKind === 'text' ? 'T' : studioKind === 'media' ? 'M' : 'FX'}${idx + 1}`,
+        name: layer.label,
+        kind: studioKind,
+        order: idx,
+        visible: true,
+        locked: false,
+        muted: false,
+      });
+
+      const defs = getDefaultVariablesForKind(studioKind, { label: layer.label });
+      clips.push({
+        id: `fx_clip_${layer.id}`,
+        trackId,
+        kind: studioKind,
+        label: layer.label,
+        startSec: Number(layer.startSec.toFixed(3)),
+        durationSec: Math.max(0.25, Number((layer.endSec - layer.startSec).toFixed(3))),
+        detail: layer.detail,
+        effectId: effect.id,
+        variables: {
+          ...defs.variables,
+          detail: layer.detail || '',
+          layerKind: layer.kind,
+        },
+        variableSchema: defs.schema,
+      });
+    });
+
+    resolvedCues.forEach((cue, idx) => {
+      const trackId = `fx_audio_trk_${idx}`;
+      const realAudioName =
+        cue.asset?.filename ||
+        (cue.sfxAssetId ? `${cue.sfxAssetId.split('_').slice(-3).join('_')}` : `${cue.sfxRole}.ogg`);
+      const clipDurSec = Math.max(0.28, Number(cue.maxDurationSec || 0.45));
+      tracks.push({
+        id: trackId,
+        code: `A${idx + 1}`,
+        name: realAudioName,
+        kind: 'audio',
+        order: layers.length + idx,
+        visible: true,
+        locked: false,
+        muted: false,
+      });
+
+      const defs = getDefaultVariablesForKind('audio', {
+        label: cue.label || cue.sfxRole,
+        audioUrl: cue.asset?.url || '',
+        sfxRole: cue.sfxRole,
+        volume: cue.vol ?? 0.38,
+      });
+
+      clips.push({
+        id: `fx_audio_clip_${idx}`,
+        trackId,
+        kind: 'audio',
+        label: `${realAudioName}`,
+        startSec: Number(cue.offsetSec.toFixed(3)),
+        durationSec: clipDurSec,
+        assetId: cue.sfxAssetId || cue.asset?.id,
+        audioUrl: cue.asset?.url,
+        sfxRole: cue.sfxRole,
+        volume: cue.vol ?? 0.38,
+        maxDurationSec: cue.maxDurationSec,
+        variables: defs.variables,
+        variableSchema: defs.schema,
+      });
+    });
+
+    setCustomTimelineProject({
+      id: effect.id,
+      title: effect.name,
+      totalDurationSec: duration,
+      tracks,
+      clips,
+    });
+  }, [effect.id, effect.name, duration, layers, resolvedCues]);
+
+  const handleUpdateUnifiedClip = (updated: StudioTimelineClip) => {
+    setCustomTimelineProject((prev) =>
+      prev
+        ? {
+            ...prev,
+            clips: prev.clips.map((c) => (c.id === updated.id ? updated : c)),
+          }
+        : prev
+    );
+  };
+
+  const handleUpdateUnifiedTiming = (clipId: string, startSec: number, durationSec: number) => {
+    setCustomTimelineProject((prev) =>
+      prev
+        ? {
+            ...prev,
+            clips: prev.clips.map((c) =>
+              c.id === clipId ? { ...c, startSec, durationSec } : c
+            ),
+          }
+        : prev
+    );
+  };
+
+  const handleTestUnifiedAudio = (clip: StudioTimelineClip) => {
+    const cueIdx = resolvedCues.findIndex(
+      (c, i) => `fx_audio_clip_${i}` === clip.id || c.sfxAssetId === clip.assetId
+    );
+    if (cueIdx >= 0) {
+      seekToTime(clip.startSec);
+      triggerCueSound(resolvedCues[cueIdx], cueIdx);
+    }
+  };
+
   const modalContent = (
     <div
       className="fixed inset-0 !m-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
@@ -615,7 +755,7 @@ export default function EffectPreviewModal({
                 </span>
               )}
               {realSyncedCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[9px] font-bold text-emerald-300">
+                <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[9px] font-bold text-gold-300">
                   {realSyncedCount} SFX Global Real
                 </span>
               )}
@@ -630,7 +770,7 @@ export default function EffectPreviewModal({
               title={muted ? 'Ativar áudio' : 'Silenciar áudio'}
               className="p-2 rounded-xl bg-zinc-900 text-zinc-300 hover:text-white border border-zinc-800"
             >
-              {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+              {muted ? <VolumeX className="w-4 h-4 text-zinc-500" /> : <Volume2 className="w-4 h-4 text-gold-400" />}
             </button>
             <button
               type="button"
@@ -669,7 +809,7 @@ export default function EffectPreviewModal({
         <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6 items-start">
           {/* Palco 9:16 Virtual 360x640 */}
           <div className="flex flex-col items-center gap-3">
-            <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#070B14] border border-zinc-800 shadow-2xl relative">
+            <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#050505] border border-zinc-800 shadow-2xl relative">
               <EffectStageFrame
                 ref={stageRef}
                 effectId={effect.id}
@@ -690,205 +830,28 @@ export default function EffectPreviewModal({
             )}
           </div>
 
-          {/* NLE Multi-Layer Timeline + Scrubbing */}
+          {/* Unified NLE Multi-Layer Timeline + Scrubbing + Variables Modal */}
           <div className="space-y-4 min-w-0">
-            <div className="rounded-2xl bg-[#07090F] border border-zinc-800 overflow-hidden select-none">
-              {/* Timeline Top Bar */}
-              <div className="flex items-center justify-between px-4 py-2.5 border-b border-zinc-800 bg-zinc-950/90">
-                <div className="flex items-center gap-2 text-xs font-bold text-zinc-200">
-                  <Layers className="w-3.5 h-3.5 text-gold-400" />
-                  <span>
-                    Timeline NLE ({layers.length} camadas + {resolvedCues.length} SFX) • Clique ou arraste na régua
-                  </span>
-                </div>
-                <span className="text-[11px] font-mono font-bold text-gold-400">
-                  {playTime.toFixed(2)}s · {Math.round(progressPct)}%
-                </span>
-              </div>
-
-              <div className="p-3.5 space-y-2 relative overflow-x-auto">
-                <div className="min-w-[600px] space-y-2">
-                {/* Interactive Time Ruler */}
-                <div className="flex items-center gap-2">
-                  <div className="w-36 sm:w-44 shrink-0 text-[10px] font-mono uppercase text-zinc-500 pl-1">
-                    Camadas (360×640)
-                  </div>
-                  <div
-                    ref={trackLaneRef}
-                    onMouseDown={(e) => {
-                      setIsPlaying(false);
-                      setIsScrubbing(true);
-                      handleScrubFromPointer(e.clientX);
-                    }}
-                    title="Clique ou arraste para mover a animação frame a frame"
-                    className="flex-1 relative h-6 border-b border-zinc-800/90 cursor-ew-resize hover:bg-zinc-900/50 rounded-t"
-                  >
-                    {rulerTicks.map((sec) => {
-                      const left = Math.min(100, (sec / duration) * 100);
-                      return (
-                        <div
-                          key={sec}
-                          style={{ left: `${left}%` }}
-                          className="absolute top-0.5 -translate-x-1/2 flex flex-col items-center pointer-events-none"
-                        >
-                          <span className="text-[9px] font-mono text-zinc-400">{sec}s</span>
-                          <div className="w-px h-1.5 bg-zinc-600 mt-0.5" />
-                        </div>
-                      );
-                    })}
-                    {/* Ruler Playhead Cap */}
-                    <div
-                      style={{ left: `${progressPct}%` }}
-                      className="absolute top-0 bottom-0 -translate-x-1/2 flex flex-col items-center pointer-events-none z-30"
-                    >
-                      <div className="w-2.5 h-2.5 rounded-full bg-gold-400 shadow-[0_0_8px_#FBBF24]" />
-                      <div className="w-0.5 flex-1 bg-gold-400" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Visual + Camera Layer Rows */}
-                <div className="relative space-y-1.5">
-                  {layers.map((layer) => {
-                    const st = LAYER_STYLES[layer.kind] || LAYER_STYLES.subject;
-                    const leftPct = Math.max(0, Math.min(96, (layer.startSec / duration) * 100));
-                    const widthPct = Math.max(
-                      6,
-                      Math.min(100 - leftPct, ((layer.endSec - layer.startSec) / duration) * 100)
-                    );
-                    const isActive = playTime >= layer.startSec && playTime <= layer.endSec;
-
-                    return (
-                      <div key={layer.id} className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedTimelineItem({
-                              kind: 'layer',
-                              trackCode: layer.kind.toUpperCase(),
-                              title: layer.label,
-                              fullName: layer.label,
-                              timeLabel: `${layer.startSec.toFixed(3)}s → ${layer.endSec.toFixed(3)}s (${Math.round(layer.startSec * 1000)}ms → ${Math.round(layer.endSec * 1000)}ms)`,
-                              extra: layer.detail || undefined,
-                            })
-                          }
-                          className="w-36 sm:w-44 shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900/90 hover:border-gold-400/60 border border-zinc-800/80 text-left transition-colors"
-                        >
-                          {st.icon}
-                          <span className="text-[10px] font-semibold text-zinc-200 truncate" title={layer.label}>
-                            {layer.label}
-                          </span>
-                        </button>
-                        <div
-                          onMouseDown={(e) => {
-                            setIsPlaying(false);
-                            setIsScrubbing(true);
-                            handleScrubFromPointer(e.clientX);
-                          }}
-                          className="flex-1 relative h-7 rounded-lg bg-zinc-950 border border-zinc-800/80 overflow-hidden cursor-ew-resize"
-                        >
-                          {rulerTicks.map((sec) => (
-                            <div
-                              key={sec}
-                              style={{ left: `${Math.min(100, (sec / duration) * 100)}%` }}
-                              className="absolute inset-y-0 w-px bg-zinc-800/40 pointer-events-none"
-                            />
-                          ))}
-                          <div
-                            style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
-                            className={`absolute top-1 bottom-1 rounded-md border px-2 flex items-center justify-between gap-1 transition-colors duration-100 pointer-events-none ${
-                              isActive ? st.activeBar : st.bar
-                            }`}
-                          >
-                            <span className="text-[9px] font-mono font-bold truncate">
-                              {layer.detail || `${layer.startSec}s–${layer.endSec}s`}
-                            </span>
-                            <span className="text-[8px] font-mono opacity-75 shrink-0 hidden sm:inline">
-                              {layer.startSec.toFixed(2)}s→{layer.endSec.toFixed(1)}s
-                            </span>
-                          </div>
-                          <div
-                            style={{ left: `${progressPct}%` }}
-                            className="absolute inset-y-0 w-0.5 bg-gold-400/95 pointer-events-none z-20"
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Multi-Track Audio Rows (1 camada por cue SFX com nome real do arquivo + milissegundo exato) */}
-                  <div className="pt-1.5 border-t border-zinc-800/70 space-y-1.5">
-                    {resolvedCues.map((cue, idx) => {
-                      const rawLeft = Math.max(0, Math.min(96, (cue.offsetSec / duration) * 100));
-                      const clipDurSec = Math.max(0.28, Number(cue.maxDurationSec || 0.45));
-                      const widthPct = Math.max(12, Math.min(100 - rawLeft, (clipDurSec / duration) * 100));
-                      const exactMs = Math.round(cue.offsetSec * 1000);
-                      const realAudioName =
-                        cue.asset?.filename ||
-                        (cue.sfxAssetId ? `${cue.sfxAssetId.split('_').slice(-3).join('_')}` : `${cue.sfxRole}.ogg`);
-                      const isTriggered =
-                        lastTriggeredCueIdx === idx ||
-                        (playTime >= cue.offsetSec && playTime <= cue.offsetSec + Math.min(0.4, clipDurSec));
-
-                      return (
-                        <div key={idx} className="flex items-center gap-2">
-                          <div className="w-36 sm:w-44 shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-emerald-950/40 border border-emerald-500/30">
-                            <span className="px-1 py-0.5 rounded bg-emerald-500/20 text-[8px] font-mono font-black text-emerald-300 shrink-0">
-                              A{idx + 1}
-                            </span>
-                            <span
-                              className="text-[10px] font-mono font-bold text-emerald-100 truncate"
-                              title={`${realAudioName} @ ${exactMs}ms (${cue.label || cue.sfxRole})`}
-                            >
-                              {realAudioName}
-                            </span>
-                          </div>
-                          <div className="flex-1 relative h-8 rounded-lg bg-zinc-950 border border-emerald-500/20 overflow-hidden">
-                            {rulerTicks.map((sec) => (
-                              <div
-                                key={sec}
-                                style={{ left: `${Math.min(100, (sec / duration) * 100)}%` }}
-                                className="absolute inset-y-0 w-px bg-zinc-800/40 pointer-events-none"
-                              />
-                            ))}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                seekToTime(cue.offsetSec);
-                                triggerCueSound(cue, idx);
-                                setSelectedTimelineItem({
-                                  kind: 'audio',
-                                  trackCode: `A${idx + 1}`,
-                                  title: cue.label || cue.sfxRole,
-                                  fullName: realAudioName,
-                                  assetId: cue.sfxAssetId || cue.asset?.id,
-                                  timeLabel: `${cue.offsetSec.toFixed(3)}s (${exactMs}ms)`,
-                                  extra: `Role: ${cue.sfxRole} • Vol: ${cue.vol ?? 0.38}${cue.maxDurationSec ? ` • MaxDur: ${cue.maxDurationSec}s` : ''}`,
-                                });
-                              }}
-                              title={`${realAudioName} • Disparo exato: ${cue.offsetSec.toFixed(3)}s (${exactMs}ms) • ${cue.label || cue.sfxRole}`}
-                              style={{ left: `${rawLeft}%`, width: `${widthPct}%` }}
-                              className={`absolute top-1 bottom-1 px-2 rounded-md border text-[9px] font-mono font-bold transition-all flex items-center justify-between gap-1 overflow-hidden ${
-                                isTriggered
-                                  ? 'bg-emerald-500 text-black border-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.6)] z-20'
-                                  : 'bg-emerald-500/20 text-emerald-100 border-emerald-500/45 hover:bg-emerald-500/35 z-10'
-                              }`}
-                            >
-                              <span className="truncate">🔊 {realAudioName}</span>
-                              <span className="opacity-90 shrink-0 font-black">{exactMs}ms</span>
-                            </button>
-                            <div
-                              style={{ left: `${progressPct}%` }}
-                              className="absolute inset-y-0 w-0.5 bg-gold-400 pointer-events-none z-30"
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-                </div>
-              </div>
+            <div className="rounded-2xl bg-[#050505] border border-zinc-800 overflow-hidden h-[340px]">
+              {customTimelineProject && (
+                <UnifiedStudioTimeline
+                  project={customTimelineProject}
+                  currentTimeSec={playTime}
+                  isPlaying={isPlaying}
+                  selectedClipId={selectedUnifiedClipId}
+                  zoomPxPerSec={timelineZoom}
+                  onSeek={(t) => {
+                    setIsPlaying(false);
+                    seekToTime(t);
+                  }}
+                  onTogglePlay={handleTogglePlay}
+                  onSelectClip={setSelectedUnifiedClipId}
+                  onUpdateClip={handleUpdateUnifiedClip}
+                  onUpdateClipTiming={handleUpdateUnifiedTiming}
+                  onChangeZoom={setTimelineZoom}
+                  onTestAudioClip={handleTestUnifiedAudio}
+                />
+              )}
             </div>
 
             {/* Detalhes do Elemento Selecionado na Timeline (Copiar Nome / ID Completo) */}
@@ -992,7 +955,7 @@ export default function EffectPreviewModal({
                 <span className="text-xs font-bold text-white mt-0.5 block truncate">
                   {effect.audio?.bgmCategory || 'corporate-uplifting'}
                 </span>
-                <span className="text-[10px] font-mono text-emerald-400">
+                <span className="text-[10px] font-mono text-gold-400">
                   {resolvedCues.length} cues SFX
                 </span>
               </div>
