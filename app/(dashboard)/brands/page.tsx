@@ -13,12 +13,17 @@ import {
   Plus,
   Trash2,
   X,
+  Image as ImageIcon,
+  Save,
+  Check,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import {
   createUserBrand,
   deleteUserBrand,
+  resolveBrandLogoUrl,
   subscribeUserBrands,
+  updateUserBrand,
   UserBrandKit,
 } from '@/lib/brands-db';
 
@@ -29,11 +34,15 @@ export default function BrandsPage() {
   const [isCreating, setIsCreating] = useState(false);
 
   const [newName, setNewName] = useState('');
+  const [newLogoUrl, setNewLogoUrl] = useState('');
   const [newSegment, setNewSegment] = useState('');
   const [newTagline, setNewTagline] = useState('');
   const [newAccentColor, setNewAccentColor] = useState('#1C75BC');
   const [newWebsite, setNewWebsite] = useState('');
   const [newVoice, setNewVoice] = useState('pt-BR-AntonioNeural');
+  const [editingLogoUrl, setEditingLogoUrl] = useState('');
+  const [savingLogo, setSavingLogo] = useState(false);
+  const [savedLogoOk, setSavedLogoOk] = useState(false);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -48,6 +57,24 @@ export default function BrandsPage() {
 
   const brand = brands.find((b) => b.id === selectedId) || brands[0] || null;
 
+  useEffect(() => {
+    setEditingLogoUrl(resolveBrandLogoUrl(brand) || '');
+  }, [brand?.id, brand?.logoUrl]);
+
+  const handleSaveLogo = async () => {
+    if (!user?.uid || !brand) return;
+    setSavingLogo(true);
+    try {
+      await updateUserBrand(user.uid, brand.id, {
+        logoUrl: editingLogoUrl.trim() || undefined,
+      });
+      setSavedLogoOk(true);
+      setTimeout(() => setSavedLogoOk(false), 2000);
+    } finally {
+      setSavingLogo(false);
+    }
+  };
+
   const handleCreateBrand = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.uid || !newName.trim()) return;
@@ -59,6 +86,7 @@ export default function BrandsPage() {
 
     const id = await createUserBrand(user.uid, {
       name: newName.trim(),
+      logoUrl: newLogoUrl.trim() || undefined,
       dirPath: `brands/${slug}`,
       accentColor: newAccentColor,
       tagline: newTagline.trim() || 'Brand Kit configurado no VideoTurbo.',
@@ -107,6 +135,7 @@ export default function BrandsPage() {
 
     setSelectedId(id);
     setNewName('');
+    setNewLogoUrl('');
     setNewSegment('');
     setNewTagline('');
     setNewWebsite('');
@@ -197,7 +226,14 @@ export default function BrandsPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <input
+              type="text"
+              placeholder="URL da Logomarca Oficial (.png / .svg / .webp)"
+              value={newLogoUrl}
+              onChange={(e) => setNewLogoUrl(e.target.value)}
+              className="px-3.5 py-2.5 rounded-xl bg-zinc-900 border border-zinc-800 text-sm text-white focus:outline-none focus:border-gold-500"
+            />
             <input
               type="text"
               placeholder="Tagline / Proposta de Valor"
@@ -270,12 +306,25 @@ export default function BrandsPage() {
               <div className="lg:col-span-2 space-y-6">
                 <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
                   <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <span className="text-xs font-bold uppercase tracking-wider text-gold-400">
-                        {brand.segment}
-                      </span>
-                      <h2 className="text-2xl font-black text-white mt-1">{brand.name}</h2>
-                      <p className="text-sm text-zinc-300 mt-2">{brand.tagline}</p>
+                    <div className="flex items-start gap-4 min-w-0">
+                      <div className="w-16 h-16 rounded-2xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden p-2 shrink-0">
+                        {resolveBrandLogoUrl(brand) ? (
+                          <img
+                            src={resolveBrandLogoUrl(brand)!}
+                            alt={brand.name}
+                            className="w-full h-full object-contain"
+                          />
+                        ) : (
+                          <Building2 className="w-7 h-7 text-zinc-600" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <span className="text-xs font-bold uppercase tracking-wider text-gold-400">
+                          {brand.segment}
+                        </span>
+                        <h2 className="text-2xl font-black text-white mt-1">{brand.name}</h2>
+                        <p className="text-sm text-zinc-300 mt-2">{brand.tagline}</p>
+                      </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="px-3 py-1 rounded-full bg-zinc-800 text-xs font-mono text-zinc-300">
@@ -314,6 +363,53 @@ export default function BrandsPage() {
                         {brand.favoriteAudioIds?.length || 0} áudio(s)/SFX favorito(s)
                       </span>
                     </div>
+                  </div>
+
+                  {/* Editor Rápido da Logomarca Oficial (exibida no cabeçalho global) */}
+                  <div className="pt-3 border-t border-zinc-800/80 space-y-2">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-zinc-300" />
+                      Logomarca Oficial da Marca (exibida no seletor global do cabeçalho)
+                    </label>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        value={editingLogoUrl}
+                        onChange={(e) => setEditingLogoUrl(e.target.value)}
+                        placeholder="https://... ou URL do Storage da sua logo oficial (.png / .svg)"
+                        className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveLogo}
+                        disabled={savingLogo}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold disabled:opacity-50"
+                      >
+                        {savedLogoOk ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+                        <span>{savedLogoOk ? 'Logo Salva!' : savingLogo ? 'Salvando...' : 'Salvar Logo'}</span>
+                      </button>
+                    </div>
+                    {((brand.essentialAssets || []).concat(brand.favoriteAssets || [])).filter(
+                      (a) => a.fileType === 'image' && Boolean(a.url)
+                    ).length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[10px] text-zinc-500">Usar imagem do cofre:</span>
+                        {((brand.essentialAssets || []).concat(brand.favoriteAssets || []))
+                          .filter((a) => a.fileType === 'image' && Boolean(a.url))
+                          .slice(0, 6)
+                          .map((img) => (
+                            <button
+                              key={img.id}
+                              type="button"
+                              onClick={() => setEditingLogoUrl(img.url || '')}
+                              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[10px] text-zinc-300"
+                            >
+                              <img src={img.url} alt={img.filename} className="w-4 h-4 object-contain rounded" />
+                              <span className="truncate max-w-[100px]">{img.filename}</span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
                   </div>
                 </div>
 

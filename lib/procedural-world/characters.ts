@@ -1,21 +1,26 @@
 /**
- * Visual Studio v6.1 — Etapa 4: Engine Multi-Modal de Personagens & Rigging Hierárquico
+ * Visual Studio v7.0 — Etapa 12: Engine Multi-Modal de Personagens & Rigging Profissional
  *
- * Suporta todas as modalidades no mesmo contrato:
- * - '2d-vector-rig': Cut-out SVG hierárquico de 14 juntas (quadril -> tronco -> cabeça/braços/antebraços/pernas/canelas)
- * - '3d-procedural-rig': Rig 3D articulado em Three.js com iluminação de 3 pontos
- * - '3d-avatar-gltf': Avatar 3D externo (.glb/.gltf, ex.: Ready Player Me / Mixamo)
- * - 'ultrarealistic-photo-rig': Personagem/retrato real ou IA ultra-realista (cutout 2.5D com respiração e gesto de fala)
+ * REGRA v7.0 DE HERANÇA DE MARCA:
+ * - Personagens PRESERVAM SUAS CORES PRÓPRIAS (NÃO recebem tint da paleta global da marca).
+ * - Recebem apenas o acabamento/shader do Tema & Estilo Visual (27 Estilos: PBR, Toon/Anime, Clay, Wireframe, Retrô).
+ *
+ * Modalidades suportadas no mesmo contrato:
+ * - '3d-avatar-gltf': Personagens 3D reais rigados (.glb/.gltf CC0/MIT com AnimationMixer + Morph Targets)
+ * - '3d-vrm-avatar': Avatares 3D .VRM com @pixiv/three-vrm (Spring Bones + ExpressionManager lip-sync/blink)
+ * - '3d-procedural-rig': Rig 3D PBR articulado de 14 juntas em Three.js com sombras e texturas procedurais
+ * - '2d-vector-rig': Ilustração vetorial editorial 2D cut-out de 14 juntas com gradientes, sombras e IK 2-ossos
+ * - 'ultrarealistic-photo-rig': Retrato/cutout ultra-realista 2.5D com respiração e gesto de fala
  * - 'ultrarealistic-video-avatar': Avatar em vídeo real/IA sincronizado com a timeline
- *
- * Inclui FK + solver analítico IK de 2 ossos (solveTwoBoneIK), piscar automático e lip-sync.
  */
 import * as THREE from 'three';
+import { createStudioPhysicalMaterial } from './pbr-engine';
 
 export type CharacterRenderMode =
   | '2d-vector-rig'
   | '3d-procedural-rig'
   | '3d-avatar-gltf'
+  | '3d-vrm-avatar'
   | 'ultrarealistic-photo-rig'
   | 'ultrarealistic-video-avatar';
 
@@ -86,8 +91,12 @@ export interface CharacterBlueprint {
   mediaUrl?: string;
   /** URL de vídeo para 'ultrarealistic-video-avatar' */
   videoUrl?: string;
-  /** URL de avatar 3D (.glb/.gltf) para '3d-avatar-gltf' */
+  /** URL de avatar 3D (.glb/.gltf/.vrm) para '3d-avatar-gltf' ou '3d-vrm-avatar' */
   model3dUrl?: string;
+  /** HDRI 360° da Poly Haven (CC0) para iluminação realista do personagem 3D */
+  hdriUrl?: string;
+  /** Crédito/licença do modelo 3D CC0/MIT */
+  sourceCredit?: string;
   /** Prompt de IA para gerar avatar ultra-realista sob demanda */
   aiPrompt?: string;
 }
@@ -114,184 +123,371 @@ export interface RigPoseAngles {
   rightLegDeg: number;
 }
 
+const STUDIO_HDRI_DEFAULT = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/poly_haven_studio_1k.hdr';
+const ART_STUDIO_HDRI = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/art_studio_1k.hdr';
+const NEON_STUDIO_HDRI = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/neon_photostudio_1k.hdr';
+const ALPS_HDRI = 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/alps_field_1k.hdr';
+
+export const VERIFIED_GLB_CHARACTER_PRESETS: Array<{
+  label: string;
+  url: string;
+  credit: string;
+  clips: string;
+}> = [
+  {
+    label: 'RobotExpressive (CC0 · 14 Animações)',
+    url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',
+    credit: 'Quaternius / Three.js (CC0 1.0)',
+    clips: 'Idle, Walking, Running, Dance, Wave, Jump, Yes, No, ThumbsUp, Sitting, Punch',
+  },
+  {
+    label: 'Xbot Futurista (Mixamo · Rigged)',
+    url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb',
+    credit: 'Mixamo / Three.js Examples',
+    clips: 'idle, walk, run, sneak_pose, agree, headShake',
+  },
+  {
+    label: 'Soldier Tático (Mixamo · Rigged)',
+    url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb',
+    credit: 'Mixamo / Three.js Examples',
+    clips: 'Idle, Walk, Run',
+  },
+  {
+    label: 'Michelle Apresentadora (Mixamo · Rigged)',
+    url: 'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb',
+    credit: 'Mixamo / Three.js Examples',
+    clips: 'Samba Dancing / Expressive Rig',
+  },
+  {
+    label: 'Raposa Mascote (Khronos · Rigged)',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb',
+    credit: 'Khronos glTF Sample Assets (CC-BY)',
+    clips: 'Survey, Walk, Run',
+  },
+  {
+    label: 'Explorador CesiumMan (Khronos · Rigged)',
+    url: 'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb',
+    credit: 'Khronos / Cesium (CC-BY)',
+    clips: 'Walk Cycle',
+  },
+];
+
 export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   {
+    id: 'char-robot-ai',
+    name: 'Robô Expressivo 3D (Rigged .GLB)',
+    category: '3D Real Rigado (GLB/CC0)',
+    description:
+      'Personagem 3D completo com esqueleto real, 14 animações nativas (Wave, Walk, Run, Dance, Jump, ThumbsUp, Sitting) e morph targets faciais.',
+    tags: ['robo', 'ia', 'glb', '3d-real', 'cc0', 'rigged'],
+    archetype: 'robot-ai-assistant',
+    renderMode: '3d-avatar-gltf',
+    realismTier: 'stylized-3d',
+    motionBehavior: 'animated',
+    defaultAction: 'wave-hand',
+    primaryColor: '#E59A3C',
+    accentColor: '#3A4556',
+    skinColor: '#D6D9DF',
+    hairColor: '#27272A',
+    accessory: 'none',
+    expression: 'excited',
+    model3dUrl:
+      'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',
+    hdriUrl: STUDIO_HDRI_DEFAULT,
+    sourceCredit: 'Quaternius / Three.js (CC0 1.0)',
+  },
+  {
+    id: 'char-xbot-cyber',
+    name: 'Apresentador Cyber Xbot 3D (.GLB)',
+    category: '3D Real Rigado (GLB/CC0)',
+    description:
+      'Humanoide biomecânico articulado com esqueletização Mixamo completa (idle, walk, run, gestos de concordância) e acabamento PBR metálico.',
+    tags: ['xbot', 'futurista', 'cyber', 'glb', '3d-real'],
+    archetype: 'cyber-hacker',
+    renderMode: '3d-avatar-gltf',
+    realismTier: 'stylized-3d',
+    motionBehavior: 'animated',
+    defaultAction: 'walk-cycle',
+    primaryColor: '#2B3A4A',
+    accentColor: '#38BDF8',
+    skinColor: '#CBD5E1',
+    hairColor: '#0F172A',
+    accessory: 'none',
+    expression: 'focused',
+    model3dUrl:
+      'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Xbot.glb',
+    hdriUrl: NEON_STUDIO_HDRI,
+    sourceCredit: 'Mixamo / Three.js Examples',
+  },
+  {
+    id: 'char-soldier-doc',
+    name: 'Agente Tático Documentário 3D (.GLB)',
+    category: '3D Real Rigado (GLB/CC0)',
+    description:
+      'Personagem humanoide realista com texturas PBR militares e ciclos de patrulha (Idle, Walk, Run) para documentários, ação e curtas.',
+    tags: ['documentario', 'acao', 'realista', 'glb', '3d-real'],
+    archetype: 'detective-noir',
+    renderMode: '3d-avatar-gltf',
+    realismTier: 'ultrarealistic',
+    motionBehavior: 'animated',
+    defaultAction: 'walk-cycle',
+    primaryColor: '#4A5546',
+    accentColor: '#8B7D6B',
+    skinColor: '#D6A88A',
+    hairColor: '#29221E',
+    accessory: 'none',
+    expression: 'serious',
+    model3dUrl:
+      'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Soldier.glb',
+    hdriUrl: ART_STUDIO_HDRI,
+    sourceCredit: 'Mixamo / Three.js Examples',
+  },
+  {
+    id: 'char-michelle-host',
+    name: 'Apresentadora 3D Estilizada (.GLB)',
+    category: '3D Real Rigado (GLB/CC0)',
+    description:
+      'Personagem humana estilizada 3D com malha suave, esqueleto completo e iluminação cinematográfica HDRI 360°.',
+    tags: ['apresentadora', 'personagem', '3d-real', 'glb', 'historia'],
+    archetype: 'narrator-pro',
+    renderMode: '3d-avatar-gltf',
+    realismTier: 'stylized-3d',
+    motionBehavior: 'animated',
+    defaultAction: 'jump-celebrate',
+    primaryColor: '#7C4D62',
+    accentColor: '#E5D3B3',
+    skinColor: '#D9A78B',
+    hairColor: '#2A1D19',
+    accessory: 'none',
+    expression: 'happy',
+    model3dUrl:
+      'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/Michelle.glb',
+    hdriUrl: STUDIO_HDRI_DEFAULT,
+    sourceCredit: 'Mixamo / Three.js Examples',
+  },
+  {
+    id: 'char-fox-mascot',
+    name: 'Raposa Mascote Animada 3D (.GLB)',
+    category: '3D Real Rigado (GLB/CC0)',
+    description:
+      'Mascote animal 3D low-poly estilizado com 3 animações orgânicas (Survey, Walk, Run) perfeito para fábulas, histórias infantis e desenhos.',
+    tags: ['mascote', 'raposa', 'desenho', 'historia', 'glb', '3d-real'],
+    archetype: 'minimal-mascot',
+    renderMode: '3d-avatar-gltf',
+    realismTier: 'cartoon',
+    motionBehavior: 'animated',
+    defaultAction: 'walk-cycle',
+    primaryColor: '#D96B27',
+    accentColor: '#F5EFE6',
+    skinColor: '#E58A49',
+    hairColor: '#9C4212',
+    accessory: 'none',
+    expression: 'happy',
+    model3dUrl:
+      'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/Fox/glTF-Binary/Fox.glb',
+    hdriUrl: ALPS_HDRI,
+    sourceCredit: 'Khronos glTF Sample Assets (CC-BY)',
+  },
+  {
+    id: 'char-astronaut-3d',
+    name: 'Explorador Espacial 3D (.GLB)',
+    category: '3D Real Rigado (GLB/CC0)',
+    description:
+      'Explorador 3D rigado em traje técnico com caminhada cíclica pronta para ficção científica, documentários espaciais e cenas educativas.',
+    tags: ['astronauta', 'espaco', '3d-real', 'glb', 'ficcao'],
+    archetype: 'astronaut-explorer',
+    renderMode: '3d-avatar-gltf',
+    realismTier: 'stylized-3d',
+    motionBehavior: 'animated',
+    defaultAction: 'walk-cycle',
+    primaryColor: '#E2E6EC',
+    accentColor: '#B85A34',
+    skinColor: '#252B36',
+    hairColor: '#1E242E',
+    accessory: 'none',
+    expression: 'focused',
+    model3dUrl:
+      'https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CesiumMan/glTF-Binary/CesiumMan.glb',
+    hdriUrl: ART_STUDIO_HDRI,
+    sourceCredit: 'Khronos / Cesium (CC-BY)',
+  },
+  {
     id: 'char-narrator-pro',
-    name: 'Narrador Editorial',
-    category: 'Apresentação & Negócios',
-    description: 'Apresentador moderno de blazer com gestos naturais de explicação e lip-sync.',
-    tags: ['narrador', 'apresentador', 'explicador', '2d'],
+    name: 'Narrador Editorial (2D Vetorial)',
+    category: 'Ilustração Editorial 2D',
+    description:
+      'Apresentador ilustrado em vetor editorial com blazer alfaiatado, microfone de estúdio, sombreamento suave e lip-sync sincronizado.',
+    tags: ['narrador', 'apresentador', 'explicador', '2d', 'editorial'],
     archetype: 'narrator-pro',
     renderMode: '2d-vector-rig',
     realismTier: 'flat-2d',
     motionBehavior: 'animated',
     defaultAction: 'talk-gesture',
-    primaryColor: '#3F3F46',
-    accentColor: '#E4E4E7',
-    skinColor: '#D4D4D8',
-    hairColor: '#18181B',
+    primaryColor: '#2E3A4D',
+    accentColor: '#B84A39',
+    skinColor: '#ECC09E',
+    hairColor: '#261C18',
     accessory: 'microphone',
     expression: 'happy',
   },
   {
-    id: 'char-robot-ai',
-    name: 'Robô Assistente IA',
-    category: 'Tecnologia & Ficção',
-    description: 'Robô expressivo com visor LED animado, antena e articulações mecânicas em 2D/3D.',
-    tags: ['robo', 'ia', 'futurista', '3d', 'desenho'],
-    archetype: 'robot-ai-assistant',
-    renderMode: '3d-procedural-rig',
-    realismTier: 'stylized-3d',
-    motionBehavior: 'animated',
-    defaultAction: 'wave-hand',
-    primaryColor: '#52525B',
-    accentColor: '#FAFAFA',
-    skinColor: '#E4E4E7',
-    hairColor: '#27272A',
-    accessory: 'none',
-    expression: 'excited',
-  },
-  {
     id: 'char-cartoon-creator',
     name: 'Criador Cartoon 2D',
-    category: 'Desenho & Histórias',
-    description: 'Personagem animado expressivo de desenho para histórias, tutoriais e redes sociais.',
-    tags: ['cartoon', 'desenho', 'historia', 'criador'],
+    category: 'Ilustração Editorial 2D',
+    description:
+      'Personagem expressivo estilo cartoon editorial com moletom terracota, headphones de estúdio e rig completo de 14 juntas.',
+    tags: ['cartoon', 'desenho', 'historia', 'criador', '2d'],
     archetype: 'cartoon-creator',
     renderMode: '2d-vector-rig',
     realismTier: 'cartoon',
     motionBehavior: 'animated',
     defaultAction: 'walk-cycle',
-    primaryColor: '#52525B',
-    accentColor: '#F4F4F5',
-    skinColor: '#E4E4E7',
-    hairColor: '#18181B',
+    primaryColor: '#C2593F',
+    accentColor: '#F2E7D8',
+    skinColor: '#E8B896',
+    hairColor: '#2A1E17',
     accessory: 'headphones',
     expression: 'happy',
   },
   {
     id: 'char-detective-noir',
-    name: 'Detetive Noir',
-    category: 'Documentário & Cinema',
-    description: 'Investigador clássico de chapéu fedora e sobretudo para documentários e true crime.',
+    name: 'Detetive Noir (Documentário)',
+    category: 'Ilustração Editorial 2D',
+    description:
+      'Investigador clássico de fedora e sobretudo caqui-grafite com sombras dramáticas para documentários, mistério e true crime.',
     tags: ['noir', 'documentario', 'true-crime', 'detetive', 'curta'],
     archetype: 'detective-noir',
     renderMode: '2d-vector-rig',
     realismTier: 'flat-2d',
     motionBehavior: 'animated',
     defaultAction: 'think-chin',
-    primaryColor: '#27272A',
-    accentColor: '#D4D4D8',
-    skinColor: '#D4D4D8',
-    hairColor: '#09090B',
+    primaryColor: '#3B3F46',
+    accentColor: '#A98A63',
+    skinColor: '#DFB699',
+    hairColor: '#191716',
     accessory: 'hat',
     expression: 'serious',
   },
   {
-    id: 'char-astronaut-3d',
-    name: 'Astronauta Explorador 3D',
-    category: 'Tecnologia & Ficção',
-    description: 'Explorador espacial 3D com capacete reflexivo e mochila para ficção científica e educação.',
-    tags: ['astronauta', 'espaco', '3d', 'ficcao'],
-    archetype: 'astronaut-explorer',
-    renderMode: '3d-procedural-rig',
-    realismTier: 'stylized-3d',
-    motionBehavior: 'animated',
-    defaultAction: 'jump-celebrate',
-    primaryColor: '#E4E4E7',
-    accentColor: '#71717A',
-    skinColor: '#18181B',
-    hairColor: '#27272A',
-    accessory: 'none',
-    expression: 'focused',
-  },
-  {
     id: 'char-teacher-mentor',
-    name: 'Mentor & Professor',
-    category: 'Apresentação & Negócios',
-    description: 'Personagem didático com óculos preparado para apontar tópicos com IK de 2 ossos.',
-    tags: ['professor', 'mentor', 'aula', 'tutorial'],
+    name: 'Mentor & Professor 2D',
+    category: 'Ilustração Editorial 2D',
+    description:
+      'Personagem didático de blazer verde-musgo e óculos tartaruga com solver analítico IK de 2 ossos para apontar quadros e gráficos.',
+    tags: ['professor', 'mentor', 'aula', 'tutorial', '2d'],
     archetype: 'teacher-mentor',
     renderMode: '2d-vector-rig',
     realismTier: 'flat-2d',
     motionBehavior: 'animated',
     defaultAction: 'point-to-target',
-    primaryColor: '#3F3F46',
-    accentColor: '#FAFAFA',
-    skinColor: '#D4D4D8',
-    hairColor: '#52525B',
+    primaryColor: '#3A5A50',
+    accentColor: '#EDE6D6',
+    skinColor: '#E2B492',
+    hairColor: '#5B5652',
     accessory: 'glasses',
     expression: 'focused',
   },
   {
     id: 'char-cyber-hacker',
-    name: 'Dev / Cyber Hacker',
-    category: 'Tecnologia & Ficção',
-    description: 'Personagem tech de capuz e fone ideal para cenas de código, IA e bastidores.',
-    tags: ['dev', 'codigo', 'hacker', 'tech'],
+    name: 'Dev / Engenheiro Tech 2D',
+    category: 'Ilustração Editorial 2D',
+    description:
+      'Personagem tech de capuz escuro e headset luminoso ideal para cenas de código, bastidores de IA e explicadores de produto.',
+    tags: ['dev', 'codigo', 'hacker', 'tech', '2d'],
     archetype: 'cyber-hacker',
     renderMode: '2d-vector-rig',
     realismTier: 'flat-2d',
     motionBehavior: 'animated',
     defaultAction: 'sit-typing',
-    primaryColor: '#18181B',
-    accentColor: '#D4D4D8',
-    skinColor: '#D4D4D8',
-    hairColor: '#09090B',
+    primaryColor: '#232834',
+    accentColor: '#34D399',
+    skinColor: '#D6A484',
+    hairColor: '#111318',
     accessory: 'headphones',
     expression: 'focused',
   },
   {
     id: 'char-minimal-mascot-3d',
-    name: 'Mascote Minimalista 3D',
-    category: 'Desenho & Histórias',
-    description: 'Mascote geométrico versátil em 3D que assume qualquer paleta de marca sem distorção.',
-    tags: ['mascote', '3d', 'marca', 'minimal'],
+    name: 'Mascote Estúdio PBR 3D',
+    category: '3D Procedural PBR',
+    description:
+      'Mascote 3D esculpido em cápsulas suaves com materiais PBR (tecido, metal escovado, visor clearcoat) e sombras de estúdio HDRI.',
+    tags: ['mascote', '3d', 'pbr', 'procedural'],
     archetype: 'minimal-mascot',
     renderMode: '3d-procedural-rig',
     realismTier: 'stylized-3d',
     motionBehavior: 'animated',
     defaultAction: 'present-board',
-    primaryColor: '#71717A',
-    accentColor: '#FAFAFA',
-    skinColor: '#E4E4E7',
-    hairColor: '#27272A',
+    primaryColor: '#4B5B6E',
+    accentColor: '#D97B48',
+    skinColor: '#ECEEF2',
+    hairColor: '#272B33',
     accessory: 'cape',
     expression: 'happy',
+    hdriUrl: STUDIO_HDRI_DEFAULT,
+  },
+  {
+    id: 'char-vrm-anime-avatar',
+    name: 'Avatar Anime / VTuber (.VRM)',
+    category: 'Avatares VRM & Ultra-Realistas',
+    description:
+      'Engine nativa @pixiv/three-vrm pronta para qualquer arquivo .vrm (VRoid Studio) com física de cabelo/roupa, piscar e lip-sync automático.',
+    tags: ['vrm', 'anime', 'vtuber', 'avatar', '3d'],
+    archetype: 'minimal-mascot',
+    renderMode: '3d-vrm-avatar',
+    realismTier: 'stylized-3d',
+    motionBehavior: 'animated',
+    defaultAction: 'talk-gesture',
+    primaryColor: '#3F4B62',
+    accentColor: '#E07A5F',
+    skinColor: '#F4D4BC',
+    hairColor: '#25293A',
+    accessory: 'headphones',
+    expression: 'happy',
+    model3dUrl: '',
+    hdriUrl: STUDIO_HDRI_DEFAULT,
+    sourceCredit: '@pixiv/three-vrm (MIT)',
   },
   {
     id: 'char-ultrareal-presenter',
     name: 'Apresentador Ultra-Realista (Foto/Vídeo IA)',
-    category: 'Ultra-Realista & Real',
-    description: 'Personagem real ou avatar ultra-realista em PNG/vídeo com respiração 2.5D e sincronia de fala.',
+    category: 'Avatares VRM & Ultra-Realistas',
+    description:
+      'Personagem real ou avatar ultra-realista em PNG cutout ou vídeo MP4 com respiração 2.5D, micro-inclinação e sincronia de fala.',
     tags: ['ultrarealista', 'avatar', 'real', 'humano', 'documentario'],
     archetype: 'narrator-pro',
     renderMode: 'ultrarealistic-photo-rig',
     realismTier: 'ultrarealistic',
     motionBehavior: 'animated',
     defaultAction: 'talk-gesture',
-    primaryColor: '#27272A',
-    accentColor: '#E4E4E7',
-    skinColor: '#D4D4D8',
+    primaryColor: '#2D343E',
+    accentColor: '#D4B483',
+    skinColor: '#E2B394',
+    hairColor: '#1E1A18',
     accessory: 'none',
     expression: 'neutral',
-    aiPrompt: 'Ultra-realistic studio portrait of a charismatic creative director wearing matte dark jacket, crisp silver rim light, isolated transparent PNG cutout',
+    aiPrompt:
+      'Ultra-realistic studio portrait of a charismatic creative director wearing matte charcoal blazer, soft 3-point cinema rim light, transparent PNG cutout',
   },
   {
     id: 'char-3d-avatar-gltf',
-    name: 'Avatar 3D Externo (.GLB / .GLTF)',
-    category: 'Ultra-Realista & Real',
-    description: 'Slot pronto para avatares 3D completos (.glb/.gltf de Ready Player Me, Blender ou Mixamo).',
-    tags: ['gltf', 'glb', 'avatar-3d', 'realista'],
-    archetype: 'minimal-mascot',
+    name: 'Avatar 3D Customizado (.GLB / .GLTF)',
+    category: 'Avatares VRM & Ultra-Realistas',
+    description:
+      'Slot universal para qualquer avatar .glb/.gltf (Ready Player Me, Mixamo, Blender, Sketchfab) com iluminação HDRI e detecção automática de animações.',
+    tags: ['gltf', 'glb', 'avatar-3d', 'realista', 'custom'],
+    archetype: 'robot-ai-assistant',
     renderMode: '3d-avatar-gltf',
     realismTier: 'ultrarealistic',
     motionBehavior: 'animated',
     defaultAction: 'idle-breathe',
-    primaryColor: '#52525B',
-    accentColor: '#FAFAFA',
+    primaryColor: '#3E4C5E',
+    accentColor: '#E5E7EB',
     skinColor: '#D4D4D8',
-    model3dUrl: '',
+    model3dUrl:
+      'https://raw.githubusercontent.com/mrdoob/three.js/dev/examples/models/gltf/RobotExpressive/RobotExpressive.glb',
+    hdriUrl: STUDIO_HDRI_DEFAULT,
+    sourceCredit: 'glTF 2.0 / PBR Ready',
   },
 ];
 
@@ -308,8 +504,38 @@ function canonicalArchetype(a: CharacterArchetype): CharacterArchetype {
 }
 
 /**
+ * Mapeia nossas 10 ações semânticas da timeline para o melhor AnimationClip real
+ * dentro de um arquivo .glb/.gltf (RobotExpressive, Xbot, Soldier, Fox, Mixamo, etc.).
+ */
+export function matchGltfClipForAction(
+  clips: THREE.AnimationClip[],
+  action: CharacterActionKind
+): THREE.AnimationClip | null {
+  if (!clips || clips.length === 0) return null;
+
+  const patternsByAction: Record<CharacterActionKind, RegExp[]> = {
+    'idle-breathe': [/^idle$/i, /idle/i, /survey/i, /standing/i],
+    'walk-cycle': [/walk/i, /march/i, /patrol/i, /run/i],
+    'run-cycle': [/run/i, /sprint/i, /gallop/i, /walk/i],
+    'wave-hand': [/wave/i, /hello/i, /greet/i, /thumbs/i, /dance/i],
+    'jump-celebrate': [/jump/i, /dance/i, /cheer/i, /thumbs/i, /samba/i],
+    'talk-gesture': [/yes/i, /agree/i, /talk/i, /thumbs/i, /wave/i, /standing/i, /idle/i],
+    'sit-typing': [/sit/i, /typing/i, /crouch/i, /sneak/i, /idle/i],
+    'think-chin': [/survey/i, /headshake/i, /^no$/i, /standing/i, /idle/i],
+    'point-to-target': [/punch/i, /point/i, /thumbs/i, /wave/i, /standing/i],
+    'present-board': [/thumbs/i, /wave/i, /yes/i, /agree/i, /standing/i],
+  };
+
+  const patterns = patternsByAction[action] || [/idle/i];
+  for (const rx of patterns) {
+    const found = clips.find((c) => rx.test(c.name));
+    if (found) return found;
+  }
+  return clips[0];
+}
+
+/**
  * Solver analítico de Cinemática Inversa (IK) de 2 ossos usando a Lei dos Cossenos.
- * Retorna os ângulos (em graus) do ombro e do cotovelo para atingir (tx, ty) relativo ao ombro.
  */
 export function solveTwoBoneIK(
   tx: number,
@@ -322,7 +548,7 @@ export function solveTwoBoneIK(
   const minReach = Math.abs(upperLen - lowerLen) + 1;
   const dist = Math.min(maxReach, Math.max(minReach, distRaw));
 
-  const targetAngle = Math.atan2(ty, tx); // 0 = direita, +90 = baixo
+  const targetAngle = Math.atan2(ty, tx);
   const cosShoulder =
     (upperLen * upperLen + dist * dist - lowerLen * lowerLen) / (2 * upperLen * dist);
   const shoulderOffset = Math.acos(Math.max(-1, Math.min(1, cosShoulder)));
@@ -331,7 +557,6 @@ export function solveTwoBoneIK(
     (upperLen * upperLen + lowerLen * lowerLen - dist * dist) / (2 * upperLen * lowerLen);
   const elbowInner = Math.acos(Math.max(-1, Math.min(1, cosElbow)));
 
-  // Em SVG, 0° aponta para baixo (+Y), então deslocamos -90° em relação ao eixo +X
   const upperRad = targetAngle - shoulderOffset - Math.PI / 2;
   const lowerRad = Math.PI - elbowInner;
 
@@ -351,15 +576,15 @@ export function poseAt(
   targetPoint?: { x: number; y: number }
 ): RigPoseAngles {
   const breathe = Math.sin(t * 2.4) * 2.2;
-  // Piscar determinístico rápido (~140ms a cada 3.4s)
   const blinkCycle = t % 3.4;
   const eyeBlink = blinkCycle > 3.24 ? Math.sin(((blinkCycle - 3.24) / 0.16) * Math.PI) : 0;
-  // Lip-sync com variação natural de sílabas
   const mouthOpen = isSpeaking
     ? Math.max(0.08, Math.abs(Math.sin(t * 14.5) * 0.65 + Math.sin(t * 23.1) * 0.35))
     : 0.05;
 
-  const pack = (p: Omit<RigPoseAngles, 'leftArmDeg' | 'rightArmDeg' | 'leftLegDeg' | 'rightLegDeg'>): RigPoseAngles => ({
+  const pack = (
+    p: Omit<RigPoseAngles, 'leftArmDeg' | 'rightArmDeg' | 'leftLegDeg' | 'rightLegDeg'>
+  ): RigPoseAngles => ({
     ...p,
     leftArmDeg: p.leftUpperArmDeg,
     rightArmDeg: p.rightUpperArmDeg,
@@ -565,8 +790,21 @@ export function poseAt(
 }
 
 /**
- * Renderiza personagem 2D cut-out SVG hierárquico de 14 juntas no instante t.
- * Cada arquétipo tem geometria, cabeça/cabelo/visor e vestimenta próprios.
+ * Helper leve para escurecer/clarear cores hexadecimais no sombreamento vetorial 2D.
+ */
+function shadeHex(hex: string, pct: number): string {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return hex;
+  const num = parseInt(clean, 16);
+  const r = Math.min(255, Math.max(0, ((num >> 16) & 255) + Math.round(2.55 * pct)));
+  const g = Math.min(255, Math.max(0, ((num >> 8) & 255) + Math.round(2.55 * pct)));
+  const b = Math.min(255, Math.max(0, (num & 255) + Math.round(2.55 * pct)));
+  return `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+}
+
+/**
+ * Renderiza personagem 2D Editorial Vetorial de 14 juntas no instante t
+ * com gradientes de iluminação, contorno orgânico, cabelo esculpido, brilho nos olhos e alfaiataria.
  */
 export function renderCharacter2DSvg(
   bp: CharacterBlueprint,
@@ -579,134 +817,207 @@ export function renderCharacter2DSvg(
   const pose = poseAt(isStatic ? 0 : t, action, isStatic ? false : isSpeaking, targetPoint);
   const arch = canonicalArchetype(bp.archetype);
 
-  const primary = bp.primaryColor ?? '#52525B';
+  const uid = bp.id.replace(/[^a-zA-Z0-9]/g, '').slice(0, 10) || 'char';
+  const primary = bp.primaryColor ?? '#2E3A4D';
+  const primaryDark = shadeHex(primary, -18);
+  const primaryLight = shadeHex(primary, 14);
   const accent = bp.accentColor ?? '#E4E4E7';
-  const skin = bp.skinColor ?? '#D4D4D8';
-  const hair = bp.hairColor ?? '#18181B';
+  const skin = bp.skinColor ?? '#ECC09E';
+  const skinShadow = shadeHex(skin, -15);
+  const hair = bp.hairColor ?? '#241B17';
+  const hairHighlight = shadeHex(hair, 18);
   const expr = bp.expression ?? 'neutral';
 
-  const eyeH = Math.max(0.6, 3.4 * (1 - pose.eyeBlink));
-  const mouthH = 2.2 + pose.mouthOpen * 8.5;
-  const mouthSmile = expr === 'happy' || expr === 'excited' ? 2 : expr === 'serious' ? -1.5 : 0;
+  const eyeH = Math.max(0.55, 3.6 * (1 - pose.eyeBlink));
+  const mouthH = 2.0 + pose.mouthOpen * 7.8;
+  const mouthSmile = expr === 'happy' || expr === 'excited' ? 2.4 : expr === 'serious' ? -1.4 : 0.4;
 
-  // Cabeça específica por arquétipo
+  // Cabeça específica por arquétipo com sombreamento editorial
   let headMarkup = '';
   if (arch === 'robot-ai-assistant') {
     headMarkup = `
-      <line x1="0" y1="-26" x2="0" y2="-38" stroke="${accent}" stroke-width="3"/>
-      <circle cx="0" cy="-41" r="4.5" fill="${accent}"/>
-      <rect x="-26" y="-26" width="52" height="44" rx="12" fill="${skin}" stroke="${primary}" stroke-width="2.5"/>
-      <rect x="-20" y="-16" width="40" height="24" rx="6" fill="#09090B"/>
-      <rect x="-13" y="${(-9 - eyeH / 2).toFixed(1)}" width="8" height="${(eyeH * 1.4).toFixed(1)}" rx="2" fill="${accent}"/>
-      <rect x="5" y="${(-9 - eyeH / 2).toFixed(1)}" width="8" height="${(eyeH * 1.4).toFixed(1)}" rx="2" fill="${accent}"/>
-      <rect x="-8" y="1" width="16" height="${(mouthH * 0.6).toFixed(1)}" rx="2" fill="${accent}" opacity="0.85"/>
+      <line x1="0" y1="-26" x2="0" y2="-40" stroke="${accent}" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="0" cy="-42" r="5" fill="${accent}"/>
+      <circle cx="-1.5" cy="-43.5" r="1.8" fill="#FFFFFF" opacity="0.8"/>
+      <rect x="-27" y="-26" width="54" height="45" rx="14" fill="url(#${uid}-skin)" stroke="${primaryDark}" stroke-width="2"/>
+      <rect x="-22" y="-17" width="44" height="26" rx="8" fill="#0B0E14" stroke="#2D3748" stroke-width="1.2"/>
+      <path d="M-18 -13 Q0 -16 18 -13" stroke="#FFFFFF" stroke-width="1.5" opacity="0.22" fill="none" stroke-linecap="round"/>
+      <rect x="-14" y="${(-9.5 - eyeH / 2).toFixed(1)}" width="9" height="${(eyeH * 1.45).toFixed(1)}" rx="3" fill="${accent}"/>
+      <rect x="5" y="${(-9.5 - eyeH / 2).toFixed(1)}" width="9" height="${(eyeH * 1.45).toFixed(1)}" rx="3" fill="${accent}"/>
+      <rect x="-9" y="1" width="18" height="${(mouthH * 0.55).toFixed(1)}" rx="2.5" fill="${accent}" opacity="0.88"/>
     `;
   } else if (arch === 'astronaut-explorer') {
     headMarkup = `
-      <circle cx="0" cy="-2" r="28" fill="${primary}" stroke="${accent}" stroke-width="3"/>
-      <ellipse cx="0" cy="-1" rx="20" ry="15" fill="#09090B" stroke="${accent}" stroke-width="1.5"/>
-      <path d="M-12 -8 Q-4 -13 6 -10" fill="none" stroke="#FAFAFA" stroke-width="2.5" stroke-linecap="round" opacity="0.5"/>
+      <circle cx="0" cy="-2" r="29" fill="url(#${uid}-body)" stroke="${accent}" stroke-width="2.5"/>
+      <ellipse cx="0" cy="-1" rx="21" ry="16" fill="#0D131E" stroke="${accent}" stroke-width="1.5"/>
+      <path d="M-14 -8 Q-4 -15 8 -10" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" opacity="0.55"/>
+      <circle cx="-11" cy="-2" r="2.2" fill="#FFFFFF" opacity="0.35"/>
     `;
   } else {
-    const browShift = expr === 'serious' || expr === 'focused' ? 2 : expr === 'surprised' ? -3 : 0;
-    const hairTop =
+    const browShift = expr === 'serious' || expr === 'focused' ? 2.2 : expr === 'surprised' ? -3 : 0;
+    const hairBack =
       arch === 'cyber-hacker'
-        ? `<path d="M-27 6 C-30 -26 30 -26 27 6 L22 18 L-22 18 Z" fill="${primary}" stroke="${accent}" stroke-width="1.5"/>`
+        ? `<path d="M-30 12 C-34 -28 34 -28 30 12 L24 22 L-24 22 Z" fill="url(#${uid}-body)" stroke="${primaryDark}" stroke-width="1.5"/>`
+        : '';
+    const hairFront =
+      arch === 'cyber-hacker'
+        ? `<path d="M-24 -10 C-18 -26 18 -26 24 -10 C12 -18 -12 -18 -24 -10 Z" fill="${hair}"/>`
         : arch === 'detective-noir'
-          ? `<rect x="-32" y="-24" width="64" height="6" rx="3" fill="${hair}"/><path d="M-20 -24 L-14 -40 L14 -40 L20 -24 Z" fill="${hair}" stroke="${accent}" stroke-width="1.2"/>`
+          ? `<path d="M-34 -18 Q0 -23 34 -18 L31 -13 Q0 -17 -31 -13 Z" fill="${hair}"/>
+             <path d="M-21 -18 L-15 -38 Q0 -42 15 -38 L21 -18 Z" fill="${hair}" stroke="${accent}" stroke-width="1.1"/>
+             <path d="M-19 -20 Q0 -23 19 -20" stroke="${accent}" stroke-width="3" fill="none"/>`
           : arch === 'cartoon-creator'
-            ? `<path d="M-24 -6 C-26 -34 26 -34 24 -6 C14 -16 -14 -16 -24 -6 Z" fill="${hair}"/>`
-            : `<path d="M-23 -8 C-23 -30 23 -30 23 -8 C15 -14 -15 -14 -23 -8 Z" fill="${hair}"/>`;
+            ? `<path d="M-25 -4 C-28 -36 24 -38 26 -8 C20 -18 8 -14 2 -20 C-8 -12 -18 -16 -25 -4 Z" fill="${hair}"/>
+               <path d="M-12 -24 Q0 -30 12 -23" stroke="${hairHighlight}" stroke-width="2.5" fill="none" stroke-linecap="round" opacity="0.6"/>`
+            : `<path d="M-24 -6 C-25 -32 25 -32 24 -6 C16 -16 4 -19 -6 -16 C-15 -14 -20 -10 -24 -6 Z" fill="${hair}"/>
+               <path d="M-10 -22 Q2 -26 13 -20" stroke="${hairHighlight}" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55"/>`;
 
     headMarkup = `
-      ${arch === 'cyber-hacker' ? hairTop : ''}
-      <circle cx="0" cy="0" r="24" fill="${skin}" stroke="#27272A" stroke-width="1.5"/>
-      ${arch !== 'cyber-hacker' ? hairTop : ''}
-      <line x1="-13" y1="${(-10 + browShift).toFixed(1)}" x2="-4" y2="${(-10 + (expr === 'serious' ? 2 : 0)).toFixed(1)}" stroke="#09090B" stroke-width="2" stroke-linecap="round"/>
-      <line x1="4" y1="${(-10 + (expr === 'serious' ? 2 : 0)).toFixed(1)}" x2="13" y2="${(-10 + browShift).toFixed(1)}" stroke="#09090B" stroke-width="2" stroke-linecap="round"/>
-      <ellipse cx="-8.5" cy="-3.5" rx="3.2" ry="${eyeH.toFixed(1)}" fill="#09090B"/>
-      <ellipse cx="8.5" cy="-3.5" rx="3.2" ry="${eyeH.toFixed(1)}" fill="#09090B"/>
-      <path d="M-7 8 Q0 ${(8 + mouthH + mouthSmile).toFixed(1)} 7 8 Q0 ${(8 + mouthSmile * 0.4).toFixed(1)} -7 8 Z" fill="#09090B"/>
+      ${hairBack}
+      <!-- Orelhas -->
+      <ellipse cx="-24" cy="1" rx="4.5" ry="6.2" fill="${skinShadow}"/>
+      <ellipse cx="24" cy="1" rx="4.5" ry="6.2" fill="${skinShadow}"/>
+      <!-- Cabeça oval esculpida -->
+      <rect x="-23.5" y="-25" width="47" height="50" rx="22" fill="url(#${uid}-skin)" stroke="${skinShadow}" stroke-width="1.2"/>
+      <!-- Bochechas suaves -->
+      <ellipse cx="-13" cy="5.5" rx="4.5" ry="2.4" fill="#D97066" opacity="0.22"/>
+      <ellipse cx="13" cy="5.5" rx="4.5" ry="2.4" fill="#D97066" opacity="0.22"/>
+      <!-- Nariz editorial -->
+      <path d="M0 -3 L1.8 3.5 Q0 4.8 -1.6 3.8" fill="none" stroke="${skinShadow}" stroke-width="1.6" stroke-linecap="round"/>
+      ${hairFront}
+      <!-- Sobrancelhas -->
+      <path d="M-14 ${(-10 + browShift).toFixed(1)} Q-9 ${(-12 + browShift * 0.4).toFixed(1)} -4 ${(-10 + (expr === 'serious' ? 2 : 0)).toFixed(1)}" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M4 ${(-10 + (expr === 'serious' ? 2 : 0)).toFixed(1)} Q9 ${(-12 + browShift * 0.4).toFixed(1)} 14 ${(-10 + browShift).toFixed(1)}" fill="none" stroke="${hair}" stroke-width="2.2" stroke-linecap="round"/>
+      <!-- Olhos com catchlight -->
+      <ellipse cx="-8.8" cy="-3.2" rx="3.4" ry="${eyeH.toFixed(1)}" fill="#141418"/>
+      <ellipse cx="8.8" cy="-3.2" rx="3.4" ry="${eyeH.toFixed(1)}" fill="#141418"/>
+      ${eyeH > 1.8 ? `<circle cx="-9.8" cy="-4.3" r="1.15" fill="#FFFFFF"/><circle cx="7.8" cy="-4.3" r="1.15" fill="#FFFFFF"/>` : ''}
+      <!-- Boca com lip-sync -->
+      <path d="M-7.5 10.5 Q0 ${(10.5 + mouthH + mouthSmile).toFixed(1)} 7.5 10.5 Q0 ${(10.5 + mouthSmile * 0.4).toFixed(1)} -7.5 10.5 Z" fill="#4A1D24"/>
+      ${pose.mouthOpen > 0.3 ? `<path d="M-4.5 11.2 Q0 12.6 4.5 11.2" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" fill="none"/>` : ''}
     `;
   }
 
   // Acessórios na cabeça
   const headAcc =
     bp.accessory === 'glasses'
-      ? `<rect x="-16" y="-8" width="13" height="9" rx="2.5" fill="none" stroke="#09090B" stroke-width="2.2"/><rect x="3" y="-8" width="13" height="9" rx="2.5" fill="none" stroke="#09090B" stroke-width="2.2"/><line x1="-3" y1="-4" x2="3" y2="-4" stroke="#09090B" stroke-width="2"/>`
+      ? `<rect x="-17" y="-8.5" width="14" height="10" rx="3.2" fill="rgba(255,255,255,0.12)" stroke="#1D1A18" stroke-width="2.1"/>
+         <rect x="3" y="-8.5" width="14" height="10" rx="3.2" fill="rgba(255,255,255,0.12)" stroke="#1D1A18" stroke-width="2.1"/>
+         <line x1="-3" y1="-4" x2="3" y2="-4" stroke="#1D1A18" stroke-width="2"/>`
       : bp.accessory === 'headphones'
-        ? `<path d="M-25 0 C-28 -30 28 -30 25 0" fill="none" stroke="${accent}" stroke-width="4"/><rect x="-29" y="-6" width="8" height="16" rx="4" fill="${accent}"/><rect x="21" y="-6" width="8" height="16" rx="4" fill="${accent}"/>`
+        ? `<path d="M-26 0 C-30 -34 30 -34 26 0" fill="none" stroke="#1E232B" stroke-width="4.5"/>
+           <rect x="-30" y="-7" width="8.5" height="18" rx="4.2" fill="#1E232B" stroke="${accent}" stroke-width="1.4"/>
+           <rect x="21.5" y="-7" width="8.5" height="18" rx="4.2" fill="#1E232B" stroke="${accent}" stroke-width="1.4"/>
+           <circle cx="-25.8" cy="2" r="2.2" fill="${accent}"/>
+           <circle cx="25.8" cy="2" r="2.2" fill="${accent}"/>`
         : bp.accessory === 'hat' && arch !== 'detective-noir'
-          ? `<rect x="-28" y="-23" width="56" height="5" rx="2.5" fill="${accent}"/><path d="M-18 -23 L-14 -37 L14 -37 L18 -23 Z" fill="${primary}"/>`
+          ? `<rect x="-29" y="-22" width="58" height="5" rx="2.5" fill="${accent}"/><path d="M-19 -22 L-14 -37 L14 -37 L19 -22 Z" fill="${primaryDark}"/>`
           : '';
 
-  // Detalhe de roupa no tronco
+  // Detalhe editorial de alfaiataria/roupa no tronco
   const torsoDetail =
     arch === 'narrator-pro' || arch === 'teacher-mentor'
-      ? `<polygon points="0,-28 -10,-6 0,2 10,-6" fill="${accent}"/><line x1="0" y1="2" x2="0" y2="34" stroke="${accent}" stroke-width="2" opacity="0.5"/>`
-      : arch === 'robot-ai-assistant'
-        ? `<rect x="-14" y="-14" width="28" height="20" rx="5" fill="#09090B" stroke="${accent}" stroke-width="1.5"/><circle cx="-6" cy="-4" r="2.5" fill="${accent}"/><circle cx="6" cy="-4" r="2.5" fill="${accent}"/>`
-        : arch === 'astronaut-explorer'
-          ? `<rect x="-14" y="-14" width="28" height="16" rx="4" fill="${accent}" opacity="0.65"/>`
-          : '';
+      ? `<polygon points="-10,-32 0,-2 10,-32" fill="#F4F2EE"/>
+         <polygon points="-2.5,-28 2.5,-28 4,-6 0,2 -4,-6" fill="${accent}"/>
+         <path d="M-10,-32 L-16,-14 L-3,-2" fill="${primaryLight}" opacity="0.5"/>
+         <path d="M10,-32 L16,-14 L3,-2" fill="${primaryLight}" opacity="0.5"/>
+         <circle cx="0" cy="14" r="2" fill="${primaryDark}"/>
+         <circle cx="0" cy="25" r="2" fill="${primaryDark}"/>`
+      : arch === 'detective-noir'
+        ? `<polygon points="-11,-32 0,-6 11,-32" fill="${accent}" opacity="0.88"/>
+           <rect x="-27" y="14" width="54" height="6" rx="2" fill="${primaryDark}"/>
+           <rect x="-5" y="13" width="10" height="8" rx="1.5" fill="${accent}"/>`
+        : arch === 'cartoon-creator' || arch === 'cyber-hacker'
+          ? `<path d="M-12,-32 Q0,-22 12,-32" fill="none" stroke="${accent}" stroke-width="2.5" opacity="0.8"/>
+             <line x1="-6" y1="-26" x2="-6" y2="-10" stroke="${accent}" stroke-width="2" stroke-linecap="round"/>
+             <line x1="6" y1="-26" x2="6" y2="-10" stroke="${accent}" stroke-width="2" stroke-linecap="round"/>
+             <path d="M-16,14 L16,14 L18,30 L-18,30 Z" fill="${primaryDark}" opacity="0.45"/>`
+          : arch === 'robot-ai-assistant'
+            ? `<rect x="-15" y="-14" width="30" height="22" rx="6" fill="#0B0E14" stroke="${accent}" stroke-width="1.5"/>
+               <circle cx="-6" cy="-3" r="3" fill="${accent}"/>
+               <circle cx="6" cy="-3" r="3" fill="${accent}"/>`
+            : `<rect x="-14" y="-12" width="28" height="16" rx="5" fill="${accent}" opacity="0.72"/>`;
 
   const capeBehind =
     bp.accessory === 'cape'
-      ? `<path d="M-24 -26 L-44 56 Q0 68 44 56 L24 -26 Z" fill="#27272A" stroke="${accent}" stroke-width="1.5" opacity="0.88"/>`
+      ? `<path d="M-24 -26 L-48 58 Q0 70 48 58 L24 -26 Z" fill="${primaryDark}" stroke="${accent}" stroke-width="1.5" opacity="0.92"/>`
       : '';
 
   const handMic =
     bp.accessory === 'microphone'
-      ? `<g transform="translate(0,22)"><rect x="-2" y="-4" width="4" height="14" rx="2" fill="#27272A"/><circle cx="0" cy="-7" r="5" fill="${accent}" stroke="#09090B" stroke-width="1.5"/></g>`
+      ? `<g transform="translate(0,23)"><rect x="-2.2" y="-4" width="4.4" height="15" rx="2" fill="#27272A"/><circle cx="0" cy="-7.5" r="5.4" fill="#E4E4E7" stroke="#18181B" stroke-width="1.4"/><line x1="-4" y1="-7.5" x2="4" y2="-7.5" stroke="#52525B" stroke-width="1"/></g>`
       : '';
 
   return `<svg viewBox="0 0 200 280" width="200" height="280" xmlns="http://www.w3.org/2000/svg">
-    <ellipse cx="100" cy="252" rx="42" ry="8" fill="rgba(0,0,0,0.48)"/>
-    <g transform="translate(${(100 + pose.rootX).toFixed(1)},${(140 + pose.rootY).toFixed(1)}) rotate(${pose.torsoTilt.toFixed(1)})">
+    <defs>
+      <linearGradient id="${uid}-body" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${primaryLight}"/>
+        <stop offset="55%" stop-color="${primary}"/>
+        <stop offset="100%" stop-color="${primaryDark}"/>
+      </linearGradient>
+      <radialGradient id="${uid}-skin" cx="38%" cy="32%" r="70%">
+        <stop offset="0%" stop-color="${shadeHex(skin, 8)}"/>
+        <stop offset="70%" stop-color="${skin}"/>
+        <stop offset="100%" stop-color="${skinShadow}"/>
+      </radialGradient>
+      <radialGradient id="${uid}-shadow" cx="50%" cy="50%" r="50%">
+        <stop offset="0%" stop-color="rgba(0,0,0,0.52)"/>
+        <stop offset="100%" stop-color="rgba(0,0,0,0)"/>
+      </radialGradient>
+    </defs>
+
+    <ellipse cx="100" cy="254" rx="48" ry="10" fill="url(#${uid}-shadow)"/>
+
+    <g transform="translate(${(100 + pose.rootX).toFixed(1)},${(142 + pose.rootY).toFixed(1)}) rotate(${pose.torsoTilt.toFixed(1)})">
       ${capeBehind}
-      <!-- Perna Esquerda: Hip -> Thigh -> Knee -> Shin -> Foot -->
-      <g transform="translate(-14,36) rotate(${pose.leftThighDeg.toFixed(1)})">
-        <rect x="-7.5" y="0" width="15" height="32" rx="7" fill="#27272A"/>
+
+      <!-- Perna Esquerda -->
+      <g transform="translate(-13.5,35) rotate(${pose.leftThighDeg.toFixed(1)})">
+        <rect x="-7.8" y="0" width="15.6" height="33" rx="7.5" fill="#22262F"/>
         <g transform="translate(0,28) rotate(${pose.leftShinDeg.toFixed(1)})">
-          <rect x="-6.5" y="0" width="13" height="32" rx="6" fill="#18181B"/>
-          <ellipse cx="4" cy="33" rx="11" ry="5" fill="${accent}"/>
+          <rect x="-6.5" y="0" width="13" height="32" rx="6" fill="#181B22"/>
+          <path d="M-7 29 Q4 26 14 32 Q14 37 -7 37 Z" fill="${accent}"/>
         </g>
       </g>
-      <!-- Perna Direita: Hip -> Thigh -> Knee -> Shin -> Foot -->
-      <g transform="translate(14,36) rotate(${pose.rightThighDeg.toFixed(1)})">
-        <rect x="-7.5" y="0" width="15" height="32" rx="7" fill="#27272A"/>
+
+      <!-- Perna Direita -->
+      <g transform="translate(13.5,35) rotate(${pose.rightThighDeg.toFixed(1)})">
+        <rect x="-7.8" y="0" width="15.6" height="33" rx="7.5" fill="#2A2F3A"/>
         <g transform="translate(0,28) rotate(${pose.rightShinDeg.toFixed(1)})">
-          <rect x="-6.5" y="0" width="13" height="32" rx="6" fill="#18181B"/>
-          <ellipse cx="4" cy="33" rx="11" ry="5" fill="${accent}"/>
+          <rect x="-6.5" y="0" width="13" height="32" rx="6" fill="#1C2029"/>
+          <path d="M-7 29 Q4 26 14 32 Q14 37 -7 37 Z" fill="${accent}"/>
         </g>
       </g>
 
-      <!-- Braço Esquerdo: Shoulder -> UpperArm -> Elbow -> Forearm -> Hand -->
+      <!-- Braço Esquerdo (atrás do tronco) -->
       <g transform="translate(-27,-22) rotate(${pose.leftUpperArmDeg.toFixed(1)})">
-        <rect x="-6" y="0" width="12" height="27" rx="6" fill="${primary}" stroke="${accent}" stroke-width="1"/>
+        <rect x="-6.5" y="0" width="13" height="28" rx="6.5" fill="${primaryDark}"/>
         <g transform="translate(0,24) rotate(${pose.leftForearmDeg.toFixed(1)})">
-          <rect x="-5.2" y="0" width="10.4" height="24" rx="5" fill="${accent}"/>
-          <circle cx="0" cy="25" r="5.5" fill="${skin}"/>
+          <rect x="-5.4" y="0" width="10.8" height="24" rx="5.4" fill="${primary}"/>
+          <circle cx="0" cy="25.5" r="5.6" fill="url(#${uid}-skin)"/>
         </g>
       </g>
 
-      <!-- Tronco -->
-      <rect x="-26" y="-32" width="52" height="72" rx="16" fill="${primary}" stroke="${accent}" stroke-width="1.5"/>
+      <!-- Tronco Editorial com Ombros Suaves -->
+      <path d="M-28,-16 C-28,-30 -18,-34 0,-34 C18,-34 28,-30 28,-16 L25,36 C25,40 16,42 0,42 C-16,42 -25,40 -25,36 Z" fill="url(#${uid}-body)" stroke="${primaryDark}" stroke-width="1.3"/>
       ${torsoDetail}
 
-      <!-- Cabeça: Neck -> Head -->
-      <rect x="-6" y="-42" width="12" height="14" rx="4" fill="${skin}"/>
-      <g transform="translate(0,-62) rotate(${pose.headTilt.toFixed(1)})">
+      <!-- Pescoço com Sombra do Queixo -->
+      <rect x="-6.5" y="-44" width="13" height="16" rx="5" fill="${skin}"/>
+      <ellipse cx="0" cy="-38" rx="6.5" ry="3.2" fill="${skinShadow}" opacity="0.65"/>
+
+      <!-- Cabeça -->
+      <g transform="translate(0,-64) rotate(${pose.headTilt.toFixed(1)})">
         ${headMarkup}
         ${headAcc}
       </g>
 
-      <!-- Braço Direito (em frente ao tronco): Shoulder -> UpperArm -> Elbow -> Forearm -> Hand -->
+      <!-- Braço Direito (à frente do tronco) -->
       <g transform="translate(27,-22) rotate(${pose.rightUpperArmDeg.toFixed(1)})">
-        <rect x="-6" y="0" width="12" height="27" rx="6" fill="${primary}" stroke="${accent}" stroke-width="1"/>
+        <rect x="-6.5" y="0" width="13" height="28" rx="6.5" fill="url(#${uid}-body)"/>
         <g transform="translate(0,24) rotate(${pose.rightForearmDeg.toFixed(1)})">
-          <rect x="-5.2" y="0" width="10.4" height="24" rx="5" fill="${accent}"/>
-          <circle cx="0" cy="25" r="5.5" fill="${skin}"/>
+          <rect x="-5.4" y="0" width="10.8" height="24" rx="5.4" fill="${primaryLight}"/>
+          <circle cx="0" cy="25.5" r="5.6" fill="url(#${uid}-skin)"/>
           ${handMic}
         </g>
       </g>
@@ -715,7 +1026,8 @@ export function renderCharacter2DSvg(
 }
 
 /**
- * Constrói Rig 3D hierárquico de 14 juntas em Three.js compatível com poseAt().
+ * Constrói Rig 3D PBR hierárquico de 14 juntas em Three.js com cápsulas suaves,
+ * materiais PBR (tecido, metal escovado, visor glossy), sombras e acessórios 3D.
  */
 export function buildCharacter3DRig(bp: CharacterBlueprint): {
   root: THREE.Group;
@@ -730,61 +1042,130 @@ export function buildCharacter3DRig(bp: CharacterBlueprint): {
   const root = new THREE.Group();
   root.name = bp.id;
 
-  const matBody = new THREE.MeshStandardMaterial({
-    color: bp.primaryColor ?? '#52525B',
-    roughness: 0.45,
-    metalness: arch === 'robot-ai-assistant' ? 0.55 : 0.15,
+  const isMetal = arch === 'robot-ai-assistant' || arch === 'astronaut-explorer';
+  const matBody = createStudioPhysicalMaterial({
+    color: bp.primaryColor ?? '#4B5B6E',
+    preset: isMetal ? 'brushed-metal' : 'fabric-weave',
+    metalness: isMetal ? 0.58 : 0.08,
+    roughness: isMetal ? 0.34 : 0.72,
+    clearcoat: isMetal ? 0.35 : 0.05,
   });
-  const matLimb = new THREE.MeshStandardMaterial({
+  const matLimb = createStudioPhysicalMaterial({
+    color: bp.accentColor ?? '#D97B48',
+    preset: isMetal ? 'anodized-carbon' : 'clay-matte',
+    metalness: isMetal ? 0.45 : 0.12,
+    roughness: isMetal ? 0.36 : 0.62,
+    clearcoat: 0.2,
+  });
+  const matSkin = createStudioPhysicalMaterial({
+    color: bp.skinColor ?? '#ECEEF2',
+    preset: isMetal ? 'brushed-metal' : 'clay-matte',
+    metalness: isMetal ? 0.32 : 0.04,
+    roughness: isMetal ? 0.35 : 0.58,
+    clearcoat: isMetal ? 0.3 : 0.1,
+  });
+  const matDark = createStudioPhysicalMaterial({
+    color: '#1A1E26',
+    preset: 'anodized-carbon',
+    metalness: 0.35,
+    roughness: 0.42,
+    clearcoat: 0.45,
+  });
+  const matVisor = new THREE.MeshPhysicalMaterial({
+    color: '#090D16',
+    metalness: 0.85,
+    roughness: 0.1,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
+  });
+  const matEyeGlow = new THREE.MeshStandardMaterial({
     color: bp.accentColor ?? '#E4E4E7',
-    roughness: 0.35,
-    metalness: 0.25,
+    emissive: new THREE.Color(bp.accentColor ?? '#E4E4E7'),
+    emissiveIntensity: 0.9,
+    roughness: 0.2,
   });
-  const matSkin = new THREE.MeshStandardMaterial({
-    color: bp.skinColor ?? '#D4D4D8',
-    roughness: 0.45,
-  });
-  const matDark = new THREE.MeshStandardMaterial({ color: '#18181B', roughness: 0.6 });
 
   const torsoGroup = new THREE.Group();
-  torsoGroup.position.y = 0.95;
+  torsoGroup.position.y = 1.05;
   root.add(torsoGroup);
 
   const torsoMesh = new THREE.Mesh(
-    arch === 'minimal-mascot'
-      ? new THREE.CapsuleGeometry(0.32, 0.42, 8, 16)
-      : new THREE.BoxGeometry(0.58, 0.78, 0.32),
+    new THREE.CapsuleGeometry(0.28, 0.44, 10, 20),
     matBody
   );
+  torsoMesh.scale.set(1.08, 1.0, 0.76);
   torsoGroup.add(torsoMesh);
 
-  // Cabeça
+  // Peitoral / badge no tronco
+  const chestPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.08), matLimb);
+  chestPlate.position.set(0, 0.08, 0.2);
+  torsoGroup.add(chestPlate);
+
+  // Capa opcional 3D
+  if (bp.accessory === 'cape') {
+    const cape = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.68, 0.92, 4, 6),
+      new THREE.MeshStandardMaterial({
+        color: bp.accentColor ?? '#D97B48',
+        roughness: 0.78,
+        side: THREE.DoubleSide,
+      })
+    );
+    cape.position.set(0, -0.1, -0.25);
+    cape.rotation.x = 0.14;
+    torsoGroup.add(cape);
+  }
+
+  // Pescoço e Cabeça
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 14), matDark);
+  neck.position.y = 0.48;
+  torsoGroup.add(neck);
+
   const headGroup = new THREE.Group();
-  headGroup.position.y = 0.64;
+  headGroup.position.y = 0.74;
   torsoGroup.add(headGroup);
 
   const headMesh = new THREE.Mesh(
     arch === 'robot-ai-assistant'
-      ? new THREE.BoxGeometry(0.52, 0.46, 0.46)
-      : new THREE.SphereGeometry(0.28, 18, 18),
+      ? new THREE.CapsuleGeometry(0.24, 0.12, 10, 20)
+      : new THREE.SphereGeometry(0.27, 24, 24),
     matSkin
   );
   headGroup.add(headMesh);
 
-  // Visor / olhos 3D
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.08), matDark);
-  visor.position.set(0, 0.03, 0.23);
+  // Visor curvo / olhos brilhantes
+  const visor = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.2, 8, 16), matVisor);
+  visor.rotation.z = Math.PI / 2;
+  visor.position.set(0, 0.02, 0.21);
   headGroup.add(visor);
 
+  const leftEye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 12), matEyeGlow);
+  leftEye.position.set(-0.085, 0.03, 0.28);
+  const rightEye = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 12), matEyeGlow);
+  rightEye.position.set(0.085, 0.03, 0.28);
+  headGroup.add(leftEye, rightEye);
+
+  // Orelhas / Headphones 3D
+  if (bp.accessory === 'headphones' || arch === 'robot-ai-assistant') {
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.028, 10, 24, Math.PI), matDark);
+    headGroup.add(band);
+    const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.06, 16), matLimb);
+    earL.rotation.z = Math.PI / 2;
+    earL.position.set(-0.28, 0, 0);
+    const earR = earL.clone();
+    earR.position.x = 0.28;
+    headGroup.add(earL, earR);
+  }
+
   if (arch === 'robot-ai-assistant') {
-    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.2, 8), matLimb);
-    ant.position.y = 0.32;
-    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 10), matLimb);
-    tip.position.y = 0.44;
+    const ant = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.2, 10), matDark);
+    ant.position.y = 0.34;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 12), matEyeGlow);
+    tip.position.y = 0.45;
     headGroup.add(ant, tip);
   }
 
-  // Helper para criar membro 2-ossos (upper -> lower)
+  // Helper para criar membro 2-ossos PBR com juntas esféricas e mão/sapato
   const makeLimb = (
     x: number,
     y: number,
@@ -792,31 +1173,56 @@ export function buildCharacter3DRig(bp: CharacterBlueprint): {
     upperH: number,
     lowerH: number,
     matU: THREE.Material,
-    matL: THREE.Material
+    matL: THREE.Material,
+    isLeg = false
   ) => {
     const upper = new THREE.Group();
     upper.position.set(x, y, 0);
-    const uMesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 0.9, upperH, 10), matU);
+    const jointTop = new THREE.Mesh(new THREE.SphereGeometry(r * 1.12, 14, 14), matDark);
+    upper.add(jointTop);
+    const uMesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, upperH - r * 1.2, 8, 14), matU);
     uMesh.position.y = -upperH / 2;
     upper.add(uMesh);
 
     const lower = new THREE.Group();
     lower.position.y = -upperH;
-    const lMesh = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.85, r * 0.8, lowerH, 10), matL);
+    const elbow = new THREE.Mesh(new THREE.SphereGeometry(r * 0.95, 12, 12), matDark);
+    lower.add(elbow);
+    const lMesh = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.88, lowerH - r, 8, 14), matL);
     lMesh.position.y = -lowerH / 2;
     lower.add(lMesh);
+
+    const endTip = new THREE.Mesh(
+      isLeg ? new THREE.CapsuleGeometry(r * 0.95, 0.12, 8, 12) : new THREE.SphereGeometry(r * 1.08, 14, 14),
+      isLeg ? matLimb : matSkin
+    );
+    if (isLeg) {
+      endTip.rotation.x = Math.PI / 2;
+      endTip.position.set(0, -lowerH - 0.03, 0.06);
+    } else {
+      endTip.position.set(0, -lowerH - 0.03, 0);
+    }
+    lower.add(endTip);
     upper.add(lower);
 
     return { upper, lower };
   };
 
-  const leftArm = makeLimb(-0.38, 0.3, 0.075, 0.34, 0.3, matBody, matLimb);
-  const rightArm = makeLimb(0.38, 0.3, 0.075, 0.34, 0.3, matBody, matLimb);
+  const leftArm = makeLimb(-0.37, 0.28, 0.072, 0.34, 0.3, matBody, matLimb, false);
+  const rightArm = makeLimb(0.37, 0.28, 0.072, 0.34, 0.3, matBody, matLimb, false);
   torsoGroup.add(leftArm.upper, rightArm.upper);
 
-  const leftLeg = makeLimb(-0.16, -0.38, 0.085, 0.38, 0.36, matDark, matDark);
-  const rightLeg = makeLimb(0.16, -0.38, 0.085, 0.38, 0.36, matDark, matDark);
+  const leftLeg = makeLimb(-0.15, -0.36, 0.082, 0.36, 0.34, matDark, matDark, true);
+  const rightLeg = makeLimb(0.15, -0.36, 0.082, 0.36, 0.34, matDark, matDark, true);
   torsoGroup.add(leftLeg.upper, rightLeg.upper);
+
+  root.traverse((obj) => {
+    const m = obj as THREE.Mesh;
+    if (m.isMesh) {
+      m.castShadow = true;
+      m.receiveShadow = true;
+    }
+  });
 
   const deg2rad = Math.PI / 180;
   const applyPose = (
@@ -827,10 +1233,15 @@ export function buildCharacter3DRig(bp: CharacterBlueprint): {
   ) => {
     const isStatic = bp.motionBehavior === 'static';
     const p = poseAt(isStatic ? 0 : t, action, isStatic ? false : isSpeaking, targetPoint);
-    root.position.y = -p.rootY * 0.012 - 0.15;
+    root.position.y = -p.rootY * 0.012;
     torsoGroup.rotation.z = -p.torsoTilt * deg2rad;
     headGroup.rotation.z = -p.headTilt * deg2rad;
-    headGroup.rotation.y = Math.sin((isStatic ? 0 : t) * 1.1) * 0.14;
+    headGroup.rotation.y = Math.sin((isStatic ? 0 : t) * 1.1) * 0.16;
+
+    // Piscar olhos no rig 3D
+    const eyeScaleY = Math.max(0.12, 1 - p.eyeBlink);
+    leftEye.scale.y = eyeScaleY;
+    rightEye.scale.y = eyeScaleY;
 
     leftArm.upper.rotation.z = -p.leftUpperArmDeg * deg2rad;
     leftArm.lower.rotation.z = -p.leftForearmDeg * deg2rad;
@@ -849,6 +1260,6 @@ export function buildCharacter3DRig(bp: CharacterBlueprint): {
 export function formatCompactCharactersForPrompt(): string {
   return BUILTIN_PROCEDURAL_CHARACTERS.map(
     (c) =>
-      `- \`${c.id}\` [${c.renderMode} · arch:${c.archetype} · action:${c.defaultAction || 'idle-breathe'}] — ${c.name}: ${c.description || ''}`
+      `- \`${c.id}\` [${c.renderMode} · arch:${c.archetype} · action:${c.defaultAction || 'idle-breathe'}${c.sourceCredit ? ` · ${c.sourceCredit}` : ''}] — ${c.name}: ${c.description || ''}`
   ).join('\n');
 }

@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { UserRound, Check, Loader2, Wand2, X, Save, Sparkles, Mic } from 'lucide-react';
+import { UserRound, Check, Loader2, Wand2, X, Save, Sparkles, Mic, Box } from 'lucide-react';
 import {
   BUILTIN_PROCEDURAL_CHARACTERS,
+  VERIFIED_GLB_CHARACTER_PRESETS,
   type CharacterAccessory,
   type CharacterActionKind,
   type CharacterArchetype,
@@ -11,7 +12,9 @@ import {
   type CharacterExpression,
   type CharacterRenderMode,
 } from '@/lib/procedural-world/characters';
+import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import ProceduralCharacterRuntime from '@/components/studio/runtimes/ProceduralCharacterRuntime';
+import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
 
 const ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
   { id: 'idle-breathe', label: 'Respiração (Idle)' },
@@ -34,7 +37,16 @@ export default function CharactersPage() {
   const [activeChar, setActiveChar] = useState<CharacterBlueprint | null>(null);
   const [previewAction, setPreviewAction] = useState<CharacterActionKind>('talk-gesture');
   const [simulateSpeech, setSimulateSpeech] = useState(true);
+  const [detectedClips, setDetectedClips] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // Seletor dos 27 Temas & Estilos (Regra v7.0: Personagens preservam cores próprias!)
+  const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
+  const [selectedStyleId, setSelectedStyleId] = useState<string>('');
+  const selectedStyle = useMemo(
+    () => styles.find((s) => s.id === selectedStyleId) || null,
+    [styles, selectedStyleId]
+  );
 
   const [showAiModal, setShowAiModal] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
@@ -46,7 +58,19 @@ export default function CharactersPage() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.characters) && data.characters.length > 0) {
-          setCharacters(data.characters);
+          // Mescla builtin atualizados com customizados salvos no Firestore
+          const byId = new Map<string, CharacterBlueprint>();
+          for (const b of BUILTIN_PROCEDURAL_CHARACTERS) byId.set(b.id, b);
+          for (const remote of data.characters as CharacterBlueprint[]) {
+            const builtin = byId.get(remote.id);
+            // Garante que upgrades v7.0 (model3dUrl/hdriUrl/sourceCredit) prevaleçam sobre versões antigas vazias
+            if (builtin && builtin.model3dUrl && !remote.model3dUrl) {
+              byId.set(remote.id, { ...remote, ...builtin });
+            } else {
+              byId.set(remote.id, remote);
+            }
+          }
+          setCharacters(Array.from(byId.values()));
         }
       })
       .catch((err) => console.error('Erro ao carregar personagens:', err))
@@ -123,18 +147,18 @@ export default function CharactersPage() {
   );
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-7">
+    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-6">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <UserRound className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Personagens & Rigging • 14 Juntas IK/FK · 2D · 3D · GLTF · Ultra-Realista</span>
+            <span>Personagens & Rigging v7.0 • GLB Rigado Real · VRM · PBR 3D · 2D Editorial</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
             Elenco & Personagens
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Bonecos 2D cut-out, personagens 3D articulados, avatares GLTF e apresentadores ultra-realistas prontos para atuar na timeline.
+            Personagens 3D reais rigados (.GLB CC0/Mixamo), avatares .VRM, ilustrações editoriais 2D e apresentadores ultra-realistas prontos para atuar na timeline.
           </p>
         </div>
 
@@ -158,6 +182,15 @@ export default function CharactersPage() {
           </button>
         </div>
       </div>
+
+      {/* Seletor dos 27 Temas & Estilos (Cores próprias dos personagens SEMPRE preservadas) */}
+      <StylePreviewToolbar
+        selectedStyleId={selectedStyleId}
+        onChangeStyleId={setSelectedStyleId}
+        inheritsBrandPalette={false}
+        stylesList={styles}
+        onStylesLoaded={setStyles}
+      />
 
       {/* Categorias */}
       <div className="flex flex-wrap gap-2">
@@ -191,6 +224,7 @@ export default function CharactersPage() {
                 setActiveChar({ ...ch });
                 setPreviewAction(ch.defaultAction || 'talk-gesture');
                 setSimulateSpeech(true);
+                setDetectedClips([]);
               }}
               className="group cursor-pointer rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden hover:border-zinc-500 transition-all flex flex-col"
             >
@@ -199,20 +233,41 @@ export default function CharactersPage() {
                   blueprint={ch}
                   action={ch.defaultAction || 'idle-breathe'}
                   isSpeaking={ch.defaultAction === 'talk-gesture'}
+                  activeStyle={selectedStyle}
                   mode="loop"
                   standaloneStage
                 />
-                <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1 z-20">
+                <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1 z-20 pointer-events-none">
                   <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-[10px] font-extrabold uppercase text-zinc-200">
-                    {ch.renderMode || '2d-vector-rig'}
+                    {ch.renderMode === '3d-avatar-gltf'
+                      ? 'GLB 3D RIGADO'
+                      : ch.renderMode === '3d-vrm-avatar'
+                        ? 'VRM ANIME'
+                        : ch.renderMode === '3d-procedural-rig'
+                          ? '3D PBR'
+                          : ch.renderMode === '2d-vector-rig'
+                            ? '2D EDITORIAL'
+                            : 'ULTRA-REAL'}
                   </span>
+                  {selectedStyle && (
+                    <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-[9.5px] font-bold text-zinc-300 truncate max-w-[120px]">
+                      {selectedStyle.name}
+                    </span>
+                  )}
                 </div>
               </div>
-              <div className="p-3.5 space-y-1">
-                <h3 className="text-sm font-bold text-zinc-100 group-hover:text-white truncate">
-                  {ch.name}
-                </h3>
-                <p className="text-[11px] text-zinc-400 line-clamp-2">{ch.description}</p>
+              <div className="p-3.5 space-y-1.5 flex-1 flex flex-col justify-between">
+                <div>
+                  <h3 className="text-sm font-bold text-zinc-100 group-hover:text-white truncate">
+                    {ch.name}
+                  </h3>
+                  <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5">{ch.description}</p>
+                </div>
+                {ch.sourceCredit && (
+                  <p className="text-[10px] font-mono text-zinc-500 truncate pt-1 border-t border-zinc-900">
+                    {ch.sourceCredit}
+                  </p>
+                )}
               </div>
             </div>
           ))}
@@ -227,7 +282,7 @@ export default function CharactersPage() {
               <div>
                 <h2 className="text-base font-black text-white">{activeChar.name}</h2>
                 <p className="text-[11px] text-zinc-400">
-                  Teste as 10 ações de rigging, lip-sync, expressões, acessórios e modalidade 2D / 3D / Avatar ao vivo
+                  Teste as 10 ações de rigging, lip-sync, expressões, 27 estilos (cores próprias preservadas) e avatares .GLB / .VRM ao vivo
                 </p>
               </div>
               <button
@@ -246,8 +301,10 @@ export default function CharactersPage() {
                     blueprint={activeChar}
                     action={previewAction}
                     isSpeaking={simulateSpeech}
+                    activeStyle={selectedStyle}
                     mode="loop"
                     standaloneStage
+                    onClipsDetected={setDetectedClips}
                   />
                 </div>
                 <button
@@ -262,13 +319,31 @@ export default function CharactersPage() {
                   <Mic className="w-3.5 h-3.5" />
                   <span>{simulateSpeech ? 'Lip-Sync Ativo (Falando)' : 'Testar Lip-Sync (Fala)'}</span>
                 </button>
+
+                {detectedClips.length > 0 && (
+                  <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1.5">
+                      Animações Nativas no Arquivo 3D ({detectedClips.length})
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {detectedClips.map((clipName) => (
+                        <span
+                          key={clipName}
+                          className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-300"
+                        >
+                          {clipName}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="space-y-4">
                 {/* Botões de Ações */}
                 <div>
                   <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-                    Ações da Timeline (Rigging FK + IK)
+                    Ações da Timeline (Clips .GLB Nativos + Rigging FK/IK)
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {ACTIONS.map((act) => (
@@ -288,6 +363,38 @@ export default function CharactersPage() {
                   </div>
                 </div>
 
+                {/* Presets Rápidos de Modelos .GLB CC0 Verificados */}
+                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-300">
+                    <Box className="w-3.5 h-3.5 text-zinc-400" />
+                    <span>Carregar Personagem 3D Rigado Gratuito (.GLB CC0 / Khronos / Mixamo)</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {VERIFIED_GLB_CHARACTER_PRESETS.map((preset) => (
+                      <button
+                        key={preset.url}
+                        type="button"
+                        onClick={() =>
+                          setActiveChar({
+                            ...activeChar,
+                            renderMode: '3d-avatar-gltf',
+                            model3dUrl: preset.url,
+                            sourceCredit: preset.credit,
+                          })
+                        }
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                          activeChar.model3dUrl === preset.url
+                            ? 'bg-zinc-200 text-zinc-950 border-zinc-200'
+                            : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600'
+                        }`}
+                        title={preset.clips}
+                      >
+                        {preset.label.split(' (')[0]}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs text-zinc-400">
                     Modalidade Visual
@@ -298,16 +405,17 @@ export default function CharactersPage() {
                       }
                       className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
                     >
-                      <option value="2d-vector-rig">Boneco 2D (Rig 14 Juntas)</option>
-                      <option value="3d-procedural-rig">Boneco 3D Procedural (Three.js)</option>
-                      <option value="3d-avatar-gltf">Avatar 3D Externo (.GLB/.GLTF)</option>
+                      <option value="3d-avatar-gltf">Personagem 3D Rigado (.GLB/.GLTF)</option>
+                      <option value="3d-vrm-avatar">Avatar Anime / VTuber (.VRM)</option>
+                      <option value="3d-procedural-rig">Boneco 3D PBR Procedural (Three.js)</option>
+                      <option value="2d-vector-rig">Ilustração 2D Editorial (Rig 14 Juntas)</option>
                       <option value="ultrarealistic-photo-rig">Personagem Ultra-Realista (Foto 2.5D)</option>
                       <option value="ultrarealistic-video-avatar">Avatar Vídeo Ultra-Realista</option>
                     </select>
                   </label>
 
                   <label className="text-xs text-zinc-400">
-                    Arquétipo
+                    Arquétipo (2D / 3D Procedural)
                     <select
                       value={activeChar.archetype}
                       onChange={(e) =>
@@ -329,7 +437,7 @@ export default function CharactersPage() {
 
                 <div className="grid grid-cols-2 gap-3">
                   <label className="text-xs text-zinc-400">
-                    Expressão Facial
+                    Expressão Facial (Morphs / VRM / 2D)
                     <select
                       value={activeChar.expression || 'neutral'}
                       onChange={(e) =>
@@ -370,7 +478,7 @@ export default function CharactersPage() {
                     Roupa
                     <input
                       type="color"
-                      value={activeChar.primaryColor || '#52525B'}
+                      value={activeChar.primaryColor || '#2E3A4D'}
                       onChange={(e) => setActiveChar({ ...activeChar, primaryColor: e.target.value })}
                       className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
                     />
@@ -388,7 +496,7 @@ export default function CharactersPage() {
                     Pele / Cabeça
                     <input
                       type="color"
-                      value={activeChar.skinColor || '#D4D4D8'}
+                      value={activeChar.skinColor || '#ECC09E'}
                       onChange={(e) => setActiveChar({ ...activeChar, skinColor: e.target.value })}
                       className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
                     />
@@ -397,7 +505,7 @@ export default function CharactersPage() {
                     Cabelo
                     <input
                       type="color"
-                      value={activeChar.hairColor || '#18181B'}
+                      value={activeChar.hairColor || '#261C18'}
                       onChange={(e) => setActiveChar({ ...activeChar, hairColor: e.target.value })}
                       className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
                     />
@@ -405,11 +513,12 @@ export default function CharactersPage() {
                 </div>
 
                 <label className="block text-xs text-zinc-400">
-                  URL de Avatar 3D (.glb), Foto Cutout Ultra-Realista (.png) ou Vídeo Avatar (.mp4)
+                  URL de Avatar 3D (.glb/.gltf/.vrm), Foto Cutout Ultra-Realista (.png) ou Vídeo Avatar (.mp4)
                   <input
                     type="text"
                     value={
-                      activeChar.renderMode === '3d-avatar-gltf'
+                      activeChar.renderMode === '3d-avatar-gltf' ||
+                      activeChar.renderMode === '3d-vrm-avatar'
                         ? activeChar.model3dUrl || ''
                         : activeChar.renderMode === 'ultrarealistic-video-avatar'
                           ? activeChar.videoUrl || ''
@@ -419,14 +528,15 @@ export default function CharactersPage() {
                       const v = e.target.value;
                       setActiveChar({
                         ...activeChar,
-                        ...(activeChar.renderMode === '3d-avatar-gltf'
+                        ...(activeChar.renderMode === '3d-avatar-gltf' ||
+                        activeChar.renderMode === '3d-vrm-avatar'
                           ? { model3dUrl: v }
                           : activeChar.renderMode === 'ultrarealistic-video-avatar'
                             ? { videoUrl: v }
                             : { mediaUrl: v }),
                       });
                     }}
-                    placeholder="https://... (.glb, .png ou .mp4)"
+                    placeholder="https://... (.glb, .vrm, .png ou .mp4)"
                     className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
                   />
                 </label>

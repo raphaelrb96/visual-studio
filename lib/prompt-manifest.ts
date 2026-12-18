@@ -9,10 +9,11 @@ import {
   formatCompactObjectsForPrompt,
   formatCompactWorldsForPrompt,
 } from '@/lib/procedural-world';
-import type {
-  BrandFavoriteAsset,
-  ResolvedFavoriteAudio,
-  UserBrandKit,
+import {
+  resolveBrandLogoUrl,
+  type BrandFavoriteAsset,
+  type ResolvedFavoriteAudio,
+  type UserBrandKit,
 } from '@/lib/brands-db';
 import type { PlannedJobRecord } from '@/lib/planning-db';
 
@@ -115,20 +116,21 @@ export function buildRuntimeBriefingFromPlan(
       : plan.idea;
 
   const brandName = brand?.name || plan.brandId;
+  const brandLogo = resolveBrandLogoUrl(brand);
   const ttsName = brand?.ttsPronunciation || brandName;
   const brandPaletteVals = brand?.palette
     ? Object.values(brand.palette).filter(Boolean).join(', ')
     : '';
   const paletteLock = Array.isArray(cfg.palette_lock)
     ? (cfg.palette_lock as string[]).join(', ')
-    : brandPaletteVals || brand?.accentColor || '#1C75BC, #3B82F6, #38BDF8, #070B14, #F5F7FB';
+    : brandPaletteVals || brand?.accentColor || '#E4E4E7, #A1A1AA, #52525B, #18181B, #FAFAFA';
 
   const resolvedStyle = getVisualStyleById(plan.styleId) || BUILTIN_VISUAL_STYLES[0];
 
-  return `# BRIEFING COMPILADO v5.0 (DB LIVE)
-- **Marca**: ${brandName} (\`${plan.brandId}\`) | **Pronúncia TTS**: \`${ttsName}\`
-- **Tema & Estilo Visual (Capa Design System)**: \`${resolvedStyle.id}\` — **${resolvedStyle.name}** (${resolvedStyle.family} · material \`${resolvedStyle.surfaceFx.material}\` · motion \`${resolvedStyle.surfaceFx.motionFeel}\`)
-- **Brand Palette Lock**: ${paletteLock}
+  return `# BRIEFING COMPILADO v7.0 (DB LIVE · BRAND MATRIX + PBR/HDRI/GLB)
+- **Marca**: ${brandName} (\`${plan.brandId}\`) | **Pronúncia TTS**: \`${ttsName}\`${brandLogo ? ` | **Logomarca Oficial**: ${brandLogo}` : ''}
+- **Tema & Estilo Visual (Capa Design System + Shader 3D)**: \`${resolvedStyle.id}\` — **${resolvedStyle.name}** (${resolvedStyle.family} · material \`${resolvedStyle.surfaceFx.material}\` · motion \`${resolvedStyle.surfaceFx.motionFeel}\`)
+- **Brand Palette Lock (Matriz v7.0)**: ${paletteLock} — *Aplica automaticamente em Textos Animados, Efeitos Visuais, Objetos 2D/3D, Estilos e Modelos; NUNCA tingir Mundos/Ambientes nem Personagens (estes preservam suas cores naturais e recebem apenas o shader/acabamento do \`styleId\`).*
 - **Título**: ${plan.title}
 - **Ideia / Objetivo**: ${plan.idea}
 - **Estratégia**: Pilar=\`${plan.strategy?.pillar || 'Geral'}\` | Persona=\`${plan.strategy?.persona || 'Público-alvo'}\` | Funil=\`${plan.strategy?.funnel_stage || 'Topo'}\`
@@ -190,6 +192,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
   const estScenes = Math.max(1, Math.ceil(totalDur / sceneSize));
 
   const brandName = params.brand?.name || params.brandId;
+  const brandLogoUrl = resolveBrandLogoUrl(params.brand);
   const ttsPronunciation = params.brand?.ttsPronunciation || brandName;
   const brandPaletteObj = params.brand?.palette
     ? params.brand.palette
@@ -229,7 +232,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
   }));
 
   const executionManifestJson = {
-    schemaVersion: '5.2.0',
+    schemaVersion: '7.0.0',
     job: {
       jobId: params.jobId,
       projectId: params.projectId,
@@ -245,9 +248,14 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
     },
     brand: {
       name: brandName,
+      logoUrl: brandLogoUrl || null,
       ttsPronunciation,
       voice: params.plan?.production_config?.narration?.voice || params.brand?.defaultVoice || 'pt-BR-ThalitaMultilingualNeural',
       brandPaletteLock: brandPaletteObj,
+      inheritanceMatrix: {
+        inheritBrandColors: ['animated_texts', 'effects', 'objects_2d_3d', 'styles', 'video_models'],
+        preserveOwnColors: ['worlds_environments', 'characters'],
+      },
     },
     style: {
       id: resolvedStyle.id,
@@ -272,7 +280,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       noConsecutiveEffectRepeat: true,
       sfxHandledDeterministicallyByEffects: true,
       forbidManualSfxSearch: true,
-      allowPolymorphicCreativeSlots: ['image', 'gif', 'video', 'ai_image', 'html_gsap', 'json_lottie'],
+      allowPolymorphicCreativeSlots: ['image', 'gif', 'video', 'ai_image', 'html_gsap', 'json_lottie', 'gltf_cc0', 'hdri_360'],
       allowDynamicEffectExtension: true,
     },
     endpoints: {
@@ -281,6 +289,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       effectsCatalog: effectsEndpoint,
       styleDoc: `${stylesEndpoint}?id=${resolvedStyle.id}`,
       sfxStreamBase: audioStreamBase,
+      assets3dCc0Search: `${baseUrl}/api/studio/assets-3d/search`,
     },
   };
 
@@ -327,7 +336,12 @@ ${manualBlock}
 ## [2. BRIEFING & DIREÇÃO DE CONTEÚDO]
 ${planBriefingBlock}
 
-## [2.1 CATÁLOGO NARRATIVO v6.1 (TEXTOS ANIMADOS · MUNDOS · OBJETOS · PERSONAGENS)]
+## [2.1 CATÁLOGO NARRATIVO v7.0 (TEXTOS ANIMADOS · MUNDOS HDRI 360° · OBJETOS POLY HAVEN CC0 · PERSONAGENS GLB/VRM)]
+> **MATRIZ OFICIAL DE HERANÇA DE CORES & SHADERS v7.0 (OBRIGATÓRIA)**:
+> - **HERDAM PALETA DA MARCA + LOGO OFICIAL** (\`brand.logoUrl\`): Textos Animados, Efeitos Visuais, Objetos 2D/3D procedurais, Temas & Estilos e Modelos de Vídeo.
+> - **PRESERVAM CORES PRÓPRIAS** (NUNCA tingir com a cor da marca): **Mundos/Ambientes** e **Personagens** — estes herdam apenas o shader/acabamento do \`styleId\` escolhido (\`pbr-realistic\`, \`toon-cel\`, \`clay-matte\`, \`wireframe-neon\`, \`retro-pixel\`).
+> - **BUSCADOR 3D CC0 GRATUITO (0 API KEY)**: use \`GET ${baseUrl}/api/studio/assets-3d/search?type=models|hdris|textures&q=<termo>\` (Poly Haven: 1.004 HDRIs 360°, 522 Modelos 3D PBR, 876 Texturas PBR + ambientCG) para buscar novos cenários HDRI ou objetos 3D reais sob demanda.
+
 ${compactNarrativeAssets}
 ${modelSection}
 ## [3. MANIFESTO JSON v5.0 (MAPA DE ROTAS PÚBLICAS — ZERO URL ASSINADA)]
@@ -462,11 +476,12 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
     'http://localhost:3000';
 
   const endpointUrl = `${baseUrl}/api/studio/plans`;
+  const brandLogoUrl = resolveBrandLogoUrl(params.brand);
   const paletteVals = params.brand.palette
     ? Object.values(params.brand.palette).filter(Boolean)
     : params.brand.accentColor
       ? [params.brand.accentColor]
-      : ['#1C75BC', '#3B82F6', '#38BDF8'];
+      : ['#E4E4E7', '#A1A1AA', '#52525B'];
 
   const essentialList = params.brand.essentialAssets || [];
   const essentialManifestSample = essentialList.map((e) => ({
@@ -650,13 +665,13 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
 
   return `# VIDEO TURBO v5.0 — GERADOR DE PLANEJAMENTO ESTRATÉGICO ULTRA-DETALHADO
 
-## [1. CONTEXTO DA MARCA (BRAND LOCK)]
+## [1. CONTEXTO DA MARCA (BRAND LOCK v7.0)]
 - **UID**: \`${params.uid}\` | **BRAND_ID**: \`${params.brand.id}\`
-- **Marca**: **${params.brand.name}** (${params.brand.segment || 'Geral'})
+- **Marca**: **${params.brand.name}** (${params.brand.segment || 'Geral'})${brandLogoUrl ? `\n- **Logomarca Oficial**: ${brandLogoUrl}` : ''}
 - **Tagline / Proposta**: ${params.brand.tagline || 'N/A'}
 - **Pronúncia TTS**: \`${params.brand.ttsPronunciation || params.brand.name}\`
 - **CTA Padrão**: ${params.brand.communication?.defaultCta || 'Definir CTA direto e acionável'}
-- **Paleta Oficial**: \`${paletteVals.join(', ')}\`
+- **Paleta Oficial**: \`${paletteVals.join(', ')}\` *(herdam: Textos Animados, Efeitos, Objetos 2D/3D, Estilos e Modelos; preservam cores próprias: Mundos/Ambientes e Personagens)*
 - **Mídias Essenciais Obrigatórias (${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => `\`${e.filename}\``).join(', ') : 'Nenhuma marcada'}
 
 ## [2. MISSÃO]

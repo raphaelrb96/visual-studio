@@ -28,6 +28,7 @@ import type { VisualStyleRecord } from '@/lib/visual-styles';
 import { CAPTION_THEMES, type CaptionThemeId } from '@/lib/animated-text';
 import type { EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 
 function escapeHtmlSafe(str: string): string {
@@ -69,6 +70,7 @@ const ACT_BADGE: Record<string, string> = {
 };
 
 export default function VideoModelsPage() {
+  const { effectiveBrandPalette } = useActiveBrand();
   const [models, setModels] = useState<VideoModelRecord[]>([]);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
@@ -402,6 +404,7 @@ export default function VideoModelsPage() {
                       effect={firstFx}
                       injectedEffectHtml={injectModelSceneCopy(firstFx?.htmlTemplate, firstScene)}
                       activeStyle={defStyle}
+                      brandPalette={effectiveBrandPalette}
                       mediaOverrides={buildMediaOverrides(firstScene)}
                       captionThemeId={m.defaultCaptionThemeId}
                       mode="loop"
@@ -587,6 +590,7 @@ export default function VideoModelsPage() {
                     effect={activeEffect}
                     injectedEffectHtml={injectModelSceneCopy(activeEffect?.htmlTemplate, activeScene)}
                     activeStyle={activeStyle}
+                    brandPalette={effectiveBrandPalette}
                     mediaOverrides={buildMediaOverrides(activeScene)}
                     captionThemeId={selectedCaptionThemeId}
                     mode="controlled"

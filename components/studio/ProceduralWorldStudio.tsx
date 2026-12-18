@@ -13,11 +13,13 @@ import {
 } from '@/lib/procedural-world';
 import ProceduralWorldRuntime from './runtimes/ProceduralWorldRuntime';
 import ProceduralCharacterRuntime from './runtimes/ProceduralCharacterRuntime';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 interface ProceduralWorldStudioProps {
   character: CharacterBlueprint;
   action: CharacterActionKind;
   environment: EnvironmentBlueprint;
+  activeStyle?: VisualStyleRecord | null;
   onChangeCharacter: (next: CharacterBlueprint) => void;
   onChangeAction: (next: CharacterActionKind) => void;
   onChangeEnvironment: (next: EnvironmentBlueprint) => void;
@@ -27,16 +29,22 @@ export function ProceduralWorldStudio({
   character,
   action,
   environment,
+  activeStyle = null,
   onChangeCharacter,
   onChangeAction,
   onChangeEnvironment,
 }: ProceduralWorldStudioProps) {
   return (
     <div className="grid gap-4 rounded-2xl border border-zinc-800 bg-zinc-950/80 p-4 md:grid-cols-[190px_1fr]">
-      {/* Palco Vivo Composto: Mundo 2D/3D/Real + Personagem Rigado ao vivo */}
+      {/* Palco Vivo Composto: Mundo 2D/3D/HDRI/Real + Personagem Rigado ao vivo (cores próprias preservadas) */}
       <div className="relative aspect-[9/14] w-full rounded-xl overflow-hidden border border-zinc-700 bg-[#09090B]">
         <div className="absolute inset-0 z-0">
-          <ProceduralWorldRuntime blueprint={environment} mode="loop" aspectRatio="9:16" />
+          <ProceduralWorldRuntime
+            blueprint={environment}
+            activeStyle={activeStyle}
+            mode="loop"
+            aspectRatio="9:16"
+          />
         </div>
         <div
           className="absolute z-10 pointer-events-none"
@@ -46,6 +54,7 @@ export function ProceduralWorldStudio({
             blueprint={character}
             action={action}
             isSpeaking={action === 'talk-gesture' || action === 'present-board'}
+            activeStyle={activeStyle}
             mode="loop"
           />
         </div>
@@ -69,9 +78,10 @@ export function ProceduralWorldStudio({
               }
               className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
             >
-              <option value="2d-vector-rig">Boneco 2D (Rig 14 Juntas)</option>
-              <option value="3d-procedural-rig">Boneco 3D (Three.js)</option>
-              <option value="3d-avatar-gltf">Avatar 3D (.GLB/.GLTF)</option>
+              <option value="3d-avatar-gltf">Personagem 3D Rigado (.GLB/.GLTF)</option>
+              <option value="3d-vrm-avatar">Avatar Anime / VTuber (.VRM)</option>
+              <option value="3d-procedural-rig">Boneco 3D PBR (Three.js)</option>
+              <option value="2d-vector-rig">Ilustração 2D Editorial (Rig 14 Juntas)</option>
               <option value="ultrarealistic-photo-rig">Personagem Ultra-Realista</option>
               <option value="ultrarealistic-video-avatar">Avatar Vídeo Real</option>
             </select>

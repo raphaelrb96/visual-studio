@@ -112,8 +112,8 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   const compactChars = formatCompactCharactersForPrompt();
   const estScenes = Math.max(3, Math.round((params.durationSec || 45) / (params.sceneDurationSec || 4.3)));
 
-  // Chamada 1: Etapa 2 — Roteiro Contínuo + BGM + Modelo Efêmero Narrativo v6.1
-  const stage2Prompt = `Você é o Diretor Criativo & Showrunner do Visual Studio v6.1 (curtas, histórias, desenhos, documentários, longas e vídeos virais).
+  // Chamada 1: Etapa 2 — Roteiro Contínuo + BGM + Modelo Efêmero Narrativo v7.0
+  const stage2Prompt = `Você é o Diretor Criativo & Showrunner do Visual Studio v7.0 (curtas, histórias, desenhos, documentários, longas e vídeos virais).
 MARCA: ${params.brandName} (Pronúncia TTS: ${params.ttsPronunciation || params.brandName})
 TÍTULO: ${params.title}
 IDEIA: ${params.idea}
@@ -126,20 +126,21 @@ ${compactIndex}
 
 ${compactTexts}
 
-MUNDOS & AMBIENTES 2D/3D/ULTRA-REALISTAS:
+MUNDOS & AMBIENTES 2D/3D/HDRI 360°/ULTRA-REALISTAS (PRESERVAM CORES PRÓPRIAS — recebem apenas o shader do Estilo):
 ${compactWorlds}
 
-OBJETOS 2D/3D/GLTF/CUTOUT:
+OBJETOS 2D/3D/POLY HAVEN CC0/CUTOUT (HERDAM PALETA DA MARCA quando procedurais):
 ${compactObjects}
 
-PERSONAGENS & AVATARES (2D/3D/GLTF/ULTRA-REALISTA):
+PERSONAGENS & AVATARES RIGADOS GLB/VRM/2D/3D/ULTRA-REALISTAS (PRESERVAM CORES PRÓPRIAS — recebem apenas o shader do Estilo):
 ${compactChars}
 
-REGRAS:
+REGRAS v7.0:
 1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
 2. NÃO procure SFX e NÃO crie código HTML/CSS: os efeitos e presets já possuem SFX nativos sincronizados.
 3. Escolha 1 bgmRoute da lista disponível (ou null), 1 narrativeFormat (viral-short|cartoon-story|documentary|short-film|feature-film|explainer) e 1 captionThemeId adequado ao estilo.
-4. Para histórias, desenhos, documentários ou curtas, atribua worldId, characterBindings[] e propBindings[] consistentes entre cenas para manter continuidade de elenco e cenários.
+4. Matriz de Marca v7.0: Textos Animados, Efeitos e Objetos herdam a paleta oficial da marca; Mundos e Personagens preservam suas cores naturais e recebem automaticamente o acabamento/shader do estilo ${params.styleId}.
+5. Para histórias, desenhos, documentários ou curtas, dê preferência aos Mundos HDRI 360°, Objetos 3D Poly Haven CC0 e Personagens 3D rigados (.glb como char-robot-ai, char-xbot-cyber, char-soldier-doc, char-michelle-host, char-fox-mascot, char-astronaut-3d) mantendo continuidade de elenco e cenários entre cenas.
 
 Retorne APENAS JSON:
 {

@@ -8,6 +8,7 @@ import {
   type AnimatedTextLayer,
   type AnimatedTextWordTiming,
 } from '@/lib/animated-text';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 export interface AnimatedTextBrandPalette {
   primary?: string;
@@ -28,6 +29,8 @@ interface AnimatedTextRuntimeProps {
   wordTimings?: AnimatedTextWordTiming[];
   /** Brand Palette Lock opcional */
   brandPalette?: AnimatedTextBrandPalette | null;
+  /** Tema & Estilo Visual opcional (27 estilos) */
+  activeStyle?: VisualStyleRecord | null;
   /** Renderiza dentro de um palco 9:16 completo (para cards de catálogo) ou como overlay transparente */
   standaloneStage?: boolean;
   /** Callback disparado no frame exato de um evento SFX (ex.: entrada stamp-hit ou check) */
@@ -81,6 +84,7 @@ export default function AnimatedTextRuntime({
   loopDurationSec,
   wordTimings,
   brandPalette,
+  activeStyle,
   standaloneStage = false,
   onTriggerSfx,
   className = '',
@@ -180,13 +184,21 @@ export default function AnimatedTextRuntime({
   const textAlign = layer.position.align ?? 'center';
   const maxWidthPx = layer.position.maxWidthPx ?? 316;
 
-  // Brand Palette Lock tokens
+  // Brand Palette Lock + Style Visual Tokens (Marca sempre vence em primary/accent quando ativa)
+  const resolvedPrimary = brandPalette?.primary || activeStyle?.tokens.primary || '#E4E4E7';
+  const resolvedAccent = brandPalette?.accent || activeStyle?.tokens.accent || '#FAFAFA';
+  const resolvedSurface = activeStyle?.tokens.surfaceBg || brandPalette?.surface || 'rgba(24,24,27,0.92)';
+  const resolvedSurfaceText = activeStyle?.tokens.surfaceText || brandPalette?.text || '#FAFAFA';
+  const resolvedBorder = activeStyle?.tokens.borderColor || 'rgba(212,212,216,0.35)';
+
   const cssVars: React.CSSProperties = {
-    ['--st-primary' as string]: brandPalette?.primary || '#E4E4E7',
-    ['--st-on-primary' as string]: contrastOnHex(brandPalette?.primary || '#E4E4E7'),
-    ['--st-accent' as string]: brandPalette?.accent || '#FAFAFA',
-    ['--st-surface' as string]: brandPalette?.surface || 'rgba(24,24,27,0.92)',
-    ['--st-surface-text' as string]: brandPalette?.text || '#FAFAFA',
+    ['--st-primary' as string]: resolvedPrimary,
+    ['--st-on-primary' as string]: contrastOnHex(resolvedPrimary),
+    ['--st-accent' as string]: resolvedAccent,
+    ['--st-surface' as string]: resolvedSurface,
+    ['--st-surface-text' as string]: resolvedSurfaceText,
+    ['--st-border' as string]: resolvedBorder,
+    fontFamily: activeStyle?.tokens.fontDisplay || undefined,
   };
 
   const renderContent = () => {
@@ -465,13 +477,22 @@ export default function AnimatedTextRuntime({
     );
   }
 
-  // Palco standalone neutro prata/cinza/preto para prévias vivas no catálogo /animated-texts
+  // Palco standalone (usa fundo/filtro do estilo se selecionado, senão neutro prata/cinza/preto)
+  const stageBg =
+    activeStyle?.tokens.canvasBg ||
+    'radial-gradient(circle at 50% 35%, #27272A 0%, #09090B 82%)';
+  const stageFilter =
+    activeStyle?.surfaceFx?.cssFilter && activeStyle.surfaceFx.cssFilter !== 'none'
+      ? activeStyle.surfaceFx.cssFilter
+      : undefined;
+
   return (
     <div
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden select-none ${className}`}
       style={{
-        background: 'radial-gradient(circle at 50% 35%, #27272A 0%, #09090B 82%)',
+        background: stageBg,
+        filter: stageFilter,
       }}
     >
       {/* Grade técnica sutil prata */}

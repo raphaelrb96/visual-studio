@@ -29,8 +29,14 @@ import {
   type TextSyncMode,
 } from '@/lib/animated-text';
 import AnimatedTextRuntime from '@/components/studio/runtimes/AnimatedTextRuntime';
+import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 
 export default function AnimatedTextsPage() {
+  const { effectiveBrandPalette } = useActiveBrand();
+  const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
+  const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const [presets, setPresets] = useState<AnimatedTextPresetRecord[]>(BUILTIN_ANIMATED_TEXT_PRESETS);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -166,6 +172,11 @@ export default function AnimatedTextsPage() {
     }
   };
 
+  const activeStyle = useMemo(
+    () => styles.find((s) => s.id === selectedStyleId) || null,
+    [styles, selectedStyleId]
+  );
+
   const categories = useMemo(
     () => ['Todos', ...Array.from(new Set(presets.map((p) => p.category || 'Texto')))],
     [presets]
@@ -216,6 +227,15 @@ export default function AnimatedTextsPage() {
           </button>
         </div>
       </div>
+
+      {/* Barra de Estilo Visual (27) + Marca Ativa Global */}
+      <StylePreviewToolbar
+        selectedStyleId={selectedStyleId}
+        onChangeStyleId={setSelectedStyleId}
+        inheritsBrandPalette={true}
+        stylesList={styles}
+        onStylesLoaded={setStyles}
+      />
 
       {/* Barra de Teste Global de Temas de Legenda */}
       <div className="rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-4 space-y-2.5">
@@ -307,6 +327,8 @@ export default function AnimatedTextsPage() {
                     layer={previewLayer}
                     mode="loop"
                     loopDurationSec={preset.defaultDurationSec}
+                    brandPalette={effectiveBrandPalette}
+                    activeStyle={activeStyle}
                     standaloneStage
                   />
                   <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 z-20">
@@ -367,6 +389,8 @@ export default function AnimatedTextsPage() {
                     layer={activePreset.layer}
                     mode="controlled"
                     currentTimeSec={modalTime}
+                    brandPalette={effectiveBrandPalette}
+                    activeStyle={activeStyle}
                     standaloneStage
                     onTriggerSfx={(id) => playSfx(id)}
                   />

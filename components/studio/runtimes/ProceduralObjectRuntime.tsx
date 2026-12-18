@@ -8,12 +8,24 @@ import {
   type ProceduralObject3DInstance,
   type ProceduralObjectBlueprint,
 } from '@/lib/procedural-world/objects';
+import {
+  applyStyleProfileToObject3D,
+  configureCinematicRenderer,
+  createStudioShadowFloor,
+  resolveThreeStyleProfile,
+  setupStudioEnvironment,
+} from '@/lib/procedural-world/pbr-engine';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 interface ProceduralObjectRuntimeProps {
   blueprint: ProceduralObjectBlueprint;
   mode: 'loop' | 'controlled';
   currentTimeSec?: number;
   standaloneStage?: boolean;
+  /** Tema & Estilo Visual opcional (27 estilos -> PBR / Toon / Clay / Neon / Retro) */
+  activeStyle?: VisualStyleRecord | null;
+  /** Paleta da Marca Ativa Global (aplicada automaticamente em objetos procedurais/vetoriais) */
+  brandPalette?: { primary?: string; accent?: string; secondary?: string } | null;
   className?: string;
 }
 
@@ -22,6 +34,8 @@ export default function ProceduralObjectRuntime({
   mode,
   currentTimeSec = 0,
   standaloneStage = false,
+  activeStyle,
+  brandPalette,
   className = '',
 }: ProceduralObjectRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -39,7 +53,18 @@ export default function ProceduralObjectRuntime({
   const isWebGl = renderMode === '3d-procedural' || renderMode === '3d-model-gltf';
   const isStatic = blueprint.motionBehavior === 'static';
 
-  // Lazy mount em grids para economizar GPU/WebGL contexts
+  const styleProfile = useMemo(() => resolveThreeStyleProfile(activeStyle), [activeStyle]);
+
+  // Aplica a paleta da marca ativa em objetos vetoriais e procedurais (Regra Global v7.0)
+  const effectiveBlueprint = useMemo<ProceduralObjectBlueprint>(() => {
+    if (!brandPalette || renderMode === 'ultrarealistic-cutout') return blueprint;
+    return {
+      ...blueprint,
+      primaryColor: brandPalette.primary || blueprint.primaryColor,
+      accentColor: brandPalette.accent || blueprint.accentColor,
+    };
+  }, [blueprint, brandPalette, renderMode]);
+
   useEffect(() => {
     if (mode === 'controlled') {
       setInView(true);
@@ -62,7 +87,6 @@ export default function ProceduralObjectRuntime({
     return () => obs.disconnect();
   }, [mode]);
 
-  // Clock contínuo no modo 'loop' (para 2D, Cutout e 3D)
   useEffect(() => {
     if (mode !== 'loop' || !inView || isStatic) return;
     let rafId = 0;
@@ -78,7 +102,7 @@ export default function ProceduralObjectRuntime({
 
   const activeTime = isStatic ? 0 : mode === 'controlled' ? currentTimeSec : loopTime;
 
-  // Setup WebGL Three.js quando renderMode for 3D procedural ou GLTF
+  // Setup WebGL Cinematográfico PBR + HDRI + Sombras + GLTF/Poly Haven
   useEffect(() => {
     if (!isWebGl || !inView) return;
     const host = webglHostRef.current;
@@ -90,13 +114,13 @@ export default function ProceduralObjectRuntime({
     const scene = new THREE.Scene();
     sceneRef.current = scene;
 
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
-    camera.position.set(0, 0.45, 3.6);
-    camera.lookAt(0, 0, 0);
+    const camera = new THREE.PerspectiveCamera(40, width / height, 0.1, 100);
+    camera.position.set(0, 0.65, 3.65);
+    camera.lookAt(0, 0.05, 0);
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    configureCinematicRenderer(renderer, styleProfile.exposure, styleProfile.pixelRatioCap);
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -104,29 +128,50 @@ export default function ProceduralObjectRuntime({
     host.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Iluminação de 3 pontos neutra (prata / branco estúdio)
-    const ambient = new THREE.AmbientLight(0xffffff, 0.55);
-    const key = new THREE.DirectionalLight(0xffffff, 1.5);
-    key.position.set(4, 6, 5);
-    const fill = new THREE.DirectionalLight(0xd4d4d8, 0.7);
-    fill.position.set(-5, 2, 4);
-    const rim = new THREE.DirectionalLight(0xffffff, 0.9);
-    rim.position.set(0, 4, -5);
-    scene.add(ambient, key, fill, rim);
+    // IBL instantâneo (RoomEnvironment) + HDRI Poly Haven assíncrono
+    const disposeEnv = setupStudioEnvironment(renderer, scene, {
+      hdriUrl: effectiveBlueprint.hdriUrl,
+      asBackground: false,
+      environmentIntensity: 1.15,
+      onLoaded: () => {
+        if (rendererRef.current && sceneRef.current && cameraRef.current) {
+          rendererRef.current.render(sceneRef.current, cameraRef.current);
+        }
+      },
+    });
 
-    const inst = buildObject3DInstance(blueprint);
+    // Iluminação 3 pontos com sombra macia real
+    const key = new THREE.DirectionalLight(0xffffff, 1.8);
+    key.position.set(4, 6.5, 4.5);
+    key.castShadow = true;
+    key.shadow.mapSize.set(512, 512);
+    key.shadow.bias = -0.0005;
+    const rim = new THREE.DirectionalLight(
+      new THREE.Color(brandPalette?.accent || '#E4E4E7'),
+      0.95
+    );
+    rim.position.set(-3.5, 3.5, -4.5);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x18181b, 0.55), key, rim);
+
+    // Chão invisível receptor de sombra suave
+    const shadowFloor = createStudioShadowFloor(-1.12, 5);
+    scene.add(shadowFloor);
+
+    const inst = buildObject3DInstance(effectiveBlueprint);
+    applyStyleProfileToObject3D(inst.group, styleProfile);
     scene.add(inst.group);
     instanceRef.current = inst;
     gltfGroupRef.current = null;
 
     let cancelled = false;
-    if (renderMode === '3d-model-gltf' && blueprint.model3dUrl) {
+    if (renderMode === '3d-model-gltf' && effectiveBlueprint.model3dUrl) {
       import('three/examples/jsm/loaders/GLTFLoader.js')
         .then(({ GLTFLoader }) => {
           if (cancelled) return;
           const loader = new GLTFLoader();
+          loader.setCrossOrigin('anonymous');
           loader.load(
-            blueprint.model3dUrl!,
+            effectiveBlueprint.model3dUrl!,
             (gltf) => {
               if (cancelled) return;
               scene.remove(inst.group);
@@ -134,9 +179,15 @@ export default function ProceduralObjectRuntime({
               const size = box.getSize(new THREE.Vector3());
               const center = box.getCenter(new THREE.Vector3());
               const maxDim = Math.max(size.x, size.y, size.z) || 1;
-              const normScale = (1.6 / maxDim) * (blueprint.scale ?? 1);
+              const normScale = (1.75 / maxDim) * (effectiveBlueprint.scale ?? 1);
               gltf.scene.scale.setScalar(normScale);
               gltf.scene.position.sub(center.multiplyScalar(normScale));
+
+              applyStyleProfileToObject3D(gltf.scene, styleProfile, {
+                brandPrimaryHex: brandPalette?.primary,
+                brandAccentHex: brandPalette?.accent,
+              });
+
               const wrapper = new THREE.Group();
               wrapper.add(gltf.scene);
               scene.add(wrapper);
@@ -145,7 +196,7 @@ export default function ProceduralObjectRuntime({
             },
             undefined,
             () => {
-              // Mantém fallback procedural se a URL falhar
+              // Mantém fallback procedural PBR de alta qualidade
             }
           );
         })
@@ -169,6 +220,7 @@ export default function ProceduralObjectRuntime({
     return () => {
       cancelled = true;
       ro?.disconnect();
+      disposeEnv();
       renderer.dispose();
       rendererRef.current = null;
       sceneRef.current = null;
@@ -181,17 +233,22 @@ export default function ProceduralObjectRuntime({
     isWebGl,
     inView,
     renderMode,
-    blueprint.id,
-    blueprint.kind,
-    blueprint.primaryColor,
-    blueprint.accentColor,
-    blueprint.surfaceColor,
-    blueprint.scale,
-    blueprint.wireframe,
-    blueprint.flatShading,
-    blueprint.motionBehavior,
-    blueprint.motionPreset,
-    blueprint.model3dUrl,
+    effectiveBlueprint.id,
+    effectiveBlueprint.kind,
+    effectiveBlueprint.primaryColor,
+    effectiveBlueprint.accentColor,
+    effectiveBlueprint.surfaceColor,
+    effectiveBlueprint.pbrPreset,
+    effectiveBlueprint.hdriUrl,
+    effectiveBlueprint.scale,
+    effectiveBlueprint.wireframe,
+    effectiveBlueprint.flatShading,
+    effectiveBlueprint.motionBehavior,
+    effectiveBlueprint.motionPreset,
+    effectiveBlueprint.model3dUrl,
+    styleProfile,
+    brandPalette?.primary,
+    brandPalette?.accent,
   ]);
 
   // Atualiza pose 3D no instante activeTime
@@ -204,21 +261,38 @@ export default function ProceduralObjectRuntime({
 
     if (gltfGroupRef.current) {
       if (!isStatic) {
-        gltfGroupRef.current.rotation.y = activeTime * 0.8;
-        gltfGroupRef.current.position.y = Math.sin(activeTime * 2) * 0.1;
+        switch (effectiveBlueprint.motionPreset ?? 'spin-3d') {
+          case 'pendulum':
+            gltfGroupRef.current.rotation.y = Math.sin(activeTime * 1.5) * 0.55;
+            break;
+          case 'float':
+            gltfGroupRef.current.position.y = Math.sin(activeTime * 2) * 0.1;
+            gltfGroupRef.current.rotation.y = Math.sin(activeTime * 0.7) * 0.4;
+            break;
+          case 'bounce-pop':
+            gltfGroupRef.current.position.y = Math.abs(Math.sin(activeTime * 2.8)) * 0.18;
+            gltfGroupRef.current.rotation.y = activeTime * 0.4;
+            break;
+          case 'none':
+            break;
+          case 'spin-3d':
+          default:
+            gltfGroupRef.current.rotation.y = activeTime * 0.65;
+            gltfGroupRef.current.position.y = Math.sin(activeTime * 1.8) * 0.06;
+            break;
+        }
       }
     } else if (instanceRef.current) {
       instanceRef.current.updateAt(activeTime);
     }
     renderer.render(scene, camera);
-  }, [isWebGl, inView, isStatic, activeTime]);
+  }, [isWebGl, inView, isStatic, activeTime, effectiveBlueprint.motionPreset]);
 
-  // Transform 2D / Cutout de acordo com motionPreset
   const motionStyle = useMemo<React.CSSProperties>(() => {
-    const scale = blueprint.scale ?? 1;
+    const scale = effectiveBlueprint.scale ?? 1;
     if (isStatic) return { transform: `scale(${scale})` };
 
-    switch (blueprint.motionPreset ?? 'float') {
+    switch (effectiveBlueprint.motionPreset ?? 'float') {
       case 'bounce-pop': {
         const y = -Math.abs(Math.sin(activeTime * 3.2)) * 12;
         return { transform: `translate3d(0, ${y.toFixed(1)}px, 0) scale(${scale})` };
@@ -245,30 +319,35 @@ export default function ProceduralObjectRuntime({
       default:
         return { transform: `scale(${scale})` };
     }
-  }, [blueprint.scale, blueprint.motionPreset, isStatic, activeTime]);
+  }, [effectiveBlueprint.scale, effectiveBlueprint.motionPreset, isStatic, activeTime]);
 
   const svgMarkup = useMemo(() => {
-    if (isWebGl || (renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl)) return '';
-    return renderObject2DSvg(blueprint, activeTime);
-  }, [isWebGl, renderMode, blueprint, activeTime]);
+    if (isWebGl || (renderMode === 'ultrarealistic-cutout' && effectiveBlueprint.mediaUrl)) return '';
+    return renderObject2DSvg(effectiveBlueprint, activeTime);
+  }, [isWebGl, renderMode, effectiveBlueprint, activeTime]);
+
+  const cssFilterStyle =
+    styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
+      ? { filter: styleProfile.cssFilter }
+      : undefined;
 
   const innerContent = isWebGl ? (
-    <div ref={webglHostRef} className="w-full h-full" />
-  ) : renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl ? (
-    <div className="w-full h-full flex items-center justify-center p-4" style={motionStyle}>
+    <div ref={webglHostRef} className="w-full h-full" style={cssFilterStyle} />
+  ) : renderMode === 'ultrarealistic-cutout' && effectiveBlueprint.mediaUrl ? (
+    <div className="w-full h-full flex items-center justify-center p-4" style={{ ...motionStyle, ...cssFilterStyle }}>
       <img
-        src={blueprint.mediaUrl}
-        alt={blueprint.name || blueprint.label}
+        src={effectiveBlueprint.mediaUrl}
+        alt={effectiveBlueprint.name || effectiveBlueprint.label}
         className="max-w-full max-h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.72)]"
       />
     </div>
   ) : (
-    <div className="w-full h-full flex flex-col items-center justify-center p-3" style={motionStyle}>
+    <div className="w-full h-full flex flex-col items-center justify-center p-3" style={{ ...motionStyle, ...cssFilterStyle }}>
       <div
-        className="w-[78%] h-[78%] flex items-center justify-center drop-shadow-[0_14px_24px_rgba(0,0,0,0.65)] [&>svg]:w-full [&>svg]:h-full"
+        className="w-[78%] h-[78%] flex items-center justify-center drop-shadow-[0_16px_26px_rgba(0,0,0,0.68)] [&>svg]:w-full [&>svg]:h-full"
         dangerouslySetInnerHTML={{ __html: svgMarkup }}
       />
-      {renderMode === 'ultrarealistic-cutout' && !blueprint.mediaUrl && (
+      {renderMode === 'ultrarealistic-cutout' && !effectiveBlueprint.mediaUrl && (
         <span className="mt-1 px-2 py-0.5 rounded-full bg-zinc-900/90 border border-zinc-700 text-[9px] font-bold uppercase tracking-wider text-zinc-300">
           Slot Cutout Ultra-Realista
         </span>
@@ -284,13 +363,15 @@ export default function ProceduralObjectRuntime({
     );
   }
 
+  const stageBg =
+    activeStyle?.tokens.canvasBg ||
+    'radial-gradient(circle at 50% 42%, #27272A 0%, #09090B 82%)';
+
   return (
     <div
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden select-none ${className}`}
-      style={{
-        background: 'radial-gradient(circle at 50% 42%, #27272A 0%, #09090B 82%)',
-      }}
+      style={{ background: stageBg }}
     >
       <div
         className="absolute inset-0 opacity-20 pointer-events-none"

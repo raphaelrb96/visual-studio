@@ -74,7 +74,7 @@ function ModelEditorInner() {
   const [loading, setLoading] = useState(true);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
-  const [styleId, setStyleId] = useState(styleIdParam || 'editorial-dark');
+  const [styleId, setStyleId] = useState(styleIdParam || 'cinematic-3d');
   const [modelId, setModelId] = useState(modelIdParam);
   const [project, setProject] = useState<StudioTimelineProject | null>(null);
 

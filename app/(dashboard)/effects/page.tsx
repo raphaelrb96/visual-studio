@@ -19,8 +19,14 @@ import EffectPreviewModal, {
   type VideoEffectItem,
 } from '@/components/effects/EffectPreviewModal';
 import EffectStageFrame from '@/components/effects/EffectStageFrame';
+import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 
 export default function EffectsPage() {
+  const { effectiveBrandPalette } = useActiveBrand();
+  const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
+  const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
   const [globalAudioById, setGlobalAudioById] = useState<Record<string, GlobalAudioAssetInfo>>({});
   const [globalAudioByRole, setGlobalAudioByRole] = useState<Record<string, GlobalAudioAssetInfo>>({});
@@ -75,6 +81,11 @@ export default function EffectsPage() {
         ? effects
         : effects.filter((e) => (e.category || 'motion') === selectedCategory),
     [effects, selectedCategory]
+  );
+
+  const activeStyle = useMemo(
+    () => styles.find((s) => s.id === selectedStyleId) || null,
+    [styles, selectedStyleId]
   );
 
   const handleOpenEffect = (fx: VideoEffectItem) => {
@@ -158,6 +169,15 @@ export default function EffectsPage() {
         </div>
       </div>
 
+      {/* Barra de Estilo Visual (27) + Marca Ativa Global */}
+      <StylePreviewToolbar
+        selectedStyleId={selectedStyleId}
+        onChangeStyleId={setSelectedStyleId}
+        inheritsBrandPalette={true}
+        stylesList={styles}
+        onStylesLoaded={setStyles}
+      />
+
       {/* Filtro de Categorias */}
       <div className="flex flex-wrap gap-2">
         {categories.map((cat) => (
@@ -203,7 +223,7 @@ export default function EffectsPage() {
                 className="text-left rounded-2xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/80 hover:shadow-[0_12px_36px_rgba(251,191,36,0.12)] transition-all overflow-hidden flex flex-col group"
               >
                 {/* Live 9:16 Stage Preview */}
-                <div className="relative aspect-[9/16] w-full bg-[#070B14] border-b border-zinc-800/80 overflow-hidden">
+                <div className="relative aspect-[9/16] w-full bg-[#09090B] border-b border-zinc-800/80 overflow-hidden">
                   <EffectStageFrame
                     effectId={fx.id}
                     name={fx.name}
@@ -211,6 +231,8 @@ export default function EffectsPage() {
                     htmlTemplate={fx.htmlTemplate}
                     cssTemplate={fx.cssTemplate}
                     gsapTimeline={fx.gsapTimeline}
+                    activeStyle={activeStyle}
+                    brandPalette={effectiveBrandPalette}
                     mode="loop"
                   />
                   {/* Top floating pills */}
@@ -268,6 +290,8 @@ export default function EffectsPage() {
           effect={activeEffect}
           globalAudioById={globalAudioById}
           globalAudioByRole={globalAudioByRole}
+          activeStyle={activeStyle}
+          brandPalette={effectiveBrandPalette}
           onClose={() => setActiveEffect(null)}
         />
       )}

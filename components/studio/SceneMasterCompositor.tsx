@@ -17,6 +17,7 @@ import {
   type ProceduralObjectBlueprint,
   type WorldAspectRatio,
 } from '@/lib/procedural-world';
+import { getVisualStyleById, type VisualStyleRecord } from '@/lib/visual-styles';
 import type { VideoModelRecord, VideoModelScene } from '@/lib/video-models';
 import ProceduralWorldRuntime from './runtimes/ProceduralWorldRuntime';
 import ProceduralObjectRuntime from './runtimes/ProceduralObjectRuntime';
@@ -28,7 +29,7 @@ export interface SceneMasterCompositorProps {
   model?: VideoModelRecord | null;
   effect?: VideoEffectItem | null;
   injectedEffectHtml?: string;
-  activeStyle?: StageSkinStyle | null;
+  activeStyle?: VisualStyleRecord | StageSkinStyle | null;
   brandPalette?: StageBrandPalette | null;
   mediaOverrides?: Record<string, string> | null;
   captionThemeId?: CaptionThemeId;
@@ -43,13 +44,13 @@ export interface SceneMasterCompositorProps {
 }
 
 /**
- * SceneMasterCompositor v6.1 — Compositor Multi-Camada Determinístico
- * Empilha sob o mesmo clock t:
- *  L0: Mundo 2D/3D/Ultra-Realista (ProceduralWorldRuntime)
- *  L1: Efeito Visual Atômico (EffectStageFrame, opcional)
- *  L2: Objetos 2D/3D/GLTF/Cutout (ProceduralObjectRuntime)
- *  L3: Personagens Rigados 2D/3D/GLTF/Ultra-Realista (ProceduralCharacterRuntime)
- *  L4: Camadas de Texto Animado + Legenda Karaoke (AnimatedTextRuntime)
+ * SceneMasterCompositor v7.0 — Compositor Multi-Camada Determinístico
+ * Empilha sob o mesmo clock t respeitando a Matriz Oficial de Herança de Marca v7.0:
+ *  L0: Mundo 2D/3D/HDRI/Ultra-Realista (ProceduralWorldRuntime) → activeStyle ✅ | brandPalette ❌ (cores próprias)
+ *  L1: Efeito Visual Atômico (EffectStageFrame, opcional) → activeStyle ✅ | brandPalette ✅
+ *  L2: Objetos 2D/3D/PolyHaven/Cutout (ProceduralObjectRuntime) → activeStyle ✅ | brandPalette ✅
+ *  L3: Personagens Rigados GLB/VRM/2D/3D (ProceduralCharacterRuntime) → activeStyle ✅ | brandPalette ❌ (cores próprias)
+ *  L4: Camadas de Texto Animado + Legenda Karaoke (AnimatedTextRuntime) → activeStyle ✅ | brandPalette ✅
  */
 const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterCompositorProps>(
   function SceneMasterCompositor(
@@ -76,6 +77,15 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
     const effectStageRef = useRef<EffectStageFrameHandle | null>(null);
     const dur = Math.max(1, scene.durationSec || effect?.durationSec || 5);
     const effectiveAspect: WorldAspectRatio = aspectRatio || model?.aspectRatio || '9:16';
+
+    // Resolve o VisualStyleRecord completo (tokens + surfaceFx) mesmo se o caller passar StageSkinStyle parcial
+    const fullVisualStyle = useMemo<VisualStyleRecord | null>(() => {
+      if (!activeStyle) return null;
+      if ('surfaceFx' in activeStyle && activeStyle.surfaceFx) {
+        return activeStyle as VisualStyleRecord;
+      }
+      return getVisualStyleById(activeStyle.id) || null;
+    }, [activeStyle]);
 
     useImperativeHandle(ref, () => ({
       seek(timeSec: number) {
@@ -191,11 +201,12 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
 
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}>
-        {/* L0: Mundo 2D / 3D / Ultra-Realista */}
+        {/* L0: Mundo 2D / 3D / HDRI / Ultra-Realista (SEM tint da marca — cores próprias preservadas) */}
         {resolvedWorld && (
           <div className="absolute inset-0 z-0">
             <ProceduralWorldRuntime
               blueprint={resolvedWorld}
+              activeStyle={fullVisualStyle}
               mode={mode}
               currentTimeSec={currentTimeSec}
               durationSec={dur}
@@ -204,7 +215,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
           </div>
         )}
 
-        {/* L1: Efeito Visual Atômico */}
+        {/* L1: Efeito Visual Atômico (COM estilo + paleta da marca) */}
         {shouldRenderEffect && effect && (
           <div className="absolute inset-0 z-10">
             <EffectStageFrame
@@ -225,7 +236,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
           </div>
         )}
 
-        {/* L2: Objetos 2D / 3D / GLTF / Cutout */}
+        {/* L2: Objetos 2D / 3D / Poly Haven / Cutout (COM estilo + paleta da marca) */}
         {resolvedProps.map(({ key, binding, blueprint }) => {
           if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
           const x = binding.xPct ?? 50;
@@ -245,6 +256,8 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             >
               <ProceduralObjectRuntime
                 blueprint={blueprint}
+                activeStyle={fullVisualStyle}
+                brandPalette={brandPalette}
                 mode={mode}
                 currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
               />
@@ -252,7 +265,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
           );
         })}
 
-        {/* L3: Personagens Rigados 2D / 3D / GLTF / Ultra-Realista */}
+        {/* L3: Personagens Rigados GLB / VRM / 2D / 3D (SEM tint da marca — cores próprias preservadas) */}
         {resolvedCharacters.map(({ key, binding, blueprint }) => {
           if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
           const x = binding.xPct ?? 50;
@@ -275,6 +288,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 action={binding.action}
                 isSpeaking={binding.isSpeaking}
                 targetPoint={binding.targetPoint}
+                activeStyle={fullVisualStyle}
                 mode={mode}
                 currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
               />
@@ -282,7 +296,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
           );
         })}
 
-        {/* L4: Camadas de Texto Animado + Legenda Karaoke Sincronizada */}
+        {/* L4: Camadas de Texto Animado + Legenda Karaoke Sincronizada (COM estilo + paleta da marca) */}
         {resolvedTextLayers.map((layer) => (
           <AnimatedTextRuntime
             key={layer.id}
@@ -290,6 +304,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             mode={mode}
             currentTimeSec={currentTimeSec}
             loopDurationSec={dur}
+            activeStyle={fullVisualStyle}
             brandPalette={brandPalette}
             onTriggerSfx={onTriggerSfx}
           />

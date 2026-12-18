@@ -16,9 +16,15 @@ Padroniza a criação e a lapidação individual (um a um) dos três ativos desa
 
 | Camada | Código-Fonte | Sincronização Firestore | Coleção |
 | :--- | :--- | :--- | :--- |
-| **Efeitos Visuais (45+)** | `extractor/batch_1..5_*.js` + `lib/builtin-effects.ts` + `lib/compact-effects-index.ts` | `node extractor/run_all_45_effects_jobs.js` | `effects/{id}` |
+| **Efeitos Visuais (50+)** | `extractor/batch_1..6_*.js` + `lib/builtin-effects.ts` + `lib/compact-effects-index.ts` | `node extractor/run_all_45_effects_jobs.js` | `effects/{id}` |
 | **Temas & Estilos (27+)** | `lib/visual-styles.ts` | `node extractor/sync_v4_styles_and_models.js` | `styles/{id}` |
-| **Modelos de Vídeo (6+)** | `lib/video-models.ts` | `node extractor/sync_v4_styles_and_models.js` | `video_models/{id}` |
+| **Textos Animados (14+)** | `lib/animated-text.ts` + `AnimatedTextRuntime.tsx` | `node extractor/sync_v4_styles_and_models.js` | `animated_texts/{id}` |
+| **Mundos & Ambientes (12+)** | `lib/procedural-world/environments.ts` + `ProceduralWorldRuntime.tsx` | `node extractor/sync_v4_styles_and_models.js` | `procedural_worlds/{id}` |
+| **Objetos 2D/3D (16+)** | `lib/procedural-world/objects.ts` + `ProceduralObjectRuntime.tsx` | `node extractor/sync_v4_styles_and_models.js` | `procedural_objects/{id}` |
+| **Personagens (10+)** | `lib/procedural-world/characters.ts` + `ProceduralCharacterRuntime.tsx` | `node extractor/sync_v4_styles_and_models.js` | `procedural_characters/{id}` |
+| **Modelos de Vídeo (10+)** | `lib/video-models.ts` + `SceneMasterCompositor.tsx` | `node extractor/sync_v4_styles_and_models.js` | `video_models/{id}` |
+
+> **Regra de Marca Global (v7.0)**: Textos Animados, Efeitos Visuais, Objetos 2D/3D, Estilos e Modelos herdam automaticamente a paleta da Marca Ativa (`useActiveBrand()`). **Mundos e Personagens NÃO herdam a cor da marca** (preservam cores naturais próprias), mas aceitam o seletor de 27 Estilos para trocar shader/acabamento visual.
 
 ---
 

@@ -896,7 +896,7 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
     description:
       'Modelo documental combinando cenários 3D em Three.js, objetos 3D PBR, narrador Noir, lower thirds editoriais e legendas Vox para explicar a geração de vídeos com IA.',
     totalDurationSec: 26,
-    defaultStyleId: 'editorial-dark',
+    defaultStyleId: 'cinematic-3d',
     defaultCaptionThemeId: 'vox-editorial',
     aspectRatio: '9:16',
     narrativeFormat: 'documentary',
@@ -1106,7 +1106,7 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
     description:
       'Modelo técnico e didático focado nos novos blocos de Texto Animado (headline, code-block, checklist-block, topic e legenda Mono Terminal) demonstrando o pipeline de Geração de Vídeos com IA.',
     totalDurationSec: 23,
-    defaultStyleId: 'editorial-dark',
+    defaultStyleId: 'neon-line',
     defaultCaptionThemeId: 'mono-terminal',
     aspectRatio: '9:16',
     narrativeFormat: 'explainer',

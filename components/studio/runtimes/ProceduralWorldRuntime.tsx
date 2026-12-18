@@ -10,6 +10,13 @@ import {
   type EnvironmentBlueprint,
   type WorldAspectRatio,
 } from '@/lib/procedural-world/environments';
+import {
+  applyStyleProfileToObject3D,
+  configureCinematicRenderer,
+  resolveThreeStyleProfile,
+  setupStudioEnvironment,
+} from '@/lib/procedural-world/pbr-engine';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 interface ProceduralWorldRuntimeProps {
   blueprint: EnvironmentBlueprint;
@@ -17,6 +24,8 @@ interface ProceduralWorldRuntimeProps {
   currentTimeSec?: number;
   durationSec?: number;
   aspectRatio?: WorldAspectRatio;
+  /** Tema & Estilo Visual opcional (27 estilos) — altera shader/acabamento SEM alterar as cores naturais do mundo */
+  activeStyle?: VisualStyleRecord | null;
   className?: string;
 }
 
@@ -26,6 +35,7 @@ export default function ProceduralWorldRuntime({
   currentTimeSec = 0,
   durationSec = 8,
   aspectRatio = '9:16',
+  activeStyle,
   className = '',
 }: ProceduralWorldRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -44,7 +54,8 @@ export default function ProceduralWorldRuntime({
     (renderMode === 'fictional-stylized' && blueprint.mode === '3d');
   const isStatic = blueprint.motionBehavior === 'static';
 
-  // IntersectionObserver para previews leves em grade
+  const styleProfile = useMemo(() => resolveThreeStyleProfile(activeStyle), [activeStyle]);
+
   useEffect(() => {
     if (mode === 'controlled') {
       setInView(true);
@@ -67,7 +78,6 @@ export default function ProceduralWorldRuntime({
     return () => obs.disconnect();
   }, [mode]);
 
-  // Loop contínuo em modo 'loop'
   useEffect(() => {
     if (mode !== 'loop' || !inView || isStatic) return;
     let rafId = 0;
@@ -83,7 +93,7 @@ export default function ProceduralWorldRuntime({
 
   const activeTime = isStatic ? 0 : mode === 'controlled' ? currentTimeSec : loopTime;
 
-  // Setup WebGL Three.js
+  // Setup WebGL Cinematográfico PBR + HDRI 360° Real da Poly Haven + Sombras + Shader do Estilo
   useEffect(() => {
     if (!isThree || !inView) return;
     const host = webglHostRef.current;
@@ -95,16 +105,33 @@ export default function ProceduralWorldRuntime({
     const bundle = buildEnvironment3DScene(blueprint, aspectRatio);
     bundle.camera.aspect = width / height;
     bundle.camera.updateProjectionMatrix();
+    applyStyleProfileToObject3D(bundle.worldGroup, styleProfile);
     sceneBundleRef.current = bundle;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    configureCinematicRenderer(renderer, styleProfile.exposure, styleProfile.pixelRatioCap);
     renderer.setSize(width, height, false);
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
     host.innerHTML = '';
     host.appendChild(renderer.domElement);
     rendererRef.current = renderer;
+
+    const disposeEnv = setupStudioEnvironment(renderer, bundle.scene, {
+      hdriUrl: blueprint.hdriUrl,
+      asBackground: Boolean(blueprint.hdriUrl),
+      backgroundBlurriness: blueprint.hdriBackgroundBlur ?? 0.07,
+      backgroundIntensity: 0.85,
+      environmentIntensity: 1.05,
+      onLoaded: () => {
+        if (rendererRef.current && sceneBundleRef.current) {
+          rendererRef.current.render(
+            sceneBundleRef.current.scene,
+            sceneBundleRef.current.camera
+          );
+        }
+      },
+    });
 
     bundle.updateAt(0, durationSec);
     renderer.render(bundle.scene, bundle.camera);
@@ -122,6 +149,7 @@ export default function ProceduralWorldRuntime({
 
     return () => {
       ro?.disconnect();
+      disposeEnv();
       renderer.dispose();
       rendererRef.current = null;
       sceneBundleRef.current = null;
@@ -142,9 +170,12 @@ export default function ProceduralWorldRuntime({
     blueprint.cameraMove,
     blueprint.particleKind,
     blueprint.motionBehavior,
+    blueprint.hdriUrl,
+    blueprint.hdriBackgroundBlur,
+    blueprint.pbrGroundPreset,
+    styleProfile,
   ]);
 
-  // Atualiza cena 3D no instante activeTime
   useEffect(() => {
     if (!isThree || !inView) return;
     const renderer = rendererRef.current;
@@ -154,7 +185,6 @@ export default function ProceduralWorldRuntime({
     renderer.render(bundle.scene, bundle.camera);
   }, [isThree, inView, activeTime, durationSec]);
 
-  // Sincronia de vídeo B-Roll no modo controlado
   useEffect(() => {
     if (renderMode !== 'ultrarealistic-video-bg' || !blueprint.videoUrl) return;
     const vid = videoRef.current;
@@ -165,13 +195,12 @@ export default function ProceduralWorldRuntime({
         try {
           vid.currentTime = target;
         } catch {
-          // ignore while metadata loads
+          // ignore
         }
       }
     }
   }, [renderMode, blueprint.videoUrl, mode, activeTime]);
 
-  // Câmera Ken Burns 2.5D para foto/vídeo ultra-realista
   const kenBurnsStyle = useMemo<React.CSSProperties>(() => {
     if (isStatic || blueprint.cameraMove === 'static') {
       return { transform: 'scale(1.04)' };
@@ -216,11 +245,25 @@ export default function ProceduralWorldRuntime({
     );
     if (!inner) return '';
     return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
-  }, [renderMode, blueprint.mediaUrl, blueprint.videoUrl, blueprint.particleKind, blueprint.accentColor, aspectRatio, activeTime]);
+  }, [
+    renderMode,
+    blueprint.mediaUrl,
+    blueprint.videoUrl,
+    blueprint.particleKind,
+    blueprint.accentColor,
+    aspectRatio,
+    activeTime,
+  ]);
+
+  const styleFilter =
+    styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
+      ? { filter: styleProfile.cssFilter }
+      : undefined;
 
   return (
     <div
       ref={containerRef}
+      style={styleFilter}
       className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}
     >
       {isThree ? (

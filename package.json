@@ -15,6 +15,7 @@
     "@hyperframes/core": "^0.8.222",
     "@hyperframes/player": "^0.8.222",
     "@hyperframes/sdk": "^0.8.222",
+    "@pixiv/three-vrm": "^3.6.1",
     "@revideo/2d": "^0.11.0",
     "@revideo/core": "^0.11.0",
     "@revideo/player-react": "^0.11.0",

@@ -22,8 +22,8 @@ import {
 import { addDoc, collection, doc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { useAuth } from '@/app/lib/AuthContext';
-import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
-import { loadUiPreferences } from '@/lib/job-queue-db';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { resolveBrandLogoUrl, resolveBrandPalette } from '@/lib/brands-db';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import {
@@ -101,6 +101,12 @@ function injectClipCopy(rawHtml?: string, clip?: StudioTimelineClip | null): str
 
 function VideoEditorInner() {
   const { user } = useAuth();
+  const {
+    brands,
+    activeBrand: globalActiveBrand,
+    selectBrand: selectGlobalBrand,
+    brandThemeEnabled,
+  } = useActiveBrand();
   const searchParams = useSearchParams();
   const modelIdParam = searchParams.get('model') || 'model-30s-ai-hook-sprint';
   const styleIdParam = searchParams.get('style') || '';
@@ -110,15 +116,13 @@ function VideoEditorInner() {
   const [loading, setLoading] = useState(true);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
-  const [brands, setBrands] = useState<UserBrandKit[]>([]);
-  const [activeBrandId, setActiveBrandId] = useState<string>('');
-  const [styleId, setStyleId] = useState(styleIdParam || 'editorial-dark');
+  const [styleId, setStyleId] = useState(styleIdParam || 'cinematic-3d');
   const [project, setProject] = useState<StudioTimelineProject | null>(null);
 
   // Render settings
   const [fps, setFps] = useState<30 | 60>(30);
   const [format, setFormat] = useState<'9:16' | '16:9' | '1:1'>('9:16');
-  const [brandLock, setBrandLock] = useState(true);
+  const [brandLock, setBrandLock] = useState(brandThemeEnabled);
   const [activeJobId, setActiveJobId] = useState<string | null>(jobIdParam || null);
   const [submittingJob, setSubmittingJob] = useState(false);
 
@@ -151,15 +155,8 @@ function VideoEditorInner() {
   };
 
   useEffect(() => {
-    if (!user?.uid) return;
-    loadUiPreferences(user.uid).then((prefs) => {
-      if (prefs.activeBrandId) setActiveBrandId(prefs.activeBrandId);
-    });
-    return subscribeUserBrands(user.uid, (list) => {
-      setBrands(list);
-      setActiveBrandId((prev) => prev || list[0]?.id || '');
-    });
-  }, [user?.uid]);
+    setBrandLock(brandThemeEnabled);
+  }, [brandThemeEnabled]);
 
   useEffect(() => {
     setLoading(true);
@@ -240,9 +237,12 @@ function VideoEditorInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlaying, project?.totalDurationSec]);
 
-  const activeBrand = useMemo(
-    () => brands.find((b) => b.id === activeBrandId) || brands[0] || null,
-    [brands, activeBrandId]
+  const activeBrand = globalActiveBrand || brands[0] || null;
+  const activeBrandId = activeBrand?.id || '';
+  const activeBrandLogoUrl = useMemo(() => resolveBrandLogoUrl(activeBrand), [activeBrand]);
+  const editorBrandPalette = useMemo(
+    () => (brandLock && activeBrand ? resolveBrandPalette(activeBrand) : null),
+    [brandLock, activeBrand]
   );
 
   const activeStyle = useMemo(
@@ -693,12 +693,20 @@ function VideoEditorInner() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Marca Ativa */}
-            <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800">
-              <Building2 className="w-3.5 h-3.5 text-gold-400" />
+            {/* Marca Ativa com Logo Oficial */}
+            <div className="hidden sm:flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800">
+              {activeBrandLogoUrl ? (
+                <img
+                  src={activeBrandLogoUrl}
+                  alt={activeBrand?.name || 'Marca'}
+                  className="w-4 h-4 rounded object-contain bg-zinc-950 p-0.5 border border-zinc-700 shrink-0"
+                />
+              ) : (
+                <Building2 className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+              )}
               <select
                 value={activeBrandId}
-                onChange={(e) => setActiveBrandId(e.target.value)}
+                onChange={(e) => selectGlobalBrand(e.target.value)}
                 className="bg-transparent text-xs font-bold text-white focus:outline-none max-w-[140px]"
               >
                 {brands.length === 0 && <option value="">Sem marca</option>}
@@ -1031,7 +1039,7 @@ function VideoEditorInner() {
               format === '16:9' ? 'aspect-video w-full max-w-[680px]' : format === '1:1' ? 'aspect-square h-full max-h-[500px]' : 'aspect-[9/16] h-full max-h-[540px]'
             } rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl relative`}
           >
-            {/* L0: Mundo 2D / 3D / Ultra-Realista */}
+            {/* L0: Mundo 2D / 3D / HDRI / Ultra-Realista (SEM tint da marca — cores próprias preservadas) */}
             {activeWorldClip && (() => {
               const wId = String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-studio-editorial');
               const baseW = getProceduralWorldById(wId);
@@ -1046,6 +1054,7 @@ function VideoEditorInner() {
                 <div className="absolute inset-0 z-0">
                   <ProceduralWorldRuntime
                     blueprint={mergedW}
+                    activeStyle={activeStyle}
                     mode="controlled"
                     currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
                     durationSec={activeWorldClip.durationSec}
@@ -1055,7 +1064,7 @@ function VideoEditorInner() {
               );
             })()}
 
-            {/* L1: Efeito Visual Atômico */}
+            {/* L1: Efeito Visual Atômico (COM estilo + paleta da marca) */}
             {activeEffectDef && (
               <div className="absolute inset-0 z-10">
                 <EffectStageFrame
@@ -1067,21 +1076,13 @@ function VideoEditorInner() {
                   cssTemplate={activeEffectDef.cssTemplate}
                   gsapTimeline={activeEffectDef.gsapTimeline}
                   activeStyle={activeStyle}
-                  brandPalette={
-                    brandLock && activeBrand
-                      ? {
-                          primary: activeBrand.primaryColor,
-                          accent: activeBrand.accentColor,
-                          secondary: activeBrand.secondaryColor,
-                        }
-                      : null
-                  }
+                  brandPalette={editorBrandPalette}
                   mode="controlled"
                 />
               </div>
             )}
 
-            {/* L2: Objetos 2D / 3D / GLTF / Cutout */}
+            {/* L2: Objetos 2D / 3D / Poly Haven / Cutout (COM estilo + paleta da marca) */}
             {activeObjectClips.map((clip) => {
               const pId = String(clip.variables?.propId || clip.propId || 'obj-cinema-camera');
               const baseO = getProceduralObjectById(pId);
@@ -1107,6 +1108,8 @@ function VideoEditorInner() {
                 >
                   <ProceduralObjectRuntime
                     blueprint={mergedO}
+                    activeStyle={activeStyle}
+                    brandPalette={editorBrandPalette}
                     mode="controlled"
                     currentTimeSec={Math.max(0, currentTime - clip.startSec)}
                   />
@@ -1114,7 +1117,7 @@ function VideoEditorInner() {
               );
             })}
 
-            {/* L3: Personagens Rigados 2D / 3D / GLTF / Ultra-Realista */}
+            {/* L3: Personagens Rigados GLB / VRM / 2D / 3D (SEM tint da marca — cores próprias preservadas) */}
             {activeCharacterClips.map((clip) => {
               const cId = String(clip.variables?.characterId || clip.characterId || 'char-narrator-pro');
               const baseC = getProceduralCharacterById(cId);
@@ -1142,6 +1145,7 @@ function VideoEditorInner() {
                     blueprint={mergedC}
                     action={String(clip.variables?.action || baseC.defaultAction || 'talk-gesture') as CharacterActionKind}
                     isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
+                    activeStyle={activeStyle}
                     mode="controlled"
                     currentTimeSec={Math.max(0, currentTime - clip.startSec)}
                   />
@@ -1149,7 +1153,7 @@ function VideoEditorInner() {
               );
             })}
 
-            {/* L4: Camadas de Texto Animado + Legendas Karaoke Sincronizadas */}
+            {/* L4: Camadas de Texto Animado + Legendas Karaoke Sincronizadas (COM estilo + paleta da marca) */}
             {activeTextClips.map((clip) => {
               const rawText = String(clip.variables?.text || clip.label || '');
               const tKind = String(clip.variables?.textKind || 'caption') as AnimatedTextKind;
@@ -1190,11 +1194,8 @@ function VideoEditorInner() {
                   layer={atl}
                   mode="controlled"
                   currentTimeSec={Math.max(0, currentTime - clip.startSec)}
-                  brandPalette={
-                    brandLock && activeBrand
-                      ? { primary: activeBrand.primaryColor, accent: activeBrand.accentColor }
-                      : null
-                  }
+                  activeStyle={activeStyle}
+                  brandPalette={editorBrandPalette}
                 />
               );
             })}

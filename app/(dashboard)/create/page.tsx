@@ -29,6 +29,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import type { VideoModelRecord, VideoNarrativeFormat } from '@/lib/video-models';
 import type { VisualEffectRecord } from '@/app/api/studio/effects/route';
@@ -491,13 +492,18 @@ export default function VideoPlanningPage() {
     };
   }, [activePlanId, user?.uid, urlBrand]);
 
-  // Aplica Brand Kit se vier na URL assim que brands carregar
+  const { activeBrand: globalActiveBrand } = useActiveBrand();
+
+  // Aplica Brand Kit se vier na URL ou sincroniza automaticamente com a Marca Ativa Global
   useEffect(() => {
-    if (urlBrand && brands.length > 0 && !selectedBrandId) {
+    if (brands.length === 0 || selectedBrandId) return;
+    if (urlBrand) {
       applyBrandKit(urlBrand);
+    } else if (!activePlanId && globalActiveBrand?.id) {
+      applyBrandKit(globalActiveBrand.id);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [urlBrand, brands]);
+  }, [urlBrand, brands, globalActiveBrand?.id, activePlanId]);
 
   const applyBrandKit = async (brandId: string) => {
     setSelectedBrandId(brandId);
@@ -1755,6 +1761,7 @@ export default function VideoPlanningPage() {
                           character={heroCharacter}
                           action={heroAction}
                           environment={heroEnvironment}
+                          activeStyle={activeStyle}
                           onChangeCharacter={setHeroCharacter}
                           onChangeAction={setHeroAction}
                           onChangeEnvironment={setHeroEnvironment}

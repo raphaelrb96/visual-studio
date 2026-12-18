@@ -16,6 +16,7 @@ import {
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import EffectStageFrame from '@/components/effects/EffectStageFrame';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 
 const FAMILIES = [
   'Todos',
@@ -26,6 +27,7 @@ const FAMILIES = [
 ] as const;
 
 export default function VisualStylesPage() {
+  const { activeBrand, brandLogoUrl, brandPalette, brandThemeEnabled, setBrandThemeEnabled, effectiveBrandPalette } = useActiveBrand();
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,6 +119,42 @@ export default function VisualStylesPage() {
         </button>
       </div>
 
+      {/* Status da Paleta da Marca Ativa Global */}
+      {activeBrand && (
+        <div className="rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-3.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            {brandLogoUrl && (
+              <div className="w-8 h-8 rounded-lg bg-zinc-950 border border-zinc-700 p-1 flex items-center justify-center overflow-hidden">
+                <img src={brandLogoUrl} alt={activeBrand.name} className="w-full h-full object-contain" />
+              </div>
+            )}
+            <div className="text-xs">
+              <span className="font-bold text-white block">
+                Prévia personalizada com a marca {activeBrand.name}
+              </span>
+              <span className="text-[11px] text-zinc-400">
+                Os pôsteres e testes de efeito aplicam automaticamente a paleta oficial da marca ativa.
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="w-3 h-3 rounded-full border border-white/20" style={{ background: brandPalette.primary }} />
+            <span className="w-3 h-3 rounded-full border border-white/20" style={{ background: brandPalette.accent }} />
+            <button
+              type="button"
+              onClick={() => setBrandThemeEnabled(!brandThemeEnabled)}
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border ${
+                brandThemeEnabled
+                  ? 'bg-zinc-200 text-zinc-950 border-zinc-200'
+                  : 'bg-zinc-900 text-zinc-400 border-zinc-800'
+              }`}
+            >
+              {brandThemeEnabled ? 'Cores da Marca: ATIVAS' : 'Cores da Marca: PAUSADAS'}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Filtros por Família */}
       <div className="flex flex-wrap gap-2">
         {FAMILIES.map((fam) => {
@@ -153,13 +191,17 @@ export default function VisualStylesPage() {
               onClick={() => setActiveStyle(st)}
               className="text-left rounded-2xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/80 hover:shadow-[0_12px_36px_rgba(251,191,36,0.14)] transition-all overflow-hidden flex flex-col group"
             >
-              {/* Prévia Visual em Código (Estática/Rica 4:5) */}
-              <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-zinc-800/80 bg-[#070B14]">
+              {/* Prévia Visual em Código (Estática/Rica 4:5 com Override da Marca Ativa) */}
+              <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-zinc-800/80 bg-[#09090B]">
                 <iframe
                   title={st.name}
                   sandbox="allow-same-origin"
                   className="w-full h-full border-0 pointer-events-none"
-                  srcDoc={`<!DOCTYPE html><html><head><meta charset="UTF-8"><link href="${st.googleFontsUrl}" rel="stylesheet"><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}${st.previewCss}</style></head><body>${st.previewHtml}</body></html>`}
+                  srcDoc={`<!DOCTYPE html><html><head><meta charset="UTF-8"><link href="${st.googleFontsUrl}" rel="stylesheet"><style>*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden}${st.previewCss}${
+                    effectiveBrandPalette
+                      ? `:root{--st-primary:${effectiveBrandPalette.primary};--st-accent:${effectiveBrandPalette.accent};--st-secondary:${effectiveBrandPalette.secondary};}.badge,.pill,.btn,.cta{background:${effectiveBrandPalette.primary}!important;border-color:${effectiveBrandPalette.accent}!important;}.accent{color:${effectiveBrandPalette.accent}!important;}`
+                      : ''
+                  }</style></head><body>${st.previewHtml}</body></html>`}
                 />
                 <div className="absolute inset-x-2.5 bottom-2.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
                   <div className="px-2.5 py-1.5 rounded-xl bg-gold-500 text-black text-[10px] font-black flex items-center justify-center gap-1.5 shadow-lg">
@@ -248,7 +290,7 @@ export default function VisualStylesPage() {
                   </select>
                 </div>
 
-                <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#070B14] border border-zinc-800 shadow-2xl">
+                <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl">
                   {testEffect ? (
                     <EffectStageFrame
                       effectId={testEffect.id}
@@ -258,6 +300,7 @@ export default function VisualStylesPage() {
                       cssTemplate={testEffect.cssTemplate}
                       gsapTimeline={testEffect.gsapTimeline}
                       activeStyle={activeStyle}
+                      brandPalette={effectiveBrandPalette}
                       mode="loop"
                     />
                   ) : null}

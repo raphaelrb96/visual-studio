@@ -21,12 +21,14 @@ function buildPromptForType(assetType: AssetType, userPrompt: string, base?: unk
   const baseBlock = base ? `\nBASE PARA PERSONALIZAR:\n${JSON.stringify(base, null, 2)}` : '';
 
   if (assetType === 'character') {
-    return `Você é o Character Designer do Visual Studio v6.1.
+    return `Você é o Character Designer do Visual Studio v7.0.
 Crie ou personalize um CharacterBlueprint em JSON puro a partir do pedido: "${userPrompt}".${baseBlock}
+
+REGRA v7.0: Personagens PRESERVAM CORES PRÓPRIAS naturais (pele, roupa, cabelo autênticos — NUNCA use paleta genérica cinza).
 
 VALORES PERMITIDOS:
 - archetype: "narrator-pro" | "robot-ai-assistant" | "cartoon-creator" | "detective-noir" | "astronaut-explorer" | "teacher-mentor" | "cyber-hacker" | "minimal-mascot"
-- renderMode: "2d-vector-rig" | "3d-procedural-rig" | "3d-avatar-gltf" | "ultrarealistic-photo-rig" | "ultrarealistic-video-avatar"
+- renderMode: "2d-vector-rig" | "3d-procedural-rig" | "3d-avatar-gltf" | "3d-vrm-avatar" | "ultrarealistic-photo-rig" | "ultrarealistic-video-avatar"
 - realismTier: "flat-2d" | "cartoon" | "stylized-3d" | "ultrarealistic"
 - motionBehavior: "animated" | "static"
 - defaultAction: "idle-breathe" | "walk-cycle" | "run-cycle" | "talk-gesture" | "wave-hand" | "point-to-target" | "sit-typing" | "jump-celebrate" | "think-chin" | "present-board"
@@ -44,10 +46,10 @@ Retorne APENAS JSON:
   "realismTier": "stylized-3d",
   "motionBehavior": "animated",
   "defaultAction": "talk-gesture",
-  "primaryColor": "#3F3F46",
-  "accentColor": "#E4E4E7",
-  "skinColor": "#D4D4D8",
-  "hairColor": "#18181B",
+  "primaryColor": "#2E3A4D",
+  "accentColor": "#D97B48",
+  "skinColor": "#ECC09E",
+  "hairColor": "#241B17",
   "accessory": "glasses",
   "expression": "happy",
   "aiPrompt": "Prompt fotográfico em inglês caso o usuário queira gerar versão ultra-realista"
@@ -55,8 +57,11 @@ Retorne APENAS JSON:
   }
 
   if (assetType === 'world') {
-    return `Você é o Environment Artist do Visual Studio v6.1.
+    return `Você é o Environment Artist do Visual Studio v7.0.
 Crie ou personalize um EnvironmentBlueprint em JSON puro a partir do pedido: "${userPrompt}".${baseBlock}
+
+REGRA v7.0: Mundos & Ambientes PRESERVAM CORES PRÓPRIAS naturais (céu, vegetação, cidade, deserto, espaço autênticos).
+Se renderMode for "3d-procedural", você pode incluir "hdriUrl" da Poly Haven CC0 (ex.: https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/alps_field_1k.hdr, shanghai_bund_1k.hdr, goegap_1k.hdr, neon_photostudio_1k.hdr, poly_haven_studio_1k.hdr).
 
 VALORES PERMITIDOS:
 - preset: "studio-editorial" | "night-city-parallax" | "cartoon-forest" | "deep-space-nebula" | "documentary-desert" | "cyber-grid-lab" | "modern-office" | "podcast-stage" | "noir-rain-alley" | "low-poly-mountains"
@@ -78,13 +83,14 @@ Retorne APENAS JSON:
   "renderMode": "3d-procedural",
   "realismTier": "stylized-3d",
   "motionBehavior": "animated",
-  "bgColor": "#09090B",
-  "skyTopColor": "#18181B",
-  "skyBottomColor": "#09090B",
-  "horizonColor": "#27272A",
-  "accentColor": "#E4E4E7",
-  "fogColor": "#09090B",
-  "fogDensity": 0.055,
+  "hdriUrl": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/alps_field_1k.hdr",
+  "bgColor": "#1A2332",
+  "skyTopColor": "#1E3A5F",
+  "skyBottomColor": "#7B9EBC",
+  "horizonColor": "#C4D6E5",
+  "accentColor": "#E5B278",
+  "fogColor": "#637E96",
+  "fogDensity": 0.032,
   "cameraMove": "orbit",
   "particleKind": "dust",
   "aiPrompt": "Prompt cinematográfico em inglês caso seja ultra-realista"

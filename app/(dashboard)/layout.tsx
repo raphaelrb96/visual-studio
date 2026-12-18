@@ -26,6 +26,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { ActiveBrandProvider } from '@/app/lib/ActiveBrandContext';
 import {
   loadUiPreferences,
   saveUiPreferences,
@@ -111,19 +112,26 @@ export default function DashboardLayout({
 
   if (isImmersiveEditor) {
     return (
-      <div className="min-h-screen h-screen w-screen overflow-hidden bg-[#050505] text-zinc-100 flex flex-col">
-        {children}
-      </div>
+      <ActiveBrandProvider uid={user.uid}>
+        <div className="min-h-screen h-screen w-screen overflow-hidden bg-[#050505] text-zinc-100 flex flex-col">
+          {children}
+        </div>
+      </ActiveBrandProvider>
     );
   }
 
   // Layout imersivo para Planejamento de Vídeo (/create e /create/[planId]) — sem sidebar nem navbar global
   if (pathname?.startsWith('/create')) {
-    return <div className="min-h-screen bg-[#050505] text-zinc-100">{children}</div>;
+    return (
+      <ActiveBrandProvider uid={user.uid}>
+        <div className="min-h-screen bg-[#050505] text-zinc-100">{children}</div>
+      </ActiveBrandProvider>
+    );
   }
 
   return (
-    <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col md:flex-row">
+    <ActiveBrandProvider uid={user.uid}>
+      <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col md:flex-row">
       {/* Mobile Header */}
       <div className="md:hidden flex items-center justify-between p-4 border-b border-zinc-800 bg-[#0a0a0a]">
         <Link href="/dashboard" className="flex items-center gap-2.5">
@@ -297,5 +305,6 @@ export default function DashboardLayout({
         <main className="flex-1 min-w-0">{children}</main>
       </div>
     </div>
+    </ActiveBrandProvider>
   );
 }

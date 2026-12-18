@@ -12,9 +12,10 @@ import {
   Settings2,
   PanelLeftClose,
   PanelLeftOpen,
+  Palette,
 } from 'lucide-react';
-import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
-import { loadUiPreferences, saveUiPreferences } from '@/lib/job-queue-db';
+import { resolveBrandLogoUrl, resolveBrandPalette, type UserBrandKit } from '@/lib/brands-db';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 
 interface DashboardTopNavbarProps {
   uid: string;
@@ -30,25 +31,90 @@ const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = 
   { match: '/media', title: 'Biblioteca de Mídia', subtitle: 'Imagens, vídeos, áudios e ativos da marca' },
   { match: '/effects', title: 'Efeitos Visuais', subtitle: 'Componentes atômicos 9:16 com GSAP e SFX' },
   { match: '/animated-texts', title: 'Textos Animados', subtitle: 'Legendas, headlines, tópicos, código e checklists sincronizados' },
-  { match: '/worlds', title: 'Mundos & Cenários', subtitle: 'Ambientes 2D paralaxe, 3D Three.js, foto 2.5D e vídeo real' },
-  { match: '/objects', title: 'Objetos 2D/3D', subtitle: 'Primitivas vetoriais, malhas 3D PBR, GLTF e cutouts ultra-realistas' },
-  { match: '/characters', title: 'Personagens & Rigging', subtitle: 'Bonecos 2D/3D articulados, avatares GLTF e ultra-realistas com lip-sync' },
+  { match: '/worlds', title: 'Mundos & Cenários', subtitle: 'Ambientes 2D paralaxe, 3D Three.js, HDRI, foto 2.5D e vídeo real' },
+  { match: '/objects', title: 'Objetos 2D/3D', subtitle: 'Primitivas vetoriais, malhas 3D PBR, GLTF Poly Haven e cutouts' },
+  { match: '/characters', title: 'Personagens & Rigging', subtitle: 'Bonecos 2D/3D articulados, avatares GLB/VRM e ultra-realistas' },
   { match: '/styles', title: 'Temas e Estilos', subtitle: 'Design systems visuais e diretrizes de IA' },
-  { match: '/templates', title: 'Modelos de Vídeo', subtitle: 'Sequências compostas de estilo e efeitos' },
-  { match: '/brands', title: 'Marcas & Brand Kits', subtitle: 'Identidade visual, paleta e voz da marca' },
+  { match: '/templates', title: 'Modelos de Vídeo', subtitle: 'Sequências compostas de estilo, mundos, elenco, objetos e efeitos' },
+  { match: '/brands', title: 'Marcas & Brand Kits', subtitle: 'Logomarca oficial, paleta, voz e identidade da marca' },
   { match: '/create', title: 'Criar Vídeo', subtitle: 'Estúdio de roteiro, áudio e renderização' },
   { match: '/new', title: 'Central de Criação', subtitle: 'Escolha o que deseja criar no VideoTurbo' },
   { match: '/settings', title: 'Configurações', subtitle: 'Preferências da conta e integrações' },
 ];
 
+function BrandLogoAvatar({
+  brand,
+  size = 'md',
+}: {
+  brand?: UserBrandKit | null;
+  size?: 'sm' | 'md';
+}) {
+  const [imgFailed, setImgFailed] = useState(false);
+  const logoUrl = resolveBrandLogoUrl(brand);
+  const pal = resolveBrandPalette(brand);
+  const boxCls = size === 'sm' ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl';
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [logoUrl]);
+
+  if (logoUrl && !imgFailed) {
+    return (
+      <div
+        className={`${boxCls} bg-zinc-950 border border-zinc-700/90 flex items-center justify-center overflow-hidden p-1 shrink-0 shadow-inner`}
+      >
+        <img
+          src={logoUrl}
+          alt={brand?.name || 'Logo'}
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-contain"
+        />
+      </div>
+    );
+  }
+
+  if (brand?.name) {
+    const initials = brand.name
+      .trim()
+      .split(/\s+/)
+      .map((w) => w[0])
+      .join('')
+      .slice(0, 2)
+      .toUpperCase();
+    return (
+      <div
+        className={`${boxCls} border flex items-center justify-center shrink-0 font-black text-[11px] tracking-tight shadow-inner`}
+        style={{
+          background: `linear-gradient(135deg, ${pal.primary}28, #18181B)`,
+          borderColor: `${pal.primary}66`,
+          color: '#FAFAFA',
+        }}
+      >
+        {initials}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${boxCls} bg-zinc-900 border border-zinc-700/80 flex items-center justify-center shrink-0`}>
+      <Building2 className="w-3.5 h-3.5 text-zinc-400" />
+    </div>
+  );
+}
+
 export function DashboardTopNavbar({
-  uid,
   isSidebarCollapsed = false,
   onToggleSidebar,
 }: DashboardTopNavbarProps) {
   const pathname = usePathname();
-  const [brands, setBrands] = useState<UserBrandKit[]>([]);
-  const [activeBrandId, setActiveBrandId] = useState<string | undefined>(undefined);
+  const {
+    brands,
+    activeBrand: selectedBrand,
+    brandPalette,
+    brandThemeEnabled,
+    setBrandThemeEnabled,
+    selectBrand,
+  } = useActiveBrand();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -57,31 +123,6 @@ export function DashboardTopNavbar({
       title: 'Dashboard',
       subtitle: 'Estúdio VideoTurbo',
     };
-
-  useEffect(() => {
-    if (!uid) return;
-
-    let mounted = true;
-    loadUiPreferences(uid).then((prefs) => {
-      if (mounted && prefs.activeBrandId) {
-        setActiveBrandId(prefs.activeBrandId);
-      }
-    });
-
-    const unsub = subscribeUserBrands(uid, (list) => {
-      if (!mounted) return;
-      setBrands(list);
-      setActiveBrandId((prev) => {
-        if (prev && list.some((b) => b.id === prev)) return prev;
-        return list[0]?.id;
-      });
-    });
-
-    return () => {
-      mounted = false;
-      unsub();
-    };
-  }, [uid]);
 
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
@@ -93,15 +134,9 @@ export function DashboardTopNavbar({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const selectedBrand = brands.find((b) => b.id === activeBrandId) || brands[0];
-
   const handleSelectBrand = (brandId: string) => {
-    setActiveBrandId(brandId);
+    selectBrand(brandId);
     setIsOpen(false);
-    saveUiPreferences(uid, { activeBrandId: brandId });
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new CustomEvent('vt:brand-changed', { detail: { brandId } }));
-    }
   };
 
   return (
@@ -132,14 +167,13 @@ export function DashboardTopNavbar({
         </div>
       </div>
 
-      {/* Right: Brand Selector + Criar Button */}
+      {/* Right: Brand Selector (com Logomarca Oficial + Mini Swatches) + Criar Button */}
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-        {/* Sophisticated Brand Selector */}
         <div className="relative" ref={dropdownRef}>
           <button
             type="button"
             onClick={() => setIsOpen((prev) => !prev)}
-            className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#0a0a0a] border transition-all text-left min-w-[165px] sm:min-w-[215px] max-w-[250px] ${
+            className={`group flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-[#0a0a0a] border transition-all text-left min-w-[180px] sm:min-w-[235px] max-w-[275px] ${
               isOpen
                 ? 'border-gold-500/60 ring-1 ring-gold-500/25'
                 : 'border-zinc-800 hover:border-zinc-700'
@@ -147,24 +181,26 @@ export function DashboardTopNavbar({
             aria-expanded={isOpen}
             aria-haspopup="listbox"
           >
-            <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-700/80 flex items-center justify-center shrink-0">
-              {selectedBrand?.primaryColor || selectedBrand?.accentColor ? (
-                <span
-                  className="w-3 h-3 rounded-full ring-2 ring-gold-500/40"
-                  style={{
-                    backgroundColor:
-                      selectedBrand.primaryColor || selectedBrand.accentColor || '#d4af37',
-                  }}
-                />
-              ) : (
-                <Building2 className="w-3.5 h-3.5 text-gold-400" />
-              )}
-            </div>
+            <BrandLogoAvatar brand={selectedBrand} size="md" />
 
             <div className="min-w-0 flex-1">
-              <span className="block text-[9px] uppercase tracking-widest font-bold text-zinc-500 leading-none mb-0.5">
-                Marca ativa
-              </span>
+              <div className="flex items-center gap-1.5 mb-0.5">
+                <span className="text-[9px] uppercase tracking-widest font-bold text-zinc-500 leading-none">
+                  Marca ativa
+                </span>
+                {selectedBrand && brandThemeEnabled && (
+                  <span className="inline-flex items-center gap-0.5">
+                    <span
+                      className="w-2 h-2 rounded-full border border-white/20"
+                      style={{ backgroundColor: brandPalette.primary }}
+                    />
+                    <span
+                      className="w-2 h-2 rounded-full border border-white/20"
+                      style={{ backgroundColor: brandPalette.accent }}
+                    />
+                  </span>
+                )}
+              </div>
               <span className="block text-xs font-semibold text-zinc-100 truncate">
                 {selectedBrand ? selectedBrand.name : 'Nenhuma marca'}
               </span>
@@ -180,16 +216,42 @@ export function DashboardTopNavbar({
           {isOpen && (
             <div
               role="listbox"
-              className="absolute right-0 mt-2 w-72 rounded-2xl bg-[#0a0a0a] border border-zinc-800 shadow-2xl shadow-black/80 overflow-hidden z-50"
+              className="absolute right-0 mt-2 w-80 rounded-2xl bg-[#0a0a0a] border border-zinc-800 shadow-2xl shadow-black/80 overflow-hidden z-50"
             >
               <div className="px-3.5 py-2.5 border-b border-zinc-800/80 flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-zinc-400">
-                  Seletor de Marca
+                  Seletor Global de Marca
                 </span>
                 <span className="text-[10px] font-semibold text-gold-400">
                   {brands.length} {brands.length === 1 ? 'marca' : 'marcas'}
                 </span>
               </div>
+
+              {/* Toggle Global de Tema da Marca nas Prévias */}
+              {selectedBrand && (
+                <div className="px-3.5 py-2.5 border-b border-zinc-800/60 bg-zinc-950/70 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[11px] font-bold text-zinc-200 flex items-center gap-1.5">
+                      <Palette className="w-3 h-3 text-zinc-400" />
+                      Paleta Global nas Prévias
+                    </span>
+                    <p className="text-[9.5px] text-zinc-500 leading-tight mt-0.5">
+                      Aplica em Textos, Efeitos, Objetos, Estilos e Modelos (Mundos e Personagens preservam cores próprias).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={brandThemeEnabled}
+                    onClick={() => setBrandThemeEnabled(!brandThemeEnabled)}
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                      brandThemeEnabled ? 'bg-zinc-200 justify-end' : 'bg-zinc-800 justify-start'
+                    }`}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-zinc-950 shadow" />
+                  </button>
+                </div>
+              )}
 
               <div className="max-h-64 overflow-y-auto p-1.5 space-y-1">
                 {brands.length === 0 ? (
@@ -207,26 +269,31 @@ export function DashboardTopNavbar({
                 ) : (
                   brands.map((brand) => {
                     const isSelected = selectedBrand?.id === brand.id;
+                    const bPal = resolveBrandPalette(brand);
                     return (
                       <button
                         key={brand.id}
                         type="button"
                         onClick={() => handleSelectBrand(brand.id)}
-                        className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left transition-all ${
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-left transition-all ${
                           isSelected
                             ? 'bg-zinc-900 border border-gold-500/40 text-zinc-100'
                             : 'border border-transparent text-zinc-300 hover:bg-zinc-900/70 hover:text-white'
                         }`}
                       >
-                        <span
-                          className="w-3 h-3 rounded-full shrink-0 border border-zinc-700"
-                          style={{
-                            backgroundColor:
-                              brand.primaryColor || brand.accentColor || '#d4af37',
-                          }}
-                        />
+                        <BrandLogoAvatar brand={brand} size="sm" />
                         <div className="min-w-0 flex-1">
-                          <p className="text-xs font-semibold truncate">{brand.name}</p>
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-xs font-semibold truncate">{brand.name}</p>
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0 border border-white/15"
+                              style={{ backgroundColor: bPal.primary }}
+                            />
+                            <span
+                              className="w-2 h-2 rounded-full shrink-0 border border-white/15"
+                              style={{ backgroundColor: bPal.accent }}
+                            />
+                          </div>
                           {brand.segment && (
                             <p className="text-[10px] text-zinc-500 truncate">{brand.segment}</p>
                           )}
@@ -260,7 +327,7 @@ export function DashboardTopNavbar({
           )}
         </div>
 
-        {/* Botão Criar (abre a página de criação estilo onboarding) */}
+        {/* Botão Criar */}
         <Link
           href="/new"
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 via-gold-400 to-gold-500 hover:brightness-110 text-black font-extrabold text-xs sm:text-sm shadow-lg shadow-gold-500/20 transition-all hover:scale-[1.02] active:scale-[0.98]"

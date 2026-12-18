@@ -19,7 +19,11 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import EffectStageFrame, { type EffectStageFrameHandle } from './EffectStageFrame';
+import EffectStageFrame, {
+  type EffectStageFrameHandle,
+  type StageBrandPalette,
+  type StageSkinStyle,
+} from './EffectStageFrame';
 import UnifiedStudioTimeline from '@/components/studio/timeline/UnifiedStudioTimeline';
 import type {
   StudioLayerKind,
@@ -121,6 +125,8 @@ interface EffectPreviewModalProps {
   effect: VideoEffectItem;
   globalAudioById: Record<string, GlobalAudioAssetInfo>;
   globalAudioByRole: Record<string, GlobalAudioAssetInfo>;
+  activeStyle?: StageSkinStyle | null;
+  brandPalette?: StageBrandPalette | null;
   onClose: () => void;
 }
 
@@ -319,6 +325,8 @@ export default function EffectPreviewModal({
   effect,
   globalAudioById,
   globalAudioByRole,
+  activeStyle,
+  brandPalette,
   onClose,
 }: EffectPreviewModalProps) {
   const duration = effect.durationSec || 5;
@@ -818,6 +826,8 @@ export default function EffectPreviewModal({
                 htmlTemplate={effect.htmlTemplate}
                 cssTemplate={effect.cssTemplate}
                 gsapTimeline={effect.gsapTimeline}
+                activeStyle={activeStyle}
+                brandPalette={brandPalette}
                 mode="controlled"
                 playKey={playKey}
                 onReady={handleStageReady}
