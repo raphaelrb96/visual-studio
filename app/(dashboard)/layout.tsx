@@ -20,6 +20,10 @@ import {
   X,
   LogOut,
   Loader2,
+  Type,
+  Globe,
+  Box,
+  UserRound,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import {
@@ -37,6 +41,10 @@ const NAV_ITEMS = [
   { label: 'Vídeos Gerados', href: '/videos', icon: Video },
   { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Efeitos Visuais', href: '/effects', icon: Layers },
+  { label: 'Textos Animados', href: '/animated-texts', icon: Type },
+  { label: 'Mundos & Cenários', href: '/worlds', icon: Globe },
+  { label: 'Objetos 2D/3D', href: '/objects', icon: Box },
+  { label: 'Personagens', href: '/characters', icon: UserRound },
   { label: 'Temas e Estilos', href: '/styles', icon: Palette },
   { label: 'Modelos de Vídeo', href: '/templates', icon: Clapperboard },
   { label: 'Minhas Marcas', href: '/brands', icon: Building2 },

@@ -117,7 +117,7 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
     const srcDoc = useMemo(() => {
       const safeHtml =
         htmlTemplate ||
-        '<div style="padding:28px;border-radius:20px;border:1.5px solid rgba(56,189,248,0.45);background:#0E1629;text-align:center;width:296px;"><div style="font-size:11px;color:#38BDF8;font-weight:800;letter-spacing:0.16em;">PREVIEW</div><div style="font-size:24px;font-weight:900;margin-top:8px;">Efeito Visual</div></div>';
+        '<div style="padding:28px;border-radius:20px;border:1.5px solid rgba(212,212,216,0.35);background:#18181B;text-align:center;width:296px;"><div style="font-size:11px;color:#D4D4D8;font-weight:800;letter-spacing:0.16em;">PREVIEW</div><div style="font-size:24px;font-weight:900;margin-top:8px;color:#FAFAFA;">Efeito Visual</div></div>';
       const safeGsap =
         gsapTimeline ||
         "tl.from('#fx-root > *',{opacity:0,y:24,scale:0.94,duration:0.45,ease:'back.out(1.5)'},0.08);";
@@ -144,39 +144,39 @@ ${styleFontLink}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 <style>
 :root{
-  --st-bg:radial-gradient(circle at 50% 35%, #111C34 0%, #050812 78%);
-  --st-surface:rgba(15, 23, 42, 0.92);
-  --st-surface-text:#F8FAFC;
-  --st-surface-alt:rgba(30, 41, 59, 0.88);
-  --st-primary:#2563EB;
-  --st-on-primary:#FFFFFF;
-  --st-secondary:#1E40AF;
-  --st-accent:#38BDF8;
-  --st-text:#F8FAFC;
-  --st-muted:#94A3B8;
-  --st-border:rgba(56, 189, 248, 0.42);
+  --st-bg:radial-gradient(circle at 50% 35%, #27272A 0%, #09090B 78%);
+  --st-surface:rgba(24, 24, 27, 0.94);
+  --st-surface-text:#FAFAFA;
+  --st-surface-alt:rgba(39, 39, 42, 0.90);
+  --st-primary:#D4D4D8;
+  --st-on-primary:#09090B;
+  --st-secondary:#52525B;
+  --st-accent:#E4E4E7;
+  --st-text:#FAFAFA;
+  --st-muted:#A1A1AA;
+  --st-border:rgba(212, 212, 216, 0.32);
   --st-border-w:1.5px;
   --st-border-style:solid;
   --st-radius:20px;
-  --st-shadow:0 22px 44px rgba(0, 0, 0, 0.55);
+  --st-shadow:0 22px 44px rgba(0, 0, 0, 0.58);
   --st-font-display:'Plus Jakarta Sans',system-ui,sans-serif;
   --st-font-body:'Plus Jakarta Sans',system-ui,sans-serif;
   --st-letter-spacing:-0.02em;
   --st-text-shadow:0 4px 16px rgba(0,0,0,0.45);
 }
 *,*::before,*::after{box-sizing:border-box;}
-html,body{margin:0;padding:0;width:100%;height:100%;background:#070B14;color:var(--st-text);font-family:var(--st-font-body);overflow:hidden;-webkit-font-smoothing:antialiased;}
+html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var(--st-text);font-family:var(--st-font-body);overflow:hidden;-webkit-font-smoothing:antialiased;}
 #fx-viewport{position:relative;width:100%;height:100%;overflow:hidden;}
 #fx-root{position:absolute;top:50%;left:50%;width:360px;height:640px;transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
 /* Universal v4.2 Zero-Deformation Semantic Primitives */
 .fx-stage{position:relative;width:360px;height:640px;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:22px;}
-.fx-bg-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.24;pointer-events:none;z-index:0;filter:saturate(1.05) contrast(1.04);}
-.fx-scrim{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%, transparent 12%, rgba(2,6,23,0.62) 100%);pointer-events:none;z-index:1;}
+.fx-bg-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.24;pointer-events:none;z-index:0;filter:saturate(0.9) contrast(1.04);}
+.fx-scrim{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%, transparent 12%, rgba(9,9,11,0.68) 100%);pointer-events:none;z-index:1;}
 .fx-card{position:relative;z-index:3;background:var(--st-surface);color:var(--st-surface-text);border:var(--st-border-w) var(--st-border-style) var(--st-border);border-radius:var(--st-radius);box-shadow:var(--st-shadow);overflow:hidden;}
 .fx-card-alt{position:relative;z-index:3;background:var(--st-surface-alt);color:var(--st-surface-text);border:1px var(--st-border-style) var(--st-border);border-radius:max(6px,calc(var(--st-radius) - 6px));}
-.fx-media-box{position:relative;width:100%;overflow:hidden;border-radius:max(6px,calc(var(--st-radius) - 4px));border:1.5px solid var(--st-border);background:linear-gradient(135deg,#064E3B 0%,#0F172A 100%);flex-shrink:0;}
+.fx-media-box{position:relative;width:100%;overflow:hidden;border-radius:max(6px,calc(var(--st-radius) - 4px));border:1.5px solid var(--st-border);background:linear-gradient(135deg,#3F3F46 0%,#18181B 100%);flex-shrink:0;}
 .fx-media-img{width:100%;height:100%;object-fit:cover;display:block;}
-.fx-media-tag{position:absolute;top:8px;left:8px;z-index:4;padding:3px 8px;border-radius:999px;background:rgba(2,6,23,0.78);border:1px solid rgba(255,255,255,0.22);color:#F8FAFC;font-size:8px;font-weight:900;letter-spacing:0.12em;text-transform:uppercase;backdrop-filter:blur(6px);}
+.fx-media-tag{position:absolute;top:8px;left:8px;z-index:4;padding:3px 8px;border-radius:999px;background:rgba(9,9,11,0.82);border:1px solid rgba(255,255,255,0.22);color:#FAFAFA;font-size:8px;font-weight:900;letter-spacing:0.12em;text-transform:uppercase;backdrop-filter:blur(6px);}
 .fx-sticker{display:block;object-fit:contain;filter:drop-shadow(0 10px 18px rgba(0,0,0,0.45));}
 .fx-pill,.fx-cta{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--st-primary);color:var(--st-on-primary);border:1.5px solid var(--st-border);border-radius:999px;font-family:var(--st-font-display);font-weight:900;}
 .fx-title{font-family:var(--st-font-display);color:var(--st-text);letter-spacing:var(--st-letter-spacing);text-shadow:var(--st-text-shadow);}
@@ -222,11 +222,11 @@ ${brandOverrideCss}
     var dur = ${Number(durationSec) || 5};
     var tl = gsap.timeline(isControlled ? { paused: true } : { repeat: -1, repeatDelay: 0.30 });
     var palette = {
-      primary: ${JSON.stringify(brandPalette?.primary || '#2563EB')},
-      accent: ${JSON.stringify(brandPalette?.accent || '#38BDF8')},
-      highlight: ${JSON.stringify(brandPalette?.highlight || brandPalette?.accent || '#38BDF8')},
-      pixAccent: '#10B981',
-      gold: '#FBBF24'
+      primary: ${JSON.stringify(brandPalette?.primary || '#D4D4D8')},
+      accent: ${JSON.stringify(brandPalette?.accent || '#E4E4E7')},
+      highlight: ${JSON.stringify(brandPalette?.highlight || brandPalette?.accent || '#FAFAFA')},
+      pixAccent: '#A1A1AA',
+      gold: '#D4D4D8'
     };
     try {
       var fn = new Function('tl','el','t0','dur','palette','gsap', ${JSON.stringify(safeGsap)});
@@ -270,7 +270,7 @@ ${brandOverrideCss}
     return (
       <div
         ref={containerRef}
-        className={`relative w-full h-full bg-[#070B14] overflow-hidden select-none ${className}`}
+        className={`relative w-full h-full bg-[#09090B] overflow-hidden select-none ${className}`}
       >
         {inView ? (
           <iframe
@@ -282,7 +282,7 @@ ${brandOverrideCss}
             srcDoc={srcDoc}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-[#070B14] text-[10px] font-mono text-zinc-600">
+          <div className="w-full h-full flex items-center justify-center bg-[#09090B] text-[10px] font-mono text-zinc-600">
             9:16
           </div>
         )}

@@ -1,5 +1,22 @@
 import { formatCompactEffectsForPrompt } from '@/lib/compact-effects-index';
-import { EFFECT_NATURAL_DURATION } from '@/lib/video-models';
+import {
+  formatCompactAnimatedTextsForPrompt,
+  type AnimatedTextLayer,
+  type CaptionThemeId,
+} from '@/lib/animated-text';
+import {
+  formatCompactCharactersForPrompt,
+  formatCompactObjectsForPrompt,
+  formatCompactWorldsForPrompt,
+  type CameraMoveKind,
+  type CharacterActionKind,
+} from '@/lib/procedural-world';
+import {
+  EFFECT_NATURAL_DURATION,
+  type SceneCharacterBinding,
+  type ScenePropBinding,
+  type VideoNarrativeFormat,
+} from '@/lib/video-models';
 
 export interface CloudAiSceneResult {
   sceneIndex: number;
@@ -10,12 +27,20 @@ export interface CloudAiSceneResult {
   variablesOverride: Record<string, string | string[]>;
   slotAssignments: Record<string, string>;
   extendedItems?: string[];
+  worldId?: string;
+  cameraMove?: CameraMoveKind;
+  characterBindings?: SceneCharacterBinding[];
+  propBindings?: ScenePropBinding[];
+  animatedTextLayers?: AnimatedTextLayer[];
+  proceduralAction?: CharacterActionKind;
 }
 
 export interface CloudAiBlueprintResult {
   ok: boolean;
   modelUsed: string;
   bgmRoute: string | null;
+  captionThemeId?: CaptionThemeId;
+  narrativeFormat?: VideoNarrativeFormat;
   fullNarration: string;
   scenes: CloudAiSceneResult[];
   tokensUsed?: number;
@@ -81,10 +106,14 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   brandAssetRoutes?: string[];
 }): Promise<CloudAiBlueprintResult> {
   const compactIndex = formatCompactEffectsForPrompt();
+  const compactTexts = formatCompactAnimatedTextsForPrompt();
+  const compactWorlds = formatCompactWorldsForPrompt();
+  const compactObjects = formatCompactObjectsForPrompt();
+  const compactChars = formatCompactCharactersForPrompt();
   const estScenes = Math.max(3, Math.round((params.durationSec || 45) / (params.sceneDurationSec || 4.3)));
 
-  // Chamada 1: Etapa 2 — Roteiro Contínuo + BGM + Modelo Efêmero
-  const stage2Prompt = `Você é o Diretor Criativo do Visual Studio v5.0.
+  // Chamada 1: Etapa 2 — Roteiro Contínuo + BGM + Modelo Efêmero Narrativo v6.1
+  const stage2Prompt = `Você é o Diretor Criativo & Showrunner do Visual Studio v6.1 (curtas, histórias, desenhos, documentários, longas e vídeos virais).
 MARCA: ${params.brandName} (Pronúncia TTS: ${params.ttsPronunciation || params.brandName})
 TÍTULO: ${params.title}
 IDEIA: ${params.idea}
@@ -92,27 +121,53 @@ ESTILO VISUAL: ${params.styleId}
 DURAÇÃO ALVO: ~${params.durationSec}s (~${estScenes} cenas)
 TRILHAS BGM DISPONÍVEIS: ${JSON.stringify(params.bgmRoutes || [])}
 
-CATÁLOGO COMPACTO DE 45 EFEITOS (escolha sem repetir effectId consecutivo):
+CATÁLOGO COMPACTO DE 50 EFEITOS (escolha sem repetir effectId consecutivo):
 ${compactIndex}
+
+${compactTexts}
+
+MUNDOS & AMBIENTES 2D/3D/ULTRA-REALISTAS:
+${compactWorlds}
+
+OBJETOS 2D/3D/GLTF/CUTOUT:
+${compactObjects}
+
+PERSONAGENS & AVATARES (2D/3D/GLTF/ULTRA-REALISTA):
+${compactChars}
 
 REGRAS:
 1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
-2. NÃO procure SFX e NÃO crie código HTML/CSS: os efeitos já possuem SFX nativos sincronizados.
-3. Escolha 1 bgmRoute da lista disponível (ou null se vazia).
-4. Se a fala listar mais de 3 itens (ex.: 5, 10 itens), distribua em cenas/sub-blocos ou sinalize para extensão dinâmica.
+2. NÃO procure SFX e NÃO crie código HTML/CSS: os efeitos e presets já possuem SFX nativos sincronizados.
+3. Escolha 1 bgmRoute da lista disponível (ou null), 1 narrativeFormat (viral-short|cartoon-story|documentary|short-film|feature-film|explainer) e 1 captionThemeId adequado ao estilo.
+4. Para histórias, desenhos, documentários ou curtas, atribua worldId, characterBindings[] e propBindings[] consistentes entre cenas para manter continuidade de elenco e cenários.
 
 Retorne APENAS JSON:
 {
   "bgmRoute": "string ou null",
+  "narrativeFormat": "viral-short",
+  "captionThemeId": "hormozi-pop",
   "fullNarration": "string",
   "scenes": [
-    { "sceneIndex": 1, "act": "hook|tension|demo|proof|climax|cta", "effectId": "id_valido", "spoken": "trecho falado" }
+    {
+      "sceneIndex": 1,
+      "act": "hook|tension|demo|proof|climax|cta",
+      "effectId": "id_valido",
+      "worldId": "opcional_id_mundo",
+      "cameraMove": "dolly-in",
+      "spoken": "trecho falado"
+    }
   ]
 }`;
 
   const s2 = await callGeminiJson(stage2Prompt);
-  const rawScenes: Array<{ sceneIndex?: number; act?: string; effectId?: string; spoken?: string }> =
-    Array.isArray(s2.parsed?.scenes) ? s2.parsed.scenes : [];
+  const rawScenes: Array<{
+    sceneIndex?: number;
+    act?: string;
+    effectId?: string;
+    worldId?: string;
+    cameraMove?: CameraMoveKind;
+    spoken?: string;
+  }> = Array.isArray(s2.parsed?.scenes) ? s2.parsed.scenes : [];
 
   let totalIn = s2.inputTokens;
   let totalOut = s2.outputTokens;
@@ -133,6 +188,7 @@ REGRAS:
 1. headline <= 28 chars, subtitle <= 48 chars, kpiValue <= 12 chars.
 2. Se a fala citar mais de 3 itens, preencha extendedItems[] para extensão dinâmica do efeito.
 3. Em slotAssignments, use "brandRoute:<path>" ou "publicSearch:<query_em_ingles_fotografica>" para o slot "hero" (e "sticker" se aplicável).
+4. Opcionalmente, adicione animatedTextLayers[] (kind: caption|headline|description|topic|code-block|checklist-block; enterFx: pop-spring|slide-up|blur-in|typewriter|stamp-hit|word-cascade; sync: speech-word|sfx-cue|fixed) e proceduralAction (idle-breathe|walk-cycle|wave-hand|point-to-target|talk-gesture|jump-celebrate) para palcos 2D/3D.
 
 Retorne APENAS JSON:
 {
@@ -141,7 +197,9 @@ Retorne APENAS JSON:
       "sceneIndex": 1,
       "variablesOverride": { "headline": "...", "subtitle": "...", "items": ["..."] },
       "slotAssignments": { "hero": "publicSearch:..." },
-      "extendedItems": []
+      "extendedItems": [],
+      "animatedTextLayers": [],
+      "proceduralAction": "talk-gesture"
     }
   ]
 }`;
@@ -163,6 +221,12 @@ Retorne APENAS JSON:
         variablesOverride: (e.variablesOverride && typeof e.variablesOverride === 'object' ? e.variablesOverride : {}) as Record<string, string | string[]>,
         slotAssignments: (e.slotAssignments && typeof e.slotAssignments === 'object' ? e.slotAssignments : {}) as Record<string, string>,
         extendedItems: Array.isArray(e.extendedItems) ? e.extendedItems : undefined,
+        worldId: sc.worldId || (typeof e.worldId === 'string' ? e.worldId : undefined),
+        cameraMove: sc.cameraMove || (typeof e.cameraMove === 'string' ? (e.cameraMove as CameraMoveKind) : undefined),
+        characterBindings: Array.isArray(e.characterBindings) ? (e.characterBindings as SceneCharacterBinding[]) : undefined,
+        propBindings: Array.isArray(e.propBindings) ? (e.propBindings as ScenePropBinding[]) : undefined,
+        animatedTextLayers: Array.isArray(e.animatedTextLayers) ? (e.animatedTextLayers as AnimatedTextLayer[]) : undefined,
+        proceduralAction: typeof e.proceduralAction === 'string' ? (e.proceduralAction as CharacterActionKind) : undefined,
       });
     });
   }
@@ -171,6 +235,8 @@ Retorne APENAS JSON:
     ok: true,
     modelUsed: s2.modelUsed,
     bgmRoute: s2.parsed?.bgmRoute || (params.bgmRoutes && params.bgmRoutes[0]) || null,
+    captionThemeId: (s2.parsed?.captionThemeId as CaptionThemeId) || 'hormozi-pop',
+    narrativeFormat: (s2.parsed?.narrativeFormat as VideoNarrativeFormat) || 'viral-short',
     fullNarration: String(s2.parsed?.fullNarration || enrichedScenes.map((s) => s.spoken).join(' ')),
     scenes: enrichedScenes,
     inputTokens: totalIn,

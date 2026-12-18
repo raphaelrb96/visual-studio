@@ -7,6 +7,7 @@ const { BATCH_2_EFFECTS } = require('./batch_2_ig_09_15_and_ai');
 const { BATCH_3_EFFECTS } = require('./batch_3_builtin_19_27');
 const { BATCH_4_EFFECTS } = require('./batch_4_builtin_28_36');
 const { BATCH_5_EFFECTS } = require('./batch_5_builtin_37_45');
+const { BATCH_6_EFFECTS } = require('./batch_6_narrative_and_text');
 const { applyNaturalPacing } = require('./natural_pacing_v5');
 
 const SA_PATH = process.env.FIREBASE_SA_PATH || 'C:\\Users\\Vaio\\Downloads\\videoturbobr-firebase-adminsdk-fbsvc-69b5d0c364.json';
@@ -18,15 +19,15 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 
 async function main() {
-  const builtinEffects = [...BATCH_3_EFFECTS, ...BATCH_4_EFFECTS, ...BATCH_5_EFFECTS].map(applyNaturalPacing);
+  const builtinEffects = [...BATCH_3_EFFECTS, ...BATCH_4_EFFECTS, ...BATCH_5_EFFECTS, ...BATCH_6_EFFECTS].map(applyNaturalPacing);
   const allEffects = [
     ...BATCH_1_EFFECTS.map(applyNaturalPacing),
     ...BATCH_2_EFFECTS.map(applyNaturalPacing),
     ...builtinEffects,
   ];
 
-  if (allEffects.length !== 45) {
-    throw new Error(`Expected 45 effects, got ${allEffects.length}`);
+  if (allEffects.length !== 50) {
+    throw new Error(`Expected 50 effects, got ${allEffects.length}`);
   }
 
   // 1. Validate every single effect job individually

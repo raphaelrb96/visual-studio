@@ -3,6 +3,12 @@ import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
 import { BUILTIN_VISUAL_STYLES, getVisualStyleById } from '@/lib/visual-styles';
 import { BUILTIN_VIDEO_MODELS } from '@/lib/video-models';
 import { formatCompactEffectsForPrompt } from '@/lib/compact-effects-index';
+import { formatCompactAnimatedTextsForPrompt } from '@/lib/animated-text';
+import {
+  formatCompactCharactersForPrompt,
+  formatCompactObjectsForPrompt,
+  formatCompactWorldsForPrompt,
+} from '@/lib/procedural-world';
 import type {
   BrandFavoriteAsset,
   ResolvedFavoriteAudio,
@@ -78,9 +84,32 @@ export function buildRuntimeBriefingFromPlan(
               extraParts.push(`Comparação: "${b.compare_before || ''}" vs "${b.compare_after || ''}"`);
             }
             if (b.sticker_path) extraParts.push(`Figurinha PNG: ${b.sticker_path}`);
+            const windowLabel =
+              typeof b.startSec === 'number' && typeof b.endSec === 'number'
+                ? `${b.startSec}s→${b.endSec}s (${(b.endSec - b.startSec).toFixed(1)}s)`
+                : `${b.duration_hint_sec || 5}s`;
+            const strategyLabel =
+              b.effectStrategy === 'custom_new'
+                ? ' [EFEITO PERSONALIZADO NOVO]'
+                : b.effectStrategy === 'extend_catalog'
+                  ? ' [EFEITO ESTENDIDO]'
+                  : '';
+
+            let customBlock = '';
+            const chosenOpt = Array.isArray(b.customEffectOptions)
+              ? b.customEffectOptions.find((o) => o.id === b.selectedCustomOptionId) ||
+                b.customEffectOptions.find((o) => o.recommended) ||
+                b.customEffectOptions[0]
+              : undefined;
+            if (chosenOpt) {
+              customBlock = `\n  Opção Escolhida (${chosenOpt.title}): Conceito="${chosenOpt.visualConcept}" | Movimento="${chosenOpt.motionAndCamera}" | SFX="${chosenOpt.sfxPlan}"`;
+            } else if (b.customEffectSpec) {
+              customBlock = `\n  Especificação Custom (${b.customEffectSpec.title}): Layout="${b.customEffectSpec.layoutText}" | Movimento="${b.customEffectSpec.motionText}" | SFX="${b.customEffectSpec.sfxText}"`;
+            }
+
             const extraStr = extraParts.length > 0 ? `\n  Variáveis/Elementos: ${extraParts.join(' | ')}` : '';
-            return `- **[Bloco ${idx + 1} — ${b.act || b.id || 'Cena'} (${b.duration_hint_sec || 5}s)]**
-  Fala (PT-BR): ${b.spoken || ''}${extraStr}`;
+            return `- **[Bloco ${idx + 1} — ${b.act || b.id || 'Cena'} (${windowLabel})${strategyLabel}]**
+  Fala (PT-BR): ${b.spoken || ''}${extraStr}${customBlock}`;
           })
           .join('\n')
       : plan.idea;
@@ -104,7 +133,7 @@ export function buildRuntimeBriefingFromPlan(
 - **Ideia / Objetivo**: ${plan.idea}
 - **Estratégia**: Pilar=\`${plan.strategy?.pillar || 'Geral'}\` | Persona=\`${plan.strategy?.persona || 'Público-alvo'}\` | Funil=\`${plan.strategy?.funnel_stage || 'Topo'}\`
 - **Produção**: ${cfg.duration_sec || 60}s | ${cfg.resolution || '1080x1920'} (${cfg.aspect_ratio || '9:16'}) @ ${cfg.fps || 30}fps | Cena-alvo: ${cfg.scene_duration_sec || 5}s
-- **Voz Neural**: \`${cfg.narration?.voice || brand?.defaultVoice || 'pt-BR-ThalitaMultilingualNeural'}\` (${cfg.narration?.rate || '+0%'}) | **Master**: \`-14 LUFS\` | **Legenda**: \`word_focus_karaoke\`
+- **Voz Neural**: \`${cfg.narration?.voice || brand?.defaultVoice || 'pt-BR-ThalitaMultilingualNeural'}\` (${cfg.narration?.rate || '+0%'}) | **Master**: \`-14 LUFS\` | **Tema de Legenda**: \`${plan.captionThemeId || cfg.captionThemeId || 'hormozi-pop'}\` | **Formato Narrativo**: \`${plan.narrativeFormat || cfg.narrativeFormat || 'viral-short'}\`
 
 ## ESTRUTURA CONCEITUAL & DIRETRIZES
 ${beatLines}
@@ -267,6 +296,12 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       : `\n## [MODO TURBO — EXECUÇÃO CONTÍNUA AUTÔNOMA]\nExecute Etapas 1 → 8 em sequência sem pausas, reportando telemetria a cada etapa.\n`;
 
   const compactEffectsList = formatCompactEffectsForPrompt();
+  const compactNarrativeAssets = [
+    formatCompactAnimatedTextsForPrompt(),
+    `\nMUNDOS & AMBIENTES 2D/3D/ULTRA-REALISTAS:\n${formatCompactWorldsForPrompt()}`,
+    `\nOBJETOS 2D/3D/GLTF/CUTOUT:\n${formatCompactObjectsForPrompt()}`,
+    `\nPERSONAGENS & AVATARES (2D/3D/GLTF/ULTRA-REALISTA):\n${formatCompactCharactersForPrompt()}`,
+  ].join('\n');
 
   return `# VIDEO TURBO v5.0 — PROMPT DE EXECUÇÃO ENXUTO & CLOUD-READY (JOB ${params.jobId})
 
@@ -291,6 +326,9 @@ curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\
 ${manualBlock}
 ## [2. BRIEFING & DIREÇÃO DE CONTEÚDO]
 ${planBriefingBlock}
+
+## [2.1 CATÁLOGO NARRATIVO v6.1 (TEXTOS ANIMADOS · MUNDOS · OBJETOS · PERSONAGENS)]
+${compactNarrativeAssets}
 ${modelSection}
 ## [3. MANIFESTO JSON v5.0 (MAPA DE ROTAS PÚBLICAS — ZERO URL ASSINADA)]
 \`\`\`json
@@ -396,12 +434,27 @@ export interface PlanningAgentPromptParams {
   durationSec: number;
   sceneDurationSec?: number;
   campaignTopic?: string;
+  includeBgm?: boolean;
+  allowPolymorphicCreativeSlots?: boolean;
+  allowDynamicEffectExtension?: boolean;
+  preferredStyleId?: string;
+  preferredModelId?: string;
+  preferredEffectIds?: string[];
+  aspectRatio?: string;
+  fps?: number;
+  voice?: string;
+  extraBriefingBlock?: string;
   appUrl?: string;
 }
 
 export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): string {
   const sceneDur = Math.min(10, Math.max(1, Number(params.sceneDurationSec || 5)));
   const totalScenes = Math.max(1, Math.ceil(params.durationSec / sceneDur));
+  const includeBgm = params.includeBgm !== false;
+  const allowPolymorphic = params.allowPolymorphicCreativeSlots !== false;
+  const allowExtension = params.allowDynamicEffectExtension !== false;
+  const aspectRatio = params.aspectRatio || '9:16';
+  const fps = params.fps || 30;
   const baseUrl =
     params.appUrl ||
     (typeof window !== 'undefined' ? window.location.origin : null) ||
@@ -414,6 +467,14 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
     : params.brand.accentColor
       ? [params.brand.accentColor]
       : ['#1C75BC', '#3B82F6', '#38BDF8'];
+
+  const essentialList = params.brand.essentialAssets || [];
+  const essentialManifestSample = essentialList.map((e) => ({
+    name: e.filename,
+    storageUrl: e.url || e.storage_path || '',
+    localPath: e.relative_path || `brands/${params.brand.id}/assets/${e.filename}`,
+    required: true,
+  }));
 
   const stylesCatalog = BUILTIN_VISUAL_STYLES.map(
     (s) => `- \`${s.id}\` (**${s.name}** · ${s.family} · material \`${s.surfaceFx.material}\`): ${s.whenToUse}`
@@ -445,16 +506,28 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
     (m) => `- \`${m.id}\` (**${m.name}** · ${m.pacingLabel} · Estilo padrão: \`${m.defaultStyleId}\`): ${m.tagline}`
   ).join('\n');
 
+  const chosenStyleId =
+    params.preferredStyleId && params.preferredStyleId !== 'automatico'
+      ? params.preferredStyleId
+      : 'neon-line';
+  const chosenModelId = params.preferredModelId || 'model-60s-ai-video-explainer';
+  const chosenPresets =
+    params.preferredEffectIds && params.preferredEffectIds.length > 0
+      ? params.preferredEffectIds
+      : ['cover-star', 'ig-02-ui-world', 'ig-06-checklist', 'ig-09-chart-grow', 'ig-15-follow-cta-pill'];
+
   const sampleJson = JSON.stringify(
     {
       uid: params.uid,
       brandId: params.brand.id,
       plans: [
         {
-          schema_version: '4.0.0',
+          schema_version: '5.0.0',
           brandId: params.brand.id,
-          styleId: 'neon-line',
-          videoModelId: 'model-60s-ai-video-explainer',
+          styleId: chosenStyleId,
+          modelId: params.preferredModelId || undefined,
+          videoModelId: chosenModelId,
+          selectedEffectIds: chosenPresets,
           title: 'Título magnético curto (máx 60 chars)',
           idea: 'Resumo estratégico claro em 2–4 frases descrevendo o gancho, a virada narrativa e o resultado prometido (texto puro, sem JSON nem markdown quebrado).',
           priority: 'high',
@@ -469,48 +542,94 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
           production_config: {
             duration_sec: params.durationSec,
             scene_duration_sec: sceneDur,
-            aspect_ratio: '9:16',
-            resolution: '1080x1920',
-            fps: 30,
+            aspect_ratio: aspectRatio,
+            resolution: aspectRatio === '16:9' ? '1920x1080' : aspectRatio === '1:1' ? '1080x1080' : '1080x1920',
+            fps,
             pace: 'dynamic_1s_microcuts',
             palette_lock: paletteVals,
+            allow_polymorphic_creative_slots: allowPolymorphic,
+            allow_dynamic_effect_extension: allowExtension,
             narration: {
-              voice: params.brand.defaultVoice || 'pt-BR-ThalitaMultilingualNeural',
+              voice: params.voice || params.brand.defaultVoice || 'pt-BR-ThalitaMultilingualNeural',
               rate: '+0%',
             },
             audio: {
-              bgm_track_id: 'favorites_bgm',
-              sfx_profile: 'favorites_1s_sync',
+              include_bgm: includeBgm,
+              bgm_track_id: includeBgm ? 'favorites_bgm' : 'none',
+              sfx_profile: 'native_effect_sfx_sync',
               lufs: -14,
             },
           },
           vault_refs: {
-            presets: ['cover-star', 'ig-02-ui-world', 'ig-06-checklist', 'ig-09-chart-grow', 'ig-15-follow-cta-pill'],
+            presets: chosenPresets,
           },
-          manifestAssets: [],
+          manifestAssets: essentialManifestSample,
           beats: [
             {
               id: 'scene_01',
               act: 'Hook',
-              effectId: 'cover-star',
-              visual_archetype: 'cover-star',
+              effectId: chosenPresets[0] || 'cover-star',
+              visual_archetype: chosenPresets[0] || 'cover-star',
               duration_hint_sec: sceneDur,
               headline: 'TÍTULO DE IMPACTO (MÁX 4 PALAVRAS)',
-              spoken: 'Fala natural de abertura dimensionada exatamente para caber em 5 segundos de locução.',
+              spoken: `Fala natural de abertura dimensionada exatamente para caber em ${sceneDur} segundos de locução.`,
               caption: 'Legenda curta de apoio',
               variablesOverride: { headline: 'TÍTULO DE IMPACTO', badge: 'NOVO MÉTODO' },
-              aiImagePrompt: 'Apenas se a cena precisar de imagem IA — sempre seguindo o prefixo do styleId escolhido.',
+              slotAssignments: allowPolymorphic
+                ? {
+                    hero: {
+                      type: 'ai_image',
+                      prompt: 'Apenas se a cena precisar de imagem IA — seguindo o prefixo do styleId escolhido.',
+                    },
+                  }
+                : undefined,
             },
             {
               id: 'scene_02',
               act: 'Prova Visual',
-              effectId: 'ig-06-checklist',
-              visual_archetype: 'ig-06-checklist',
+              startSec: sceneDur,
+              endSec: sceneDur * 2,
               duration_hint_sec: sceneDur,
-              headline: '3 PASSOS SIMPLES',
-              spoken: 'Explicação direta dos 3 benefícios sincronizados com cada item do checklist.',
+              effectId: chosenPresets[1] || 'ig-06-checklist',
+              visual_archetype: chosenPresets[1] || 'ig-06-checklist',
+              effectStrategy: 'extend_catalog',
+              selectedCustomOptionId: 'opt_1',
+              headline: 'LISTA COMPLETA DE BENEFÍCIOS',
+              spoken: 'Explicação direta dos itens sincronizados com a animação em tela.',
               checklist_items: ['Passo 1 real', 'Passo 2 real', 'Passo 3 real'],
               variablesOverride: { items: ['Passo 1 real', 'Passo 2 real', 'Passo 3 real'] },
+              customEffectOptions: [
+                {
+                  id: 'opt_1',
+                  title: 'Opção 1 — Carrossel Vertical Paginado (Recomendada)',
+                  recommended: true,
+                  approach: 'extend_catalog',
+                  visualConcept: 'Estender ig-06-checklist em blocos de 4 itens por página com destaque ativo na cor da marca.',
+                  motionAndCamera: 'Entrada em cascata (stagger 0.12s) + micro-scroll suave a cada bloco sem cortes bruscos.',
+                  sfxPlan: 'Pop limpo a cada item destacado + whoosh curto na troca de página.',
+                  narrativeReason: 'Mantém leitura confortável mesmo quando o roteiro exige 10 a 20 itens.',
+                },
+                {
+                  id: 'opt_2',
+                  title: 'Opção 2 — Grade Bento Dinâmica',
+                  recommended: false,
+                  approach: 'custom_new',
+                  visualConcept: 'Grade 2x3 responsiva exibindo ícones, preços e miniaturas reais em sequência rápida.',
+                  motionAndCamera: 'Zoom-in leve de câmera sobre cada célula ativa com brilho especular.',
+                  sfxPlan: 'Click tátil na seleção de cada card.',
+                  narrativeReason: 'Ideal para catálogos visuais com fotos de produtos.',
+                },
+                {
+                  id: 'opt_3',
+                  title: 'Opção 3 — Esteira Contínua de Alta Velocidade',
+                  recommended: false,
+                  approach: 'custom_new',
+                  visualConcept: 'Faixa contínua horizontal/vertical exibindo todos os itens com contador numérico no topo.',
+                  motionAndCamera: 'Deslocamento linear constante sincronizado com a batida da fala.',
+                  sfxPlan: 'Tick sutil rítmico por item.',
+                  narrativeReason: 'Maximiza retenção quando há muitos itens em poucos segundos.',
+                },
+              ],
             },
           ],
         },
@@ -520,33 +639,49 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
     2
   );
 
-  return `# VIDEO TURBO v4.0 — GERADOR DE PLANEJAMENTO ESTRATÉGICO ULTRA-DETALHADO
+  const preselectedHints: string[] = [];
+  if (params.preferredModelId) preselectedHints.push(`- **Modelo Pré-Selecionado**: \`${params.preferredModelId}\``);
+  if (params.preferredStyleId && params.preferredStyleId !== 'automatico') {
+    preselectedHints.push(`- **Tema & Estilo Pré-Selecionado**: \`${params.preferredStyleId}\``);
+  }
+  if (params.preferredEffectIds && params.preferredEffectIds.length > 0) {
+    preselectedHints.push(`- **Efeitos Visuais Pré-Selecionados (${params.preferredEffectIds.length})**: ${params.preferredEffectIds.map((id) => `\`${id}\``).join(', ')}`);
+  }
 
-## [1. CONTEXTO DA MARCA]
+  return `# VIDEO TURBO v5.0 — GERADOR DE PLANEJAMENTO ESTRATÉGICO ULTRA-DETALHADO
+
+## [1. CONTEXTO DA MARCA (BRAND LOCK)]
 - **UID**: \`${params.uid}\` | **BRAND_ID**: \`${params.brand.id}\`
 - **Marca**: **${params.brand.name}** (${params.brand.segment || 'Geral'})
 - **Tagline / Proposta**: ${params.brand.tagline || 'N/A'}
 - **Pronúncia TTS**: \`${params.brand.ttsPronunciation || params.brand.name}\`
 - **CTA Padrão**: ${params.brand.communication?.defaultCta || 'Definir CTA direto e acionável'}
 - **Paleta Oficial**: \`${paletteVals.join(', ')}\`
+- **Mídias Essenciais Obrigatórias (${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => `\`${e.filename}\``).join(', ') : 'Nenhuma marcada'}
 
 ## [2. MISSÃO]
-Crie **${params.count} planejamento(s) inédito(s) e ultra-detalhado(s)** no padrão **Arquitetura v4.0** com duração-alvo de **${params.durationSec}s** e **${totalScenes} cenas de ${sceneDur}s** cada${params.campaignTopic ? `, focados na ideia:\n> **${params.campaignTopic}**` : ', propondo ângulos estratégicos originais para a marca'}.
+Crie **${params.count} planejamento(s) inédito(s) e ultra-detalhado(s)** no padrão **Arquitetura v5.0** com duração-alvo de **${params.durationSec}s** e **${totalScenes} cenas de ${sceneDur}s** cada (${aspectRatio} · ${fps}fps)${params.campaignTopic ? `, focados na ideia:\n> **${params.campaignTopic}**` : ', propondo ângulos estratégicos originais para a marca'}.
+- **Trilha Sonora (BGM)**: ${includeBgm ? 'ATIVADA (incluir BGM coerente com ducking sob a narração)' : 'DESATIVADA (`include_bgm: false` — apenas narração + SFX nativo dos efeitos)'}
+- **Liberdade Visual nos Espaços de Mídia**: ${allowPolymorphic ? 'ATIVADA (`slotAssignments` pode usar `image`, `gif`, `video`, `ai_image`, `html_gsap` ou `json_lottie`)' : 'Somente fotos e vídeos tradicionais'}
+- **Adaptação de Duração/Itens**: ${allowExtension ? 'ATIVADA (estender listas/cards se o roteiro exigir)' : 'Duração fixa padrão'}
+${preselectedHints.length > 0 ? `${preselectedHints.join('\n')}` : ''}
+${params.extraBriefingBlock ? `\n## [2.1. DIRETRIZES ADICIONAIS DO USUÁRIO]\n${params.extraBriefingBlock}` : ''}
 
-## [3. ARQUITETURA v4.0 — EFEITO + ESTILO PRIMEIRO, FALA DIMENSIONADA DEPOIS]
-1. **Escolha 1 Tema & Estilo Visual (\`styleId\`) por plano** a partir do catálogo oficial de 27 estilos abaixo (nunca repita o mesmo \`styleId\` quando criar múltiplos planos; **NUNCA** use estilos antigos como \`spatial-3d-editorial-ui\`).
-2. **Opcionalmente vincule 1 Modelo de Vídeo (\`videoModelId\`)** ou monte uma sequência inédita de **${totalScenes} cenas** em \`beats[]\`.
-3. **Escolha 1 \`effectId\` distinto por cena** (sem repetir o mesmo efeito em sequência!) e **escreva \`spoken\` no tamanho exato da duração da cena (\`~${Math.round(sceneDur * 2.4)}–${Math.round(sceneDur * 2.8)} palavras\` para \`${sceneDur}s\`)**.
-4. **Preencha \`variablesOverride\` com conteúdo 100% real da marca** (headlines curtas, itens de checklist, números reais, @handle da marca — zero texto genérico!).
-5. **Inclua \`vault_refs.presets\`** listando os principais \`effectId\`s escolhidos para o vídeo.
+## [3. ARQUITETURA v5.0 — EFEITO + ESTILO + SLOTS + FALA DIMENSIONADA]
+1. **Escolha 1 Tema & Estilo Visual (\`styleId\`) por plano** a partir do catálogo oficial abaixo (${params.preferredStyleId && params.preferredStyleId !== 'automatico' ? `preferência do usuário: \`${params.preferredStyleId}\`` : 'nunca repita o mesmo `styleId` em múltiplos planos; nunca use estilos legados'}).
+2. **Opcionalmente vincule 1 Modelo de Vídeo (\`modelId\` / \`videoModelId\`)** ou monte uma sequência inédita de **${totalScenes} cenas** em \`beats[]\`.
+3. **Escolha 1 \`effectId\` distinto por cena** a partir do catálogo de 45 efeitos abaixo (sem repetir o mesmo efeito em sequência!), defina a janela exata **\`startSec\` → \`endSec\`** (tempo variável conforme a necessidade narrativa) e **escreva \`spoken\` no tamanho exato da duração da cena (\`~${Math.round(sceneDur * 2.4)}–${Math.round(sceneDur * 2.8)} palavras\` para \`${sceneDur}s\`)**.
+4. **Planejamento de Efeitos Novos / Estendidos + 3 Opções Sugeridas**: se alguma cena exigir algo que os 45 efeitos fixos não atendem bem (ex.: lista de 20 produtos/itens, comparativo complexo ou cena com duração especial), defina \`effectStrategy: "extend_catalog" | "custom_new"\` e gere **obrigatoriamente 3 opções detalhadas em texto** em \`customEffectOptions[]\` (com \`visualConcept\`, \`motionAndCamera\`, \`sfxPlan\`, \`narrativeReason\` e 1 opção marcada com \`recommended: true\`) para o usuário decidir na interface.
+5. **Preencha \`variablesOverride\` com conteúdo 100% real da marca** e **use os SFX nativos pré-definidos de cada efeito** (nunca invente ou busque SFX externos).
+6. **Preserve todas as Mídias Essenciais em \`manifestAssets[]\`** e inclua \`selectedEffectIds[]\` + \`vault_refs.presets[]\`.
 
-## [4. CATÁLOGO OFICIAL DE 27 TEMAS & ESTILOS VISUAIS v4.0 (\`styleId\`)]
+## [4. CATÁLOGO OFICIAL DE TEMAS & ESTILOS VISUAIS (\`styleId\`)]
 ${stylesCatalog}
 
-## [5. CATÁLOGO OFICIAL DE 45 EFEITOS VISUAIS v3.1 (\`effectId\` / \`visual_archetype\`)]
+## [5. CATÁLOGO OFICIAL DE 45 EFEITOS VISUAIS (\`effectId\` / \`visual_archetype\`)]
 ${effectsCatalog}
 
-## [6. MODELOS DE VÍDEO DISPONÍVEIS (\`videoModelId\` opcional)]
+## [6. MODELOS DE VÍDEO DISPONÍVEIS (\`modelId\` / \`videoModelId\`)]
 ${modelsCatalog}
 
 ## [7. ESQUEMA JSON EXATO PARA SALVAR AUTOMATICAMENTE EM \`POST ${endpointUrl}\`]

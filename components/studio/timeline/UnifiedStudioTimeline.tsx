@@ -8,6 +8,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  Globe,
   Image as ImageIcon,
   Layers,
   Lock,
@@ -20,6 +21,7 @@ import {
   Trash2,
   Type,
   Unlock,
+  UserRound,
   Volume2,
   VolumeX,
   ZoomIn,
@@ -73,6 +75,12 @@ function KindIcon({ kind, className = 'w-3.5 h-3.5' }: { kind: StudioLayerKind; 
       return <Layers className={className} />;
     case 'text':
       return <Type className={className} />;
+    case 'world':
+      return <Globe className={className} />;
+    case 'character':
+      return <UserRound className={className} />;
+    case 'object':
+      return <Box className={className} />;
     case 'media':
       return <ImageIcon className={className} />;
     case '3d':

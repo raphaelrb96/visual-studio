@@ -42,6 +42,14 @@ export function buildProductionBundleFromProject(
         layer: 'L1',
         type: 'kinetic_text',
         var: scene.text,
+        props: {
+          captionThemeId:
+            (scene.componentProps?.captionThemeId as string | undefined) || 'hormozi-pop',
+          animatedTextLayers: scene.componentProps?.animatedTextLayers,
+          worldId: scene.componentProps?.worldId,
+          characterBindings: scene.componentProps?.characterBindings,
+          propBindings: scene.componentProps?.propBindings,
+        },
       },
     ];
 

@@ -86,10 +86,38 @@ export default function EffectsPage() {
     notes: refNotes.trim() || undefined,
   });
 
+  const [extractingAi, setExtractingAi] = useState(false);
+
   const handleCopyExtractor = async () => {
     await navigator.clipboard.writeText(extractorPrompt);
     setCopiedExt(true);
     setTimeout(() => setCopiedExt(false), 2500);
+  };
+
+  const handleExtractWithAi = async () => {
+    setExtractingAi(true);
+    try {
+      const res = await fetch('/api/studio/effects/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          referenceUrl: refUrl.trim(),
+          notes: refNotes.trim() || undefined,
+          promptText: extractorPrompt,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error || 'Não foi possível extrair com IA.');
+        return;
+      }
+      setShowExtractor(false);
+    } catch (err) {
+      console.error('Erro ao extrair com IA:', err);
+      alert('Erro ao conectar com a API Gemini.');
+    } finally {
+      setExtractingAi(false);
+    }
   };
 
   return (
@@ -316,10 +344,19 @@ export default function EffectsPage() {
               <button
                 type="button"
                 onClick={handleCopyExtractor}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold border border-zinc-700"
               >
-                {copiedExt ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copiedExt ? 'Prompt Copiado!' : 'Copiar Prompt Extrator'}
+                {copiedExt ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-gold-400" />}
+                {copiedExt ? 'Copiado!' : 'Copiar Prompt'}
+              </button>
+              <button
+                type="button"
+                disabled={extractingAi}
+                onClick={handleExtractWithAi}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95 disabled:opacity-50"
+              >
+                {extractingAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                {extractingAi ? 'Extraindo...' : 'Extrair com IA'}
               </button>
             </div>
           </aside>

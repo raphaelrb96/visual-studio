@@ -20,6 +20,7 @@ const PROTECTED_PREFIXES = [
   '/skills',
   '/engine',
   '/planning',
+  '/admin',
 ];
 
 // Páginas públicas que redirecionam para dashboard se já autenticado

@@ -47,6 +47,9 @@ import {
   buildLocalExecutionPrompt,
   buildPlanningAgentPrompt,
 } from '@/lib/prompt-manifest';
+import SceneEffectOptionsCard, {
+  EffectStrategyBadge,
+} from '@/components/studio/SceneEffectOptionsCard';
 import Select from '@/components/ui/Select';
 
 const STATUS_META: Record<PlannedJobStatus, { label: string; badgeClass: string }> = {
@@ -103,6 +106,8 @@ export default function PlanningPage() {
   const [aiPlanSceneSpeed, setAiPlanSceneSpeed] = useState<number>(5);
   const [aiPlanTopic, setAiPlanTopic] = useState<string>('');
   const [copiedAiPrompt, setCopiedAiPrompt] = useState(false);
+  const [copiedItemKey, setCopiedItemKey] = useState<string | null>(null);
+  const [generatingDraftKey, setGeneratingDraftKey] = useState<string | null>(null);
   const [doneJobIds, setDoneJobIds] = useState<Set<string>>(new Set());
   const [doneTitles, setDoneTitles] = useState<Set<string>>(new Set());
 
@@ -322,7 +327,7 @@ export default function PlanningPage() {
   }, [resolvedItems, selectedBrandFilter, statusFilter]);
 
   const selectableItems = useMemo(
-    () => displayedItems.filter((i) => !isExecuted(i)),
+    () => displayedItems.filter((i) => !isExecuted(i) && i.status !== 'draft'),
     [displayedItems]
   );
 
@@ -442,6 +447,68 @@ export default function PlanningPage() {
     await navigator.clipboard.writeText(aiPlanningPrompt);
     setCopiedAiPrompt(true);
     setTimeout(() => setCopiedAiPrompt(false), 2500);
+  };
+
+  const handleCopyItemPrompt = async (item: PlannedJobRecord) => {
+    const text = item.generatedPrompt || item.idea;
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    const key = itemKey(item);
+    setCopiedItemKey(key);
+    setTimeout(() => setCopiedItemKey((prev) => (prev === key ? null : prev)), 2200);
+  };
+
+  const handleGenerateDraftWithAi = async (item: PlannedJobRecord) => {
+    if (!user?.uid) return;
+    const promptText = item.generatedPrompt || item.idea;
+    if (!promptText) {
+      alert('Este rascunho não possui prompt para enviar à IA.');
+      return;
+    }
+    const key = itemKey(item);
+    setGeneratingDraftKey(key);
+    try {
+      const res = await fetch('/api/studio/plans/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: user.uid,
+          brandId: item.brandId,
+          planId: item.id,
+          sourceCollection: item.sourceCollection,
+          promptText,
+          title: item.title,
+          idea: item.idea,
+          styleId: item.styleId,
+          modelId: item.modelId,
+          selectedEffectIds: item.selectedEffectIds,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error || 'Não foi possível gerar o planejamento com IA.');
+      }
+    } catch (err) {
+      console.error('Erro ao gerar rascunho com IA:', err);
+      alert('Erro ao conectar com a API Gemini.');
+    } finally {
+      setGeneratingDraftKey((prev) => (prev === key ? null : prev));
+    }
+  };
+
+  const handleSelectBeatOption = async (beatIdx: number, optionId: string) => {
+    if (!user?.uid || !selectedItem || !Array.isArray(selectedItem.beats)) return;
+    const nextBeats = selectedItem.beats.map((b, i) =>
+      i === beatIdx ? { ...b, selectedCustomOptionId: optionId } : b
+    );
+    setSelectedItem({ ...selectedItem, beats: nextBeats });
+    await updatePlannedJob(
+      user.uid,
+      selectedItem.brandId,
+      selectedItem.id,
+      { beats: nextBeats },
+      selectedItem.sourceCollection
+    );
   };
 
   const allSelected =
@@ -596,30 +663,26 @@ export default function PlanningPage() {
         </div>
       </div>
 
-      {/* Card Component: Gerar Planejamentos via IA (Agente Local) */}
+      {/* Card Component: Criar Novo Planejamento (/create) */}
       <div className="p-5 rounded-2xl bg-gradient-to-r from-[#0d0d0d] via-[#0a0a0a] to-[#080808] border border-gold-500/35 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-gold-400" />
             <h2 className="text-sm font-black text-white">
-              Gerar Planejamentos em Lote via Agente Local (IA)
+              Criar Novo Planejamento de Vídeo
             </h2>
           </div>
           <p className="text-xs text-zinc-400 max-w-2xl leading-relaxed">
-            Descreva sua ideia livremente, escolha a marca, duração e até 10 vídeos — gere o prompt enriquecido com o JSON Schema v2.2 e o endpoint de salvamento automático para o seu agente preencher tudo pronto para editar em <code className="text-gold-300">/create</code>.
+            Configure marca, modelo visual, tema, efeitos e ideia central para gerar seu planejamento com IA.
           </p>
         </div>
         <button
           type="button"
-          onClick={() => {
-            if (!aiPlanBrandId && brands[0]?.id) setAiPlanBrandId(brands[0].id);
-            setShowAiPlanModal(true);
-          }}
-          disabled={brands.length === 0}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0 disabled:opacity-40"
+          onClick={() => router.push('/create')}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0"
         >
           <Sparkles className="w-4 h-4" />
-          Gerar Planos via IA
+          Gerar Plano
         </button>
       </div>
 
@@ -636,15 +699,17 @@ export default function PlanningPage() {
       ) : (
         <div className="space-y-3">
           {displayedItems.map((item, idx) => {
-            const disabled = isExecuted(item);
+            const isDraft = item.status === 'draft';
+            const disabled = isExecuted(item) || isDraft;
             const isChecked = !disabled && selectedIds.has(itemKey(item));
             const statusMeta = STATUS_META[item.status] || STATUS_META.ready;
+            const isCopied = copiedItemKey === itemKey(item);
 
             return (
               <div
                 key={`${item.brandId}_${item.id}`}
                 className={`p-4 rounded-2xl border transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                  disabled
+                  isExecuted(item)
                     ? 'bg-[#050505] border-zinc-800/60 opacity-75'
                     : isChecked
                     ? 'bg-[#0a0a0a] border-gold-500/50'
@@ -661,9 +726,11 @@ export default function PlanningPage() {
                         : 'text-zinc-400 hover:text-gold-400'
                     }`}
                     title={
-                      disabled
-                        ? 'Planejamento já executado não pode ser selecionado'
-                        : 'Selecionar planejamento'
+                      isDraft
+                        ? 'Rascunho: copie o prompt e envie ao motor de IA para virar um planejamento real'
+                        : disabled
+                          ? 'Planejamento já executado não pode ser selecionado'
+                          : 'Selecionar planejamento'
                     }
                   >
                     {isChecked ? (
@@ -697,7 +764,42 @@ export default function PlanningPage() {
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {isDraft && (item.generatedPrompt || item.idea) && (
+                    <button
+                      onClick={() => handleGenerateDraftWithAi(item)}
+                      disabled={generatingDraftKey === itemKey(item)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow hover:opacity-95 transition-opacity disabled:opacity-50"
+                      title="Enviar este rascunho para a API Gemini gerar o planejamento completo"
+                    >
+                      {generatingDraftKey === itemKey(item) ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Sparkles className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {generatingDraftKey === itemKey(item) ? 'Gerando...' : 'Gerar com IA'}
+                      </span>
+                    </button>
+                  )}
+                  {(item.generatedPrompt || item.idea) && (
+                    <button
+                      onClick={() => handleCopyItemPrompt(item)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        isDraft
+                          ? 'bg-gold-500/15 hover:bg-gold-500/25 border-gold-400/50 text-gold-300'
+                          : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-200'
+                      }`}
+                      title="Copiar prompt v5.0 para enviar ao motor de IA"
+                    >
+                      {isCopied ? (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5 text-gold-400" />
+                      )}
+                      <span>{isCopied ? 'Copiado!' : 'Copiar Prompt'}</span>
+                    </button>
+                  )}
                   <button
                     onClick={() => setSelectedItem(item)}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200"
@@ -939,35 +1041,26 @@ export default function PlanningPage() {
                         key={beat.id || idx}
                         className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800/80 space-y-1 text-xs"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-gold-300">
-                            {idx + 1}. {beat.act || 'Cena'}
-                          </span>
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-gold-300">
+                              {idx + 1}. {beat.act || 'Cena'}
+                            </span>
+                            <EffectStrategyBadge strategy={beat.effectStrategy} />
+                          </div>
                           <div className="flex items-center gap-2 text-[10px] text-zinc-400 font-mono">
-                            {beat.visual_archetype && (
+                            {(beat.effectId || beat.visual_archetype) && (
                               <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-gold-300">
-                                {({
-                                  hook_punch: 'Hook Impacto',
-                                  progressive_checklist: 'Checklist Progressivo',
-                                  growth_chart_confetti: 'Gráfico + Confetes',
-                                  sticker_cutout_hero: 'Figurinha 3D',
-                                  spatial_3d_device: 'Device 3D',
-                                  metric_ring_burst: 'Anel de Métrica',
-                                  comparison_split: 'Comparação Dividida',
-                                  live_notification_stack: 'Notificações',
-                                  chat_bubble_dialogue: 'Conversa Chat',
-                                  map_route_pin: 'Mapa + Rota',
-                                  search_bar_typing: 'Busca + Chips',
-                                  bento_grid_reveal: 'Grade Bento',
-                                  phone_fan_carousel: 'Leque 3D',
-                                  orbit_ecosystem: 'Órbita 3D',
-                                  timeline_roadmap: 'Linha do Tempo',
-                                  countdown_urgency: 'Contador',
-                                  custom_html_block: 'HTML Custom',
-                                } as Record<string, string>)[beat.visual_archetype] || beat.visual_archetype}
+                                {beat.effectId || beat.visual_archetype}
                               </span>
                             )}
-                            {beat.duration_hint_sec && <span>• {beat.duration_hint_sec}s</span>}
+                            {typeof beat.startSec === 'number' && typeof beat.endSec === 'number' ? (
+                              <span>
+                                • {beat.startSec}s→{beat.endSec}s
+                              </span>
+                            ) : (
+                              beat.duration_hint_sec && <span>• {beat.duration_hint_sec}s</span>
+                            )}
                           </div>
                         </div>
                         {beat.spoken && (
@@ -977,6 +1070,16 @@ export default function PlanningPage() {
                           <p className="text-[11px] text-gold-300 font-semibold">
                             Legenda: {beat.caption}
                           </p>
+                        )}
+                        {Array.isArray(beat.customEffectOptions) && beat.customEffectOptions.length > 0 && (
+                          <SceneEffectOptionsCard
+                            options={beat.customEffectOptions}
+                            selectedOptionId={beat.selectedCustomOptionId}
+                            startSec={beat.startSec}
+                            endSec={beat.endSec}
+                            durationSec={beat.duration_hint_sec}
+                            onSelectOption={(optId) => handleSelectBeatOption(idx, optId)}
+                          />
                         )}
                         {Array.isArray(beat.micro_scenes_1s) && beat.micro_scenes_1s.length > 0 && (
                           <div className="pt-2 mt-2 border-t border-zinc-800/80 space-y-1.5">
@@ -1094,7 +1197,41 @@ export default function PlanningPage() {
                 Editar Plano
               </button>
 
-              {!isExecuted(selectedItem) && (
+              {selectedItem.status === 'draft' ? (
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    onClick={() => handleCopyItemPrompt(selectedItem)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold border border-zinc-700 transition-colors"
+                  >
+                    {copiedItemKey === itemKey(selectedItem) ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5 text-gold-400" />
+                    )}
+                    <span>
+                      {copiedItemKey === itemKey(selectedItem)
+                        ? 'Prompt Copiado!'
+                        : 'Copiar Prompt'}
+                    </span>
+                  </button>
+                  <button
+                    onClick={() => handleGenerateDraftWithAi(selectedItem)}
+                    disabled={generatingDraftKey === itemKey(selectedItem)}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95 transition-opacity disabled:opacity-50"
+                  >
+                    {generatingDraftKey === itemKey(selectedItem) ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {generatingDraftKey === itemKey(selectedItem)
+                        ? 'Gerando...'
+                        : 'Gerar com IA'}
+                    </span>
+                  </button>
+                </div>
+              ) : !isExecuted(selectedItem) ? (
                 <button
                   onClick={async () => {
                     await dispatchSingleItem(selectedItem);
@@ -1106,14 +1243,14 @@ export default function PlanningPage() {
                   <Send className="w-3.5 h-3.5" />
                   Iniciar Trabalho
                 </button>
-              )}
+              ) : null}
             </div>
           </aside>
         </div>
       )}
 
-      {/* Modal Lateral (Drawer) de Geração de Planejamento por Agente Local via Prompt */}
-      {showAiPlanModal && (
+      {/* Modal Lateral (Drawer) ocultado — fluxo unificado em /create */}
+      {false && showAiPlanModal && (
         <div
           className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end"
           onClick={() => setShowAiPlanModal(false)}

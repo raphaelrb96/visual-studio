@@ -1,9 +1,25 @@
-export type NleTrackKind = 'caption' | 'effect' | 'video' | 'audio';
+export type NleTrackKind =
+  | 'caption'
+  | 'effect'
+  | 'world'
+  | 'character'
+  | 'object'
+  | 'video'
+  | 'audio';
 
 export interface NleClip {
   id: string;
   trackId: string;
-  kind: 'caption' | 'effect' | 'image' | 'video' | 'sticker' | 'audio';
+  kind:
+    | 'caption'
+    | 'effect'
+    | 'world'
+    | 'character'
+    | 'object'
+    | 'image'
+    | 'video'
+    | 'sticker'
+    | 'audio';
   label: string;
   startSec: number;
   durationSec: number;
@@ -13,8 +29,29 @@ export interface NleClip {
   headline?: string;
   subtitle?: string;
   mediaUrl?: string;
-  // Para clipes de legenda
+  // Para clipes de texto / legenda
   captionText?: string;
+  textKind?: string;
+  themeId?: string;
+  enterFx?: string;
+  emphasisFx?: string;
+  exitFx?: string;
+  syncMode?: string;
+  badge?: string;
+  fontSize?: number;
+  positionY?: number;
+  // Para clipes narrativos v6.1 (Mundo / Personagem / Objeto)
+  worldId?: string;
+  cameraMove?: string;
+  characterId?: string;
+  action?: string;
+  expression?: string;
+  isSpeaking?: boolean;
+  propId?: string;
+  motionPreset?: string;
+  posX?: number;
+  posY?: number;
+  scale?: number;
   // Para clipes de áudio
   audioUrl?: string;
   sfxAssetId?: string;
@@ -24,7 +61,7 @@ export interface NleClip {
 
 export interface NleTrack {
   id: string;
-  code: string; // Ex.: C1, V3, V2, V1, A1, A2, A3
+  code: string; // Ex.: C1, T1, CH1, OB1, V1, W1, A1, A2, A3
   name: string;
   kind: NleTrackKind;
   locked: boolean;
@@ -39,6 +76,7 @@ export interface NleProjectState {
   planId?: string;
   modelId?: string;
   styleId: string;
+  captionThemeId?: string;
   totalDurationSec: number;
   tracks: NleTrack[];
   clips: NleClip[];

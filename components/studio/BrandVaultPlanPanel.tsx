@@ -16,9 +16,10 @@ import { collection, onSnapshot } from 'firebase/firestore';
 import { getDownloadURL, ref } from 'firebase/storage';
 import { db, storage } from '@/app/lib/firebase';
 import type { UserBrandKit } from '@/lib/brands-db';
-import type { PlanBeat, PlanStrategy } from '@/lib/planning-db';
+import type { EffectStrategy, PlanBeat, PlanStrategy } from '@/lib/planning-db';
 import type { JobManifestAsset } from '@/types/job-queue';
 import Select from '@/components/ui/Select';
+import SceneEffectOptionsCard from '@/components/studio/SceneEffectOptionsCard';
 
 interface VaultAssetItem {
   id: string;
@@ -302,9 +303,9 @@ export default function BrandVaultPlanPanel({
               <Target className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-extrabold text-white">Estratégia DOP & Agendamento</h3>
+              <h3 className="text-sm font-extrabold text-white">Estratégia & Agendamento</h3>
               <p className="text-[11px] text-zinc-400">
-                Pilar editorial, persona, etapa do funil, data de publicação e nome do arquivo no Vault.
+                Tema, público, etapa do funil, data de publicação e nome do arquivo final.
               </p>
             </div>
           </div>
@@ -315,10 +316,10 @@ export default function BrandVaultPlanPanel({
           )}
         </div>
 
-        {/* Pilar DOP — Pills Visuais */}
+        {/* Tema / Pilar — Pills Visuais */}
         <div className="space-y-2">
           <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
-            Pilar DOP
+            Tema / Pilar
           </label>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {PILLARS.map((p) => {
@@ -402,7 +403,7 @@ export default function BrandVaultPlanPanel({
           <div className="space-y-1.5">
             <label className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
               <FileVideo className="w-3.5 h-3.5 text-gold-400" />
-              Arquivo Final (The Vault)
+              Nome do Arquivo Final
             </label>
             <input
               type="text"
@@ -420,7 +421,7 @@ export default function BrandVaultPlanPanel({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-xs font-black uppercase tracking-wider text-gold-300 flex items-center gap-2">
             <Paperclip className="w-4 h-4" />
-            Anexos do Vault ({manifestAssets.length} selecionado(s))
+            Mídias da Marca ({manifestAssets.length} selecionada(s))
           </h3>
           <div className="flex items-center gap-2">
             {vaultOpen && favoriteIdsSet.size > 0 && (
@@ -623,6 +624,129 @@ export default function BrandVaultPlanPanel({
                       placeholder="Headline / Rótulo curto na tela..."
                       className="px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-gold-200"
                     />
+                  </div>
+
+                  {/* Decisão Manual de Efeito (Catálogo vs Estendido vs Efeito Novo) + Janela startSec -> endSec */}
+                  <div className="p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800/80 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5">
+                        {(
+                          [
+                            { id: 'catalog', label: 'Catálogo' },
+                            { id: 'extend_catalog', label: 'Estender Efeito' },
+                            { id: 'custom_new', label: 'Efeito Novo' },
+                          ] as Array<{ id: EffectStrategy; label: string }>
+                        ).map((st) => {
+                          const active = (beat.effectStrategy || 'catalog') === st.id;
+                          return (
+                            <button
+                              key={st.id}
+                              type="button"
+                              onClick={() => handleUpdateBeat(idx, { effectStrategy: st.id })}
+                              className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-all ${
+                                active
+                                  ? 'bg-gold-500/20 border-gold-400 text-white'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                              }`}
+                            >
+                              {st.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 text-[10px] font-mono text-zinc-400">
+                        <span>Início (s):</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={beat.startSec ?? ''}
+                          onChange={(e) =>
+                            handleUpdateBeat(idx, {
+                              startSec: e.target.value === '' ? undefined : parseFloat(e.target.value),
+                            })
+                          }
+                          placeholder="0"
+                          className="w-14 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-white text-center"
+                        />
+                        <span>Fim (s):</span>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="0"
+                          value={beat.endSec ?? ''}
+                          onChange={(e) => {
+                            const endVal =
+                              e.target.value === '' ? undefined : parseFloat(e.target.value);
+                            const startVal = beat.startSec ?? 0;
+                            handleUpdateBeat(idx, {
+                              endSec: endVal,
+                              ...(typeof endVal === 'number' && endVal > startVal
+                                ? { duration_hint_sec: Number((endVal - startVal).toFixed(1)) }
+                                : {}),
+                            });
+                          }}
+                          placeholder="5"
+                          className="w-14 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-white text-center"
+                        />
+                      </div>
+                    </div>
+
+                    {Array.isArray(beat.customEffectOptions) && beat.customEffectOptions.length > 0 && (
+                      <SceneEffectOptionsCard
+                        options={beat.customEffectOptions}
+                        selectedOptionId={beat.selectedCustomOptionId}
+                        startSec={beat.startSec}
+                        endSec={beat.endSec}
+                        durationSec={beat.duration_hint_sec}
+                        onSelectOption={(optId) =>
+                          handleUpdateBeat(idx, { selectedCustomOptionId: optId })
+                        }
+                      />
+                    )}
+
+                    {(beat.effectStrategy === 'extend_catalog' || beat.effectStrategy === 'custom_new') && (
+                      <div className="space-y-1.5 pt-1 border-t border-zinc-800/70">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-gold-300 block">
+                          Especificação Manual do Efeito ({beat.effectStrategy === 'custom_new' ? 'Novo' : 'Estendido'})
+                        </span>
+                        <input
+                          type="text"
+                          value={beat.customEffectSpec?.title || ''}
+                          onChange={(e) =>
+                            handleUpdateBeat(idx, {
+                              customEffectSpec: {
+                                title: e.target.value,
+                                summary: beat.customEffectSpec?.summary || '',
+                                layoutText: beat.customEffectSpec?.layoutText || '',
+                                motionText: beat.customEffectSpec?.motionText || '',
+                                sfxText: beat.customEffectSpec?.sfxText || '',
+                              },
+                            })
+                          }
+                          placeholder="Título do efeito personalizado (ex: Vitrine de 20 Produtos em Carrossel)"
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
+                        />
+                        <textarea
+                          rows={2}
+                          value={beat.customEffectSpec?.layoutText || ''}
+                          onChange={(e) =>
+                            handleUpdateBeat(idx, {
+                              customEffectSpec: {
+                                title: beat.customEffectSpec?.title || 'Efeito Personalizado',
+                                summary: beat.customEffectSpec?.summary || '',
+                                layoutText: e.target.value,
+                                motionText: beat.customEffectSpec?.motionText || '',
+                                sfxText: beat.customEffectSpec?.sfxText || '',
+                              },
+                            })
+                          }
+                          placeholder="Descreva em texto: o que aparece na tela, movimento/câmera e SFX desejados..."
+                          className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-200"
+                        />
+                      </div>
+                    )}
                   </div>
 
                   {ARCHETYPES_WITH_ITEMS.has(beat.visual_archetype || '') && (

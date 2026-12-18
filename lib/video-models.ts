@@ -1,4 +1,48 @@
+import type { AnimatedTextLayer, CaptionThemeId } from './animated-text';
+import type {
+  CameraMoveKind,
+  CharacterActionKind,
+  CharacterBlueprint,
+  CharacterExpression,
+  EnvironmentBlueprint,
+  ObjectMotionPreset,
+  ProceduralObjectBlueprint,
+} from './procedural-world';
+
 export type VideoModelAct = 'hook' | 'tension' | 'demo' | 'proof' | 'climax' | 'cta';
+
+export type VideoNarrativeFormat =
+  | 'viral-short'
+  | 'cartoon-story'
+  | 'documentary'
+  | 'short-film'
+  | 'feature-film'
+  | 'explainer';
+
+export type VideoAspectRatio = '9:16' | '16:9' | '1:1';
+
+export interface SceneCharacterBinding {
+  characterId: string;
+  action: CharacterActionKind;
+  expression?: CharacterExpression;
+  isSpeaking?: boolean;
+  xPct?: number;
+  yPct?: number;
+  scale?: number;
+  startSec?: number;
+  endSec?: number;
+  targetPoint?: { x: number; y: number };
+}
+
+export interface ScenePropBinding {
+  propId: string;
+  xPct?: number;
+  yPct?: number;
+  scale?: number;
+  motionPreset?: ObjectMotionPreset;
+  startSec?: number;
+  endSec?: number;
+}
 
 export interface VideoModelScene {
   order: number;
@@ -11,6 +55,17 @@ export interface VideoModelScene {
   caption?: string;
   narrationText: string;
   mediaQuery?: string;
+  /** Conexão v6.1: Mundo/Ambiente 2D, 3D ou Ultra-Realista da cena */
+  worldId?: string;
+  cameraMove?: CameraMoveKind;
+  /** Conexão v6.1: Personagens atuando nesta cena */
+  characterBindings?: SceneCharacterBinding[];
+  /** Conexão v6.1: Objetos 2D/3D/Cutout posicionados nesta cena */
+  propBindings?: ScenePropBinding[];
+  /** Conexão v6.1: Camadas de Texto Animado (legenda, headline, tópico, código, checklist) */
+  animatedTextLayers?: AnimatedTextLayer[];
+  /** Se false e worldId existir, renderiza cena narrativa procedural pura sem sobrepor EffectStageFrame */
+  useEffectOverlay?: boolean;
 }
 
 const SCENE_MEDIA_QUERY_POOL: Record<string, string> = {
@@ -58,6 +113,11 @@ const SCENE_MEDIA_QUERY_POOL: Record<string, string> = {
   'countdown-urgency': 'digital studio timer broadcast desk',
   'pix-split-flow-pipeline': 'fintech payment terminal digital screen',
   'six-channel-radar-hub': 'social media broadcast studio screens',
+  'kinetic-hook-text': 'minimal dark studio spotlight typography',
+  'code-typewriter-card': 'software engineer coding dark monitor',
+  'topic-cascade-list': 'creative studio checklist desk minimal',
+  'stage-2d-character-story': 'animation studio storyboard workspace',
+  'stage-3d-world-camera': '3d cinema camera virtual production stage',
 };
 
 export function resolveModelSceneMediaQuery(scene: VideoModelScene): string {
@@ -67,7 +127,7 @@ export function resolveModelSceneMediaQuery(scene: VideoModelScene): string {
 
 export interface VideoModelRecord {
   id: string;
-  schemaVersion: '1.0.0';
+  schemaVersion: '1.0.0' | '2.0.0';
   name: string;
   tagline: string;
   description: string;
@@ -78,6 +138,13 @@ export interface VideoModelRecord {
   bgmCategory: string;
   tags: string[];
   scenes: VideoModelScene[];
+  /** Conexão v6.1: Formato narrativo, proporção, tema de legenda e ativos persistentes do modelo */
+  aspectRatio?: VideoAspectRatio;
+  narrativeFormat?: VideoNarrativeFormat;
+  defaultCaptionThemeId?: CaptionThemeId;
+  cast?: CharacterBlueprint[];
+  worlds?: EnvironmentBlueprint[];
+  props?: ProceduralObjectBlueprint[];
 }
 
 export const EFFECT_NATURAL_DURATION: Record<string, number> = {
@@ -126,6 +193,11 @@ export const EFFECT_NATURAL_DURATION: Record<string, number> = {
   'live-notification-stack': 6.0,
   'chat-bubble-dialogue': 6.0,
   'ig-02-ui-world': 6.5,
+  'kinetic-hook-text': 3.8,
+  'code-typewriter-card': 5.0,
+  'topic-cascade-list': 4.8,
+  'stage-2d-character-story': 5.0,
+  'stage-3d-world-camera': 5.2,
 };
 
 function applyDynamicModelPacing(rawModels: VideoModelRecord[]): VideoModelRecord[] {
@@ -688,6 +760,464 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
       { order: 16, effectId: 'daily-30min-routine-dial', startSec: 75, durationSec: 5, act: 'climax', title: 'Rotina Enxuta', headline: '30 MINUTOS', narrationText: 'Planeje, aprove os blocos e deixe a fila trabalhar para você no piloto automático.' },
       { order: 17, effectId: 'metric-ring-burst', startSec: 80, durationSec: 5, act: 'climax', title: 'Padrão de Estúdio', headline: '100% PRO', narrationText: 'Qualidade de agência entregue na velocidade da inteligência artificial.' },
       { order: 18, effectId: 'ig-15-follow-cta-pill', startSec: 85, durationSec: 5, act: 'cta', title: 'CTA Autoridade', headline: '@videoturbo', narrationText: 'Salve este vídeo e siga o perfil para construir sua própria fábrica de vídeos com IA.' },
+    ],
+  },
+
+  // 7. DESENHO ANIMADO 2D · HISTÓRIA COM PERSONAGENS RIGADOS + MUNDOS PARALAXE + OBJETOS + LEGENDAS COMIC
+  {
+    id: 'model-story-2d-ai-cartoon',
+    schemaVersion: '2.0.0',
+    name: 'História Animada 2D · A Fábrica de Vídeos com IA',
+    tagline: 'Desenho animado narrativo com elenco rigado 2D/3D, cenários paralaxe e legendas estilo HQ',
+    description:
+      'Modelo narrativo completo conectando elenco de 2 personagens articulados com lip-sync, 3 cenários paralaxe 2D, objetos animados e legendas Comic sincronizadas com a fala sobre Geração de Vídeos com IA.',
+    totalDurationSec: 25,
+    defaultStyleId: 'pixar-3d',
+    defaultCaptionThemeId: 'comic-burst',
+    aspectRatio: '9:16',
+    narrativeFormat: 'cartoon-story',
+    previewTopic: 'Geração de Vídeos com IA',
+    pacingLabel: '5 Cenas Narrativas (25s)',
+    bgmCategory: 'corporate-uplifting',
+    tags: ['desenho', 'historia', 'personagens', '2d', 'paralaxe', 'ia-video'],
+    scenes: [
+      {
+        order: 1,
+        effectId: 'stage-2d-character-story',
+        useEffectOverlay: false,
+        startSec: 0,
+        durationSec: 5,
+        act: 'hook',
+        title: 'Abertura na Cidade Noturna',
+        headline: 'A FÁBRICA DE IA',
+        narrationText: 'Era uma vez um criador que levava dias inteiros tentando editar um único vídeo.',
+        worldId: 'world-night-city-parallax',
+        cameraMove: 'pan-parallax',
+        characterBindings: [
+          { characterId: 'char-cartoon-creator', action: 'walk-cycle', expression: 'focused', isSpeaking: true, xPct: 50, yPct: 56, scale: 1.05 },
+        ],
+        propBindings: [
+          { propId: 'obj-laptop-studio', xPct: 78, yPct: 30, scale: 0.52 },
+        ],
+        animatedTextLayers: [
+          {
+            id: 's2d-1-topic',
+            kind: 'topic',
+            badge: 'EP. 01',
+            text: 'História Animada IA',
+            position: { anchor: 'top', yPct: 12, maxWidthPx: 290, align: 'center' },
+            timing: { startSec: 0.15, endSec: 4.8 },
+            animation: { enterFx: 'pop-spring', emphasisFx: 'none', exitFx: 'fade-out' },
+            sync: { mode: 'fixed' },
+            themeId: 'minimal-bar',
+            fontSizePx: 12,
+          },
+        ],
+      },
+      {
+        order: 2,
+        effectId: 'stage-2d-character-story',
+        useEffectOverlay: false,
+        startSec: 5,
+        durationSec: 5,
+        act: 'demo',
+        title: 'Encontro com o Robô IA',
+        headline: 'CHEGOU O ROBÔ IA',
+        narrationText: 'Até que o Robô Assistente entrou em cena para montar mundos, personagens e legendas na hora.',
+        worldId: 'world-cartoon-forest',
+        cameraMove: 'tracking-shot',
+        characterBindings: [
+          { characterId: 'char-cartoon-creator', action: 'wave-hand', expression: 'happy', isSpeaking: false, xPct: 30, yPct: 56, scale: 0.92 },
+          { characterId: 'char-robot-ai', action: 'talk-gesture', expression: 'excited', isSpeaking: true, xPct: 70, yPct: 54, scale: 0.95 },
+        ],
+        propBindings: [
+          { propId: 'obj-rocket-orbital', xPct: 50, yPct: 24, scale: 0.55 },
+        ],
+      },
+      {
+        order: 3,
+        effectId: 'stage-2d-character-story',
+        useEffectOverlay: false,
+        startSec: 10,
+        durationSec: 5,
+        act: 'proof',
+        title: 'Mentor Apontando o Resultado',
+        headline: 'TUDO SINCRONIZADO',
+        narrationText: 'Com rigging de 14 juntas e IK, cada personagem aponta, conversa e interage com objetos reais.',
+        worldId: 'world-modern-office',
+        cameraMove: 'pan-parallax',
+        characterBindings: [
+          { characterId: 'char-teacher-mentor', action: 'point-to-target', expression: 'focused', isSpeaking: true, xPct: 36, yPct: 56, scale: 1.0, targetPoint: { x: 52, y: -22 } },
+        ],
+        propBindings: [
+          { propId: 'obj-chart-card', xPct: 72, yPct: 36, scale: 0.68 },
+        ],
+      },
+      {
+        order: 4,
+        effectId: 'kinetic-hook-text',
+        useEffectOverlay: true,
+        startSec: 15,
+        durationSec: 3.8,
+        act: 'climax',
+        title: 'Impacto Tipográfico',
+        headline: 'HISTÓRIAS EM MINUTOS',
+        caption: 'Personagens + Mundos + Legendas IA',
+        narrationText: 'Agora qualquer história, desenho ou série ganha vida em minutos com inteligência artificial.',
+      },
+      {
+        order: 5,
+        effectId: 'stage-2d-character-story',
+        useEffectOverlay: false,
+        startSec: 18.8,
+        durationSec: 5,
+        act: 'cta',
+        title: 'Comemoração Final',
+        headline: 'CRIE SUA HISTÓRIA',
+        narrationText: 'Escolha seu elenco, monte seu mundo e produza sua próxima história animada hoje mesmo!',
+        worldId: 'world-studio-editorial',
+        cameraMove: 'dolly-in',
+        characterBindings: [
+          { characterId: 'char-cartoon-creator', action: 'jump-celebrate', expression: 'excited', isSpeaking: true, xPct: 50, yPct: 54, scale: 1.05 },
+        ],
+        propBindings: [
+          { propId: 'obj-megaphone-alert', xPct: 78, yPct: 28, scale: 0.55 },
+        ],
+      },
+    ],
+  },
+
+  // 8. DOCUMENTÁRIO 3D CINEMA · MUNDOS 3D THREE.JS + FOGEXP2 + OBJETOS 3D + TIPOGRAFIA EDITORIAL
+  {
+    id: 'model-doc-3d-ai-cinema',
+    schemaVersion: '2.0.0',
+    name: 'Documentário 3D · Por Dentro da Geração de Vídeos com IA',
+    tagline: 'Mundos 3D procedurais com heightmap, FogExp2, iluminação de 3 pontos e estética documentário',
+    description:
+      'Modelo documental combinando cenários 3D em Three.js, objetos 3D PBR, narrador Noir, lower thirds editoriais e legendas Vox para explicar a geração de vídeos com IA.',
+    totalDurationSec: 26,
+    defaultStyleId: 'editorial-dark',
+    defaultCaptionThemeId: 'vox-editorial',
+    aspectRatio: '9:16',
+    narrativeFormat: 'documentary',
+    previewTopic: 'Geração de Vídeos com IA',
+    pacingLabel: '5 Cenas 3D/Doc (26s)',
+    bgmCategory: 'calm-explainer',
+    tags: ['documentario', '3d', 'threejs', 'cinema', 'ia-video'],
+    scenes: [
+      {
+        order: 1,
+        effectId: 'stage-3d-world-camera',
+        useEffectOverlay: false,
+        startSec: 0,
+        durationSec: 5.2,
+        act: 'hook',
+        title: 'Prólogo nas Montanhas 3D',
+        headline: 'A NOVA ERA DO VÍDEO',
+        narrationText: 'Por trás de cada vídeo gerado com inteligência artificial existe um verdadeiro estúdio em código.',
+        worldId: 'world-low-poly-mountains',
+        cameraMove: 'crane-up',
+        propBindings: [
+          { propId: 'obj-cinema-camera', xPct: 50, yPct: 44, scale: 0.92 },
+        ],
+        animatedTextLayers: [
+          {
+            id: 'doc-1-title',
+            kind: 'headline',
+            badge: 'DOCUMENTÁRIO · 2026',
+            text: 'A NOVA ERA DO VÍDEO',
+            position: { anchor: 'top', yPct: 18, maxWidthPx: 310, align: 'center' },
+            timing: { startSec: 0.25, endSec: 4.9 },
+            animation: { enterFx: 'blur-in', emphasisFx: 'none', exitFx: 'blur-out' },
+            sync: { mode: 'fixed' },
+            themeId: 'editorial-serif',
+            fontSizePx: 22,
+          },
+        ],
+      },
+      {
+        order: 2,
+        effectId: 'stage-3d-world-camera',
+        useEffectOverlay: false,
+        startSec: 5.2,
+        durationSec: 5.2,
+        act: 'tension',
+        title: 'Investigação no Beco Noir',
+        headline: 'COMO A IA DIRIGE?',
+        narrationText: 'Mas como um algoritmo consegue coordenar câmera, iluminação de três pontos e trilha sonora?',
+        worldId: 'world-noir-rain-alley',
+        cameraMove: 'dolly-in',
+        characterBindings: [
+          { characterId: 'char-detective-noir', action: 'think-chin', expression: 'serious', isSpeaking: true, xPct: 50, yPct: 54, scale: 1.02 },
+        ],
+      },
+      {
+        order: 3,
+        effectId: 'stage-3d-world-camera',
+        useEffectOverlay: false,
+        startSec: 10.4,
+        durationSec: 5.2,
+        act: 'demo',
+        title: 'Laboratório Cyber Grid 3D',
+        headline: 'MOTOR PROCEDURAL 3D',
+        narrationText: 'Terrenos, neblina exponencial e objetos tridimensionais respondem frame a frame ao mesmo relógio.',
+        worldId: 'world-cyber-grid-lab',
+        cameraMove: 'orbit',
+        propBindings: [
+          { propId: 'obj-geometric-totem', xPct: 50, yPct: 44, scale: 0.96 },
+        ],
+      },
+      {
+        order: 4,
+        effectId: 'stage-3d-world-camera',
+        useEffectOverlay: false,
+        startSec: 15.6,
+        durationSec: 5.2,
+        act: 'proof',
+        title: 'Escala Cósmica',
+        headline: 'CURTAS E LONGAS COM IA',
+        narrationText: 'De vídeos curtos virais a documentários e longa-metragens inteiros sem perder consistência.',
+        worldId: 'world-deep-space-nebula',
+        cameraMove: 'orbit',
+        propBindings: [
+          { propId: 'obj-planet-rings', xPct: 50, yPct: 40, scale: 0.95 },
+        ],
+      },
+      {
+        order: 5,
+        effectId: 'moody',
+        useEffectOverlay: true,
+        startSec: 20.8,
+        durationSec: 4.2,
+        act: 'cta',
+        title: 'Encerramento Cinema',
+        headline: 'DIRIJA SEU PRÓXIMO FILME',
+        caption: 'Visual Studio · Narrativa 2D/3D com IA',
+        narrationText: 'O estúdio completo está pronto — agora o diretor é você.',
+      },
+    ],
+  },
+
+  // 9. CURTA-METRAGEM HÍBRIDO · AMBIENTES ULTRA-REALISTAS 2.5D + PERSONAGENS + EFEITOS + LEGENDA CINEMA
+  {
+    id: 'model-shortfilm-hybrid-ai',
+    schemaVersion: '2.0.0',
+    name: 'Curta-Metragem Híbrido · O Diretor de IA',
+    tagline: 'Une ambientes ultra-realistas 2.5D, personagens/avatares, objetos 3D e legendas de cinema',
+    description:
+      'Estrutura híbrida para curtas e longas que mistura cenários ultra-realistas (foto 2.5D / B-roll), apresentador, efeitos cinematográficos e legendas Cinema Letterbox sobre Geração de Vídeos com IA.',
+    totalDurationSec: 23,
+    defaultStyleId: 'nextgen-realistic',
+    defaultCaptionThemeId: 'cinema-subtitle',
+    aspectRatio: '9:16',
+    narrativeFormat: 'short-film',
+    previewTopic: 'Geração de Vídeos com IA',
+    pacingLabel: '5 Cenas Híbridas (23s)',
+    bgmCategory: 'calm-explainer',
+    tags: ['curta', 'longa', 'ultrarealista', 'hibrido', 'cinema', 'ia-video'],
+    scenes: [
+      {
+        order: 1,
+        effectId: 'stage-3d-world-camera',
+        useEffectOverlay: false,
+        startSec: 0,
+        durationSec: 5.0,
+        act: 'hook',
+        title: 'Cena 01 · Estúdio Ultra-Realista',
+        headline: 'O DIRETOR DE IA',
+        narrationText: 'Imagine dirigir um curta-metragem inteiro combinando cenários ultra-realistas e gráficos 3D.',
+        worldId: 'world-ultrareal-photo-25d',
+        cameraMove: 'dolly-in',
+        characterBindings: [
+          { characterId: 'char-ultrareal-presenter', action: 'talk-gesture', expression: 'neutral', isSpeaking: true, xPct: 50, yPct: 55, scale: 1.0 },
+        ],
+      },
+      {
+        order: 2,
+        effectId: 'ig-13-glass-type',
+        useEffectOverlay: true,
+        startSec: 5.0,
+        durationSec: 4.2,
+        act: 'tension',
+        title: 'Cena 02 · Estética de Cinema',
+        headline: 'CINEMA EM CÓDIGO',
+        caption: 'Foto real + vidro fosco + áudio sincronizado',
+        narrationText: 'Cada transição respeita o ritmo da narração e a paleta exata do seu projeto.',
+      },
+      {
+        order: 3,
+        effectId: 'stage-2d-character-story',
+        useEffectOverlay: false,
+        startSec: 9.2,
+        durationSec: 5.0,
+        act: 'demo',
+        title: 'Cena 03 · Palco Podcast & Voz',
+        headline: 'VOZ & LIP-SYNC',
+        narrationText: 'O narrador entra em palco com microfone, ondas sonoras e gestos sincronizados com a voz.',
+        worldId: 'world-podcast-stage',
+        cameraMove: 'static',
+        characterBindings: [
+          { characterId: 'char-narrator-pro', action: 'present-board', expression: 'happy', isSpeaking: true, xPct: 44, yPct: 55, scale: 1.0 },
+        ],
+        propBindings: [
+          { propId: 'obj-microphone-pro', xPct: 76, yPct: 38, scale: 0.62 },
+        ],
+      },
+      {
+        order: 4,
+        effectId: 'stage-3d-world-camera',
+        useEffectOverlay: false,
+        startSec: 14.2,
+        durationSec: 5.0,
+        act: 'proof',
+        title: 'Cena 04 · Viagem Espacial 3D',
+        headline: 'MUNDOS ILIMITADOS',
+        narrationText: 'Em um corte, você sai do estúdio realista para uma nave futurista cruzando o espaço em 3D.',
+        worldId: 'world-deep-space-nebula',
+        cameraMove: 'orbit',
+        characterBindings: [
+          { characterId: 'char-astronaut-3d', action: 'wave-hand', expression: 'focused', isSpeaking: false, xPct: 36, yPct: 55, scale: 0.92 },
+        ],
+        propBindings: [
+          { propId: 'obj-spaceship-3d', xPct: 70, yPct: 32, scale: 0.65 },
+        ],
+      },
+      {
+        order: 5,
+        effectId: 'kinetic-hook-text',
+        useEffectOverlay: true,
+        startSec: 19.2,
+        durationSec: 3.8,
+        act: 'cta',
+        title: 'Cena 05 · Crédito Final',
+        headline: 'PRODUZA SEU CURTA',
+        caption: 'Geração de Vídeos com IA · v6.1',
+        narrationText: 'Abra este modelo no editor e transforme seu roteiro em um curta-metragem completo.',
+      },
+    ],
+  },
+
+  // 10. EXPLICADOR TIPOGRÁFICO & CÓDIGO · CENAS PURAS DE TEXTO + CODE-BLOCK + CHECKLIST + DEV
+  {
+    id: 'model-kinetic-code-ai-explainer',
+    schemaVersion: '2.0.0',
+    name: 'Explicador Código & Tipografia · Pipeline de Vídeos com IA',
+    tagline: 'Cenas puras de texto cinético, blocos de código typewriter, checklists e tópicos sincronizados',
+    description:
+      'Modelo técnico e didático focado nos novos blocos de Texto Animado (headline, code-block, checklist-block, topic e legenda Mono Terminal) demonstrando o pipeline de Geração de Vídeos com IA.',
+    totalDurationSec: 23,
+    defaultStyleId: 'editorial-dark',
+    defaultCaptionThemeId: 'mono-terminal',
+    aspectRatio: '9:16',
+    narrativeFormat: 'explainer',
+    previewTopic: 'Geração de Vídeos com IA',
+    pacingLabel: '5 Cenas Tipografia/Código (23s)',
+    bgmCategory: 'high-energy',
+    tags: ['texto-animado', 'codigo', 'checklist', 'explicador', 'ia-video'],
+    scenes: [
+      {
+        order: 1,
+        effectId: 'kinetic-hook-text',
+        useEffectOverlay: true,
+        startSec: 0,
+        durationSec: 3.8,
+        act: 'hook',
+        title: 'Gancho Tipográfico',
+        headline: 'VÍDEO VIA CÓDIGO',
+        caption: 'Tipografia cinética + SFX sincronizado',
+        narrationText: 'Você sabia que vídeos inteiros podem ser gerados com precisão cirúrgica via código e IA?',
+      },
+      {
+        order: 2,
+        effectId: 'code-typewriter-card',
+        useEffectOverlay: false,
+        startSec: 3.8,
+        durationSec: 5.0,
+        act: 'demo',
+        title: 'Bloco de Código Animado',
+        headline: 'director.ts',
+        narrationText: 'Em quatro linhas você cria o mundo 3D, posiciona o personagem e ativa o lip-sync automático.',
+        worldId: 'world-cyber-grid-lab',
+        cameraMove: 'dolly-in',
+        animatedTextLayers: [
+          {
+            id: 'expl-code-1',
+            kind: 'code-block',
+            badge: 'director.ts',
+            language: 'TypeScript',
+            text: "const world = createWorld('3d-procedural');\nconst hero = spawn('robot-ai-assistant');\nhero.play('talk-gesture', { lipSync: true });\nrenderModel(world, { fps: 60 });",
+            position: { anchor: 'center', yPct: 44, maxWidthPx: 320, align: 'left' },
+            timing: { startSec: 0.15, endSec: 4.85 },
+            animation: { enterFx: 'typewriter', emphasisFx: 'line-highlight', exitFx: 'fade-out' },
+            sync: { mode: 'sfx-cue', sfxAssetId: 'assets_audio_sfx_typing_mixkit_1392_fast_laptop_typing_ogg' },
+            themeId: 'mono-terminal',
+            fontSizePx: 11,
+          },
+        ],
+      },
+      {
+        order: 3,
+        effectId: 'topic-cascade-list',
+        useEffectOverlay: false,
+        startSec: 8.8,
+        durationSec: 4.8,
+        act: 'proof',
+        title: 'Checklist Animado da Cena',
+        headline: 'PIPELINE COMPLETO',
+        narrationText: 'O motor valida cenário, personagem, legenda karaoke e efeitos sonoros automaticamente.',
+        worldId: 'world-studio-editorial',
+        cameraMove: 'static',
+        animatedTextLayers: [
+          {
+            id: 'expl-check-1',
+            kind: 'checklist-block',
+            badge: 'PIPELINE IA v6.1',
+            text: 'Pipeline Completo',
+            items: [
+              { label: 'Mundos 2D/3D & Foto 2.5D', checked: true },
+              { label: 'Objetos & Personagens Rigados', checked: true },
+              { label: 'Legendas com 10 Temas', checked: true },
+              { label: 'Sincronia Voz + SFX Exata', checked: true },
+            ],
+            position: { anchor: 'center', yPct: 44, maxWidthPx: 316, align: 'left' },
+            timing: { startSec: 0.15, endSec: 4.6 },
+            animation: { enterFx: 'slide-up', emphasisFx: 'line-highlight', exitFx: 'fade-out', staggerMs: 260 },
+            sync: { mode: 'sfx-cue', sfxAssetId: 'assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg' },
+            themeId: 'mono-terminal',
+            fontSizePx: 12,
+          },
+        ],
+      },
+      {
+        order: 4,
+        effectId: 'stage-2d-character-story',
+        useEffectOverlay: false,
+        startSec: 13.6,
+        durationSec: 5.0,
+        act: 'climax',
+        title: 'Dev + Engrenagens em Ação',
+        headline: 'AUTOMAÇÃO TOTAL',
+        narrationText: 'Enquanto o motor trabalha nos bastidores, você foca apenas na criatividade da história.',
+        worldId: 'world-night-city-parallax',
+        cameraMove: 'pan-parallax',
+        characterBindings: [
+          { characterId: 'char-cyber-hacker', action: 'sit-typing', expression: 'focused', isSpeaking: false, xPct: 44, yPct: 58, scale: 1.0 },
+        ],
+        propBindings: [
+          { propId: 'obj-gear-system', xPct: 76, yPct: 30, scale: 0.65 },
+        ],
+      },
+      {
+        order: 5,
+        effectId: 'topic-cascade-list',
+        useEffectOverlay: true,
+        startSec: 18.6,
+        durationSec: 4.8,
+        act: 'cta',
+        title: '3 Passos para Começar',
+        headline: 'COMECE AGORA',
+        narrationText: 'Escolha o modelo, personalize com a IA e publique seu próximo vídeo profissional hoje.',
+      },
     ],
   },
 ];

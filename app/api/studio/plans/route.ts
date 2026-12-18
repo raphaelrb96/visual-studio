@@ -44,13 +44,21 @@ function sanitizePlanPayload(raw: Record<string, unknown>, uid: string, brandId:
     .filter((id) => VALID_PRESET_IDS.has(id));
 
   const beats = Array.isArray(raw.beats) ? raw.beats : [];
+  const rawSelectedEffects = Array.isArray(raw.selectedEffectIds)
+    ? raw.selectedEffectIds.map((x) => String(x).replace(/^\//, '').trim()).filter(Boolean)
+    : [];
+  const resolvedModelId = (raw.modelId || raw.videoModelId)
+    ? String(raw.modelId || raw.videoModelId).trim()
+    : null;
 
   return {
-    schema_version: '2.2.0',
+    schema_version: '5.0.0',
     uid,
     userId: uid,
     brandId: String(raw.brandId || brandId),
-    styleId: String(raw.styleId || 'spatial-3d-editorial-ui'),
+    styleId: String(raw.styleId || 'neon-line'),
+    modelId: resolvedModelId,
+    selectedEffectIds: rawSelectedEffects.length > 0 ? rawSelectedEffects : validPresets,
     title: String(raw.title || 'Novo Planejamento IA').trim(),
     idea: String(raw.idea || raw.briefing || raw.title || '').trim(),
     generatedPrompt: String(raw.generatedPrompt || ''),

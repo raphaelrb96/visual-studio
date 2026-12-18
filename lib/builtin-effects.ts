@@ -2444,5 +2444,438 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     "gsapTimeline": "tl.from('.b45-box',{scale:0.9,opacity:0,duration:0.35,ease:'back.out(1.5)'},0.12);tl.fromTo('.b45-clock .d2',{scale:1.18},{scale:1,duration:0.25},0.30);tl.fromTo('.b45-clock .d3',{scale:1.18},{scale:1,duration:0.25},0.90);tl.from('.b45-box strong',{y:14,opacity:0,duration:0.34,ease:'back.out(1.7)'},1.50);tl.to('.fx-bg-media',{scale:1.06,duration:4.2,ease:'none'},0);",
     "source": "builtin",
     "pacingTier": "medium-editorial"
+  },
+  {
+    "id": "kinetic-hook-text",
+    "name": "Gancho Tipográfico Cinético",
+    "category": "Texto Animado",
+    "description": "Cena pura de texto de alto impacto com entrada por palavra e carimbo de destaque sincronizado.",
+    "whenToUse": "Aberturas fortes, ganchos de retenção e transições de impacto sem poluição visual.",
+    "durationSec": 5,
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Atmosférico Opcional"
+      }
+    ],
+    "camera": {
+      "movement": "dolly-in"
+    },
+    "lighting": {
+      "style": "clean-softbox"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-scrim",
+        "L1:kicker-pill",
+        "L2:kinetic-words",
+        "L3:sub-caption"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "impact",
+      "sfxCues": [
+        {
+          "offsetSec": 0.14,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Kicker Entra",
+          "vol": 0.34
+        },
+        {
+          "offsetSec": 0.42,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Palavra 1",
+          "vol": 0.32
+        },
+        {
+          "offsetSec": 0.56,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Palavra 2",
+          "vol": 0.32
+        },
+        {
+          "offsetSec": 0.7,
+          "sfxRole": "impact",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_impact_fs-177242-cinematic-impact_ogg",
+          "label": "Palavra Destaque",
+          "vol": 0.42
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Kicker",
+        "kind": "typography",
+        "startSec": 0.14,
+        "endSec": 5,
+        "detail": "Badge superior"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Palavras Cinéticas",
+        "kind": "typography",
+        "startSec": 0.42,
+        "endSec": 5,
+        "detail": "Cascata sincronizada"
+      },
+      {
+        "id": "l3",
+        "label": "L3 · Subtítulo",
+        "kind": "typography",
+        "startSec": 0.95,
+        "endSec": 5,
+        "detail": "Apoio editorial"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage kh-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2327272A%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23D4D4D8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><span class=\"fx-pill kh-kick\">ATENÇÃO</span><div class=\"kh-words\"><span class=\"w w1\">O SEGREDO</span><span class=\"w w2\">ESTÁ</span><span class=\"fx-card w w3\">AQUI</span></div><p class=\"fx-muted kh-sub\">Tipografia cinética com foco total na mensagem</p></div>",
+    "cssTemplate": ".kh-root{gap:16px;text-align:center}.kh-kick{position:relative;z-index:2;padding:5px 14px;font-size:10px;letter-spacing:0.16em}.kh-words{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px}.kh-words .w{font-size:34px;font-weight:900;line-height:1.05;color:var(--st-surface-text,#FAFAFA)}.kh-words .w3{padding:6px 18px;border-color:var(--st-accent)!important}.kh-sub{position:relative;z-index:2;margin:0;max-width:280px;font-size:12.5px}",
+    "gsapTimeline": "tl.from('.kh-kick',{y:-16,opacity:0,duration:0.3,ease:'back.out(1.6)'},0.14);tl.from('.kh-words .w1',{y:24,opacity:0,duration:0.28,ease:'power3.out'},0.42);tl.from('.kh-words .w2',{y:24,opacity:0,duration:0.28,ease:'power3.out'},0.56);tl.from('.kh-words .w3',{scale:1.45,opacity:0,duration:0.26,ease:'power4.in'},0.70);tl.from('.kh-sub',{y:14,opacity:0,duration:0.35,ease:'power2.out'},0.95);tl.to('.fx-bg-media',{scale:1.06,duration:5,ease:'none'},0);",
+    "source": "builtin",
+    "pacingTier": "rich-multi-step"
+  },
+  {
+    "id": "code-typewriter-card",
+    "name": "Bloco de Código Animado",
+    "category": "Texto Animado",
+    "description": "Janela de código minimalista com digitação sincronizada e destaque progressivo de linha.",
+    "whenToUse": "Tutoriais técnicos, demonstração de prompts, APIs ou bastidores de programação.",
+    "durationSec": 5,
+    "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Estúdio"
+      }
+    ],
+    "camera": {
+      "movement": "subtle-push"
+    },
+    "lighting": {
+      "style": "clean-softbox"
+    },
+    "environment": {
+      "backdropType": "dark-studio"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-scrim",
+        "L1:terminal-card",
+        "L2:code-lines"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "typing",
+      "sfxCues": [
+        {
+          "offsetSec": 0.14,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Terminal Entra",
+          "vol": 0.34
+        },
+        {
+          "offsetSec": 0.45,
+          "sfxRole": "typing",
+          "sfxAssetId": "assets_audio_sfx_typing_mixkit_1392_fast_laptop_typing_ogg",
+          "label": "Digitando Código",
+          "vol": 0.36,
+          "maxDurationSec": 1.5
+        },
+        {
+          "offsetSec": 2.05,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Execução OK",
+          "vol": 0.4
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Janela Terminal",
+        "kind": "subject",
+        "startSec": 0.14,
+        "endSec": 5,
+        "detail": "Entrada limpa"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Linhas de Código",
+        "kind": "typography",
+        "startSec": 0.45,
+        "endSec": 2,
+        "detail": "4 linhas em sequência"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage ct-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2327272A%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23D4D4D8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card ct-win\"><div class=\"ct-head\"><span>scene.ts</span><small>TS</small></div><pre class=\"ct-code\"><span class=\"ln l1\">const scene = createWorld('3d');</span><span class=\"ln l2\">scene.setFog(0x09090b, 0.06);</span><span class=\"ln l3\">hero.play('walk-cycle');</span><span class=\"ln l4\">renderTimeline(tl, { fps: 60 });</span></pre></div></div>",
+    "cssTemplate": ".ct-root{gap:12px}.ct-win{position:relative;z-index:2;width:316px;padding:16px;display:flex;flex-direction:column;gap:12px}.ct-head{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:800;opacity:0.75}.ct-code{margin:0;display:flex;flex-direction:column;gap:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.45;white-space:pre-wrap}.ct-code .ln{padding:4px 8px;border-radius:6px;background:rgba(255,255,255,0.05)}",
+    "gsapTimeline": "tl.from('.ct-win',{y:32,scale:0.94,opacity:0,duration:0.38,ease:'back.out(1.4)'},0.14);tl.from('.ct-code .ln',{x:-14,opacity:0,stagger:0.36,duration:0.28,ease:'power2.out'},0.45);tl.to('.ct-code .l4',{borderLeft:'3px solid var(--st-accent,#E4E4E7)',duration:0.25},2.05);tl.to('.fx-bg-media',{scale:1.06,duration:5,ease:'none'},0);",
+    "source": "builtin",
+    "pacingTier": "rich-multi-step"
+  },
+  {
+    "id": "topic-cascade-list",
+    "name": "Lista de Tópicos em Cascata",
+    "category": "Texto Animado",
+    "description": "Cena pura de tópicos/checklist entrando em cascata com som tátil em cada item.",
+    "whenToUse": "Resumos, 3 passos, benefícios ou listas de tópicos com leitura rápida.",
+    "durationSec": 5,
+    "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Limpo"
+      }
+    ],
+    "camera": {
+      "movement": "static"
+    },
+    "lighting": {
+      "style": "clean-softbox"
+    },
+    "environment": {
+      "backdropType": "studio-clean"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:bg-scrim",
+        "L1:title",
+        "L2:topic-items"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "pop",
+      "sfxCues": [
+        {
+          "offsetSec": 0.14,
+          "sfxRole": "paper",
+          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1530_paper_slide_ogg",
+          "label": "Título Entra",
+          "vol": 0.34
+        },
+        {
+          "offsetSec": 0.5,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Tópico 1",
+          "vol": 0.35
+        },
+        {
+          "offsetSec": 0.9,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Tópico 2",
+          "vol": 0.35
+        },
+        {
+          "offsetSec": 1.3,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Tópico 3",
+          "vol": 0.35
+        },
+        {
+          "offsetSec": 1.75,
+          "sfxRole": "confirm",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg",
+          "label": "Checklist Completo",
+          "vol": 0.4
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Título",
+        "kind": "typography",
+        "startSec": 0.14,
+        "endSec": 5,
+        "detail": "Cabeçalho"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · 3 Tópicos",
+        "kind": "typography",
+        "startSec": 0.5,
+        "endSec": 5,
+        "detail": "Cascata 0.4s"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage tc-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2327272A%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23D4D4D8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><h2 class=\"fx-title tc-title\">3 Pilares do Vídeo</h2><div class=\"tc-list\"><div class=\"fx-card-alt tc-item t1\"><b>01</b><span>Gancho nos 2 primeiros segundos</span></div><div class=\"fx-card-alt tc-item t2\"><b>02</b><span>Ritmo visual e som sincronizado</span></div><div class=\"fx-card-alt tc-item t3\"><b>03</b><span>Chamada clara para ação</span></div></div></div>",
+    "cssTemplate": ".tc-root{gap:18px}.tc-title{position:relative;z-index:2;margin:0;font-size:24px;font-weight:900;text-align:center}.tc-list{position:relative;z-index:2;width:308px;display:flex;flex-direction:column;gap:12px}.tc-item{display:flex;align-items:center;gap:12px;padding:14px 16px;font-size:13px;font-weight:700}.tc-item b{color:var(--st-accent,#E4E4E7);font-size:15px;font-weight:900}",
+    "gsapTimeline": "tl.from('.tc-title',{y:20,opacity:0,duration:0.32,ease:'power3.out'},0.14);tl.from('.tc-item',{x:-22,opacity:0,stagger:0.40,duration:0.32,ease:'back.out(1.5)'},0.50);tl.to('.fx-bg-media',{scale:1.06,duration:5,ease:'none'},0);",
+    "source": "builtin",
+    "pacingTier": "rich-multi-step"
+  },
+  {
+    "id": "stage-2d-character-story",
+    "name": "Palco 2D · Personagem & História",
+    "category": "Mundos & Personagens",
+    "description": "Palco narrativo 2D com cenário em paralaxe, personagem articulado e balão de fala sincronizado.",
+    "whenToUse": "Histórias animadas, desenhos, explicações guiadas por personagem e diálogos.",
+    "durationSec": 5,
+    "energyLevel": "medium",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "bg",
+        "aspectRatio": "9:16",
+        "kind": "photo",
+        "label": "Fundo Cenário 2D"
+      }
+    ],
+    "camera": {
+      "movement": "pan"
+    },
+    "lighting": {
+      "style": "clean-softbox"
+    },
+    "environment": {
+      "backdropType": "parallax-2d"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:parallax-bg",
+        "L1:character-rig",
+        "L2:speech-bubble"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "pop",
+      "sfxCues": [
+        {
+          "offsetSec": 0.16,
+          "sfxRole": "whoosh",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg",
+          "label": "Personagem Entra",
+          "vol": 0.34
+        },
+        {
+          "offsetSec": 0.65,
+          "sfxRole": "pop",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg",
+          "label": "Balão de Fala",
+          "vol": 0.38
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Personagem Rigado 2D",
+        "kind": "subject",
+        "startSec": 0.16,
+        "endSec": 5,
+        "detail": "Walk / Talk"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Balão Narrativo",
+        "kind": "typography",
+        "startSec": 0.65,
+        "endSec": 5,
+        "detail": "Texto sincronizado"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage s2d-root\"><img class=\"fx-bg-media\" data-media-slot=\"bg\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20360%20640%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2327272A%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%2F%3E%20%3C%2FlinearGradient%3E%20%3CradialGradient%20id%3D%22r1%22%20cx%3D%2225%25%22%20cy%3D%2222%25%22%20r%3D%2248%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23D4D4D8%22%20stop-opacity%3D%220.35%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3CradialGradient%20id%3D%22r2%22%20cx%3D%2280%25%22%20cy%3D%2276%25%22%20r%3D%2252%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2310B981%22%20stop-opacity%3D%220.28%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2309090B%22%20stop-opacity%3D%220%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r1)%22%2F%3E%20%3Crect%20width%3D%22360%22%20height%3D%22640%22%20fill%3D%22url(%23r2)%22%2F%3E%20%3Cpath%20d%3D%22M0%20470%20Q90%20390%20180%20440%20T360%20410%20L360%20640%20L0%20640%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.06)%22%2F%3E%20%3C%2Fsvg%3E\" alt=\"\"/><div class=\"fx-scrim\"></div><div class=\"fx-card s2d-bubble\">Vamos construir sua história!</div><div class=\"s2d-char\"><svg viewBox=\"0 0 140 200\" width=\"140\" height=\"200\"><g transform=\"translate(70,100)\"><rect x=\"-22\" y=\"-26\" width=\"44\" height=\"60\" rx=\"12\" fill=\"var(--st-primary,#52525B)\"/><circle cx=\"0\" cy=\"-50\" r=\"22\" fill=\"var(--st-accent,#E4E4E7)\"/><circle cx=\"-7\" cy=\"-53\" r=\"2.8\" fill=\"#09090B\"/><circle cx=\"7\" cy=\"-53\" r=\"2.8\" fill=\"#09090B\"/><rect x=\"-5\" y=\"-43\" width=\"10\" height=\"4\" rx=\"2\" fill=\"#09090B\"/></g></svg></div></div>",
+    "cssTemplate": ".s2d-root{gap:12px;justify-content:flex-end;padding-bottom:28px}.s2d-bubble{position:relative;z-index:2;max-width:290px;padding:14px 18px;font-size:15px;font-weight:800;text-align:center}.s2d-char{position:relative;z-index:2;display:flex;justify-content:center}",
+    "gsapTimeline": "tl.from('.s2d-char',{x:-40,opacity:0,duration:0.42,ease:'power3.out'},0.16);tl.from('.s2d-bubble',{scale:0.78,opacity:0,duration:0.32,ease:'back.out(1.7)'},0.65);tl.to('.fx-bg-media',{scale:1.06,duration:5,ease:'none'},0);",
+    "source": "builtin",
+    "pacingTier": "rich-multi-step"
+  },
+  {
+    "id": "stage-3d-world-camera",
+    "name": "Palco 3D · Mundo & Câmera Virtual",
+    "category": "Mundos & Personagens",
+    "description": "Cena 3D procedural com terreno, iluminação de 3 pontos, objetos geométricos e movimento de câmera.",
+    "whenToUse": "Documentários, visualizações espaciais, aberturas 3D e cenas de longa/curta-metragem.",
+    "durationSec": 5,
+    "energyLevel": "high",
+    "supportsMedia": true,
+    "mediaSlots": [
+      {
+        "slot": "hero",
+        "aspectRatio": "1:1",
+        "kind": "photo",
+        "label": "Referência Mundo 3D"
+      }
+    ],
+    "camera": {
+      "movement": "orbit"
+    },
+    "lighting": {
+      "style": "three-point"
+    },
+    "environment": {
+      "backdropType": "3d-world"
+    },
+    "motion": {
+      "zLayers": [
+        "L0:3d-canvas",
+        "L1:camera-rig",
+        "L2:hud-title"
+      ]
+    },
+    "audio": {
+      "suggestedSfx": "riser",
+      "sfxCues": [
+        {
+          "offsetSec": 0,
+          "sfxRole": "riser",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_riser_fs-685256-riser-sound-effect-short-wav_ogg",
+          "label": "Abertura Espacial",
+          "vol": 0.3,
+          "maxDurationSec": 0.6
+        },
+        {
+          "offsetSec": 0.6,
+          "sfxRole": "impact",
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_impact_fs-177242-cinematic-impact_ogg",
+          "label": "Foco no Objeto 3D",
+          "vol": 0.4
+        }
+      ]
+    },
+    "timelineLayers": [
+      {
+        "id": "l1",
+        "label": "L1 · Câmera Orbit 3D",
+        "kind": "camera",
+        "startSec": 0,
+        "endSec": 5,
+        "detail": "Three.js + FogExp2"
+      },
+      {
+        "id": "l2",
+        "label": "L2 · Título HUD",
+        "kind": "typography",
+        "startSec": 0.6,
+        "endSec": 5,
+        "detail": "Legenda de cena"
+      }
+    ],
+    "htmlTemplate": "<div class=\"fx-stage s3d-root\"><div class=\"fx-media-box s3d-preview\"><img class=\"fx-media-img\" data-media-slot=\"hero\" src=\"data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20200%20200%22%3E%20%3Cdefs%3E%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%2352525B%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2318181B%22%2F%3E%20%3C%2FlinearGradient%3E%20%3C%2Fdefs%3E%20%3Crect%20width%3D%22200%22%20height%3D%22200%22%20fill%3D%22url(%23g)%22%2F%3E%20%3Cpath%20d%3D%22M0%20164%20L54%20108%20L104%20146%20L148%2092%20L200%20144%20L200%20200%20L0%20200%20Z%22%20fill%3D%22rgba(255%2C255%2C255%2C0.13)%22%2F%3E%20%3Ccircle%20cx%3D%22144%22%20cy%3D%2256%22%20r%3D%2218%22%20fill%3D%22rgba(255%2C255%2C255%2C0.24)%22%2F%3E%20%3Crect%20x%3D%2234%22%20y%3D%2284%22%20width%3D%22132%22%20height%3D%2230%22%20rx%3D%2215%22%20fill%3D%22rgba(9%2C9%2C11%2C0.72)%22%20stroke%3D%22rgba(255%2C255%2C255%2C0.26)%22%2F%3E%20%3Ctext%20x%3D%22100%22%20y%3D%22103%22%20fill%3D%22%23FAFAFA%22%20font-family%3D%22sans-serif%22%20font-size%3D%2210%22%20font-weight%3D%22800%22%20text-anchor%3D%22middle%22%20letter-spacing%3D%221.2%22%3ECENA%3C%2Ftext%3E%20%3C%2Fsvg%3E\" alt=\"\"/></div><span class=\"fx-pill s3d-tag\">CÂMERA 3D · ORBIT</span><h2 class=\"fx-title s3d-title\">Mundo 3D Procedural</h2></div>",
+    "cssTemplate": ".s3d-root{gap:16px;text-align:center}.s3d-preview{width:240px;height:240px;border-radius:20px}.s3d-tag{padding:5px 14px;font-size:10px;letter-spacing:0.15em}.s3d-title{margin:0;font-size:22px;font-weight:900}",
+    "gsapTimeline": "tl.from('.s3d-preview',{scale:0.86,opacity:0,duration:0.6,ease:'power3.out'},0);tl.from('.s3d-tag,.s3d-title',{y:18,opacity:0,stagger:0.12,duration:0.35,ease:'power2.out'},0.60);tl.to('.fx-bg-media',{scale:1.06,duration:5,ease:'none'},0);",
+    "source": "builtin",
+    "pacingTier": "rich-multi-step"
   }
 ];

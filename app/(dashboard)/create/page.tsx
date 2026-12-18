@@ -30,8 +30,19 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
-import type { VideoModelRecord } from '@/lib/video-models';
+import type { VideoModelRecord, VideoNarrativeFormat } from '@/lib/video-models';
 import type { VisualEffectRecord } from '@/app/api/studio/effects/route';
+import type { AnimatedTextLayer, CaptionThemeId } from '@/lib/animated-text';
+import {
+  BUILTIN_PROCEDURAL_CHARACTERS,
+  BUILTIN_PROCEDURAL_WORLDS,
+  type CharacterActionKind,
+  type CharacterBlueprint,
+  type EnvironmentBlueprint,
+} from '@/lib/procedural-world';
+import { CaptionThemePicker } from '@/components/studio/CaptionThemePicker';
+import { AnimatedTextLayerEditor } from '@/components/studio/AnimatedTextLayerEditor';
+import { ProceduralWorldStudio } from '@/components/studio/ProceduralWorldStudio';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import {
   createPlannedJob,
@@ -53,19 +64,8 @@ import {
   type FullscreenPreviewTarget,
 } from '@/components/studio/PlanVisualSelectors';
 import type { StageBrandPalette, StageSkinStyle } from '@/components/effects/EffectStageFrame';
-import { createRenderJob, updateJobPromptText } from '@/lib/job-queue-db';
-import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
+import { buildPlanningAgentPrompt } from '@/lib/prompt-manifest';
 import type { JobManifestAsset } from '@/types/job-queue';
-
-const SKILL_PILLS = [
-  '/motion-style-replicator',
-  '/archive-org-visual-db',
-  '/roto-cutout-compositor',
-  '/video-script-architect',
-  '/humanizer-copy',
-  '/impeccable-visual-qa',
-  '/design-system-extractor',
-];
 
 const TRANSITION_OPTIONS = [
   'Corte seco',
@@ -202,6 +202,18 @@ export default function VideoPlanningPage() {
   const [allowPolymorphicCreativeSlots, setAllowPolymorphicCreativeSlots] = useState(true);
   const [allowDynamicEffectExtension, setAllowDynamicEffectExtension] = useState(true);
 
+  // 3.1 Narrativa v6.1: Texto Animado, Tema de Legenda, Personagem e Ambiente
+  const [narrativeFormat, setNarrativeFormat] = useState<VideoNarrativeFormat>('viral-short');
+  const [captionThemeId, setCaptionThemeId] = useState<CaptionThemeId>('hormozi-pop');
+  const [animatedTextLayers, setAnimatedTextLayers] = useState<AnimatedTextLayer[]>([]);
+  const [heroCharacter, setHeroCharacter] = useState<CharacterBlueprint>(
+    BUILTIN_PROCEDURAL_CHARACTERS[0]
+  );
+  const [heroAction, setHeroAction] = useState<CharacterActionKind>('talk-gesture');
+  const [heroEnvironment, setHeroEnvironment] = useState<EnvironmentBlueprint>(
+    BUILTIN_PROCEDURAL_WORLDS[0]
+  );
+
   // 4. Narração
   const [ttsVoice, setTtsVoice] = useState('pt-BR-AntonioNeural (Masculina firme)');
   const [ttsSpeed, setTtsSpeed] = useState('Dinâmica (+6%)');
@@ -232,6 +244,7 @@ export default function VideoPlanningPage() {
   const [savingDraft, setSavingDraft] = useState(false);
   const [savedDraft, setSavedDraft] = useState(false);
   const [executingJob, setExecutingJob] = useState(false);
+  const [generatingWithAi, setGeneratingWithAi] = useState(false);
 
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
 
@@ -610,101 +623,84 @@ export default function VideoPlanningPage() {
     setOpenAccordions((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  // Monta o Prompt Unificado v5.0 com 12 tópicos detalhados
+  // Monta o Prompt Unificado v5.0 completo (catálogos reais + JSON schema + endpoint /api/studio/plans)
   const generatedPrompt = useMemo(() => {
-    const isAutoStyle = selectedStyleId === 'automatico';
-    const styleName = isAutoStyle
-      ? 'Automático (Mix Inteligente de Temas v5.0)'
-      : activeStyle?.name || selectedStyleId;
-    const modelLabel = activeModel
-      ? `${activeModel.name} (${activeModel.id} · ${activeModel.scenes.length} cenas)`
-      : 'Livre (Modelo montado sob medida em tempo de execução)';
-    const skillsHeader = SKILL_PILLS.join(' ');
-    const estBlocks = Math.max(1, Math.ceil(durationSec / sceneDurationSec));
-    const essentialList = activeBrand?.essentialAssets || [];
-    const ideaText =
+    const fallbackBrand: UserBrandKit = activeBrand || {
+      id: selectedBrandId || 'sua-marca',
+      name: brandOrTopic.trim() || 'Sua Marca',
+      segment: 'Geral',
+      accentColor: primaryColor.trim() || '#D4AF37',
+      defaultVoice: ttsVoice,
+      ttsPronunciation: pronunciation.trim() || undefined,
+      communication: {
+        tone: ttsTone,
+        channels: platform,
+        defaultCta: ctaText.trim() || 'Saiba mais',
+        audience: audience.trim() || undefined,
+        region: region.trim() || undefined,
+      },
+      essentialAssets: [],
+    };
+
+    const campaignTopic =
       mode === 'auto'
-        ? autoSummary.trim() || '[Descreva aqui a ideia central do vídeo]'
-        : mainMessage.trim() || brandOrTopic.trim() || '[Definir mensagem principal do vídeo]';
+        ? autoSummary.trim() || brandOrTopic.trim() || undefined
+        : [brandOrTopic.trim(), mainMessage.trim()].filter(Boolean).join(' — ') || undefined;
 
-    const bgmLine = includeBgm
-      ? `Ativada — ${bgmStyle} (Ducking: ${bgmDucking})`
-      : 'Desativada — Vídeo apenas com narração e efeitos sonoros (SFX), sem trilha musical de fundo';
+    const arShort = aspectRatio.includes('16:9')
+      ? '16:9'
+      : aspectRatio.includes('1:1')
+        ? '1:1'
+        : '9:16';
+    const fpsNum = parseInt(fps, 10) || 30;
 
-    return `${skillsHeader}
+    const extraLines: string[] = [];
+    if (mode === 'manual') {
+      if (objective) extraLines.push(`- **Objetivo**: ${objective}`);
+      if (audience.trim()) extraLines.push(`- **Público-alvo**: ${audience.trim()}`);
+      if (region.trim()) extraLines.push(`- **Região / Praça**: ${region.trim()}`);
+      if (ctaText.trim()) extraLines.push(`- **CTA Final**: ${ctaText.trim()}`);
+      extraLines.push(`- **Gancho (0–3s)**: ${hookStyle}`);
+      extraLines.push(`- **Ritmo / Movimento**: ${cutPacing} · Intensidade ${motionIntensity}`);
+      if (transitions.length > 0) extraLines.push(`- **Transições**: ${transitions.join(', ')}`);
+      extraLines.push(`- **Legendas Karaoke**: ${syncSubtitles ? 'Sim' : 'Não'} | **Cartela Final**: ${endCard ? 'Sim' : 'Não'}`);
+      extraLines.push(`- **Voz**: ${ttsVoice} (${ttsSpeed} · ${ttsTone})`);
+      if (includeBgm) extraLines.push(`- **Trilha Sonora**: ${bgmStyle} (Ducking: ${bgmDucking})`);
+      extraLines.push(`- **Motor**: ${renderEngine} | **QA Visual**: ${visualQa ? 'Obrigatório' : 'Opcional'}`);
+      if (strategy.pillar || strategy.persona || strategy.funnel_stage) {
+        extraLines.push(`- **Estratégia**: Pilar=${strategy.pillar || 'N/A'} | Persona=${strategy.persona || 'N/A'} | Funil=${strategy.funnel_stage || 'N/A'}`);
+      }
+      if (outputFilename) extraLines.push(`- **Arquivo Final**: ${outputFilename}`);
+      if (extraNotes.trim()) extraLines.push(`- **Observações**: ${extraNotes.trim()}`);
+    }
 
-# PLANEJAMENTO DE VÍDEO v5.0 (${mode === 'auto' ? 'MODO AUTOMÁTICO' : 'MODO MANUAL'}) — ${brandOrTopic.trim() || styleName}
-
-## 1. OBJETIVO E IDEIA CENTRAL
-- **Assunto / Produto**: ${brandOrTopic.trim() || activeBrand?.name || '[Definir assunto]'}
-- **Ideia Central**: ${ideaText}
-- **Objetivo**: ${objective}
-- **Público-alvo**: ${audience.trim() || 'Público geral interessado no tema'} (${region.trim() || 'Brasil'})
-
-## 2. IDENTIDADE DA MARCA (BRAND LOCK)
-- **Marca Ativa**: ${activeBrand ? `${activeBrand.name} (${activeBrand.id})` : 'Nenhuma marca vinculada'}
-- **Paleta Oficial**: ${(Array.isArray(activeBrand?.colors?.brand) ? activeBrand.colors.brand : []).map((c) => `${c.label} (${c.hex})`).join(', ') || primaryColor.trim() || activeBrand?.accentColor || 'Seguir tema escolhido'}
-- **Cor de Apoio / Superfície**: ${secondaryColor.trim() || (Array.isArray(activeBrand?.colors?.surfaces) ? activeBrand.colors.surfaces[0]?.hex : '') || 'Seguir tema escolhido'}
-- **Mídias Essenciais Obrigatórias (${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => e.filename).join(', ') : 'Nenhuma marcada'}
-
-## 3. MODELO VISUAL E TEMA & ESTILO
-- **Modelo de Vídeo**: ${modelLabel}
-- **Tema & Estilo Visual**: ${styleName} (\`${selectedStyleId}\`)
-- **Fundo das Cenas**: ${sceneBg}
-- **Tipografia**: ${typography}
-
-## 4. EFEITOS VISUAIS E DINÂMICA DE CENA
-- **Efeitos Selecionados (${selectedEffectIds.length})**: ${selectedEffectIds.length > 0 ? selectedEffectIds.join(', ') : 'Seleção automática dos 45 efeitos reais sem repetir em sequência'}
-- **Regra de Fidelidade**: Manter animações, timeline GSAP e SFX nativos de cada efeito, preenchendo apenas textos e espaços de mídia.
-- **Adaptação de Duração/Itens**: ${allowDynamicEffectExtension ? 'Ativada (ajustar quantidade de itens/cards conforme o roteiro)' : 'Duração padrão fixa'}
-
-## 5. FORMATO, DURAÇÃO E RITMO DE CORTES
-- **Duração Total**: ${durationSec}s (~${estBlocks} cenas de ${sceneDurationSec}s)
-- **Proporção / Canal**: ${aspectRatio} • ${platform} • ${fps}
-- **Ritmo e Movimento**: ${cutPacing} • Intensidade ${motionIntensity} • Transições: ${transitions.length > 0 ? transitions.join(', ') : 'Seguir modelo'}
-
-## 6. ROTEIRO E ESTRUTURA NARRATIVA
-- **Gancho (0–3s)**: ${hookStyle}
-- **Desenvolvimento**: Apresentar dor/desejo, prova visual e benefícios claros conectados à ideia central.
-- **Chamada para Ação (CTA)**: ${ctaText.trim() || activeBrand?.communication?.defaultCta || 'Definir CTA direto e claro'}
-- **Cartela Final**: ${endCard ? 'Sim (Logo + CTA)' : 'Não'}
-
-## 7. NARRAÇÃO (VOZ, VELOCIDADE E TOM)
-- **Voz TTS**: ${ttsVoice}
-- **Velocidade e Tom**: ${ttsSpeed} • ${ttsTone}
-- **Pronúncia Correta**: ${pronunciation.trim() || activeBrand?.ttsPronunciation || 'Padrão português do Brasil'}
-
-## 8. TRILHA SONORA (BGM) E EFEITOS SONOROS (SFX)
-- **Trilha Sonora (BGM)**: ${bgmLine}
-- **Efeitos Sonoros (SFX)**: ${sfxLevel} (usar exclusivamente os áudios pré-definidos de cada efeito)
-
-## 9. LEGENDAS KARAOKE E TIPOGRAFIA EM TELA
-- **Legendas Sincronizadas**: ${syncSubtitles ? 'Sim — estilo word-focus karaoke ancorado na cor principal da marca' : 'Não'}
-
-## 10. MÍDIAS, REFERÊNCIAS E CRIAÇÃO VISUAL
-- **Liberdade Visual nos Espaços de Mídia**: ${allowPolymorphicCreativeSlots ? 'Ativada (IA pode usar foto, vídeo, GIF, imagem gerada por IA ou animação em código)' : 'Somente fotos e vídeos tradicionais'}
-- **Estilo Visual das Imagens**: ${imageType}
-- **Busca em Bancos Públicos**: ${searchArchiveOrg ? 'Sim (Openverse, Wikimedia e Archive.org antes de gerar com IA)' : 'Não'}
-${logoPath.trim() ? `- **Logo / Identidade**: ${logoPath.trim()}` : ''}
-
-## 11. FLUXO DE EXECUÇÃO ESCALÁVEL (FASES 1, 2 E 3)
-- **Fase 1 (Global)**: Gerar roteiro completo, narração contínua com timestamps reais e dividir em blocos de ~${sceneDurationSec}s.
-- **Fase 2 (Por Cena 1..${estBlocks})**: Preencher variáveis de texto e mídias de cada cena sem repetir efeitos em sequência.
-- **Fase 3 (Finalização)**: Unir cenas, aplicar mixagem de áudio${includeBgm ? ' com trilha sonora' : ' sem trilha sonora'} e gerar arquivo final.
-
-## 12. ENTREGA, REVISÃO VISUAL (QA) E ARQUIVO FINAL
-- **Motor de Renderização**: ${renderEngine}
-- **Revisão Visual (Contact Sheet QA)**: ${visualQa ? 'Obrigatória antes da entrega final' : 'Opcional'}
-${outputFilename ? `- **Nome do Arquivo Final**: ${outputFilename}` : ''}
-${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.trim();
+    return buildPlanningAgentPrompt({
+      uid: user?.uid || 'SEU_UID',
+      brand: fallbackBrand,
+      count: 1,
+      durationSec,
+      sceneDurationSec,
+      campaignTopic,
+      includeBgm,
+      allowPolymorphicCreativeSlots,
+      allowDynamicEffectExtension,
+      preferredStyleId: selectedStyleId,
+      preferredModelId: selectedModelId || undefined,
+      preferredEffectIds: selectedEffectIds,
+      aspectRatio: arShort,
+      fps: fpsNum,
+      voice: ttsVoice,
+      extraBriefingBlock: extraLines.length > 0 ? extraLines.join('\n') : undefined,
+    });
   }, [
+    user?.uid,
+    activeBrand,
+    selectedBrandId,
     selectedStyleId,
-    activeStyle,
-    activeModel,
+    selectedModelId,
     selectedEffectIds,
     mode,
     autoSummary,
-    activeBrand,
     durationSec,
     sceneDurationSec,
     includeBgm,
@@ -725,22 +721,16 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
     syncSubtitles,
     endCard,
     primaryColor,
-    secondaryColor,
-    sceneBg,
-    typography,
     motionIntensity,
     transitions,
-    imageType,
-    logoPath,
-    searchArchiveOrg,
     ttsVoice,
     ttsSpeed,
     ttsTone,
     bgmStyle,
-    sfxLevel,
     bgmDucking,
     renderEngine,
     visualQa,
+    strategy,
     outputFilename,
     extraNotes,
   ]);
@@ -788,6 +778,10 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
             generatedPrompt,
             styleId: selectedStyleId,
             modelId: selectedModelId || undefined,
+            captionThemeId,
+            narrativeFormat,
+            cast: [heroCharacter],
+            worlds: [heroEnvironment],
             selectedEffectIds,
             status: 'draft',
             strategy,
@@ -804,6 +798,10 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
           brandId: targetBrand,
           styleId: selectedStyleId,
           modelId: selectedModelId || undefined,
+          captionThemeId,
+          narrativeFormat,
+          cast: [heroCharacter],
+          worlds: [heroEnvironment],
           selectedEffectIds,
           title,
           idea,
@@ -827,131 +825,145 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
     }
   };
 
-  const handleExecuteJob = async () => {
+  // Salva o formulário como Planejamento Rascunho (status: 'draft') — só vira planejamento real após passar pelo motor de IA!
+  const handleGeneratePlan = async () => {
     if (!user?.uid) return;
     const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
     if (!targetBrand) {
-      alert('Selecione uma marca no Resumo do Manifesto para iniciar o trabalho.');
+      alert('Selecione uma marca no Resumo do Manifesto antes de salvar o rascunho.');
       return;
     }
 
     setExecutingJob(true);
     try {
       const title =
-        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Vídeo';
+        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Rascunho de Planejamento';
+      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
 
-      let favoriteAudios: Array<{
-        rawId: string;
-        cleanId: string;
-        filename: string;
-        category: string;
-        role:
-          | 'bgm'
-          | 'whoosh'
-          | 'pop'
-          | 'click'
-          | 'camera'
-          | 'money'
-          | 'notification'
-          | 'paper'
-          | 'confirm'
-          | 'swipe'
-          | 'maximize';
-        storageUrl: string;
-        localPath: string;
-        recommendedVolume: number;
-      }> = [];
-
-      if ((activeBrand?.favoriteAudioIds?.length || 0) > 0) {
-        try {
-          const res = await fetch(
-            `/api/studio/brands/${encodeURIComponent(targetBrand)}/favorites?uid=${encodeURIComponent(user.uid)}`
-          );
-          if (res.ok) {
-            const data = await res.json();
-            if (Array.isArray(data?.favoriteAudios)) favoriteAudios = data.favoriteAudios;
-          }
-        } catch {
-          // ignore
-        }
-      }
-
-      const essentialAssets = activeBrand?.essentialAssets || [];
-      const favoriteAssets = activeBrand?.favoriteAssets || [];
-
-      const essManifest = essentialAssets
-        .filter((e) => e.url && /^https?:\/\//i.test(e.url))
-        .map((e) => ({
-          name: e.filename,
-          storageUrl: e.url!,
-          localPath: e.relative_path || `brands/${targetBrand}/assets/${e.filename}`,
-          required: true,
-        }));
-      const favManifest = favoriteAssets
-        .filter((f) => f.url && /^https?:\/\//i.test(f.url))
-        .map((f) => ({
-          name: f.filename,
-          storageUrl: f.url!,
-          localPath: f.relative_path || `brands/${targetBrand}/assets/${f.filename}`,
-          required: true,
-        }));
-      const favAudioManifest = favoriteAudios.map((a) => ({
-        name: a.filename,
-        storageUrl: a.storageUrl,
-        localPath: a.localPath,
-        required: true,
-      }));
-
-      const seenLocal = new Set(planAssets.map((m) => m.localPath));
-      const mergedAssets = [
-        ...planAssets,
-        ...[...essManifest, ...favManifest, ...favAudioManifest].filter((f) => {
-          if (seenLocal.has(f.localPath)) return false;
-          seenLocal.add(f.localPath);
-          return true;
-        }),
-      ];
-
-      const { id: jobId, jobToken } = await createRenderJob({
-        uid: user.uid,
-        brandId: targetBrand,
-        styleId: selectedStyleId,
-        title,
-        priority: loadedPlan?.priority || 'normal',
-        manifestAssets: mergedAssets,
-      });
-
-      const localPrompt = buildLocalExecutionPrompt({
-        jobId,
-        jobToken,
-        uid: user.uid,
-        brandId: targetBrand,
-        styleId: selectedStyleId,
-        projectId: activePlanId ? `plan_${activePlanId}` : `create_${jobId}`,
-        title,
-        briefing: generatedPrompt,
-        manifestAssets: mergedAssets,
-        essentialAssets,
-        favoriteAssets,
-        favoriteAudios,
-        preflight: planPreflight,
-      });
-
-      await updateJobPromptText(user.uid, targetBrand, jobId, localPrompt);
+      const production_config = {
+        ...(loadedPlan?.production_config || {}),
+        duration_sec: durationSec,
+        scene_duration_sec: sceneDurationSec,
+        aspect_ratio: aspectRatio.includes('16:9')
+          ? '16:9'
+          : aspectRatio.includes('1:1')
+            ? '1:1'
+            : '9:16',
+        fps: parseInt(fps, 10) || 30,
+        pace: cutPacing,
+        palette_lock: [primaryColor, secondaryColor].filter(Boolean),
+        narration: { voice: ttsVoice, rate: ttsSpeed, tone: ttsTone },
+        audio: {
+          bgm_track_id: includeBgm ? bgmStyle : 'none',
+          sfx_profile: sfxLevel,
+        },
+        delivery: { engine: renderEngine, visual_qa: visualQa },
+      };
 
       if (activePlanId && loadedPlan) {
         await updatePlannedJob(
           user.uid,
           loadedPlan.brandId,
           activePlanId,
-          { status: 'dispatched', renderJobId: jobId },
+          {
+            title,
+            idea,
+            generatedPrompt,
+            styleId: selectedStyleId,
+            modelId: selectedModelId || undefined,
+            captionThemeId,
+            narrativeFormat,
+            cast: [heroCharacter],
+            worlds: [heroEnvironment],
+            selectedEffectIds,
+            status: 'draft',
+            strategy,
+            production_config,
+            scheduledFor: scheduledFor || undefined,
+            outputFilename: outputFilename || undefined,
+            manifestAssets: planAssets,
+            beats: planBeats,
+          },
           loadedPlan.sourceCollection
         );
+      } else {
+        await createPlannedJob(user.uid, {
+          brandId: targetBrand,
+          styleId: selectedStyleId,
+          modelId: selectedModelId || undefined,
+          captionThemeId,
+          narrativeFormat,
+          cast: [heroCharacter],
+          worlds: [heroEnvironment],
+          selectedEffectIds,
+          title,
+          idea,
+          generatedPrompt,
+          priority: 'normal',
+          order: 99,
+          status: 'draft',
+          strategy,
+          production_config,
+          scheduledFor: scheduledFor || undefined,
+          outputFilename: outputFilename || undefined,
+          manifestAssets: planAssets,
+          preflight: planPreflight,
+          beats: planBeats,
+        });
       }
 
-      router.push('/engine');
+      router.push('/planning');
     } finally {
       setExecutingJob(false);
+    }
+  };
+
+  // Gera o Planejamento completo automaticamente via API Gemini (status: 'ready')
+  const handleCreateWithAi = async () => {
+    if (!user?.uid) return;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!targetBrand) {
+      alert('Selecione uma marca no Resumo do Manifesto antes de criar com IA.');
+      return;
+    }
+
+    setGeneratingWithAi(true);
+    try {
+      const title =
+        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Planejamento';
+      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
+      const res = await fetch('/api/studio/plans/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: user.uid,
+          brandId: targetBrand,
+          planId: activePlanId || undefined,
+          sourceCollection: loadedPlan?.sourceCollection,
+          promptText: generatedPrompt,
+          title,
+          idea,
+          styleId: selectedStyleId,
+          modelId: selectedModelId || undefined,
+          selectedEffectIds,
+          durationSec,
+          sceneDurationSec,
+          aspectRatio,
+          fps: parseInt(fps, 10) || 30,
+          includeBgm,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data?.error || 'Não foi possível gerar com IA.');
+        return;
+      }
+      router.push('/planning');
+    } catch (err) {
+      console.error('Erro ao criar com IA:', err);
+      alert('Erro ao conectar com a API Gemini.');
+    } finally {
+      setGeneratingWithAi(false);
     }
   };
 
@@ -1010,7 +1022,7 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
                 )}
               </div>
               <p className="text-[11px] text-zinc-400 truncate hidden sm:block">
-                Arquitetura v5.0 — Brand Lock, Prévias Visuais Reais e Manifesto Unificado para Motor Local & IA na Nuvem.
+                Configure marca, modelo, estilo e ideia central para gerar seu planejamento de vídeo.
               </p>
             </div>
           </div>
@@ -1045,11 +1057,21 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
             <button
               type="button"
               disabled={executingJob}
-              onClick={handleExecuteJob}
+              onClick={handleGeneratePlan}
+              className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors"
+            >
+              {executingJob ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gold-400" /> : <Send className="w-3.5 h-3.5 text-gold-400" />}
+              <span>{executingJob ? 'Salvando...' : 'Gerar Plano'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={generatingWithAi}
+              onClick={handleCreateWithAi}
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-gold-600/25 transition-all"
             >
-              {executingJob ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>{executingJob ? 'Gerando...' : 'Gerar Plano'}</span>
+              {generatingWithAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              <span>{generatingWithAi ? 'Gerando...' : 'Criar com IA'}</span>
             </button>
           </div>
         </div>
@@ -1059,12 +1081,12 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
       <main className="flex-1 max-w-[1640px] w-full mx-auto px-5 sm:px-7 py-6">
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* COLUNA 1 (Esquerda · 3 cols · Fixa na tela, apenas conteúdo interno scrollável) */}
-          <aside className="xl:col-span-3 xl:sticky xl:top-[76px] xl:h-[calc(100vh-96px)] xl:max-h-[calc(100vh-96px)] xl:overflow-hidden xl:flex xl:flex-col">
+          <aside className="xl:col-span-3 xl:sticky xl:top-[84px] xl:h-[calc(100vh-116px)] xl:max-h-[calc(100vh-116px)] xl:overflow-hidden xl:flex xl:flex-col">
             <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
                 <span className="text-[11px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
                   <Wand2 className="w-3.5 h-3.5" />
-                  Resumo do Manifesto v5.0
+                  Resumo do Plano
                 </span>
                 <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-300">
                   {durationSec}s · ~{estScenes}c
@@ -1703,6 +1725,47 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
                         </div>
                       </div>
 
+                      <div className="pt-4 border-t border-zinc-800/80 space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-zinc-300">
+                              Formato Narrativo (v6.1)
+                            </label>
+                            <select
+                              value={narrativeFormat}
+                              onChange={(e) => setNarrativeFormat(e.target.value as VideoNarrativeFormat)}
+                              className={INPUT_CLS}
+                            >
+                              <option value="viral-short">Vídeo Curto Viral (Reels / Shorts / TikTok)</option>
+                              <option value="cartoon-story">História / Desenho Animado (2D / 3D)</option>
+                              <option value="documentary">Documentário / Mini-Doc</option>
+                              <option value="short-film">Curta-Metragem</option>
+                              <option value="feature-film">Longa-Metragem / Série</option>
+                              <option value="explainer">Explicador Técnico / Código</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <CaptionThemePicker
+                          value={captionThemeId}
+                          onChange={setCaptionThemeId}
+                        />
+
+                        <ProceduralWorldStudio
+                          character={heroCharacter}
+                          action={heroAction}
+                          environment={heroEnvironment}
+                          onChangeCharacter={setHeroCharacter}
+                          onChangeAction={setHeroAction}
+                          onChangeEnvironment={setHeroEnvironment}
+                        />
+
+                        <AnimatedTextLayerEditor
+                          layers={animatedTextLayers}
+                          onChange={setAnimatedTextLayers}
+                        />
+                      </div>
+
                       <div className="space-y-2">
                         <label className="text-[11px] font-bold text-zinc-300 block">Intensidade do movimento</label>
                         <div className="flex gap-2">
@@ -1989,15 +2052,15 @@ ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}` : ''}`.
           </div>
 
           {/* COLUNA 3 (Direita · 4 cols · Fixa na tela, apenas o prompt interno scrollável) */}
-          <aside className="xl:col-span-4 xl:sticky xl:top-[76px] xl:h-[calc(100vh-96px)] xl:max-h-[calc(100vh-96px)] xl:overflow-hidden xl:flex xl:flex-col">
+          <aside className="xl:col-span-4 xl:sticky xl:top-[84px] xl:h-[calc(100vh-116px)] xl:max-h-[calc(100vh-116px)] xl:overflow-hidden xl:flex xl:flex-col">
             <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
-                    PROMPT UNIFICADO v5.0
+                    PROMPT PARA IA
                   </span>
                   <h3 className="text-xs font-extrabold text-white mt-0.5">
-                    Pronto para Motor Local ou API Gemini
+                    Copie ou clique em Criar com IA
                   </h3>
                 </div>
                 <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">

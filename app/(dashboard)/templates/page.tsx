@@ -18,10 +18,16 @@ import {
   SkipForward,
   Volume2,
   VolumeX,
+  Type,
+  Globe,
+  UserRound,
+  Box,
 } from 'lucide-react';
 import { resolveModelSceneMediaQuery, type VideoModelRecord, type VideoModelScene } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
-import EffectStageFrame, { type EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
+import { CAPTION_THEMES, type CaptionThemeId } from '@/lib/animated-text';
+import type { EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
+import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 
 function escapeHtmlSafe(str: string): string {
@@ -72,9 +78,10 @@ export default function VideoModelsPage() {
   const [syncing, setSyncing] = useState(false);
   const [durationFilter, setDurationFilter] = useState<string>('Todos');
 
-  // Active 60s Model Player State
+  // Active Model Player State
   const [activeModel, setActiveModel] = useState<VideoModelRecord | null>(null);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('neon-line');
+  const [selectedCaptionThemeId, setSelectedCaptionThemeId] = useState<CaptionThemeId>('hormozi-pop');
   const [sceneIdx, setSceneIdx] = useState(0);
   const [sceneTime, setSceneTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
@@ -213,15 +220,15 @@ export default function VideoModelsPage() {
     [muted]
   );
 
-  // Sequential 60s Master Clock driving each 5s scene + auto-advance
+  // Sequential Master Clock driving each scene + auto-advance
   useEffect(() => {
-    if (!activeModel || !activeScene || !activeEffect || !stageReady || !isPlaying) return;
+    if (!activeModel || !activeScene || !stageReady || !isPlaying) return;
     const dur = activeScene.durationSec || 5;
     firedCuesRef.current = new Set();
     const startMs = performance.now() - sceneTime * 1000;
     let rafId = 0;
 
-    const cues = activeEffect.audio?.sfxCues || [];
+    const cues = activeEffect?.audio?.sfxCues || [];
 
     const tick = (now: number) => {
       const elapsed = (now - startMs) / 1000;
@@ -263,6 +270,7 @@ export default function VideoModelsPage() {
   const handleOpenModel = (m: VideoModelRecord) => {
     setActiveModel(m);
     setSelectedStyleId(m.defaultStyleId);
+    setSelectedCaptionThemeId(m.defaultCaptionThemeId || 'hormozi-pop');
     setSceneIdx(0);
     setSceneTime(0);
     setStageReady(false);
@@ -298,9 +306,21 @@ export default function VideoModelsPage() {
   };
 
   const totalElapsedSec = activeScene ? activeScene.startSec + sceneTime : 0;
-  const durationOptions = ['Todos', 'Curtos (≤35s)', 'Médios (36s–60s)', 'Longos (>60s)'];
+  const durationOptions = ['Todos', 'Narrativos 2D/3D', 'Curtos (≤35s)', 'Médios (36s–60s)', 'Longos (>60s)'];
   const filteredModels = useMemo(() => {
     if (durationFilter === 'Todos') return models;
+    if (durationFilter === 'Narrativos 2D/3D') {
+      return models.filter(
+        (m) =>
+          m.schemaVersion === '2.0.0' ||
+          m.scenes.some(
+            (sc) =>
+              Boolean(sc.worldId) ||
+              (sc.characterBindings && sc.characterBindings.length > 0) ||
+              (sc.animatedTextLayers && sc.animatedTextLayers.length > 0)
+          )
+      );
+    }
     if (durationFilter.startsWith('Curtos')) return models.filter((m) => m.totalDurationSec <= 35);
     if (durationFilter.startsWith('Médios')) return models.filter((m) => m.totalDurationSec > 35 && m.totalDurationSec <= 60);
     return models.filter((m) => m.totalDurationSec > 60);
@@ -369,26 +389,26 @@ export default function VideoModelsPage() {
                 key={m.id}
                 className="rounded-3xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/70 transition-all overflow-hidden grid grid-cols-1 sm:grid-cols-[200px_1fr]"
               >
-                {/* Preview Ao Vivo da Cena 1 vestida com o Estilo Padrão + Copy Real */}
+                {/* Preview Ao Vivo da Cena 1 com Compositor Multi-Camada (Mundo + Personagens + Objetos + Efeito + Texto) */}
                 <button
                   type="button"
                   onClick={() => handleOpenModel(m)}
-                  className="relative aspect-[9/16] sm:aspect-auto sm:h-full min-h-[290px] bg-[#070B14] border-b sm:border-b-0 sm:border-r border-zinc-800 overflow-hidden group"
+                  className="relative aspect-[9/16] sm:aspect-auto sm:h-full min-h-[290px] bg-[#09090B] border-b sm:border-b-0 sm:border-r border-zinc-800 overflow-hidden group"
                 >
-                  {firstFx ? (
-                    <EffectStageFrame
-                      effectId={firstFx.id}
-                      name={m.name}
-                      durationSec={firstFx.durationSec || 5}
-                      htmlTemplate={injectModelSceneCopy(firstFx.htmlTemplate, firstScene)}
-                      cssTemplate={firstFx.cssTemplate}
-                      gsapTimeline={firstFx.gsapTimeline}
+                  {firstScene ? (
+                    <SceneMasterCompositor
+                      scene={firstScene}
+                      model={m}
+                      effect={firstFx}
+                      injectedEffectHtml={injectModelSceneCopy(firstFx?.htmlTemplate, firstScene)}
                       activeStyle={defStyle}
                       mediaOverrides={buildMediaOverrides(firstScene)}
+                      captionThemeId={m.defaultCaptionThemeId}
                       mode="loop"
+                      showAutoCaption={Boolean(firstScene.worldId)}
                     />
                   ) : null}
-                  <div className="absolute inset-x-3 bottom-3">
+                  <div className="absolute inset-x-3 bottom-3 z-30">
                     <div className="px-3 py-2 rounded-xl bg-gold-500 text-black text-[11px] font-black flex items-center justify-center gap-1.5 shadow-xl group-hover:scale-[1.02] transition-transform">
                       <Play className="w-3.5 h-3.5 fill-black" />
                       <span>Assistir Prévia {m.totalDurationSec}s</span>
@@ -399,15 +419,39 @@ export default function VideoModelsPage() {
                 {/* Detalhes do Modelo */}
                 <div className="p-5 flex flex-col justify-between gap-4">
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[10px] font-bold text-gold-300">
                         <Clock className="w-3 h-3" />
                         {m.pacingLabel}
                       </span>
                       {defStyle && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/30 text-[10px] font-bold text-violet-300">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-200">
                           <Palette className="w-3 h-3" />
                           {defStyle.name}
+                        </span>
+                      )}
+                      {m.defaultCaptionThemeId && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
+                          <Type className="w-3 h-3" />
+                          {CAPTION_THEMES[m.defaultCaptionThemeId]?.name || m.defaultCaptionThemeId}
+                        </span>
+                      )}
+                      {m.scenes.some((sc) => sc.worldId) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
+                          <Globe className="w-3 h-3" />
+                          Mundos 2D/3D
+                        </span>
+                      )}
+                      {m.scenes.some((sc) => (sc.characterBindings?.length || 0) > 0) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
+                          <UserRound className="w-3 h-3" />
+                          Personagens
+                        </span>
+                      )}
+                      {m.scenes.some((sc) => (sc.propBindings?.length || 0) > 0) && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
+                          <Box className="w-3 h-3" />
+                          Objetos
                         </span>
                       )}
                     </div>
@@ -445,7 +489,7 @@ export default function VideoModelsPage() {
                       <span>Player {m.totalDurationSec}s + Trocar Estilo</span>
                     </button>
                     <Link
-                      href={`/editor?model=${encodeURIComponent(m.id)}&style=${encodeURIComponent(m.defaultStyleId)}`}
+                      href={`/video-editor?model=${encodeURIComponent(m.id)}&style=${encodeURIComponent(m.defaultStyleId)}`}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-black hover:opacity-95"
                     >
                       <span>Abrir no Editor NLE</span>
@@ -459,8 +503,8 @@ export default function VideoModelsPage() {
         </div>
       )}
 
-      {/* Modal Player Sequencial com Troca de Estilo ao Vivo */}
-      {activeModel && activeScene && activeEffect && (
+      {/* Modal Player Sequencial Multi-Camada com Troca de Estilo e Tema de Legenda ao Vivo */}
+      {activeModel && activeScene && (
         <div
           className="fixed inset-0 !m-0 z-[100] bg-black/88 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
           onClick={() => {
@@ -533,56 +577,70 @@ export default function VideoModelsPage() {
 
             {/* Body Player */}
             <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
-              {/* Palco 9:16 + Legenda da Cena Atual */}
+              {/* Palco Multi-Camada 9:16 + Legenda Animada da Cena Atual */}
               <div className="flex flex-col items-center gap-3">
-                <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#070B14] border border-zinc-800 shadow-2xl relative">
-                  <EffectStageFrame
+                <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl relative">
+                  <SceneMasterCompositor
                     ref={stageRef}
-                    effectId={activeEffect.id}
-                    name={activeEffect.name}
-                    durationSec={activeScene.durationSec}
-                    htmlTemplate={injectModelSceneCopy(activeEffect.htmlTemplate, activeScene)}
-                    cssTemplate={activeEffect.cssTemplate}
-                    gsapTimeline={activeEffect.gsapTimeline}
+                    scene={activeScene}
+                    model={activeModel}
+                    effect={activeEffect}
+                    injectedEffectHtml={injectModelSceneCopy(activeEffect?.htmlTemplate, activeScene)}
                     activeStyle={activeStyle}
                     mediaOverrides={buildMediaOverrides(activeScene)}
+                    captionThemeId={selectedCaptionThemeId}
                     mode="controlled"
+                    currentTimeSec={sceneTime}
                     playKey={sceneIdx}
+                    showAutoCaption
                     onReady={() => setStageReady(true)}
+                    onTriggerSfx={(assetId) => {
+                      const asset = globalAudioById[assetId];
+                      if (asset?.url) void playCueUrl(asset.url, 0.38);
+                    }}
                   />
-                  {/* Legenda Karaoke Simulada da Prévia IA */}
-                  <div className="absolute inset-x-3 bottom-3 p-2.5 rounded-xl bg-black/75 backdrop-blur-md border border-white/15 pointer-events-none">
-                    <p className="text-[11px] font-bold text-white text-center leading-snug">
-                      “{activeScene.narrationText}”
-                    </p>
-                  </div>
                 </div>
               </div>
 
-              {/* Controles de Estilo + Timeline das 12 Cenas */}
+              {/* Controles de Estilo + Tema de Legenda + Timeline das Cenas */}
               <div className="space-y-4 min-w-0">
-                {/* Seletor de Tema & Estilo ao Vivo */}
-                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5">
+                {/* Seletor de Tema & Estilo + Tema de Legenda ao Vivo */}
+                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="block">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5 mb-1.5">
                       <Palette className="w-3.5 h-3.5" />
-                      Tema & Estilo Aplicado a Todas as {activeModel.scenes.length} Cenas
+                      Tema & Estilo ({styles.length})
                     </span>
-                    <p className="text-[11px] text-zinc-400 mt-0.5">
-                      Troque o estilo abaixo para vestir os {activeModel.scenes.length} efeitos deste modelo sem distorcer layouts nem imagens.
-                    </p>
-                  </div>
-                  <select
-                    value={selectedStyleId}
-                    onChange={(e) => handleStyleChange(e.target.value)}
-                    className="px-3.5 py-2 rounded-xl bg-zinc-900 border border-gold-500/40 text-xs font-bold text-white focus:outline-none focus:border-gold-400 min-w-[220px]"
-                  >
-                    {styles.map((st) => (
-                      <option key={st.id} value={st.id}>
-                        {st.name} ({st.family})
-                      </option>
-                    ))}
-                  </select>
+                    <select
+                      value={selectedStyleId}
+                      onChange={(e) => handleStyleChange(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold text-white focus:outline-none focus:border-gold-400"
+                    >
+                      {styles.map((st) => (
+                        <option key={st.id} value={st.id}>
+                          {st.name} ({st.family})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 mb-1.5">
+                      <Type className="w-3.5 h-3.5" />
+                      Tema da Legenda ({Object.keys(CAPTION_THEMES).length})
+                    </span>
+                    <select
+                      value={selectedCaptionThemeId}
+                      onChange={(e) => setSelectedCaptionThemeId(e.target.value as CaptionThemeId)}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold text-white focus:outline-none focus:border-zinc-400"
+                    >
+                      {Object.values(CAPTION_THEMES).map((ct) => (
+                        <option key={ct.id} value={ct.id}>
+                          {ct.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
 
                 {/* Progresso Global 60s */}
@@ -652,7 +710,7 @@ export default function VideoModelsPage() {
                     <span>Planejar Vídeo (/create)</span>
                   </Link>
                   <Link
-                    href={`/editor?model=${encodeURIComponent(activeModel.id)}&style=${encodeURIComponent(selectedStyleId)}`}
+                    href={`/video-editor?model=${encodeURIComponent(activeModel.id)}&style=${encodeURIComponent(selectedStyleId)}`}
                     className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95"
                   >
                     <Sparkles className="w-4 h-4" />

@@ -1,4 +1,12 @@
-export type StudioLayerKind = 'effect' | 'text' | 'media' | '3d' | 'audio';
+export type StudioLayerKind =
+  | 'effect'
+  | 'text'
+  | 'world'
+  | 'character'
+  | 'object'
+  | 'media'
+  | '3d'
+  | 'audio';
 
 export type StudioVariableInputType =
   | 'text'
@@ -43,9 +51,12 @@ export interface StudioTimelineClip {
   durationSec: number;
   detail?: string;
   sceneIndex?: number;
-  // Referências de assets / efeitos
+  // Referências de assets / efeitos / narrativa v6.1
   effectId?: string;
   assetId?: string;
+  worldId?: string;
+  characterId?: string;
+  propId?: string;
   mediaUrl?: string;
   audioUrl?: string;
   model3dUrl?: string;
@@ -71,7 +82,10 @@ export const LAYER_KIND_META: Record<
   { label: string; prefix: string; defaultTrackName: string }
 > = {
   effect: { label: 'Efeitos', prefix: 'FX', defaultTrackName: 'Camada de Efeitos' },
-  text: { label: 'Textos', prefix: 'T', defaultTrackName: 'Camada de Texto' },
+  text: { label: 'Textos Animados', prefix: 'T', defaultTrackName: 'Camada de Texto Animado' },
+  world: { label: 'Mundos 2D/3D', prefix: 'W', defaultTrackName: 'Camada de Mundo' },
+  character: { label: 'Personagens', prefix: 'CH', defaultTrackName: 'Camada de Personagens' },
+  object: { label: 'Objetos 2D/3D', prefix: 'OB', defaultTrackName: 'Camada de Objetos' },
   media: { label: 'Imagens / Vídeos', prefix: 'M', defaultTrackName: 'Camada de Mídia' },
   '3d': { label: 'Elementos 3D', prefix: '3D', defaultTrackName: 'Camada 3D' },
   audio: { label: 'Áudio / SFX', prefix: 'A', defaultTrackName: 'Camada de Áudio' },
@@ -108,20 +122,217 @@ export function getDefaultVariablesForKind(
   if (kind === 'text') {
     return {
       variables: {
-        text: String(seed?.variables?.text ?? seed?.label ?? 'Texto na tela'),
-        fontSize: Number(seed?.variables?.fontSize ?? 32),
-        positionY: Number(seed?.variables?.positionY ?? 78),
+        text: String(seed?.variables?.text ?? seed?.label ?? 'Texto animado na tela'),
+        textKind: String(seed?.variables?.textKind ?? 'caption'),
+        themeId: String(seed?.variables?.themeId ?? 'hormozi-pop'),
+        enterFx: String(seed?.variables?.enterFx ?? 'pop-spring'),
+        emphasisFx: String(seed?.variables?.emphasisFx ?? 'word-pop'),
+        exitFx: String(seed?.variables?.exitFx ?? 'fade-out'),
+        syncMode: String(seed?.variables?.syncMode ?? 'speech-word'),
+        badge: String(seed?.variables?.badge ?? ''),
+        fontSize: Number(seed?.variables?.fontSize ?? 16),
+        positionY: Number(seed?.variables?.positionY ?? 82),
         color: String(seed?.variables?.color ?? '#ffffff'),
-        highlightColor: String(seed?.variables?.highlightColor ?? '#d4af37'),
+        highlightColor: String(seed?.variables?.highlightColor ?? '#e4e4e7'),
         uppercase: Boolean(seed?.variables?.uppercase ?? false),
       },
       schema: [
-        { key: 'text', label: 'Conteúdo do Texto / Legenda', type: 'textarea' },
-        { key: 'fontSize', label: 'Tamanho da Fonte (px)', type: 'range', min: 14, max: 72, step: 2 },
-        { key: 'positionY', label: 'Posição Vertical (%)', type: 'range', min: 10, max: 95, step: 1 },
-        { key: 'color', label: 'Cor do Texto', type: 'color' },
-        { key: 'highlightColor', label: 'Cor de Palavra Ativa', type: 'color' },
-        { key: 'uppercase', label: 'Caixa Alta (UPPERCASE)', type: 'boolean' },
+        { key: 'text', label: 'Conteúdo do Texto / Código / Lista', type: 'textarea' },
+        {
+          key: 'textKind',
+          label: 'Tipo do Bloco',
+          type: 'select',
+          options: [
+            { label: 'Legenda (Karaoke)', value: 'caption' },
+            { label: 'Headline', value: 'headline' },
+            { label: 'Descrição', value: 'description' },
+            { label: 'Texto Livre', value: 'text' },
+            { label: 'Tópico', value: 'topic' },
+            { label: 'Bloco de Código', value: 'code-block' },
+            { label: 'Bloco de Checklist', value: 'checklist-block' },
+          ],
+        },
+        {
+          key: 'themeId',
+          label: 'Tema Visual',
+          type: 'select',
+          options: [
+            { label: 'Hormozi Pop', value: 'hormozi-pop' },
+            { label: 'Vox Editorial', value: 'vox-editorial' },
+            { label: 'Prata Outline', value: 'neon-outline' },
+            { label: 'Glass Minimal', value: 'glass-minimal' },
+            { label: 'Kinetic Stamp', value: 'kinetic-stamp' },
+            { label: 'Mono Terminal', value: 'mono-terminal' },
+            { label: 'Cinema Letterbox', value: 'cinema-subtitle' },
+            { label: 'Comic Sticker', value: 'comic-burst' },
+            { label: 'Documentário Serif', value: 'editorial-serif' },
+            { label: 'Tarja Minimal', value: 'minimal-bar' },
+          ],
+        },
+        {
+          key: 'enterFx',
+          label: 'Animação de Entrada',
+          type: 'select',
+          options: [
+            { label: 'Pop Elástico', value: 'pop-spring' },
+            { label: 'Subida Suave', value: 'slide-up' },
+            { label: 'Deslize Esquerda', value: 'slide-left' },
+            { label: 'Foco Cinematográfico', value: 'blur-in' },
+            { label: 'Máquina de Escrever', value: 'typewriter' },
+            { label: 'Carimbo de Impacto', value: 'stamp-hit' },
+            { label: 'Cascata por Palavra', value: 'word-cascade' },
+          ],
+        },
+        {
+          key: 'emphasisFx',
+          label: 'Ênfase Contínua',
+          type: 'select',
+          options: [
+            { label: 'Pop na Palavra', value: 'word-pop' },
+            { label: 'Karaoke Fill', value: 'karaoke-fill' },
+            { label: 'Destaque de Linha', value: 'line-highlight' },
+            { label: 'Pulso', value: 'pulse' },
+            { label: 'Brilho Especular', value: 'glow-sweep' },
+            { label: 'Nenhuma', value: 'none' },
+          ],
+        },
+        {
+          key: 'syncMode',
+          label: 'Sincronia',
+          type: 'select',
+          options: [
+            { label: 'Fala (Palavra)', value: 'speech-word' },
+            { label: 'Fala (Frase)', value: 'speech-phrase' },
+            { label: 'Efeito Sonoro (SFX)', value: 'sfx-cue' },
+            { label: 'Tempo Fixo', value: 'fixed' },
+          ],
+        },
+        { key: 'badge', label: 'Badge / Rótulo Superior', type: 'text' },
+        { key: 'fontSize', label: 'Tamanho da Fonte (px)', type: 'range', min: 10, max: 42, step: 1 },
+        { key: 'positionY', label: 'Posição Vertical (%)', type: 'range', min: 10, max: 92, step: 1 },
+      ],
+    };
+  }
+
+  if (kind === 'world') {
+    return {
+      variables: {
+        worldId: String(seed?.variables?.worldId ?? seed?.worldId ?? 'world-studio-editorial'),
+        cameraMove: String(seed?.variables?.cameraMove ?? 'dolly-in'),
+        particleKind: String(seed?.variables?.particleKind ?? 'dust'),
+        fogDensity: Number(seed?.variables?.fogDensity ?? 0.055),
+      },
+      schema: [
+        { key: 'worldId', label: 'ID do Mundo / Cenário', type: 'text' },
+        {
+          key: 'cameraMove',
+          label: 'Movimento de Câmera',
+          type: 'select',
+          options: [
+            { label: 'Dolly-In', value: 'dolly-in' },
+            { label: 'Órbita 360°', value: 'orbit' },
+            { label: 'Tracking Lateral', value: 'tracking-shot' },
+            { label: 'Crane Up', value: 'crane-up' },
+            { label: 'Pan Paralaxe', value: 'pan-parallax' },
+            { label: 'Estático', value: 'static' },
+          ],
+        },
+        {
+          key: 'particleKind',
+          label: 'Partículas / Clima',
+          type: 'select',
+          options: [
+            { label: 'Poeira', value: 'dust' },
+            { label: 'Estrelas', value: 'stars' },
+            { label: 'Chuva', value: 'rain' },
+            { label: 'Neve', value: 'snow' },
+            { label: 'Faíscas', value: 'sparks' },
+            { label: 'Nenhuma', value: 'none' },
+          ],
+        },
+        { key: 'fogDensity', label: 'Neblina 3D (FogExp2)', type: 'range', min: 0, max: 0.14, step: 0.005 },
+      ],
+    };
+  }
+
+  if (kind === 'character') {
+    return {
+      variables: {
+        characterId: String(seed?.variables?.characterId ?? seed?.characterId ?? 'char-narrator-pro'),
+        action: String(seed?.variables?.action ?? 'talk-gesture'),
+        expression: String(seed?.variables?.expression ?? 'happy'),
+        isSpeaking: Boolean(seed?.variables?.isSpeaking ?? true),
+        posX: Number(seed?.variables?.posX ?? 50),
+        posY: Number(seed?.variables?.posY ?? 56),
+        scale: Number(seed?.variables?.scale ?? 1),
+      },
+      schema: [
+        { key: 'characterId', label: 'ID do Personagem', type: 'text' },
+        {
+          key: 'action',
+          label: 'Ação na Timeline',
+          type: 'select',
+          options: [
+            { label: 'Falando (Lip-Sync)', value: 'talk-gesture' },
+            { label: 'Andando (Walk)', value: 'walk-cycle' },
+            { label: 'Correndo (Run)', value: 'run-cycle' },
+            { label: 'Acenando', value: 'wave-hand' },
+            { label: 'Apontando (IK)', value: 'point-to-target' },
+            { label: 'Apresentando', value: 'present-board' },
+            { label: 'Digitando', value: 'sit-typing' },
+            { label: 'Pensando', value: 'think-chin' },
+            { label: 'Comemorando', value: 'jump-celebrate' },
+            { label: 'Respiração (Idle)', value: 'idle-breathe' },
+          ],
+        },
+        {
+          key: 'expression',
+          label: 'Expressão',
+          type: 'select',
+          options: [
+            { label: 'Feliz', value: 'happy' },
+            { label: 'Neutro', value: 'neutral' },
+            { label: 'Animado', value: 'excited' },
+            { label: 'Focado', value: 'focused' },
+            { label: 'Surpreso', value: 'surprised' },
+            { label: 'Sério', value: 'serious' },
+          ],
+        },
+        { key: 'isSpeaking', label: 'Lip-Sync Ativo', type: 'boolean' },
+        { key: 'posX', label: 'Posição X (%)', type: 'range', min: 15, max: 85, step: 1 },
+        { key: 'posY', label: 'Posição Y (%)', type: 'range', min: 25, max: 80, step: 1 },
+        { key: 'scale', label: 'Escala', type: 'range', min: 0.4, max: 1.6, step: 0.05 },
+      ],
+    };
+  }
+
+  if (kind === 'object') {
+    return {
+      variables: {
+        propId: String(seed?.variables?.propId ?? seed?.propId ?? 'obj-cinema-camera'),
+        motionPreset: String(seed?.variables?.motionPreset ?? 'float'),
+        posX: Number(seed?.variables?.posX ?? 72),
+        posY: Number(seed?.variables?.posY ?? 34),
+        scale: Number(seed?.variables?.scale ?? 0.72),
+      },
+      schema: [
+        { key: 'propId', label: 'ID do Objeto 2D/3D', type: 'text' },
+        {
+          key: 'motionPreset',
+          label: 'Movimento',
+          type: 'select',
+          options: [
+            { label: 'Flutuação', value: 'float' },
+            { label: 'Rotação 3D', value: 'spin-3d' },
+            { label: 'Pulso Orbital', value: 'orbit-pulse' },
+            { label: 'Salto Elástico', value: 'bounce-pop' },
+            { label: 'Pêndulo', value: 'pendulum' },
+            { label: 'Estático', value: 'none' },
+          ],
+        },
+        { key: 'posX', label: 'Posição X (%)', type: 'range', min: 12, max: 88, step: 1 },
+        { key: 'posY', label: 'Posição Y (%)', type: 'range', min: 14, max: 82, step: 1 },
+        { key: 'scale', label: 'Escala', type: 'range', min: 0.3, max: 1.5, step: 0.05 },
       ],
     };
   }

@@ -15,6 +15,7 @@ import {
   Plus,
   Rocket,
   Sliders,
+  Sparkles,
   Terminal,
   Wand2,
 } from 'lucide-react';
@@ -25,7 +26,34 @@ import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import { loadUiPreferences } from '@/lib/job-queue-db';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
+import {
+  BUILTIN_ANIMATED_TEXT_PRESETS,
+  type AnimatedTextKind,
+  type AnimatedTextLayer,
+  type CaptionThemeId,
+  type TextEmphasisFx,
+  type TextEnterFx,
+  type TextExitFx,
+  type TextSyncMode,
+} from '@/lib/animated-text';
+import {
+  BUILTIN_PROCEDURAL_CHARACTERS,
+  BUILTIN_PROCEDURAL_OBJECTS,
+  BUILTIN_PROCEDURAL_WORLDS,
+  getProceduralCharacterById,
+  getProceduralObjectById,
+  getProceduralWorldById,
+  type CameraMoveKind,
+  type CharacterActionKind,
+  type CharacterExpression,
+  type ObjectMotionPreset,
+  type ParticleKind,
+} from '@/lib/procedural-world';
 import EffectStageFrame, { type EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
+import ProceduralWorldRuntime from '@/components/studio/runtimes/ProceduralWorldRuntime';
+import ProceduralObjectRuntime from '@/components/studio/runtimes/ProceduralObjectRuntime';
+import ProceduralCharacterRuntime from '@/components/studio/runtimes/ProceduralCharacterRuntime';
+import AnimatedTextRuntime from '@/components/studio/runtimes/AnimatedTextRuntime';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import { buildNleProjectFromModel } from '@/lib/nle-converter';
 import { nleProjectToStudioTimeline } from '@/lib/studio-timeline-adapter';
@@ -99,7 +127,8 @@ function VideoEditorInner() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [zoomPxPerSec, setZoomPxPerSec] = useState(64);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
-  const [leftTab, setLeftTab] = useState<'scenes' | 'media' | 'effects'>('scenes');
+  const [leftTab, setLeftTab] = useState<'scenes' | 'media' | 'effects' | 'narrative'>('scenes');
+  const [narrativeSubTab, setNarrativeSubTab] = useState<'text' | 'world' | 'character' | 'object'>('text');
   const [rightTab, setRightTab] = useState<'logs' | 'ai' | 'render'>('logs');
   const [runningAi, setRunningAi] = useState(false);
   const [logs, setLogs] = useState<EditorLogEntry[]>([]);
@@ -231,23 +260,57 @@ function VideoEditorInner() {
           visibleTracks.has(c.trackId) &&
           currentTime >= c.startSec &&
           currentTime < c.startSec + c.durationSec
-      ) ||
-      project.clips.find((c) => c.kind === 'effect') ||
-      null
+      ) || null
     );
   }, [project, currentTime]);
 
-  const activeTextClip = useMemo(() => {
+  const activeWorldClip = useMemo(() => {
     if (!project) return null;
     const visibleTracks = new Set(project.tracks.filter((t) => t.visible).map((t) => t.id));
     return (
       project.clips.find(
         (c) =>
-          c.kind === 'text' &&
+          c.kind === 'world' &&
           visibleTracks.has(c.trackId) &&
           currentTime >= c.startSec &&
           currentTime < c.startSec + c.durationSec
       ) || null
+    );
+  }, [project, currentTime]);
+
+  const activeObjectClips = useMemo(() => {
+    if (!project) return [];
+    const visibleTracks = new Set(project.tracks.filter((t) => t.visible).map((t) => t.id));
+    return project.clips.filter(
+      (c) =>
+        c.kind === 'object' &&
+        visibleTracks.has(c.trackId) &&
+        currentTime >= c.startSec &&
+        currentTime < c.startSec + c.durationSec
+    );
+  }, [project, currentTime]);
+
+  const activeCharacterClips = useMemo(() => {
+    if (!project) return [];
+    const visibleTracks = new Set(project.tracks.filter((t) => t.visible).map((t) => t.id));
+    return project.clips.filter(
+      (c) =>
+        c.kind === 'character' &&
+        visibleTracks.has(c.trackId) &&
+        currentTime >= c.startSec &&
+        currentTime < c.startSec + c.durationSec
+    );
+  }, [project, currentTime]);
+
+  const activeTextClips = useMemo(() => {
+    if (!project) return [];
+    const visibleTracks = new Set(project.tracks.filter((t) => t.visible).map((t) => t.id));
+    return project.clips.filter(
+      (c) =>
+        c.kind === 'text' &&
+        visibleTracks.has(c.trackId) &&
+        currentTime >= c.startSec &&
+        currentTime < c.startSec + c.durationSec
     );
   }, [project, currentTime]);
 
@@ -371,6 +434,53 @@ function VideoEditorInner() {
     });
     setSelectedClipId(newClip.id);
     pushLog('Efeitos', `Efeito "${fx.name}" inserido em ${currentTime.toFixed(2)}s.`);
+  };
+
+  const handleInsertNarrativeClip = (
+    targetKind: 'text' | 'world' | 'character' | 'object',
+    label: string,
+    varsPatch: Record<string, string | number | boolean>,
+    refs: { worldId?: string; characterId?: string; propId?: string } = {},
+    duration = 4.5
+  ) => {
+    if (!project) return;
+    let targetTrack = project.tracks.find((t) => t.kind === targetKind && !t.locked);
+    let nextTracks = project.tracks;
+    if (!targetTrack) {
+      const meta = LAYER_KIND_META[targetKind];
+      targetTrack = {
+        id: `trk_${targetKind}_${Date.now()}`,
+        code: `${meta.prefix}${project.tracks.filter((t) => t.kind === targetKind).length + 1}`,
+        name: meta.defaultTrackName,
+        kind: targetKind,
+        order: project.tracks.length,
+        visible: true,
+        locked: false,
+        muted: false,
+      };
+      nextTracks = [...project.tracks, targetTrack];
+    }
+    const defs = getDefaultVariablesForKind(targetKind, { label, ...refs });
+    const newClip: StudioTimelineClip = {
+      id: `clip_${targetKind}_${Date.now()}`,
+      trackId: targetTrack.id,
+      kind: targetKind,
+      label,
+      startSec: Number(currentTime.toFixed(2)),
+      durationSec: duration,
+      ...refs,
+      variables: { ...defs.variables, ...varsPatch },
+      variableSchema: defs.schema,
+    };
+    const nextClips = [...project.clips, newClip];
+    setProject({
+      ...project,
+      tracks: nextTracks,
+      clips: nextClips,
+      totalDurationSec: recalculateDuration(nextClips, project.totalDurationSec),
+    });
+    setSelectedClipId(newClip.id);
+    pushLog('Narrativa', `"${label}" inserido em ${currentTime.toFixed(2)}s.`, 'success');
   };
 
   const handleInsertMedia = (item: AccountMediaItem, targetKind: StudioLayerKind) => {
@@ -634,7 +744,7 @@ function VideoEditorInner() {
       }
       leftPanel={
         <div className="flex flex-col h-full min-h-0">
-          <div className="grid grid-cols-3 border-b border-zinc-800 bg-[#050505] text-[11px] font-bold shrink-0">
+          <div className="grid grid-cols-4 border-b border-zinc-800 bg-[#050505] text-[10px] font-bold shrink-0">
             <button
               type="button"
               onClick={() => setLeftTab('scenes')}
@@ -644,7 +754,7 @@ function VideoEditorInner() {
                   : 'border-transparent text-zinc-500 hover:text-zinc-200'
               }`}
             >
-              <Clapperboard className="w-3.5 h-3.5" />
+              <Clapperboard className="w-3 h-3" />
               <span>Cenas</span>
             </button>
             <button
@@ -656,7 +766,7 @@ function VideoEditorInner() {
                   : 'border-transparent text-zinc-500 hover:text-zinc-200'
               }`}
             >
-              <FolderOpen className="w-3.5 h-3.5" />
+              <FolderOpen className="w-3 h-3" />
               <span>Mídias</span>
             </button>
             <button
@@ -668,8 +778,20 @@ function VideoEditorInner() {
                   : 'border-transparent text-zinc-500 hover:text-zinc-200'
               }`}
             >
-              <Layers className="w-3.5 h-3.5" />
+              <Layers className="w-3 h-3" />
               <span>Efeitos</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLeftTab('narrative')}
+              className={`py-2.5 flex items-center justify-center gap-1 border-b-2 ${
+                leftTab === 'narrative'
+                  ? 'border-gold-400 text-gold-400 bg-zinc-900/60'
+                  : 'border-transparent text-zinc-500 hover:text-zinc-200'
+              }`}
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Narrativa</span>
             </button>
           </div>
 
@@ -716,44 +838,370 @@ function VideoEditorInner() {
                 ))}
               </div>
             )}
+
+            {leftTab === 'narrative' && (
+              <div className="h-full flex flex-col min-h-0">
+                <div className="grid grid-cols-4 gap-1 p-2 border-b border-zinc-800 bg-[#070709] text-[10px] font-bold">
+                  {(
+                    [
+                      ['text', 'Textos'],
+                      ['world', 'Mundos'],
+                      ['character', 'Elenco'],
+                      ['object', 'Objetos'],
+                    ] as const
+                  ).map(([k, lbl]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setNarrativeSubTab(k)}
+                      className={`py-1.5 rounded-lg transition ${
+                        narrativeSubTab === k
+                          ? 'bg-zinc-200 text-zinc-950'
+                          : 'bg-zinc-900 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
+                  {narrativeSubTab === 'text' &&
+                    BUILTIN_ANIMATED_TEXT_PRESETS.map((p) => (
+                      <div
+                        key={p.id}
+                        className="p-2.5 rounded-xl bg-[#050505] border border-zinc-800 hover:border-zinc-600 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-zinc-100 truncate">{p.name}</p>
+                          <p className="text-[9px] font-mono text-zinc-500">
+                            {p.layer.kind} · {p.layer.themeId}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleInsertNarrativeClip(
+                              'text',
+                              p.name,
+                              {
+                                text:
+                                  p.layer.kind === 'checklist-block' && p.layer.items?.length
+                                    ? p.layer.items.map((i) => i.label).join('\n')
+                                    : p.layer.text,
+                                textKind: p.layer.kind,
+                                themeId: p.layer.themeId,
+                                enterFx: p.layer.animation.enterFx,
+                                emphasisFx: p.layer.animation.emphasisFx,
+                                exitFx: p.layer.animation.exitFx,
+                                syncMode: p.layer.sync.mode,
+                                badge: p.layer.badge || '',
+                                fontSize: p.layer.fontSizePx || 16,
+                                positionY: p.layer.position.yPct ?? 50,
+                              },
+                              {},
+                              p.defaultDurationSec
+                            )
+                          }
+                          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-200 hover:text-zinc-950 border border-zinc-700 text-zinc-200 shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                  {narrativeSubTab === 'world' &&
+                    BUILTIN_PROCEDURAL_WORLDS.map((w) => (
+                      <div
+                        key={w.id}
+                        className="p-2.5 rounded-xl bg-[#050505] border border-zinc-800 hover:border-zinc-600 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-zinc-100 truncate">{w.name || w.preset}</p>
+                          <p className="text-[9px] font-mono text-zinc-500">
+                            {w.renderMode || w.mode} · {w.cameraMove || 'dolly-in'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleInsertNarrativeClip(
+                              'world',
+                              w.name || w.preset,
+                              {
+                                worldId: w.id,
+                                cameraMove: w.cameraMove || 'dolly-in',
+                                particleKind: w.particleKind || 'dust',
+                                fogDensity: w.fogDensity ?? 0.055,
+                              },
+                              { worldId: w.id },
+                              5.0
+                            )
+                          }
+                          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-200 hover:text-zinc-950 border border-zinc-700 text-zinc-200 shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                  {narrativeSubTab === 'character' &&
+                    BUILTIN_PROCEDURAL_CHARACTERS.map((ch) => (
+                      <div
+                        key={ch.id}
+                        className="p-2.5 rounded-xl bg-[#050505] border border-zinc-800 hover:border-zinc-600 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-zinc-100 truncate">{ch.name}</p>
+                          <p className="text-[9px] font-mono text-zinc-500">
+                            {ch.renderMode || '2d-vector-rig'} · {ch.defaultAction || 'idle'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleInsertNarrativeClip(
+                              'character',
+                              ch.name,
+                              {
+                                characterId: ch.id,
+                                action: ch.defaultAction || 'talk-gesture',
+                                expression: ch.expression || 'happy',
+                                isSpeaking: true,
+                                posX: 50,
+                                posY: 56,
+                                scale: 1,
+                              },
+                              { characterId: ch.id },
+                              5.0
+                            )
+                          }
+                          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-200 hover:text-zinc-950 border border-zinc-700 text-zinc-200 shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+
+                  {narrativeSubTab === 'object' &&
+                    BUILTIN_PROCEDURAL_OBJECTS.map((obj) => (
+                      <div
+                        key={obj.id}
+                        className="p-2.5 rounded-xl bg-[#050505] border border-zinc-800 hover:border-zinc-600 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold text-zinc-100 truncate">{obj.name || obj.label}</p>
+                          <p className="text-[9px] font-mono text-zinc-500">
+                            {obj.renderMode || '2d-vector'} · {obj.motionBehavior || 'animated'}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleInsertNarrativeClip(
+                              'object',
+                              obj.name || obj.label,
+                              {
+                                propId: obj.id,
+                                motionPreset: obj.motionPreset || 'float',
+                                posX: 72,
+                                posY: 34,
+                                scale: 0.72,
+                              },
+                              { propId: obj.id },
+                              4.5
+                            )
+                          }
+                          className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-200 hover:text-zinc-950 border border-zinc-700 text-zinc-200 shrink-0"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       }
       centerStage={
         <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-4 relative overflow-hidden">
-          <div className="aspect-[9/16] h-full max-h-[540px] rounded-2xl overflow-hidden bg-black border border-zinc-800 shadow-2xl relative">
-            {activeEffectDef ? (
-              <EffectStageFrame
-                ref={stageRef}
-                effectId={activeEffectDef.id}
-                name={activeEffectDef.name}
-                durationSec={activeEffectClip?.durationSec || 4}
-                htmlTemplate={injectClipCopy(activeEffectDef.htmlTemplate, activeEffectClip)}
-                cssTemplate={activeEffectDef.cssTemplate}
-                gsapTimeline={activeEffectDef.gsapTimeline}
-                activeStyle={activeStyle}
-                brandPalette={
-                  brandLock && activeBrand
-                    ? {
-                        primary: activeBrand.primaryColor,
-                        accent: activeBrand.accentColor,
-                        secondary: activeBrand.secondaryColor,
-                      }
-                    : null
-                }
-                mode="controlled"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
-                Selecione ou adicione uma cena/efeito na timeline
+          <div
+            className={`${
+              format === '16:9' ? 'aspect-video w-full max-w-[680px]' : format === '1:1' ? 'aspect-square h-full max-h-[500px]' : 'aspect-[9/16] h-full max-h-[540px]'
+            } rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl relative`}
+          >
+            {/* L0: Mundo 2D / 3D / Ultra-Realista */}
+            {activeWorldClip && (() => {
+              const wId = String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-studio-editorial');
+              const baseW = getProceduralWorldById(wId);
+              if (!baseW) return null;
+              const mergedW = {
+                ...baseW,
+                cameraMove: (String(activeWorldClip.variables?.cameraMove || baseW.cameraMove || 'dolly-in') as CameraMoveKind),
+                particleKind: (String(activeWorldClip.variables?.particleKind || baseW.particleKind || 'dust') as ParticleKind),
+                fogDensity: Number(activeWorldClip.variables?.fogDensity ?? baseW.fogDensity ?? 0.055),
+              };
+              return (
+                <div className="absolute inset-0 z-0">
+                  <ProceduralWorldRuntime
+                    blueprint={mergedW}
+                    mode="controlled"
+                    currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
+                    durationSec={activeWorldClip.durationSec}
+                    aspectRatio={format}
+                  />
+                </div>
+              );
+            })()}
+
+            {/* L1: Efeito Visual Atômico */}
+            {activeEffectDef && (
+              <div className="absolute inset-0 z-10">
+                <EffectStageFrame
+                  ref={stageRef}
+                  effectId={activeEffectDef.id}
+                  name={activeEffectDef.name}
+                  durationSec={activeEffectClip?.durationSec || 4}
+                  htmlTemplate={injectClipCopy(activeEffectDef.htmlTemplate, activeEffectClip)}
+                  cssTemplate={activeEffectDef.cssTemplate}
+                  gsapTimeline={activeEffectDef.gsapTimeline}
+                  activeStyle={activeStyle}
+                  brandPalette={
+                    brandLock && activeBrand
+                      ? {
+                          primary: activeBrand.primaryColor,
+                          accent: activeBrand.accentColor,
+                          secondary: activeBrand.secondaryColor,
+                        }
+                      : null
+                  }
+                  mode="controlled"
+                />
               </div>
             )}
 
-            {activeTextClip && (
-              <div className="absolute inset-x-4 bottom-8 text-center pointer-events-none">
-                <span className="inline-block px-3 py-1.5 rounded-xl bg-black/80 border border-gold-500/40 text-xs font-extrabold text-gold-300 shadow-lg">
-                  {String(activeTextClip.variables?.text || activeTextClip.label)}
-                </span>
+            {/* L2: Objetos 2D / 3D / GLTF / Cutout */}
+            {activeObjectClips.map((clip) => {
+              const pId = String(clip.variables?.propId || clip.propId || 'obj-cinema-camera');
+              const baseO = getProceduralObjectById(pId);
+              if (!baseO) return null;
+              const mergedO = {
+                ...baseO,
+                motionPreset: String(clip.variables?.motionPreset || baseO.motionPreset || 'float') as ObjectMotionPreset,
+              };
+              const x = Number(clip.variables?.posX ?? 72);
+              const y = Number(clip.variables?.posY ?? 34);
+              const s = Number(clip.variables?.scale ?? 0.72);
+              return (
+                <div
+                  key={clip.id}
+                  className="absolute pointer-events-none z-20"
+                  style={{
+                    left: `${x}%`,
+                    top: `${y}%`,
+                    width: `${Math.round(52 * s)}%`,
+                    height: `${Math.round(34 * s)}%`,
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                >
+                  <ProceduralObjectRuntime
+                    blueprint={mergedO}
+                    mode="controlled"
+                    currentTimeSec={Math.max(0, currentTime - clip.startSec)}
+                  />
+                </div>
+              );
+            })}
+
+            {/* L3: Personagens Rigados 2D / 3D / GLTF / Ultra-Realista */}
+            {activeCharacterClips.map((clip) => {
+              const cId = String(clip.variables?.characterId || clip.characterId || 'char-narrator-pro');
+              const baseC = getProceduralCharacterById(cId);
+              if (!baseC) return null;
+              const mergedC = {
+                ...baseC,
+                expression: String(clip.variables?.expression || baseC.expression || 'happy') as CharacterExpression,
+              };
+              const x = Number(clip.variables?.posX ?? 50);
+              const y = Number(clip.variables?.posY ?? 56);
+              const s = Number(clip.variables?.scale ?? 1);
+              return (
+                <div
+                  key={clip.id}
+                  className="absolute pointer-events-none z-20"
+                  style={{
+                    left: `${x}%`,
+                    top: `${y}%`,
+                    width: `${Math.round(58 * s)}%`,
+                    height: `${Math.round(56 * s)}%`,
+                    transform: 'translate(-50%, -50%)',
+                  }}
+                >
+                  <ProceduralCharacterRuntime
+                    blueprint={mergedC}
+                    action={String(clip.variables?.action || baseC.defaultAction || 'talk-gesture') as CharacterActionKind}
+                    isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
+                    mode="controlled"
+                    currentTimeSec={Math.max(0, currentTime - clip.startSec)}
+                  />
+                </div>
+              );
+            })}
+
+            {/* L4: Camadas de Texto Animado + Legendas Karaoke Sincronizadas */}
+            {activeTextClips.map((clip) => {
+              const rawText = String(clip.variables?.text || clip.label || '');
+              const tKind = String(clip.variables?.textKind || 'caption') as AnimatedTextKind;
+              const posY = Number(clip.variables?.positionY ?? (tKind === 'caption' ? 83 : 46));
+              const atl: AnimatedTextLayer = {
+                id: clip.id,
+                kind: tKind,
+                badge: String(clip.variables?.badge || '') || undefined,
+                text: rawText,
+                items:
+                  tKind === 'checklist-block'
+                    ? rawText
+                        .split('\n')
+                        .filter(Boolean)
+                        .map((label) => ({ label, checked: true }))
+                    : undefined,
+                position: {
+                  anchor: posY < 28 ? 'top' : posY > 68 ? 'bottom' : 'center',
+                  yPct: posY,
+                  maxWidthPx: 312,
+                  align: tKind === 'code-block' || tKind === 'checklist-block' ? 'left' : 'center',
+                },
+                timing: { startSec: 0, endSec: Math.max(0.5, clip.durationSec) },
+                animation: {
+                  enterFx: String(clip.variables?.enterFx || 'pop-spring') as TextEnterFx,
+                  emphasisFx: String(clip.variables?.emphasisFx || 'word-pop') as TextEmphasisFx,
+                  exitFx: String(clip.variables?.exitFx || 'fade-out') as TextExitFx,
+                },
+                sync: {
+                  mode: String(clip.variables?.syncMode || 'speech-word') as TextSyncMode,
+                },
+                themeId: String(clip.variables?.themeId || 'hormozi-pop') as CaptionThemeId,
+                fontSizePx: Number(clip.variables?.fontSize ?? (tKind === 'code-block' ? 11.5 : 15)),
+              };
+              return (
+                <AnimatedTextRuntime
+                  key={clip.id}
+                  layer={atl}
+                  mode="controlled"
+                  currentTimeSec={Math.max(0, currentTime - clip.startSec)}
+                  brandPalette={
+                    brandLock && activeBrand
+                      ? { primary: activeBrand.primaryColor, accent: activeBrand.accentColor }
+                      : null
+                  }
+                />
+              );
+            })}
+
+            {!activeEffectDef && !activeWorldClip && activeCharacterClips.length === 0 && activeObjectClips.length === 0 && activeTextClips.length === 0 && (
+              <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500 text-center px-6">
+                Selecione ou adicione uma cena, mundo, personagem, objeto ou texto animado na timeline
               </div>
             )}
           </div>

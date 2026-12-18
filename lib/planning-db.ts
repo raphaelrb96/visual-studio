@@ -10,6 +10,18 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { JobManifestAsset, JobPriority } from '@/types/job-queue';
+import type { AnimatedTextLayer, CaptionThemeId } from '@/lib/animated-text';
+import type {
+  CameraMoveKind,
+  CharacterBlueprint,
+  EnvironmentBlueprint,
+  ProceduralObjectBlueprint,
+} from '@/lib/procedural-world';
+import type {
+  SceneCharacterBinding,
+  ScenePropBinding,
+  VideoNarrativeFormat,
+} from '@/lib/video-models';
 
 export type PlannedJobStatus = 'draft' | 'ready' | 'dispatched' | 'done';
 
@@ -49,15 +61,43 @@ export interface MicroScene1s {
   on_screen_label?: string;
 }
 
+export type EffectStrategy = 'catalog' | 'extend_catalog' | 'custom_new';
+
+export interface CustomEffectOption {
+  id: string;
+  title: string;
+  recommended?: boolean;
+  approach: 'extend_catalog' | 'custom_new';
+  visualConcept: string;
+  motionAndCamera: string;
+  sfxPlan: string;
+  narrativeReason: string;
+}
+
+export interface CustomEffectSpec {
+  title: string;
+  summary: string;
+  layoutText: string;
+  motionText: string;
+  sfxText: string;
+}
+
 export interface PlanBeat {
   id?: string;
   act?: string;
+  startSec?: number;
+  endSec?: number;
   headline?: string;
   sfx?: string;
   spoken?: string;
   caption?: string;
   visual_archetype?: string;
   effect_id?: string;
+  effectId?: string;
+  effectStrategy?: EffectStrategy;
+  customEffectSpec?: CustomEffectSpec;
+  customEffectOptions?: CustomEffectOption[];
+  selectedCustomOptionId?: string;
   asset_ref?: string;
   media_path?: string;
   sticker_path?: string;
@@ -73,6 +113,12 @@ export interface PlanBeat {
   duration_hint_sec?: number;
   micro_scenes_1s?: MicroScene1s[];
   visual_cuts_2s?: Array<{ t: string; shot: string }>;
+  /** Campos narrativos v6.1 */
+  worldId?: string;
+  cameraMove?: CameraMoveKind;
+  characterBindings?: SceneCharacterBinding[];
+  propBindings?: ScenePropBinding[];
+  animatedTextLayers?: AnimatedTextLayer[];
 }
 
 export interface PlanProductionConfig {
@@ -89,6 +135,8 @@ export interface PlanProductionConfig {
   palette_lock?: string[];
   safe_zone_profile?: string;
   subtitle_style?: string;
+  captionThemeId?: CaptionThemeId;
+  narrativeFormat?: VideoNarrativeFormat;
   transitions?: string[];
   narration?: { voice?: string; rate?: string; tone?: string; target_lufs?: number };
   audio?: {
@@ -112,6 +160,11 @@ export interface PlannedJobRecord {
   brandId: string;
   styleId: string;
   modelId?: string;
+  captionThemeId?: CaptionThemeId;
+  narrativeFormat?: VideoNarrativeFormat;
+  cast?: CharacterBlueprint[];
+  worlds?: EnvironmentBlueprint[];
+  props?: ProceduralObjectBlueprint[];
   selectedEffectIds?: string[];
   title: string;
   idea: string;
