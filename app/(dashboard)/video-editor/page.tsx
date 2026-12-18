@@ -108,6 +108,7 @@ function VideoEditorInner() {
   const {
     brands,
     activeBrand: globalActiveBrand,
+    brandLogoUrl: globalBrandLogoUrl,
     selectBrand: selectGlobalBrand,
     brandThemeEnabled,
   } = useActiveBrand();
@@ -1064,6 +1065,8 @@ function VideoEditorInner() {
                   <ProceduralWorldRuntime
                     blueprint={mergedW}
                     activeStyle={activeStyle}
+                    brandPalette={editorBrandPalette}
+                    brandLogoUrl={brandLock ? globalBrandLogoUrl : null}
                     mode="controlled"
                     currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
                     durationSec={activeWorldClip.durationSec}
@@ -1125,6 +1128,7 @@ function VideoEditorInner() {
                     blueprint={mergedO}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
+                    brandLogoUrl={brandLock ? globalBrandLogoUrl : null}
                     mode="controlled"
                     currentTimeSec={localT}
                   />
@@ -1167,6 +1171,8 @@ function VideoEditorInner() {
                     action={String(clip.variables?.action || baseC.defaultAction || 'talk-gesture') as CharacterActionKind}
                     isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
                     activeStyle={activeStyle}
+                    brandPalette={editorBrandPalette}
+                    brandLogoUrl={brandLock ? globalBrandLogoUrl : null}
                     mode="controlled"
                     currentTimeSec={localT}
                   />

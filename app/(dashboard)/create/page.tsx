@@ -513,7 +513,7 @@ export default function VideoPlanningPage() {
     };
   }, [activePlanId, user?.uid, urlBrand]);
 
-  const { activeBrand: globalActiveBrand } = useActiveBrand();
+  const { activeBrand: globalActiveBrand, effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
 
   // Aplica Brand Kit se vier na URL ou sincroniza automaticamente com a Marca Ativa Global
   useEffect(() => {
@@ -1786,6 +1786,8 @@ export default function VideoPlanningPage() {
                             action={heroAction}
                             environment={heroEnvironment}
                             activeStyle={activeStyle}
+                            brandPalette={effectiveBrandPalette}
+                            brandLogoUrl={brandLogoUrl}
                             onChangeCharacter={setHeroCharacter}
                             onChangeAction={setHeroAction}
                             onChangeEnvironment={setHeroEnvironment}

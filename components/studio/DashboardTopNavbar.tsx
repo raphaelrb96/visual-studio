@@ -33,9 +33,9 @@ const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = 
   { match: '/media', title: 'Biblioteca de Mídia', subtitle: 'Imagens, vídeos, áudios e ativos da marca' },
   { match: '/effects', title: 'Efeitos Visuais', subtitle: 'Componentes atômicos 9:16 com GSAP e SFX' },
   { match: '/animated-texts', title: 'Textos Animados', subtitle: 'Legendas, headlines, tópicos, código e checklists sincronizados' },
-  { match: '/worlds', title: 'Mundos & Cenários', subtitle: 'Ambientes 2D paralaxe, 3D Three.js, HDRI, foto 2.5D e vídeo real' },
-  { match: '/objects', title: 'Objetos 2D/3D', subtitle: 'Primitivas vetoriais, malhas 3D PBR, GLTF Poly Haven e cutouts' },
-  { match: '/characters', title: 'Personagens & Rigging', subtitle: 'Bonecos 2D/3D articulados, avatares GLB/VRM e ultra-realistas' },
+  { match: '/worlds', title: 'Ambientes 2D', subtitle: 'Cenários 2D paralaxe Dual-Color, foto 2.5D e vídeo real' },
+  { match: '/objects', title: 'Objetos 2D', subtitle: 'Ilustrações editoriais 2D, 200k vetores Iconify CC0 e cutouts' },
+  { match: '/characters', title: 'Personagens 2D', subtitle: 'Elenco 2D contínuo Dual-Color com 6 visemas PT-BR e avatares reais' },
   { match: '/styles', title: 'Temas e Estilos', subtitle: 'Design systems visuais e diretrizes de IA' },
   { match: '/templates', title: 'Modelos de Vídeo', subtitle: 'Sequências compostas de estilo, efeitos visuais e textos animados' },
   { match: '/brands', title: 'Marcas & Brand Kits', subtitle: 'Logomarca oficial, paleta, voz e identidade da marca' },
@@ -46,13 +46,15 @@ const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = 
 
 function BrandLogoAvatar({
   brand,
+  resolvedLogoUrl,
   size = 'md',
 }: {
   brand?: UserBrandKit | null;
+  resolvedLogoUrl?: string | null;
   size?: 'sm' | 'md';
 }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const logoUrl = resolveBrandLogoUrl(brand);
+  const logoUrl = resolvedLogoUrl || resolveBrandLogoUrl(brand);
   const pal = resolveBrandPalette(brand);
   const boxCls = size === 'sm' ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl';
 
@@ -63,13 +65,13 @@ function BrandLogoAvatar({
   if (logoUrl && !imgFailed) {
     return (
       <div
-        className={`${boxCls} bg-zinc-950 border border-zinc-700/90 flex items-center justify-center overflow-hidden p-1 shrink-0 shadow-inner`}
+        className={`${boxCls} bg-zinc-950 overflow-hidden p-0 m-0 shrink-0 shadow-sm ring-1 ring-white/15`}
       >
         <img
           src={logoUrl}
           alt={brand?.name || 'Logo'}
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-contain"
+          className="w-full h-full object-cover block"
         />
       </div>
     );
@@ -112,6 +114,8 @@ export function DashboardTopNavbar({
   const {
     brands,
     activeBrand: selectedBrand,
+    brandLogoUrl,
+    brandLogosMap,
     brandPalette,
     brandThemeEnabled,
     setBrandThemeEnabled,
@@ -195,7 +199,7 @@ export function DashboardTopNavbar({
             aria-expanded={isOpen}
             aria-haspopup="listbox"
           >
-            <BrandLogoAvatar brand={selectedBrand} size="md" />
+            <BrandLogoAvatar brand={selectedBrand} resolvedLogoUrl={brandLogoUrl} size="md" />
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5 mb-0.5">
@@ -250,7 +254,7 @@ export function DashboardTopNavbar({
                       Paleta Global nas Prévias
                     </span>
                     <p className="text-[9.5px] text-zinc-500 leading-tight mt-0.5">
-                      Aplica em Textos Animados, Efeitos Visuais, Temas & Estilos e Modelos de Vídeo.
+                      Aplica em Efeitos, Textos, Estilos, Modelos e nos atributos adaptáveis de Ambientes, Objetos e Personagens 2D.
                     </p>
                   </div>
                   <button
@@ -295,7 +299,11 @@ export function DashboardTopNavbar({
                             : 'border border-transparent text-zinc-300 hover:bg-zinc-900/70 hover:text-white'
                         }`}
                       >
-                        <BrandLogoAvatar brand={brand} size="sm" />
+                        <BrandLogoAvatar
+                          brand={brand}
+                          resolvedLogoUrl={brandLogosMap[brand.id]}
+                          size="sm"
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <p className="text-xs font-semibold truncate">{brand.name}</p>

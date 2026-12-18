@@ -71,7 +71,7 @@ const ACT_BADGE: Record<string, string> = {
 };
 
 export default function VideoModelsPage() {
-  const { effectiveBrandPalette } = useActiveBrand();
+  const { effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
   const [models, setModels] = useState<VideoModelRecord[]>([]);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
@@ -421,6 +421,7 @@ export default function VideoModelsPage() {
                       injectedEffectHtml={injectModelSceneCopy(firstFx?.htmlTemplate, firstScene)}
                       activeStyle={defStyle}
                       brandPalette={effectiveBrandPalette}
+                      brandLogoUrl={brandLogoUrl}
                       mediaOverrides={buildMediaOverrides(firstScene)}
                       captionThemeId={m.defaultCaptionThemeId}
                       mode="loop"
@@ -458,7 +459,7 @@ export default function VideoModelsPage() {
                       {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => sc.worldId) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
                           <Globe className="w-3 h-3" />
-                          Mundos 2D/3D
+                          Ambientes 2D
                         </span>
                       )}
                       {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => (sc.characterBindings?.length || 0) > 0) && (
@@ -607,6 +608,7 @@ export default function VideoModelsPage() {
                     injectedEffectHtml={injectModelSceneCopy(activeEffect?.htmlTemplate, activeScene)}
                     activeStyle={activeStyle}
                     brandPalette={effectiveBrandPalette}
+                    brandLogoUrl={brandLogoUrl}
                     mediaOverrides={buildMediaOverrides(activeScene)}
                     captionThemeId={selectedCaptionThemeId}
                     mode="controlled"

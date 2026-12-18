@@ -64,12 +64,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const redirectByRole = async (firebaseUser: Parameters<typeof syncSessionCookie>[0]) => {
+    try {
+      const tokenResult = await firebaseUser.getIdTokenResult(true);
+      if (tokenResult.claims?.role === 'superadmin') {
+        router.replace('/admin');
+        return;
+      }
+      const res = await fetch('/api/admin/session', { cache: 'no-store' });
+      if (res.ok) {
+        router.replace('/admin');
+        return;
+      }
+    } catch {
+      // Fallback to user dashboard
+    }
+    router.replace('/dashboard');
+  };
+
   const signIn = async (email: string, password: string) => {
     setLoading(true);
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       await syncSessionCookie(userCredential.user);
-      router.push('/dashboard');
+      await redirectByRole(userCredential.user);
     } finally {
       setLoading(false);
     }
@@ -94,7 +112,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       await syncSessionCookie(newUser);
-      router.push('/dashboard');
+      await redirectByRole(newUser);
     } finally {
       setLoading(false);
     }
@@ -119,7 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       await syncSessionCookie(gUser);
-      router.push('/dashboard');
+      await redirectByRole(gUser);
     } finally {
       setLoading(false);
     }

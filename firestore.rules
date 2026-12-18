@@ -1,0 +1,65 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasAdminRole(roles) {
+      return isSignedIn() && (
+        request.auth.token.role in roles ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in roles
+      );
+    }
+
+    function isAnyAdmin() {
+      return hasAdminRole(['superadmin', 'ops', 'curator', 'support', 'financial_analyst']);
+    }
+
+    // Data Ledger (Append-Only): nunca permite update ou delete no cliente; escrita exclusiva via Admin SDK
+    match /data_ledger/{entryId} {
+      allow read: if isAnyAdmin() || (
+        isSignedIn() && (
+          resource.data.scope == 'public' ||
+          (resource.data.scope == 'user' && resource.data.ownerId == request.auth.uid)
+        )
+      );
+      allow create, update, delete: if false;
+    }
+
+    // Controle de Caixa & Controladoria: escrita exclusiva via Admin SDK
+    match /cashEntries/{entryId} {
+      allow read: if hasAdminRole(['superadmin', 'financial_analyst']);
+      allow write: if false;
+    }
+
+    // Telemetria & Catálogo de IA: escrita exclusiva via Admin SDK
+    match /aiUsageLogs/{logId} {
+      allow read: if hasAdminRole(['superadmin', 'ops', 'financial_analyst']);
+      allow write: if false;
+    }
+
+    match /aiPricingCatalog/{modelId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /settings/{docId} {
+      allow read: if isAnyAdmin();
+      allow write: if false;
+    }
+
+    // Usuários: leitura pelo próprio usuário ou admin; campos críticos protegidos
+    match /users/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAnyAdmin());
+      allow write: if false;
+    }
+
+    // Vídeos / Jobs: leitura pelo dono ou admin
+    match /videos/{videoId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAnyAdmin());
+      allow write: if false;
+    }
+  }
+}

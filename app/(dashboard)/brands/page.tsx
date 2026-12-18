@@ -20,6 +20,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { uploadBrandLogoFile } from '@/lib/client-asset-upload';
 import {
   createUserBrand,
@@ -32,6 +33,7 @@ import {
 
 export default function BrandsPage() {
   const { user } = useAuth();
+  const { brandLogosMap } = useActiveBrand();
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [isCreating, setIsCreating] = useState(false);
@@ -63,9 +65,11 @@ export default function BrandsPage() {
 
   const brand = brands.find((b) => b.id === selectedId) || brands[0] || null;
 
+  const resolvedCurrentLogo = brand ? brandLogosMap[brand.id] || resolveBrandLogoUrl(brand) : null;
+
   useEffect(() => {
-    setEditingLogoUrl(resolveBrandLogoUrl(brand) || '');
-  }, [brand?.id, brand?.logoUrl]);
+    setEditingLogoUrl(resolvedCurrentLogo || '');
+  }, [brand?.id, brand?.logoUrl, resolvedCurrentLogo]);
 
   const handleSaveLogo = async () => {
     if (!user?.uid || !brand) return;
@@ -367,12 +371,12 @@ export default function BrandsPage() {
                 <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
                   <div className="flex items-start justify-between gap-4">
                     <div className="flex items-start gap-4 min-w-0">
-                      <div className="w-16 h-16 rounded-2xl bg-zinc-950 border border-zinc-800 flex items-center justify-center overflow-hidden p-2 shrink-0">
-                        {resolveBrandLogoUrl(brand) ? (
+                      <div className="w-16 h-16 rounded-2xl bg-zinc-950 ring-1 ring-white/15 flex items-center justify-center overflow-hidden p-0 shrink-0">
+                        {resolvedCurrentLogo ? (
                           <img
-                            src={resolveBrandLogoUrl(brand)!}
+                            src={resolvedCurrentLogo}
                             alt={brand.name}
-                            className="w-full h-full object-contain"
+                            className="w-full h-full object-cover block"
                           />
                         ) : (
                           <Building2 className="w-7 h-7 text-zinc-600" />

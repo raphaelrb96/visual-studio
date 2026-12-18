@@ -768,9 +768,9 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
     id: 'model-story-2d-ai-cartoon',
     schemaVersion: '2.0.0',
     name: 'História Animada 2D · A Fábrica de Vídeos com IA',
-    tagline: 'Desenho animado narrativo com elenco rigado 2D/3D, cenários paralaxe e legendas estilo HQ',
+    tagline: 'Desenho animado 2D editorial com elenco contínuo Dual-Color, cenários paralaxe e legendas estilo HQ',
     description:
-      'Modelo narrativo completo conectando elenco de 2 personagens articulados com lip-sync, 3 cenários paralaxe 2D, objetos animados e legendas Comic sincronizadas com a fala sobre Geração de Vídeos com IA.',
+      'Modelo narrativo completo conectando elenco de personagens 2D com lip-sync PT-BR, 3 ambientes paralaxe Dual-Color, objetos animados e legendas Comic sincronizadas sobre Geração de Vídeos com IA.',
     totalDurationSec: 25,
     defaultStyleId: 'pixar-3d',
     defaultCaptionThemeId: 'comic-burst',
@@ -891,19 +891,19 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
   {
     id: 'model-doc-3d-ai-cinema',
     schemaVersion: '2.0.0',
-    name: 'Documentário 3D · Por Dentro da Geração de Vídeos com IA',
-    tagline: 'Mundos 3D procedurais com heightmap, FogExp2, iluminação de 3 pontos e estética documentário',
+    name: 'Documentário Editorial 2D · Por Dentro da Geração de Vídeos com IA',
+    tagline: 'Ambientes 2D paralaxe cinematográficos, objetos animados Dual-Color, investigador Noir e legendas Vox',
     description:
-      'Modelo documental combinando cenários 3D em Three.js, objetos 3D PBR, narrador Noir, lower thirds editoriais e legendas Vox para explicar a geração de vídeos com IA.',
+      'Modelo documental 100% 2D combinando cenários paralaxe em camadas, objetos editoriais com logo da marca, narrador Noir e legendas Vox para explicar a geração de vídeos com IA.',
     totalDurationSec: 26,
     defaultStyleId: 'cinematic-3d',
     defaultCaptionThemeId: 'vox-editorial',
     aspectRatio: '9:16',
     narrativeFormat: 'documentary',
     previewTopic: 'Geração de Vídeos com IA',
-    pacingLabel: '5 Cenas 3D/Doc (26s)',
+    pacingLabel: '5 Cenas Doc 2D (26s)',
     bgmCategory: 'calm-explainer',
-    tags: ['documentario', '3d', 'threejs', 'cinema', 'ia-video'],
+    tags: ['documentario', '2d', 'paralaxe', 'cinema', 'ia-video'],
     scenes: [
       {
         order: 1,
@@ -1002,10 +1002,10 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
   {
     id: 'model-shortfilm-hybrid-ai',
     schemaVersion: '2.0.0',
-    name: 'Curta-Metragem Híbrido · O Diretor de IA',
-    tagline: 'Une ambientes ultra-realistas 2.5D, personagens/avatares, objetos 3D e legendas de cinema',
+    name: 'Curta-Metragem Híbrido 2D · O Diretor de IA',
+    tagline: 'Une ambientes 2D paralaxe e foto 2.5D, personagens com lip-sync PT-BR, objetos Dual-Color e legendas de cinema',
     description:
-      'Estrutura híbrida para curtas e longas que mistura cenários ultra-realistas (foto 2.5D / B-roll), apresentador, efeitos cinematográficos e legendas Cinema Letterbox sobre Geração de Vídeos com IA.',
+      'Estrutura híbrida para curtas e histórias que mistura cenários foto 2.5D e 2D paralaxe, apresentador Dual-Color, efeitos cinematográficos e legendas Cinema sobre Geração de Vídeos com IA.',
     totalDurationSec: 23,
     defaultStyleId: 'nextgen-realistic',
     defaultCaptionThemeId: 'cinema-subtitle',

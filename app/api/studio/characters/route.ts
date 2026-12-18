@@ -7,26 +7,51 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const DEPRECATED_3D_BUILTIN_CHAR_IDS = new Set([
+  'char-xbot-cyber',
+  'char-soldier-doc',
+  'char-michelle-host',
+  'char-vrm-anime-avatar',
+  'char-3d-avatar-gltf',
+]);
+
 /**
  * GET /api/studio/characters
- * Retorna o catálogo completo de Personagens (2D Vector Rig, 3D Procedural Rig, 3D GLTF Avatar, Ultra-Realista Foto/Vídeo).
+ * Retorna o catálogo completo de Personagens 2D Editorial Dual-Color (com 6 Visemas PT-BR) + Avatares Reais.
  */
 export async function GET() {
   try {
     const snap = await adminDb.collection('procedural_characters').get();
     const byId = new Map<string, CharacterBlueprint>();
+    const builtinIds = new Set(BUILTIN_PROCEDURAL_CHARACTERS.map((c) => c.id));
 
     for (const c of BUILTIN_PROCEDURAL_CHARACTERS) {
       byId.set(c.id, c);
     }
+
     snap.docs.forEach((docSnap) => {
-      const data = docSnap.data() as Partial<CharacterBlueprint>;
-      if (data && data.archetype) {
-        byId.set(docSnap.id, {
-          ...(data as CharacterBlueprint),
-          id: docSnap.id,
-        });
+      const data = docSnap.data() as Partial<CharacterBlueprint> & {
+        source?: string;
+        schemaVersion?: string;
+      };
+      if (!data || !data.archetype) return;
+      if (DEPRECATED_3D_BUILTIN_CHAR_IDS.has(docSnap.id) && data.source === 'builtin') return;
+      if (builtinIds.has(docSnap.id) && data.source === 'builtin' && data.schemaVersion !== '9.0.0') {
+        return;
       }
+
+      const normalizedMode =
+        data.renderMode === 'ultrarealistic-photo-rig' ||
+        data.renderMode === 'ultrarealistic-video-avatar'
+          ? data.renderMode
+          : '2d-vector-rig';
+
+      byId.set(docSnap.id, {
+        ...(data as CharacterBlueprint),
+        id: docSnap.id,
+        renderMode: normalizedMode,
+        scope: data.scope || (data.brandId ? 'brand' : 'global'),
+      });
     });
 
     return NextResponse.json({
@@ -44,11 +69,6 @@ export async function GET() {
   }
 }
 
-/**
- * POST /api/studio/characters
- * - { action: 'seed_builtin' }: sincroniza os 10 personagens no Firestore `procedural_characters`.
- * - { character: CharacterBlueprint }: cria ou atualiza um personagem customizado (usuário/IA).
- */
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
@@ -63,12 +83,16 @@ export async function POST(req: NextRequest) {
           adminDb.collection('procedural_characters').doc(ch.id),
           {
             ...ch,
-            schemaVersion: '1.0.0',
+            schemaVersion: '9.0.0',
             source: 'builtin',
+            scope: 'global',
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           },
-          { merge: true }
+          { merge: false }
         );
+      }
+      for (const oldId of DEPRECATED_3D_BUILTIN_CHAR_IDS) {
+        batch.delete(adminDb.collection('procedural_characters').doc(oldId));
       }
       await batch.commit();
       return NextResponse.json({
@@ -85,11 +109,17 @@ export async function POST(req: NextRequest) {
       const record: CharacterBlueprint = {
         ...body.character,
         id,
+        renderMode:
+          body.character.renderMode === 'ultrarealistic-photo-rig' ||
+          body.character.renderMode === 'ultrarealistic-video-avatar'
+            ? body.character.renderMode
+            : '2d-vector-rig',
+        scope: body.character.scope || (body.character.brandId ? 'brand' : 'global'),
       };
       await adminDb.collection('procedural_characters').doc(id).set(
         {
           ...record,
-          schemaVersion: '1.0.0',
+          schemaVersion: '9.0.0',
           source: 'custom',
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         },

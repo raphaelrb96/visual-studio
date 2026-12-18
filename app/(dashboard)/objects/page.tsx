@@ -3,10 +3,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Check, Loader2, Wand2, X, Save, Sparkles, Search, Download, Upload } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { uploadStudio3DAssetFile } from '@/lib/client-asset-upload';
 import {
   BUILTIN_PROCEDURAL_OBJECTS,
-  type ObjectComplexity,
   type ObjectMotionBehavior,
   type ObjectMotionPreset,
   type ObjectRenderMode,
@@ -15,19 +15,20 @@ import {
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import ProceduralObjectRuntime from '@/components/studio/runtimes/ProceduralObjectRuntime';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
-import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 
-interface PolyHavenModelResult {
+interface IconifySearchItem {
   id: string;
+  prefix: string;
   name: string;
-  categories: string[];
-  thumbUrl: string;
-  gltfUrl?: string;
+  label: string;
+  collectionName: string;
+  license: string;
+  previewUrl: string;
 }
 
 export default function ObjectsPage() {
   const { user } = useAuth();
-  const { effectiveBrandPalette } = useActiveBrand();
+  const { activeBrand, effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
@@ -35,6 +36,7 @@ export default function ObjectsPage() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'brand'>('all');
   const [motionFilter, setMotionFilter] = useState<'all' | 'animated' | 'static'>('all');
   const [activeObj, setActiveObj] = useState<ProceduralObjectBlueprint | null>(null);
   const [saving, setSaving] = useState(false);
@@ -42,13 +44,14 @@ export default function ObjectsPage() {
   // IA Modal
   const [showAiModal, setShowAiModal] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
+  const [aiScope, setAiScope] = useState<'global' | 'brand'>('brand');
   const [generatingAi, setGeneratingAi] = useState(false);
 
-  // Explorador Poly Haven CC0 (522+ Modelos 3D Reais sem API Key)
-  const [showPolyModal, setShowPolyModal] = useState(false);
-  const [polyQuery, setPolyQuery] = useState('');
-  const [polyResults, setPolyResults] = useState<PolyHavenModelResult[]>([]);
-  const [polyLoading, setPolyLoading] = useState(false);
+  // Buscador Iconify CC0 2D (200.000+ vetores gratuitos sem API Key)
+  const [showIconifyModal, setShowIconifyModal] = useState(false);
+  const [iconifyQuery, setIconifyQuery] = useState('');
+  const [iconifyResults, setIconifyResults] = useState<IconifySearchItem[]>([]);
+  const [iconifyLoading, setIconifyLoading] = useState(false);
   const [importingId, setImportingId] = useState<string | null>(null);
 
   const loadObjects = () => {
@@ -58,7 +61,7 @@ export default function ObjectsPage() {
       .then((data) => {
         if (Array.isArray(data?.objects) && data.objects.length > 0) setObjects(data.objects);
       })
-      .catch((err) => console.error('Erro ao carregar objetos:', err))
+      .catch((err) => console.error('Erro ao carregar objetos 2D:', err))
       .finally(() => setLoading(false));
   };
 
@@ -66,49 +69,55 @@ export default function ObjectsPage() {
     loadObjects();
   }, []);
 
-  const searchPolyHaven = async (q: string) => {
-    setPolyLoading(true);
+  const searchIconify = async (q: string) => {
+    setIconifyLoading(true);
     try {
       const res = await fetch(
-        `/api/studio/assets-3d/search?source=polyhaven&type=models&limit=16&query=${encodeURIComponent(q)}`
+        `/api/studio/assets-2d/search?limit=24&query=${encodeURIComponent(q)}`
       );
       const data = await res.json();
-      if (Array.isArray(data?.results)) {
-        setPolyResults(data.results);
+      if (Array.isArray(data?.items)) {
+        setIconifyResults(data.items);
       }
     } finally {
-      setPolyLoading(false);
+      setIconifyLoading(false);
     }
   };
 
   useEffect(() => {
-    if (showPolyModal && polyResults.length === 0) {
-      void searchPolyHaven('');
+    if (showIconifyModal && iconifyResults.length === 0) {
+      void searchIconify('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showPolyModal]);
+  }, [showIconifyModal]);
 
-  const handleImportPolyModel = async (item: PolyHavenModelResult) => {
-    if (!item.gltfUrl) return;
+  const handleImportIconify = async (item: IconifySearchItem) => {
     setImportingId(item.id);
     try {
+      const res = await fetch(
+        `/api/studio/assets-2d/search?resolveIcon=${encodeURIComponent(item.id)}`
+      );
+      const data = await res.json();
+      if (!data?.svgMarkup) return;
+
       const newObj: ProceduralObjectBlueprint = {
-        id: `obj-ph-${item.id.toLowerCase().replace(/[^a-z0-9-_]/g, '-')}`,
-        name: `${item.name} (Poly Haven CC0)`,
-        label: item.name.slice(0, 18),
-        category: 'Modelos 3D Reais (CC0)',
-        description: `Modelo 3D PBR CC0 importado da Poly Haven (${item.categories.join(', ') || '3D'}).`,
-        tags: ['polyhaven', 'cc0', ...item.categories.slice(0, 3)],
-        kind: 'prop-geometric-totem',
-        renderMode: '3d-model-gltf',
-        realismTier: 'ultrarealistic',
-        complexity: 'complex',
+        id: `obj-2d-${item.id.toLowerCase().replace(/[^a-z0-9-_]/g, '-')}`,
+        name: `${item.label.replace(/\b\w/g, (c) => c.toUpperCase())} (Vetor 2D CC0)`,
+        label: item.label.slice(0, 18),
+        category: 'Vetores CC0 Importados',
+        description: `Ícone vetorial 2D importado via ${data.sourceCredit || 'Iconify CC0'} com adaptação automática à paleta da marca ativa.`,
+        tags: ['iconify', 'cc0', '2d', item.prefix, item.name],
+        kind: 'prop-custom-svg',
+        renderMode: '2d-vector',
+        realismTier: 'flat-2d',
+        complexity: 'simple',
         motionBehavior: 'animated',
-        motionPreset: 'spin-3d',
-        hdriUrl: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/poly_haven_studio_1k.hdr',
-        model3dUrl: item.gltfUrl,
-        sourceCredit: 'Poly Haven (CC0)',
-        scale: 1.05,
+        motionPreset: 'float',
+        scope: activeBrand ? 'brand' : 'global',
+        brandId: activeBrand?.id || null,
+        customSvgMarkup: data.svgMarkup,
+        sourceCredit: data.sourceCredit || 'Iconify Open Source',
+        scale: 1,
       };
       await fetch('/api/studio/objects', {
         method: 'POST',
@@ -116,7 +125,7 @@ export default function ObjectsPage() {
         body: JSON.stringify({ object: newObj }),
       });
       loadObjects();
-      setShowPolyModal(false);
+      setShowIconifyModal(false);
       setActiveObj(newObj);
     } finally {
       setImportingId(null);
@@ -141,10 +150,15 @@ export default function ObjectsPage() {
     if (!activeObj) return;
     setSaving(true);
     try {
+      const payload: ProceduralObjectBlueprint = {
+        ...activeObj,
+        scope: activeObj.scope || 'global',
+        brandId: activeObj.scope === 'brand' ? activeObj.brandId || activeBrand?.id || null : null,
+      };
       const res = await fetch('/api/studio/objects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ object: activeObj }),
+        body: JSON.stringify({ object: payload }),
       });
       if (res.ok) loadObjects();
     } finally {
@@ -159,235 +173,289 @@ export default function ObjectsPage() {
       const res = await fetch('/api/studio/procedural/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assetType: 'object', prompt: aiPrompt.trim() }),
+        body: JSON.stringify({
+          assetType: 'object',
+          prompt: aiPrompt.trim(),
+          scope: aiScope === 'brand' && activeBrand ? 'brand' : 'global',
+          brandId: aiScope === 'brand' && activeBrand ? activeBrand.id : null,
+        }),
       });
       const data = await res.json();
       if (res.ok && data?.asset) {
+        const obj = data.asset as ProceduralObjectBlueprint;
         setShowAiModal(false);
         setAiPrompt('');
         loadObjects();
-        setActiveObj(data.asset as ProceduralObjectBlueprint);
+        setActiveObj(obj);
       }
     } finally {
       setGeneratingAi(false);
     }
   };
 
-  const activeStyle = useMemo(
+  const selectedStyle = useMemo(
     () => styles.find((s) => s.id === selectedStyleId) || null,
     [styles, selectedStyleId]
   );
 
   const categories = useMemo(
-    () => ['Todos', ...Array.from(new Set(objects.map((o) => o.category || 'Objeto')))],
+    () => ['Todos', ...Array.from(new Set(objects.map((o) => o.category || 'Objeto 2D')))],
     [objects]
   );
 
-  const filtered = useMemo(
-    () =>
-      objects.filter((o) => {
-        if (selectedCategory !== 'Todos' && (o.category || 'Objeto') !== selectedCategory) {
-          return false;
-        }
-        if (motionFilter !== 'all' && (o.motionBehavior || 'animated') !== motionFilter) {
-          return false;
-        }
-        return true;
-      }),
-    [objects, selectedCategory, motionFilter]
-  );
+  const filtered = useMemo(() => {
+    return objects.filter((o) => {
+      if (selectedCategory !== 'Todos' && (o.category || 'Objeto 2D') !== selectedCategory) {
+        return false;
+      }
+      if (motionFilter !== 'all' && (o.motionBehavior || 'animated') !== motionFilter) {
+        return false;
+      }
+      if (scopeFilter === 'global' && o.scope === 'brand') return false;
+      if (scopeFilter === 'brand') {
+        if (!activeBrand) return o.scope === 'brand';
+        return o.scope === 'brand' && (!o.brandId || o.brandId === activeBrand.id);
+      }
+      if (o.scope === 'brand' && activeBrand && o.brandId && o.brandId !== activeBrand.id) {
+        return false;
+      }
+      return true;
+    });
+  }, [objects, selectedCategory, motionFilter, scopeFilter, activeBrand]);
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-5">
+      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <Box className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Objetos 2D & 3D • Poly Haven CC0 GLTF · PBR + HDRI · Cutouts</span>
+            <span>Objetos 2D Editoriais • Dual-Color (Materiais Fiéis + Telas/Detalhes e Logo da Marca)</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Objetos 2D & 3D
+          <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
+            Objetos & Elementos 2D
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Modelos 3D reais CC0 da Poly Haven, objetos PBR com reflexo HDRI e vetores 2D — personalizados em tempo real pela Marca Ativa e pelos 27 Estilos.
+          <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
+            Ilustrações 2D universais com micro-animações reais (engrenagens, timeline, gráfico subindo, claquete, ondas sonoras) + buscador gratuito de 200.000+ vetores CC0 e suporte a PNG recortado real.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start">
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-1">
-            {(
-              [
-                ['all', 'Todos'],
-                ['animated', 'Animados'],
-                ['static', 'Estáticos'],
-              ] as const
-            ).map(([k, lbl]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setMotionFilter(k)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
-                  motionFilter === k ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-400 hover:text-white'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setShowPolyModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 font-bold text-xs"
+            onClick={() => setShowIconifyModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 text-xs font-bold flex items-center gap-1.5"
           >
             <Search className="w-3.5 h-3.5" />
-            <span>Poly Haven 3D (CC0)</span>
+            Buscar 200k+ Vetores CC0
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAiModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            Criar Objeto com IA
           </button>
           <button
             type="button"
             onClick={handleSeed}
             disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-bold text-xs"
+            className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold flex items-center gap-1.5"
           >
-            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-            <span>Sincronizar</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAiModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black font-bold text-xs shadow-lg"
-          >
-            <Wand2 className="w-4 h-4" />
-            <span>Criar com IA</span>
+            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            Sincronizar ({BUILTIN_PROCEDURAL_OBJECTS.length})
           </button>
         </div>
       </div>
 
-      {/* Barra Global: Seletor de 27 Estilos + Status da Marca Ativa */}
+      {/* Toolbar 27 Estilos + Marca Ativa Global */}
       <StylePreviewToolbar
         selectedStyleId={selectedStyleId}
         onChangeStyleId={setSelectedStyleId}
         inheritsBrandPalette={true}
+        hybridLabel="Materiais fiéis + Telas, faixas e Logo da marca"
         stylesList={styles}
         onStylesLoaded={setStyles}
       />
 
-      {/* Categorias */}
-      <div className="flex flex-wrap gap-2">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-              selectedCategory === cat
-                ? 'bg-zinc-200 text-zinc-950'
-                : 'bg-[#0a0a0a] text-zinc-400 border border-zinc-800 hover:text-white'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+      {/* Filtros */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                selectedCategory === cat
+                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                  : 'bg-zinc-900/70 text-zinc-400 border-zinc-800 hover:text-white'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1 text-[11px] font-bold">
+            {(
+              [
+                { id: 'all', label: 'Todos' },
+                { id: 'animated', label: 'Animados' },
+                { id: 'static', label: 'Estáticos' },
+              ] as const
+            ).map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => setMotionFilter(m.id)}
+                className={`px-2.5 py-1 rounded-lg transition-colors ${
+                  motionFilter === m.id ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1 text-[11px] font-bold">
+            {(
+              [
+                { id: 'all', label: 'Escopo: Todos' },
+                { id: 'global', label: 'Globais' },
+                { id: 'brand', label: activeBrand ? activeBrand.name : 'Da Marca' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setScopeFilter(tab.id)}
+                className={`px-2.5 py-1 rounded-lg transition-colors ${
+                  scopeFilter === tab.id ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
 
-      {/* Grid de Objetos */}
+      {/* Grid de Objetos 2D */}
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-zinc-400 gap-3 text-sm">
+        <div className="py-16 flex items-center justify-center gap-2 text-zinc-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span>Carregando objetos 2D/3D PBR...</span>
+          Carregando objetos 2D...
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {filtered.map((obj) => (
             <div
               key={obj.id}
               onClick={() => setActiveObj({ ...obj })}
-              className="group cursor-pointer rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden hover:border-zinc-500 transition-all flex flex-col"
+              className="group cursor-pointer rounded-2xl border border-zinc-800 hover:border-zinc-500 bg-[#0a0a0a] overflow-hidden flex flex-col transition-all"
             >
-              <div className="relative aspect-square w-full bg-[#09090B] overflow-hidden border-b border-zinc-800">
+              <div className="relative aspect-square overflow-hidden bg-zinc-950">
                 <ProceduralObjectRuntime
                   blueprint={obj}
                   mode="loop"
-                  activeStyle={activeStyle}
-                  brandPalette={effectiveBrandPalette}
                   standaloneStage
+                  activeStyle={selectedStyle}
+                  brandPalette={effectiveBrandPalette}
+                  brandLogoUrl={brandLogoUrl}
                 />
-                <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1 z-20">
-                  <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-[10px] font-extrabold uppercase text-zinc-200">
-                    {obj.renderMode || '2d-vector'}
+                <div className="absolute top-2 left-2 flex gap-1 z-10">
+                  <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-200">
+                    {obj.renderMode === 'ultrarealistic-cutout' ? 'Cutout PNG' : '2D Editorial'}
                   </span>
-                  {obj.sourceCredit && (
-                    <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-800 text-[9px] font-bold text-zinc-300">
-                      {obj.sourceCredit}
+                  {obj.scope === 'brand' && (
+                    <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-300">
+                      Marca
                     </span>
                   )}
                 </div>
               </div>
-              <div className="p-3.5 space-y-1">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-zinc-100 group-hover:text-white truncate">
+
+              <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold text-white group-hover:text-zinc-200 truncate">
                     {obj.name || obj.label}
                   </h3>
-                  <span className="text-[10px] font-semibold text-zinc-500 uppercase">
-                    {obj.motionBehavior === 'static' ? 'estático' : 'animado'}
-                  </span>
+                  <p className="text-[11px] text-zinc-400 mt-1 line-clamp-2">{obj.description}</p>
                 </div>
-                <p className="text-[11px] text-zinc-400 line-clamp-2">{obj.description}</p>
+                <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-2 border-t border-zinc-800/80">
+                  <span className="font-mono truncate max-w-[65%]">{obj.id}</span>
+                  <span className="text-zinc-300 font-semibold">Editar →</span>
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Modal Inspector de Objeto */}
+      {/* Modal Inspector de Objeto 2D */}
       {activeObj && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl max-h-[92vh] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden flex flex-col">
-            <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+          <div className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 md:p-6 space-y-5">
+            <div className="flex items-center justify-between">
               <div>
-                <h2 className="text-base font-black text-white">{activeObj.name || activeObj.label}</h2>
-                <p className="text-[11px] text-zinc-400">
-                  Teste ao vivo em 2D SVG, 3D PBR, GLTF Poly Haven ou Cutout com o Estilo e a Marca Ativa
+                <h2 className="text-lg font-black text-white">{activeObj.name || activeObj.label}</h2>
+                <p className="text-xs text-zinc-400">
+                  Personalize movimento, escala, modalidade (2D ou PNG Cutout) e escopo.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveObj(null)}
-                className="p-2 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[320px_1fr] gap-5 p-5">
-              <div className="aspect-square rounded-2xl overflow-hidden border border-zinc-700 bg-[#09090B]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="aspect-square rounded-2xl overflow-hidden border border-zinc-800 bg-black">
                 <ProceduralObjectRuntime
                   blueprint={activeObj}
                   mode="loop"
-                  activeStyle={activeStyle}
-                  brandPalette={effectiveBrandPalette}
                   standaloneStage
+                  activeStyle={selectedStyle}
+                  brandPalette={effectiveBrandPalette}
+                  brandLogoUrl={brandLogoUrl}
                 />
               </div>
 
-              <div className="space-y-3.5">
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="text-zinc-400 font-semibold block mb-1">Nome</label>
+                  <input
+                    value={activeObj.name || activeObj.label}
+                    onChange={(e) =>
+                      setActiveObj({ ...activeObj, name: e.target.value, label: e.target.value.slice(0, 20) })
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                  />
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Modalidade Visual
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Modalidade</label>
                     <select
                       value={activeObj.renderMode || '2d-vector'}
                       onChange={(e) =>
                         setActiveObj({ ...activeObj, renderMode: e.target.value as ObjectRenderMode })
                       }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                     >
-                      <option value="3d-model-gltf">Modelo 3D Real (.GLB / .GLTF)</option>
-                      <option value="3d-procedural">3D Procedural PBR (Three.js)</option>
-                      <option value="2d-vector">2D Vetorial Editorial</option>
-                      <option value="ultrarealistic-cutout">Cutout Ultra-Realista (PNG)</option>
+                      <option value="2d-vector">Ilustração 2D Vetorial</option>
+                      <option value="ultrarealistic-cutout">Produto / Cutout PNG Real</option>
                     </select>
-                  </label>
+                  </div>
 
-                  <label className="text-xs text-zinc-400">
-                    Comportamento
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Comportamento</label>
                     <select
                       value={activeObj.motionBehavior || 'animated'}
                       onChange={(e) =>
@@ -396,141 +464,107 @@ export default function ObjectsPage() {
                           motionBehavior: e.target.value as ObjectMotionBehavior,
                         })
                       }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                     >
-                      <option value="animated">Animado (em movimento)</option>
+                      <option value="animated">Animado</option>
                       <option value="static">Estático</option>
                     </select>
-                  </label>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Movimento
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Animação de Palco</label>
                     <select
                       value={activeObj.motionPreset || 'float'}
                       onChange={(e) =>
                         setActiveObj({ ...activeObj, motionPreset: e.target.value as ObjectMotionPreset })
                       }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                     >
-                      <option value="spin-3d">Rotação 3D</option>
-                      <option value="float">Flutuação Orgânica</option>
-                      <option value="pendulum">Pêndulo</option>
+                      <option value="float">Flutuação Suave</option>
+                      <option value="bounce-pop">Bounce Pop</option>
+                      <option value="pendulum">Pêndulo Editorial</option>
                       <option value="orbit-pulse">Pulso Orbital</option>
-                      <option value="bounce-pop">Salto Elástico</option>
-                      <option value="none">Sem Movimento Extra</option>
+                      <option value="spin-3d">Inclinação 2.5D</option>
+                      <option value="none">Apenas micro-animação interna</option>
                     </select>
-                  </label>
+                  </div>
 
-                  <label className="text-xs text-zinc-400">
-                    Complexidade
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Escopo</label>
                     <select
-                      value={activeObj.complexity || 'complex'}
+                      value={activeObj.scope || 'global'}
                       onChange={(e) =>
-                        setActiveObj({ ...activeObj, complexity: e.target.value as ObjectComplexity })
-                      }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="simple">Simples</option>
-                      <option value="complex">Complexo</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Cor Primária (Base)
-                    <input
-                      type="color"
-                      value={activeObj.primaryColor || '#52525B'}
-                      onChange={(e) => setActiveObj({ ...activeObj, primaryColor: e.target.value })}
-                      className="mt-1 h-9 w-full rounded-lg border border-zinc-800 bg-zinc-950"
-                    />
-                  </label>
-                  <label className="text-xs text-zinc-400">
-                    Cor Acento (Base)
-                    <input
-                      type="color"
-                      value={activeObj.accentColor || '#E4E4E7'}
-                      onChange={(e) => setActiveObj({ ...activeObj, accentColor: e.target.value })}
-                      className="mt-1 h-9 w-full rounded-lg border border-zinc-800 bg-zinc-950"
-                    />
-                  </label>
-                  <label className="text-xs text-zinc-400 flex items-center gap-2 pt-5 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(activeObj.wireframe)}
-                      onChange={(e) => setActiveObj({ ...activeObj, wireframe: e.target.checked })}
-                      className="accent-zinc-200"
-                    />
-                    <span className="text-zinc-200 font-semibold">Wireframe 3D</span>
-                  </label>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs text-zinc-400">
-                    URL ou Upload Privado de Modelo .GLB/.GLTF ou PNG Cutout
-                  </span>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={
-                        activeObj.renderMode === '3d-model-gltf'
-                          ? activeObj.model3dUrl || ''
-                          : activeObj.mediaUrl || ''
-                      }
-                      onChange={(e) => {
-                        const v = e.target.value;
                         setActiveObj({
                           ...activeObj,
-                          ...(activeObj.renderMode === '3d-model-gltf'
-                            ? { model3dUrl: v }
-                            : { mediaUrl: v }),
-                        });
-                      }}
-                      placeholder="https://... (.gltf, .glb ou .png)"
-                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-                    />
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer shrink-0">
-                      {uploadingAsset ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{uploadingAsset ? 'Enviando...' : 'Enviar .GLB/.PNG'}</span>
-                      <input
-                        type="file"
-                        accept=".glb,.gltf,.png,.webp,.jpg,.jpeg"
-                        disabled={uploadingAsset || !user?.uid}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file || !user?.uid) return;
-                          setUploadingAsset(true);
-                          try {
-                            const res = await uploadStudio3DAssetFile(user.uid, 'objects', file);
-                            const is3d = res.ext === 'glb' || res.ext === 'gltf';
-                            setActiveObj({
-                              ...activeObj,
-                              renderMode: is3d ? '3d-model-gltf' : 'ultrarealistic-cutout',
-                              ...(is3d ? { model3dUrl: res.downloadUrl } : { mediaUrl: res.downloadUrl }),
-                            });
-                          } finally {
-                            setUploadingAsset(false);
-                          }
-                        }}
-                        className="hidden"
-                      />
-                    </label>
+                          scope: e.target.value as 'global' | 'brand',
+                          brandId: e.target.value === 'brand' ? activeBrand?.id || null : null,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="global">Global da Plataforma</option>
+                      <option value="brand">
+                        Marca Ativa {activeBrand ? `(${activeBrand.name})` : ''}
+                      </option>
+                    </select>
                   </div>
                 </div>
 
-                <div className="pt-3 flex justify-end">
+                {activeObj.renderMode === 'ultrarealistic-cutout' && (
+                  <div className="p-3 rounded-xl border border-zinc-800 bg-zinc-950 space-y-2">
+                    <label className="text-zinc-300 font-semibold block">
+                      Enviar PNG Recortado / Foto do Produto
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
+                        {uploadingAsset ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        Upload PNG
+                        <input
+                          type="file"
+                          accept="image/png,image/webp,image/svg+xml"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f || !user?.uid) return;
+                            setUploadingAsset(true);
+                            try {
+                              const uploaded = await uploadStudio3DAssetFile(user.uid, 'objects', f);
+                              setActiveObj({ ...activeObj, mediaUrl: uploaded.downloadUrl });
+                            } finally {
+                              setUploadingAsset(false);
+                            }
+                          }}
+                        />
+                      </label>
+                      <span className="text-[10px] text-zinc-500 truncate">
+                        {activeObj.mediaUrl || 'Sem imagem enviada'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setActiveObj(null)}
+                    className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-semibold"
+                  >
+                    Fechar
+                  </button>
                   <button
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold"
+                    className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 font-bold flex items-center gap-1.5"
                   >
                     {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>Salvar Objeto no Catálogo</span>
+                    Salvar Objeto
                   </button>
                 </div>
               </div>
@@ -539,96 +573,81 @@ export default function ObjectsPage() {
         </div>
       )}
 
-      {/* Modal Explorador Poly Haven 3D (CC0 Grátis sem API Key) */}
-      {showPolyModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl max-h-[90vh] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
+      {/* Modal Buscador Iconify CC0 (200.000+ Vetores 2D Grátis) */}
+      {showIconifyModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl max-h-[88vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 space-y-4">
+            <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-black text-white">
-                  Biblioteca Poly Haven 3D (522+ Modelos PBR · 100% CC0 Grátis)
+                <h3 className="text-base font-black text-white">
+                  Buscador de Vetores 2D Open Source (Iconify CC0 / MIT)
                 </h3>
-                <p className="text-[11px] text-zinc-400">
-                  Busque qualquer objeto real em inglês (ex.: camera, chair, lamp, plant, table, radio, books) e importe em 1 clique.
+                <p className="text-xs text-zinc-400">
+                  Importe qualquer ícone vetorial gratuitamente — ele entra já estilizado na paleta da marca ativa.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setShowPolyModal(false)}
-                className="p-2 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+                onClick={() => setShowIconifyModal(false)}
+                className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 border-b border-zinc-800 flex gap-2">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void searchIconify(iconifyQuery);
+              }}
+              className="flex gap-2"
+            >
               <input
-                type="text"
-                value={polyQuery}
-                onChange={(e) => setPolyQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void searchPolyHaven(polyQuery);
-                }}
-                placeholder="Buscar modelos 3D CC0 (ex: camera, lamp, sofa, plant, radio)..."
-                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs text-white"
+                value={iconifyQuery}
+                onChange={(e) => setIconifyQuery(e.target.value)}
+                placeholder="Buscar em inglês ou termo simples (ex.: rocket, chart, camera, brain, money, mic)..."
+                className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
               />
               <button
-                type="button"
-                onClick={() => void searchPolyHaven(polyQuery)}
-                disabled={polyLoading}
-                className="px-4 py-2 rounded-xl bg-zinc-100 text-zinc-950 text-xs font-bold"
+                type="submit"
+                disabled={iconifyLoading}
+                className="px-4 py-2 rounded-xl bg-zinc-100 text-zinc-950 text-xs font-bold flex items-center gap-1.5"
               >
-                {polyLoading ? 'Buscando...' : 'Buscar'}
+                {iconifyLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                Buscar
               </button>
-            </div>
+            </form>
 
-            <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
-              {polyLoading ? (
-                <div className="col-span-full py-12 flex items-center justify-center gap-2 text-xs text-zinc-400">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Consultando Poly Haven CC0...</span>
-                </div>
-              ) : (
-                polyResults.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden flex flex-col"
-                  >
-                    <div className="aspect-square bg-zinc-900 overflow-hidden">
-                      <img
-                        src={item.thumbUrl}
-                        alt={item.name}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-                    <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold text-white truncate">{item.name}</p>
-                        <p className="text-[10px] text-zinc-500 truncate">
-                          {item.categories.slice(0, 2).join(' · ')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={importingId === item.id}
-                        onClick={() => handleImportPolyModel(item)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-zinc-200 hover:bg-white text-zinc-950 text-[11px] font-bold disabled:opacity-50"
-                      >
-                        {importingId === item.id ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <Download className="w-3 h-3" />
-                        )}
-                        <span>Importar 3D</span>
-                      </button>
-                    </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {iconifyResults.map((item) => (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-xl border border-zinc-800 bg-zinc-950 flex flex-col items-center gap-2 text-center"
+                >
+                  <img
+                    src={item.previewUrl}
+                    alt={item.label}
+                    className="w-11 h-11 object-contain"
+                  />
+                  <div className="min-w-0 w-full">
+                    <p className="text-[11px] font-bold text-white truncate capitalize">{item.label}</p>
+                    <p className="text-[9.5px] text-zinc-500 truncate">{item.collectionName}</p>
                   </div>
-                ))
-              )}
-            </div>
-            <div className="px-5 py-2.5 border-t border-zinc-800 text-[10px] text-zinc-500 flex justify-between">
-              <span>Powered by Poly Haven API (CC0 Public Domain · Zero API Key)</span>
-              <span>Formato: glTF 1K PBR</span>
+                  <button
+                    type="button"
+                    disabled={importingId === item.id}
+                    onClick={() => handleImportIconify(item)}
+                    className="w-full py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-200 hover:text-zinc-950 text-zinc-200 text-[10px] font-bold flex items-center justify-center gap-1 transition-colors"
+                  >
+                    {importingId === item.id ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Download className="w-3 h-3" />
+                    )}
+                    Importar 2D
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         </div>
@@ -637,13 +656,17 @@ export default function ObjectsPage() {
       {/* Modal Criar Objeto com IA */}
       {showAiModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-5 space-y-4">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-gold-400" />
-                <h3 className="text-sm font-black text-white">Criar Objeto 2D/3D com IA</h3>
-              </div>
-              <button type="button" onClick={() => setShowAiModal(false)} className="text-zinc-400 hover:text-white">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Wand2 className="w-4 h-4 text-zinc-200" />
+                Criar Objeto 2D com IA
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAiModal(false)}
+                className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -651,14 +674,25 @@ export default function ObjectsPage() {
               rows={3}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder="Ex.: Crie um foguete 3D complexo girando ou uma câmera ultra-realista para documentário..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-white"
+              placeholder="Ex.: Painel de vendas com barras crescendo e badge de destaque para Reels..."
+              className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
             />
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <label className="text-zinc-400 font-semibold">Salvar em:</label>
+              <select
+                value={aiScope}
+                onChange={(e) => setAiScope(e.target.value as 'global' | 'brand')}
+                className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+              >
+                {activeBrand && <option value="brand">Exclusivo de {activeBrand.name}</option>}
+                <option value="global">Global da Plataforma</option>
+              </select>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAiModal(false)}
-                className="px-4 py-2 rounded-xl bg-zinc-900 text-xs font-bold text-zinc-300"
+                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 font-semibold"
               >
                 Cancelar
               </button>
@@ -666,10 +700,10 @@ export default function ObjectsPage() {
                 type="button"
                 onClick={handleGenerateAi}
                 disabled={generatingAi || !aiPrompt.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-bold disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
-                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-                <span>Gerar Agora</span>
+                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                Gerar Objeto 2D
               </button>
             </div>
           </div>

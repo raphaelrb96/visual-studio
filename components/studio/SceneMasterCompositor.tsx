@@ -19,6 +19,11 @@ import {
   type WorldAspectRatio,
 } from '@/lib/procedural-world';
 import { getVisualStyleById, type VisualStyleRecord } from '@/lib/visual-styles';
+import {
+  resolveStudio2DStyleProfile,
+  sanitizeSvgId,
+  useStyleGoogleFont,
+} from '@/lib/studio-2d';
 import type { VideoModelRecord, VideoModelScene } from '@/lib/video-models';
 import ProceduralWorldRuntime from './runtimes/ProceduralWorldRuntime';
 import ProceduralObjectRuntime from './runtimes/ProceduralObjectRuntime';
@@ -32,6 +37,8 @@ export interface SceneMasterCompositorProps {
   injectedEffectHtml?: string;
   activeStyle?: VisualStyleRecord | StageSkinStyle | null;
   brandPalette?: StageBrandPalette | null;
+  /** Logomarca oficial da Marca Ativa Global para telões 2D, notebooks, troféus e crachás */
+  brandLogoUrl?: string | null;
   mediaOverrides?: Record<string, string> | null;
   captionThemeId?: CaptionThemeId;
   aspectRatio?: WorldAspectRatio;
@@ -47,13 +54,13 @@ export interface SceneMasterCompositorProps {
 }
 
 /**
- * SceneMasterCompositor v7.0 — Compositor Multi-Camada Determinístico
- * Empilha sob o mesmo clock t respeitando a Matriz Oficial de Herança de Marca v7.0:
- *  L0: Mundo 2D/3D/HDRI/Ultra-Realista (ProceduralWorldRuntime) → activeStyle ✅ | brandPalette ❌ (cores próprias)
- *  L1: Efeito Visual Atômico (EffectStageFrame, opcional) → activeStyle ✅ | brandPalette ✅
- *  L2: Objetos 2D/3D/PolyHaven/Cutout (ProceduralObjectRuntime) → activeStyle ✅ | brandPalette ✅
- *  L3: Personagens Rigados GLB/VRM/2D/3D (ProceduralCharacterRuntime) → activeStyle ✅ | brandPalette ❌ (cores próprias)
- *  L4: Camadas de Texto Animado + Legenda Karaoke (AnimatedTextRuntime) → activeStyle ✅ | brandPalette ✅
+ * SceneMasterCompositor v9.0 — Compositor Multi-Camada 100% 2D Determinístico (Dual-Color + Logo)
+ * Empilha sob o mesmo clock t:
+ *  L0: Ambiente 2D Paralaxe / Foto 2.5D / Vídeo B-Roll (ProceduralWorldRuntime) → Natureza Fiel + Telões/LEDs/Logo da Marca ✅
+ *  L1: Efeito Visual Atômico (EffectStageFrame, opcional) → Estilo + Paleta da Marca ✅
+ *  L2: Objetos 2D Editoriais / Iconify CC0 / Cutout PNG (ProceduralObjectRuntime) → Materiais Fiéis + Telas/Logo da Marca ✅
+ *  L3: Personagens 2D Contínuos + 6 Visemas PT-BR (ProceduralCharacterRuntime) → Pele/Cabelo Fiéis + Uniforme/Logo da Marca ✅
+ *  L4: Camadas de Texto Animado + Legenda Karaoke Edge TTS (AnimatedTextRuntime) → Estilo + Paleta da Marca ✅
  */
 const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterCompositorProps>(
   function SceneMasterCompositor(
@@ -64,6 +71,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       injectedEffectHtml,
       activeStyle,
       brandPalette,
+      brandLogoUrl,
       mediaOverrides,
       captionThemeId,
       aspectRatio,
@@ -90,6 +98,16 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       }
       return getVisualStyleById(activeStyle.id) || null;
     }, [activeStyle]);
+
+    const styleProfile = useMemo(
+      () => resolveStudio2DStyleProfile(fullVisualStyle),
+      [fullVisualStyle]
+    );
+    useStyleGoogleFont(fullVisualStyle);
+    const sceneOverlayUid = useMemo(
+      () => sanitizeSvgId(`sc-${scene.order}-${fullVisualStyle?.id || 'def'}`),
+      [scene.order, fullVisualStyle?.id]
+    );
 
     useImperativeHandle(ref, () => ({
       seek(timeSec: number) {
@@ -210,12 +228,14 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
 
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}>
-        {/* L0: Mundo 2D / 3D / HDRI / Ultra-Realista (SEM tint da marca — cores próprias preservadas) */}
+        {/* L0: Ambiente 2D Paralaxe Dual-Color (Natureza fiel + Telões/LEDs e Logo da Marca) */}
         {resolvedWorld && (
           <div className="absolute inset-0 z-0">
             <ProceduralWorldRuntime
               blueprint={resolvedWorld}
               activeStyle={fullVisualStyle}
+              brandPalette={brandPalette}
+              brandLogoUrl={brandLogoUrl}
               mode={mode}
               currentTimeSec={currentTimeSec}
               durationSec={dur}
@@ -267,6 +287,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 blueprint={blueprint}
                 activeStyle={fullVisualStyle}
                 brandPalette={brandPalette}
+                brandLogoUrl={brandLogoUrl}
                 mode={mode}
                 currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
               />
@@ -303,6 +324,8 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 viseme={speechAtNow && binding.isSpeaking ? speechAtNow.viseme : undefined}
                 targetPoint={binding.targetPoint}
                 activeStyle={fullVisualStyle}
+                brandPalette={brandPalette}
+                brandLogoUrl={brandLogoUrl}
                 mode={mode}
                 currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
               />
@@ -324,6 +347,16 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             onTriggerSfx={onTriggerSfx}
           />
         ))}
+
+        {/* L5: Camada Atmosférica Unificadora da Cena v10.0 (funde todas as camadas na estética do estilo ativo) */}
+        {styleProfile.isStyled && !shouldRenderEffect && (
+          <div
+            className="absolute inset-0 pointer-events-none z-40 [&>svg]:w-full [&>svg]:h-full"
+            dangerouslySetInnerHTML={{
+              __html: `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(sceneOverlayUid, brandPalette?.accent || styleProfile.styleAccent, currentTimeSec)}</defs>${styleProfile.buildOverlayMarkup(sceneOverlayUid, 360, 640, currentTimeSec)}</svg>`,
+            }}
+          />
+        )}
       </div>
     );
   }

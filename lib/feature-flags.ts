@@ -1,13 +1,11 @@
 /**
- * Feature Flags do Visual Studio
+ * Feature Flags do Visual Studio v9.0
  *
- * `SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS`:
- * Arquiva e oculta da interface os módulos experimentais de Mundos/Cenários, Personagens e Objetos 2D/3D,
- * preservando 100% da estrutura, motores, rotas, APIs e coleções no código para reativação futura.
+ * `SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS = true`:
+ * Ativa o Estúdio 2D de Alta Sofisticação (Ambientes 2D Paralaxe, Objetos 2D e Personagens 2D
+ * com Sistema Dual-Color + Logo da Marca + 6 Visemas PT-BR) centralizados na Biblioteca de Mídia (/media)
+ * e integrados aos Modelos de Vídeo (/templates), Planejamento (/create) e Editor NLE (/video-editor).
  */
-export const SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS = false;
+export const SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS = true;
 
-export const ARCHIVED_PROCEDURAL_EFFECT_IDS = new Set<string>([
-  'stage-2d-character-story',
-  'stage-3d-world-camera',
-]);
+export const ARCHIVED_PROCEDURAL_EFFECT_IDS = new Set<string>([]);

@@ -1,29 +1,43 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { UserRound, Check, Loader2, Wand2, X, Save, Sparkles, Mic, Box, Upload } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  UserRound,
+  Check,
+  Loader2,
+  Wand2,
+  X,
+  Save,
+  Sparkles,
+  Mic,
+  Upload,
+  Volume2,
+} from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { uploadStudio3DAssetFile } from '@/lib/client-asset-upload';
 import {
   BUILTIN_PROCEDURAL_CHARACTERS,
-  VERIFIED_GLB_CHARACTER_PRESETS,
   type CharacterAccessory,
   type CharacterActionKind,
   type CharacterArchetype,
   type CharacterBlueprint,
   type CharacterExpression,
+  type CharacterFraming,
   type CharacterRenderMode,
+  type LipSyncViseme,
 } from '@/lib/procedural-world/characters';
+import { resolveActiveSpeechAt, type SyncedWordTiming } from '@/lib/tts-viseme-sync';
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import ProceduralCharacterRuntime from '@/components/studio/runtimes/ProceduralCharacterRuntime';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
 
 const ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
+  { id: 'talk-gesture', label: 'Falando (Lip-Sync)' },
   { id: 'idle-breathe', label: 'Respiração (Idle)' },
+  { id: 'wave-hand', label: 'Acenando' },
   { id: 'walk-cycle', label: 'Andando (Walk)' },
   { id: 'run-cycle', label: 'Correndo (Run)' },
-  { id: 'talk-gesture', label: 'Falando (Lip-Sync)' },
-  { id: 'wave-hand', label: 'Acenando' },
   { id: 'point-to-target', label: 'Apontando (IK 2 Ossos)' },
   { id: 'present-board', label: 'Apresentando' },
   { id: 'sit-typing', label: 'Digitando' },
@@ -33,18 +47,25 @@ const ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
 
 export default function CharactersPage() {
   const { user } = useAuth();
+  const { activeBrand, effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [characters, setCharacters] = useState<CharacterBlueprint[]>(BUILTIN_PROCEDURAL_CHARACTERS);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'brand'>('all');
   const [activeChar, setActiveChar] = useState<CharacterBlueprint | null>(null);
   const [previewAction, setPreviewAction] = useState<CharacterActionKind>('talk-gesture');
   const [simulateSpeech, setSimulateSpeech] = useState(true);
-  const [detectedClips, setDetectedClips] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
 
-  // Seletor dos 27 Temas & Estilos (Regra v7.0: Personagens preservam cores próprias!)
+  // Teste real de Lip-Sync via Edge TTS WordBoundary
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [ttsSpeaking, setTtsSpeaking] = useState(false);
+  const [liveViseme, setLiveViseme] = useState<LipSyncViseme | undefined>(undefined);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsRafRef = useRef<number>(0);
+
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const selectedStyle = useMemo(
@@ -52,9 +73,26 @@ export default function CharactersPage() {
     [styles, selectedStyleId]
   );
 
+  // IA Modal
   const [showAiModal, setShowAiModal] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
+  const [aiScope, setAiScope] = useState<'global' | 'brand'>('brand');
   const [generatingAi, setGeneratingAi] = useState(false);
+
+  const stopTtsTest = () => {
+    if (ttsRafRef.current) cancelAnimationFrame(ttsRafRef.current);
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.src = '';
+      ttsAudioRef.current = null;
+    }
+    setTtsSpeaking(false);
+    setLiveViseme(undefined);
+  };
+
+  useEffect(() => {
+    return () => stopTtsTest();
+  }, []);
 
   const loadCharacters = () => {
     setLoading(true);
@@ -62,28 +100,60 @@ export default function CharactersPage() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.characters) && data.characters.length > 0) {
-          // Mescla builtin atualizados com customizados salvos no Firestore
-          const byId = new Map<string, CharacterBlueprint>();
-          for (const b of BUILTIN_PROCEDURAL_CHARACTERS) byId.set(b.id, b);
-          for (const remote of data.characters as CharacterBlueprint[]) {
-            const builtin = byId.get(remote.id);
-            // Garante que upgrades v7.0 (model3dUrl/hdriUrl/sourceCredit) prevaleçam sobre versões antigas vazias
-            if (builtin && builtin.model3dUrl && !remote.model3dUrl) {
-              byId.set(remote.id, { ...remote, ...builtin });
-            } else {
-              byId.set(remote.id, remote);
-            }
-          }
-          setCharacters(Array.from(byId.values()));
+          setCharacters(data.characters);
         }
       })
-      .catch((err) => console.error('Erro ao carregar personagens:', err))
+      .catch((err) => console.error('Erro ao carregar personagens 2D:', err))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadCharacters();
   }, []);
+
+  const handleTestRealLipSync = async () => {
+    stopTtsTest();
+    setTtsLoading(true);
+    try {
+      const sampleText =
+        'Olá! A geração de vídeos com inteligência artificial agora sincroniza minha voz com perfeição!';
+      const res = await fetch('/api/studio/tts-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: sampleText, voice: 'pt-BR-FranciscaNeural' }),
+      });
+      const data = await res.json();
+      const words: SyncedWordTiming[] = Array.isArray(data?.words) ? data.words : [];
+      if (!data?.audioBase64) return;
+
+      const audio = new Audio(`data:audio/mp3;base64,${data.audioBase64}`);
+      ttsAudioRef.current = audio;
+      setPreviewAction('talk-gesture');
+      setTtsSpeaking(true);
+
+      const pump = () => {
+        if (!ttsAudioRef.current || ttsAudioRef.current.paused || ttsAudioRef.current.ended) {
+          setTtsSpeaking(false);
+          setLiveViseme(undefined);
+          return;
+        }
+        const v = resolveActiveSpeechAt(words, ttsAudioRef.current.currentTime).viseme;
+        setLiveViseme(v);
+        ttsRafRef.current = requestAnimationFrame(pump);
+      };
+
+      audio.addEventListener('ended', () => {
+        setTtsSpeaking(false);
+        setLiveViseme(undefined);
+      });
+      await audio.play();
+      ttsRafRef.current = requestAnimationFrame(pump);
+    } catch (err) {
+      console.error('Erro no teste TTS Lip-Sync:', err);
+    } finally {
+      setTtsLoading(false);
+    }
+  };
 
   const handleSeed = async () => {
     setSyncing(true);
@@ -103,10 +173,16 @@ export default function CharactersPage() {
     if (!activeChar) return;
     setSaving(true);
     try {
+      const payload: CharacterBlueprint = {
+        ...activeChar,
+        defaultAction: previewAction,
+        scope: activeChar.scope || 'global',
+        brandId: activeChar.scope === 'brand' ? activeChar.brandId || activeBrand?.id || null : null,
+      };
       const res = await fetch('/api/studio/characters', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ character: { ...activeChar, defaultAction: previewAction } }),
+        body: JSON.stringify({ character: payload }),
       });
       if (res.ok) loadCharacters();
     } finally {
@@ -121,7 +197,12 @@ export default function CharactersPage() {
       const res = await fetch('/api/studio/procedural/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assetType: 'character', prompt: aiPrompt.trim() }),
+        body: JSON.stringify({
+          assetType: 'character',
+          prompt: aiPrompt.trim(),
+          scope: aiScope === 'brand' && activeBrand ? 'brand' : 'global',
+          brandId: aiScope === 'brand' && activeBrand ? activeBrand.id : null,
+        }),
       });
       const data = await res.json();
       if (res.ok && data?.asset) {
@@ -138,456 +219,457 @@ export default function CharactersPage() {
   };
 
   const categories = useMemo(
-    () => ['Todos', ...Array.from(new Set(characters.map((c) => c.category || 'Personagem')))],
+    () => ['Todos', ...Array.from(new Set(characters.map((c) => c.category || 'Personagem 2D')))],
     [characters]
   );
 
-  const filtered = useMemo(
-    () =>
-      selectedCategory === 'Todos'
-        ? characters
-        : characters.filter((c) => (c.category || 'Personagem') === selectedCategory),
-    [characters, selectedCategory]
-  );
+  const filtered = useMemo(() => {
+    return characters.filter((c) => {
+      if (selectedCategory !== 'Todos' && (c.category || 'Personagem 2D') !== selectedCategory) {
+        return false;
+      }
+      if (scopeFilter === 'global' && c.scope === 'brand') return false;
+      if (scopeFilter === 'brand') {
+        if (!activeBrand) return c.scope === 'brand';
+        return c.scope === 'brand' && (!c.brandId || c.brandId === activeBrand.id);
+      }
+      if (c.scope === 'brand' && activeBrand && c.brandId && c.brandId !== activeBrand.id) {
+        return false;
+      }
+      return true;
+    });
+  }, [characters, selectedCategory, scopeFilter, activeBrand]);
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-5">
+      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <UserRound className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Personagens & Rigging v7.0 • GLB Rigado Real · VRM · PBR 3D · 2D Editorial</span>
+            <span>Personagens 2D Editoriais • Pele & Cabelo Fiéis + Roupas/Logo da Marca + 6 Visemas PT-BR</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Elenco & Personagens
+          <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
+            Personagens & Avatares 2D
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Personagens 3D reais rigados (.GLB CC0/Mixamo), avatares .VRM, ilustrações editoriais 2D e apresentadores ultra-realistas prontos para atuar na timeline.
+          <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
+            Elenco universal em ilustração vetorial 2D contínua (Busto Editorial ou Corpo Inteiro): pele, cabelo e olhos nunca distorcem, enquanto roupas, gravatas, capas, headsets e o crachá com logomarca vestem automaticamente a marca ativa.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAiModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center gap-1.5"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            Criar Personagem com IA
+          </button>
           <button
             type="button"
             onClick={handleSeed}
             disabled={syncing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs"
+            className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold flex items-center gap-1.5"
           >
-            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-zinc-300" />}
-            <span>Sincronizar</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAiModal(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black font-bold text-xs shadow-lg"
-          >
-            <Wand2 className="w-4 h-4" />
-            <span>Criar Personagem com IA</span>
+            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            Sincronizar ({BUILTIN_PROCEDURAL_CHARACTERS.length})
           </button>
         </div>
       </div>
 
-      {/* Seletor dos 27 Temas & Estilos (Cores próprias dos personagens SEMPRE preservadas) */}
+      {/* Toolbar 27 Estilos + Marca Ativa Global */}
       <StylePreviewToolbar
         selectedStyleId={selectedStyleId}
         onChangeStyleId={setSelectedStyleId}
-        inheritsBrandPalette={false}
+        inheritsBrandPalette={true}
+        hybridLabel="Pele/cabelo fiéis + Uniforme e Logo da marca"
         stylesList={styles}
         onStylesLoaded={setStyles}
       />
 
-      {/* Categorias */}
-      <div className="flex flex-wrap gap-2">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-              selectedCategory === cat
-                ? 'bg-zinc-200 text-zinc-950'
-                : 'bg-[#0a0a0a] text-zinc-400 border border-zinc-800 hover:text-white'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+      {/* Filtros */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                selectedCategory === cat
+                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                  : 'bg-zinc-900/70 text-zinc-400 border-zinc-800 hover:text-white'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1 text-[11px] font-bold">
+          {(
+            [
+              { id: 'all', label: 'Todos' },
+              { id: 'global', label: 'Plataforma (Globais)' },
+              { id: 'brand', label: activeBrand ? `Da Marca (${activeBrand.name})` : 'Customizados' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setScopeFilter(tab.id)}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                scopeFilter === tab.id ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Grid de Personagens */}
+      {/* Grid de Personagens 2D */}
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-zinc-400 gap-3 text-sm">
+        <div className="py-16 flex items-center justify-center gap-2 text-zinc-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span>Carregando elenco...</span>
+          Carregando personagens 2D...
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {filtered.map((ch) => (
             <div
               key={ch.id}
               onClick={() => {
+                stopTtsTest();
                 setActiveChar({ ...ch });
                 setPreviewAction(ch.defaultAction || 'talk-gesture');
-                setSimulateSpeech(true);
-                setDetectedClips([]);
               }}
-              className="group cursor-pointer rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden hover:border-zinc-500 transition-all flex flex-col"
+              className="group cursor-pointer rounded-2xl border border-zinc-800 hover:border-zinc-500 bg-[#0a0a0a] overflow-hidden flex flex-col transition-all"
             >
-              <div className="relative aspect-[4/5] w-full bg-[#09090B] overflow-hidden border-b border-zinc-800">
+              <div className="relative aspect-[4/5] overflow-hidden bg-zinc-950">
                 <ProceduralCharacterRuntime
                   blueprint={ch}
-                  action={ch.defaultAction || 'idle-breathe'}
+                  action={ch.defaultAction || 'talk-gesture'}
                   isSpeaking={ch.defaultAction === 'talk-gesture'}
                   activeStyle={selectedStyle}
+                  brandPalette={effectiveBrandPalette}
+                  brandLogoUrl={brandLogoUrl}
                   mode="loop"
                   standaloneStage
                 />
-                <div className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap items-center justify-between gap-1 z-20 pointer-events-none">
-                  <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-[10px] font-extrabold uppercase text-zinc-200">
-                    {ch.renderMode === '3d-avatar-gltf'
-                      ? 'GLB 3D RIGADO'
-                      : ch.renderMode === '3d-vrm-avatar'
-                        ? 'VRM ANIME'
-                        : ch.renderMode === '3d-procedural-rig'
-                          ? '3D PBR'
-                          : ch.renderMode === '2d-vector-rig'
-                            ? '2D EDITORIAL'
-                            : 'ULTRA-REAL'}
+                <div className="absolute top-2 left-2 flex flex-wrap gap-1 z-10">
+                  <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-200">
+                    {ch.framing === 'editorial-bust' ? 'Busto 2D' : 'Corpo Inteiro 2D'}
                   </span>
-                  {selectedStyle && (
-                    <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-[9.5px] font-bold text-zinc-300 truncate max-w-[120px]">
-                      {selectedStyle.name}
+                  {ch.scope === 'brand' && (
+                    <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-300">
+                      Marca
                     </span>
                   )}
                 </div>
               </div>
-              <div className="p-3.5 space-y-1.5 flex-1 flex flex-col justify-between">
+
+              <div className="p-3.5 flex-1 flex flex-col justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-100 group-hover:text-white truncate">
+                  <h3 className="text-xs font-bold text-white group-hover:text-zinc-200 truncate">
                     {ch.name}
                   </h3>
-                  <p className="text-[11px] text-zinc-400 line-clamp-2 mt-0.5">{ch.description}</p>
+                  <p className="text-[11px] text-zinc-400 mt-1 line-clamp-2">{ch.description}</p>
                 </div>
-                {ch.sourceCredit && (
-                  <p className="text-[10px] font-mono text-zinc-500 truncate pt-1 border-t border-zinc-900">
-                    {ch.sourceCredit}
-                  </p>
-                )}
+                <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-2 border-t border-zinc-800/80">
+                  <span className="font-mono truncate max-w-[65%]">{ch.id}</span>
+                  <span className="text-zinc-300 font-semibold">Testar →</span>
+                </div>
               </div>
             </div>
           ))}
         </div>
       )}
 
-      {/* Modal Estúdio de Personagem */}
+      {/* Modal Inspector de Personagem 2D */}
       {activeChar && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-5xl max-h-[92vh] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden flex flex-col">
-            <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 md:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-black text-white">{activeChar.name}</h2>
-                <p className="text-[11px] text-zinc-400">
-                  Teste as 10 ações de rigging, lip-sync, expressões, 27 estilos (cores próprias preservadas) e avatares .GLB / .VRM ao vivo
+                <h2 className="text-lg font-black text-white">{activeChar.name}</h2>
+                <p className="text-xs text-zinc-400">
+                  Teste enquadramento, ações, expressões, 6 visemas PT-BR reais com voz Edge TTS e pele/cabelo fiéis.
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setActiveChar(null)}
-                className="p-2 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+                onClick={() => {
+                  stopTtsTest();
+                  setActiveChar(null);
+                }}
+                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[340px_1fr] gap-5 p-5">
-              <div className="flex flex-col gap-3">
-                <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-zinc-700 bg-[#09090B]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="space-y-3">
+                <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-zinc-800 bg-black relative">
                   <ProceduralCharacterRuntime
                     blueprint={activeChar}
                     action={previewAction}
-                    isSpeaking={simulateSpeech}
+                    isSpeaking={ttsSpeaking || simulateSpeech}
+                    viseme={liveViseme}
                     activeStyle={selectedStyle}
+                    brandPalette={effectiveBrandPalette}
+                    brandLogoUrl={brandLogoUrl}
                     mode="loop"
                     standaloneStage
-                    onClipsDetected={setDetectedClips}
                   />
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSimulateSpeech((s) => !s)}
-                  className={`w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl border text-xs font-bold transition ${
-                    simulateSpeech
-                      ? 'bg-zinc-200 text-zinc-950 border-zinc-200'
-                      : 'bg-zinc-900 text-zinc-300 border-zinc-800'
-                  }`}
-                >
-                  <Mic className="w-3.5 h-3.5" />
-                  <span>{simulateSpeech ? 'Lip-Sync Ativo (Falando)' : 'Testar Lip-Sync (Fala)'}</span>
-                </button>
-
-                {detectedClips.length > 0 && (
-                  <div className="rounded-xl border border-zinc-800 bg-zinc-950 p-2.5">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block mb-1.5">
-                      Animações Nativas no Arquivo 3D ({detectedClips.length})
+                  {liveViseme && (
+                    <span className="absolute bottom-3 left-3 px-2.5 py-1 rounded-full bg-black/80 border border-zinc-700 text-[10px] font-mono font-bold text-zinc-200">
+                      Visema ao vivo: {liveViseme.toUpperCase()}
                     </span>
-                    <div className="flex flex-wrap gap-1">
-                      {detectedClips.map((clipName) => (
-                        <span
-                          key={clipName}
-                          className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-300"
-                        >
-                          {clipName}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={ttsSpeaking ? stopTtsTest : handleTestRealLipSync}
+                    disabled={ttsLoading}
+                    className="flex-1 py-2 px-3 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    {ttsLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                    {ttsSpeaking ? 'Parar Fala Real' : 'Testar Fala Real (Edge TTS Lip-Sync)'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimulateSpeech(!simulateSpeech)}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border flex items-center gap-1.5 ${
+                      simulateSpeech
+                        ? 'bg-zinc-800 border-zinc-600 text-white'
+                        : 'bg-zinc-950 border-zinc-800 text-zinc-400'
+                    }`}
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    {simulateSpeech ? 'Boca Ativa' : 'Silêncio'}
+                  </button>
+                </div>
               </div>
 
-              <div className="space-y-4">
-                {/* Botões de Ações */}
+              <div className="space-y-3 text-xs">
                 <div>
-                  <span className="block text-[11px] font-bold uppercase tracking-wider text-zinc-400 mb-2">
-                    Ações da Timeline (Clips .GLB Nativos + Rigging FK/IK)
-                  </span>
-                  <div className="flex flex-wrap gap-1.5">
-                    {ACTIONS.map((act) => (
-                      <button
-                        key={act.id}
-                        type="button"
-                        onClick={() => setPreviewAction(act.id)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition ${
-                          previewAction === act.id
-                            ? 'bg-zinc-200 text-zinc-950 border-zinc-200'
-                            : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-white'
-                        }`}
-                      >
-                        {act.label}
-                      </button>
-                    ))}
-                  </div>
+                  <label className="text-zinc-400 font-semibold block mb-1">Nome do Personagem</label>
+                  <input
+                    value={activeChar.name}
+                    onChange={(e) => setActiveChar({ ...activeChar, name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                  />
                 </div>
 
-                {/* Presets Rápidos de Modelos .GLB CC0 Verificados */}
-                <div className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
-                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-zinc-300">
-                    <Box className="w-3.5 h-3.5 text-zinc-400" />
-                    <span>Carregar Personagem 3D Rigado Gratuito (.GLB CC0 / Khronos / Mixamo)</span>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Enquadramento 2D</label>
+                    <select
+                      value={activeChar.framing || 'full-body-rig'}
+                      onChange={(e) =>
+                        setActiveChar({ ...activeChar, framing: e.target.value as CharacterFraming })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="full-body-rig">Corpo Inteiro (Rig Bézier)</option>
+                      <option value="editorial-bust">Busto Editorial (Close-Up)</option>
+                    </select>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {VERIFIED_GLB_CHARACTER_PRESETS.map((preset) => (
-                      <button
-                        key={preset.url}
-                        type="button"
-                        onClick={() =>
-                          setActiveChar({
-                            ...activeChar,
-                            renderMode: '3d-avatar-gltf',
-                            model3dUrl: preset.url,
-                            sourceCredit: preset.credit,
-                          })
-                        }
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
-                          activeChar.model3dUrl === preset.url
-                            ? 'bg-zinc-200 text-zinc-950 border-zinc-200'
-                            : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600'
-                        }`}
-                        title={preset.clips}
-                      >
-                        {preset.label.split(' (')[0]}
-                      </button>
-                    ))}
+
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Ação / Animação</label>
+                    <select
+                      value={previewAction}
+                      onChange={(e) => setPreviewAction(e.target.value as CharacterActionKind)}
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      {ACTIONS.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Modalidade Visual
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Expressão</label>
                     <select
-                      value={activeChar.renderMode || '2d-vector-rig'}
+                      value={activeChar.expression || 'happy'}
                       onChange={(e) =>
-                        setActiveChar({ ...activeChar, renderMode: e.target.value as CharacterRenderMode })
+                        setActiveChar({
+                          ...activeChar,
+                          expression: e.target.value as CharacterExpression,
+                        })
                       }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                     >
-                      <option value="3d-avatar-gltf">Personagem 3D Rigado (.GLB/.GLTF)</option>
-                      <option value="3d-vrm-avatar">Avatar Anime / VTuber (.VRM)</option>
-                      <option value="3d-procedural-rig">Boneco 3D PBR Procedural (Three.js)</option>
-                      <option value="2d-vector-rig">Ilustração 2D Editorial (Rig 14 Juntas)</option>
-                      <option value="ultrarealistic-photo-rig">Personagem Ultra-Realista (Foto 2.5D)</option>
-                      <option value="ultrarealistic-video-avatar">Avatar Vídeo Ultra-Realista</option>
-                    </select>
-                  </label>
-
-                  <label className="text-xs text-zinc-400">
-                    Arquétipo (2D / 3D Procedural)
-                    <select
-                      value={activeChar.archetype}
-                      onChange={(e) =>
-                        setActiveChar({ ...activeChar, archetype: e.target.value as CharacterArchetype })
-                      }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="narrator-pro">Narrador Editorial</option>
-                      <option value="robot-ai-assistant">Robô Assistente IA</option>
-                      <option value="cartoon-creator">Criador Cartoon</option>
-                      <option value="detective-noir">Detetive Noir</option>
-                      <option value="astronaut-explorer">Astronauta</option>
-                      <option value="teacher-mentor">Mentor / Professor</option>
-                      <option value="cyber-hacker">Dev / Cyber Hacker</option>
-                      <option value="minimal-mascot">Mascote Minimalista</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Expressão Facial (Morphs / VRM / 2D)
-                    <select
-                      value={activeChar.expression || 'neutral'}
-                      onChange={(e) =>
-                        setActiveChar({ ...activeChar, expression: e.target.value as CharacterExpression })
-                      }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="neutral">Neutro</option>
-                      <option value="happy">Feliz</option>
-                      <option value="excited">Animado</option>
+                      <option value="happy">Sorriso / Feliz</option>
+                      <option value="excited">Empolgado</option>
                       <option value="focused">Focado</option>
+                      <option value="neutral">Neutro</option>
                       <option value="surprised">Surpreso</option>
                       <option value="serious">Sério / Documentário</option>
                     </select>
-                  </label>
+                  </div>
 
-                  <label className="text-xs text-zinc-400">
-                    Acessório
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Acessório</label>
                     <select
                       value={activeChar.accessory || 'none'}
                       onChange={(e) =>
-                        setActiveChar({ ...activeChar, accessory: e.target.value as CharacterAccessory })
-                      }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="none">Nenhum</option>
-                      <option value="glasses">Óculos</option>
-                      <option value="headphones">Headphones</option>
-                      <option value="hat">Chapéu</option>
-                      <option value="cape">Capa</option>
-                      <option value="microphone">Microfone de Mão</option>
-                    </select>
-                  </label>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2.5">
-                  <label className="text-[11px] text-zinc-400">
-                    Roupa
-                    <input
-                      type="color"
-                      value={activeChar.primaryColor || '#2E3A4D'}
-                      onChange={(e) => setActiveChar({ ...activeChar, primaryColor: e.target.value })}
-                      className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
-                    />
-                  </label>
-                  <label className="text-[11px] text-zinc-400">
-                    Detalhes
-                    <input
-                      type="color"
-                      value={activeChar.accentColor || '#E4E4E7'}
-                      onChange={(e) => setActiveChar({ ...activeChar, accentColor: e.target.value })}
-                      className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
-                    />
-                  </label>
-                  <label className="text-[11px] text-zinc-400">
-                    Pele / Cabeça
-                    <input
-                      type="color"
-                      value={activeChar.skinColor || '#ECC09E'}
-                      onChange={(e) => setActiveChar({ ...activeChar, skinColor: e.target.value })}
-                      className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
-                    />
-                  </label>
-                  <label className="text-[11px] text-zinc-400">
-                    Cabelo
-                    <input
-                      type="color"
-                      value={activeChar.hairColor || '#261C18'}
-                      onChange={(e) => setActiveChar({ ...activeChar, hairColor: e.target.value })}
-                      className="mt-1 h-8 w-full rounded-lg border border-zinc-800 bg-zinc-950"
-                    />
-                  </label>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs text-zinc-400">
-                    URL ou Upload Privado de Avatar 3D (.glb/.vrm), Foto Cutout (.png) ou Vídeo (.mp4)
-                  </span>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={
-                        activeChar.renderMode === '3d-avatar-gltf' ||
-                        activeChar.renderMode === '3d-vrm-avatar'
-                          ? activeChar.model3dUrl || ''
-                          : activeChar.renderMode === 'ultrarealistic-video-avatar'
-                            ? activeChar.videoUrl || ''
-                            : activeChar.mediaUrl || ''
-                      }
-                      onChange={(e) => {
-                        const v = e.target.value;
                         setActiveChar({
                           ...activeChar,
-                          ...(activeChar.renderMode === '3d-avatar-gltf' ||
-                          activeChar.renderMode === '3d-vrm-avatar'
-                            ? { model3dUrl: v }
-                            : activeChar.renderMode === 'ultrarealistic-video-avatar'
-                              ? { videoUrl: v }
-                              : { mediaUrl: v }),
-                        });
-                      }}
-                      placeholder="https://... (.glb, .vrm, .png ou .mp4)"
-                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
+                          accessory: e.target.value as CharacterAccessory,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="none">Nenhum</option>
+                      <option value="microphone">Microfone Headset</option>
+                      <option value="glasses">Óculos Editoriais</option>
+                      <option value="headphones">Headphones (cor da marca)</option>
+                      <option value="hat">Chapéu Fedora</option>
+                      <option value="cape">Capa Fluida (cor da marca)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">
+                      Tom de Pele / Base (Cor Fiel)
+                    </label>
+                    <input
+                      type="color"
+                      value={activeChar.skinColor || '#E5B897'}
+                      onChange={(e) => setActiveChar({ ...activeChar, skinColor: e.target.value })}
+                      className="w-full h-9 rounded-xl bg-zinc-950 border border-zinc-800 p-1 cursor-pointer"
                     />
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer shrink-0">
-                      {uploadingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{uploadingAvatar ? 'Enviando...' : 'Enviar .GLB/.VRM'}</span>
+                  </div>
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">
+                      Cor do Cabelo (Cor Fiel)
+                    </label>
+                    <input
+                      type="color"
+                      value={activeChar.hairColor || '#261D18'}
+                      onChange={(e) => setActiveChar({ ...activeChar, hairColor: e.target.value })}
+                      className="w-full h-9 rounded-xl bg-zinc-950 border border-zinc-800 p-1 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Modalidade</label>
+                    <select
+                      value={activeChar.renderMode || '2d-vector-rig'}
+                      onChange={(e) =>
+                        setActiveChar({
+                          ...activeChar,
+                          renderMode: e.target.value as CharacterRenderMode,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="2d-vector-rig">Personagem 2D Vetorial</option>
+                      <option value="ultrarealistic-photo-rig">Foto Cutout Real 2.5D</option>
+                      <option value="ultrarealistic-video-avatar">Avatar Vídeo Real (.MP4)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Escopo</label>
+                    <select
+                      value={activeChar.scope || 'global'}
+                      onChange={(e) =>
+                        setActiveChar({
+                          ...activeChar,
+                          scope: e.target.value as 'global' | 'brand',
+                          brandId: e.target.value === 'brand' ? activeBrand?.id || null : null,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="global">Global da Plataforma</option>
+                      <option value="brand">
+                        Marca Ativa {activeBrand ? `(${activeBrand.name})` : ''}
+                      </option>
+                    </select>
+                  </div>
+                </div>
+
+                {(activeChar.renderMode === 'ultrarealistic-photo-rig' ||
+                  activeChar.renderMode === 'ultrarealistic-video-avatar') && (
+                  <div className="p-3 rounded-xl border border-zinc-800 bg-zinc-950 space-y-2">
+                    <label className="text-zinc-300 font-semibold block">
+                      Upload de Foto PNG Recortada ou Vídeo MP4
+                    </label>
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
+                      {uploadingAvatar ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="w-3.5 h-3.5" />
+                      )}
+                      Enviar Mídia Real
                       <input
                         type="file"
-                        accept=".glb,.gltf,.vrm,.png,.webp,.jpg,.jpeg,.mp4"
-                        disabled={uploadingAvatar || !user?.uid}
+                        accept={
+                          activeChar.renderMode === 'ultrarealistic-video-avatar'
+                            ? 'video/mp4,video/webm'
+                            : 'image/png,image/webp'
+                        }
+                        className="hidden"
                         onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file || !user?.uid) return;
+                          const f = e.target.files?.[0];
+                          if (!f || !user?.uid) return;
                           setUploadingAvatar(true);
                           try {
-                            const res = await uploadStudio3DAssetFile(user.uid, 'characters', file);
-                            if (res.ext === 'vrm') {
-                              setActiveChar({ ...activeChar, renderMode: '3d-vrm-avatar', model3dUrl: res.downloadUrl });
-                            } else if (res.ext === 'glb' || res.ext === 'gltf') {
-                              setActiveChar({ ...activeChar, renderMode: '3d-avatar-gltf', model3dUrl: res.downloadUrl });
-                            } else if (res.ext === 'mp4') {
-                              setActiveChar({ ...activeChar, renderMode: 'ultrarealistic-video-avatar', videoUrl: res.downloadUrl });
+                            const uploaded = await uploadStudio3DAssetFile(user.uid, 'characters', f);
+                            if (activeChar.renderMode === 'ultrarealistic-video-avatar') {
+                              setActiveChar({ ...activeChar, videoUrl: uploaded.downloadUrl });
                             } else {
-                              setActiveChar({ ...activeChar, renderMode: 'ultrarealistic-photo-rig', mediaUrl: res.downloadUrl });
+                              setActiveChar({ ...activeChar, mediaUrl: uploaded.downloadUrl });
                             }
                           } finally {
                             setUploadingAvatar(false);
                           }
                         }}
-                        className="hidden"
                       />
                     </label>
                   </div>
-                </div>
+                )}
 
-                <div className="pt-2 flex justify-end">
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopTtsTest();
+                      setActiveChar(null);
+                    }}
+                    className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-semibold"
+                  >
+                    Fechar
+                  </button>
                   <button
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold"
+                    className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 font-bold flex items-center gap-1.5"
                   >
                     {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>Salvar Personagem no Catálogo</span>
+                    Salvar Personagem
                   </button>
                 </div>
               </div>
@@ -599,28 +681,46 @@ export default function CharactersPage() {
       {/* Modal Criar Personagem com IA */}
       {showAiModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-5 space-y-4">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-gold-400" />
-                <h3 className="text-sm font-black text-white">Criar Personagem com IA</h3>
-              </div>
-              <button type="button" onClick={() => setShowAiModal(false)} className="text-zinc-400 hover:text-white">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Wand2 className="w-4 h-4 text-zinc-200" />
+                Criar Personagem 2D com IA
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAiModal(false)}
+                className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <p className="text-xs text-zinc-400">
+              Descreva o personagem (profissão, estilo, acessório e expressão). Pele e cabelo ficam fiéis e o uniforme/crachá se adapta à marca ativa.
+            </p>
             <textarea
               rows={3}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder="Ex.: Crie um robô 3D professor de óculos para apresentar tutoriais ou um detetive noir para documentário..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-white"
+              placeholder="Ex.: Consultora financeira carismática de óculos em busto editorial explicando gráficos..."
+              className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
             />
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <label className="text-zinc-400 font-semibold">Salvar em:</label>
+              <select
+                value={aiScope}
+                onChange={(e) => setAiScope(e.target.value as 'global' | 'brand')}
+                className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+              >
+                {activeBrand && <option value="brand">Exclusivo de {activeBrand.name}</option>}
+                <option value="global">Global da Plataforma</option>
+              </select>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAiModal(false)}
-                className="px-4 py-2 rounded-xl bg-zinc-900 text-xs font-bold text-zinc-300"
+                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 font-semibold"
               >
                 Cancelar
               </button>
@@ -628,10 +728,10 @@ export default function CharactersPage() {
                 type="button"
                 onClick={handleGenerateAi}
                 disabled={generatingAi || !aiPrompt.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-bold disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
-                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-                <span>Gerar Agora</span>
+                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                Gerar Personagem 2D
               </button>
             </div>
           </div>

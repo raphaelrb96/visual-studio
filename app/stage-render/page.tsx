@@ -18,6 +18,7 @@ export interface DeterministicStagePayload {
   styleId?: string;
   activeStyle?: VisualStyleRecord | null;
   brandPalette?: StageBrandPalette | null;
+  brandLogoUrl?: string | null;
   captionThemeId?: CaptionThemeId;
   aspectRatio?: WorldAspectRatio;
   mediaOverrides?: Record<string, string> | null;
@@ -43,6 +44,7 @@ function StageRenderInner() {
   const initialTimeParam = Number(searchParams.get('t') || '0');
   const brandPrimary = searchParams.get('brandPrimary') || '';
   const brandAccent = searchParams.get('brandAccent') || '';
+  const brandLogo = searchParams.get('brandLogo') || '';
 
   const [effectsMap, setEffectsMap] = useState<Map<string, VideoEffectItem>>(new Map());
   const [stylesMap, setStylesMap] = useState<Map<string, VisualStyleRecord>>(
@@ -97,6 +99,7 @@ function StageRenderInner() {
                   accent: brandAccent || brandPrimary || undefined,
                 }
               : null,
+          brandLogoUrl: brandLogo || null,
           captionThemeId: model.defaultCaptionThemeId,
           aspectRatio: aspectParam || model.aspectRatio || '9:16',
         };
@@ -220,6 +223,7 @@ function StageRenderInner() {
           effect={payload.effect}
           activeStyle={payload.activeStyle}
           brandPalette={payload.brandPalette}
+          brandLogoUrl={payload.brandLogoUrl}
           mediaOverrides={payload.mediaOverrides}
           captionThemeId={payload.captionThemeId}
           aspectRatio={aspect}

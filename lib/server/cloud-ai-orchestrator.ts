@@ -206,21 +206,21 @@ ${compactIndex}
 
 ${compactTexts}
 
-MUNDOS & AMBIENTES 2D/3D/HDRI 360°/ULTRA-REALISTAS (PRESERVAM CORES PRÓPRIAS — recebem apenas o shader do Estilo):
+AMBIENTES 2D PARALAXE & FOTO 2.5D (DUAL-COLOR: natureza fiel + telões/LEDs/logo da marca):
 ${compactWorlds}
 
-OBJETOS 2D/3D/POLY HAVEN CC0/CUTOUT (HERDAM PALETA DA MARCA quando procedurais):
+OBJETOS 2D EDITORIAIS & CUTOUTS (DUAL-COLOR: materiais fiéis + telas/faixas/logo da marca):
 ${compactObjects}
 
-PERSONAGENS & AVATARES RIGADOS GLB/VRM/2D/3D/ULTRA-REALISTAS (PRESERVAM CORES PRÓPRIAS — recebem apenas o shader do Estilo):
+PERSONAGENS 2D CONTÍNUOS + 6 VISEMAS PT-BR (DUAL-COLOR: pele/cabelo fiéis + uniforme/crachá da marca):
 ${compactChars}
 
-REGRAS v7.0:
+REGRAS v9.0 (100% 2D DE ALTA SOFISTICAÇÃO):
 1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
 2. NÃO procure SFX e NÃO crie código HTML/CSS: os efeitos e presets já possuem SFX nativos sincronizados.
 3. Escolha 1 bgmRoute da lista disponível (ou null), 1 narrativeFormat (viral-short|cartoon-story|documentary|short-film|feature-film|explainer) e 1 captionThemeId adequado ao estilo.
-4. Matriz de Marca v7.0: Textos Animados, Efeitos e Objetos herdam a paleta oficial da marca; Mundos e Personagens preservam suas cores naturais e recebem automaticamente o acabamento/shader do estilo ${params.styleId}.
-5. Para histórias, desenhos, documentários ou curtas, dê preferência aos Mundos HDRI 360°, Objetos 3D Poly Haven CC0 e Personagens 3D rigados (.glb como char-robot-ai, char-xbot-cyber, char-soldier-doc, char-michelle-host, char-fox-mascot, char-astronaut-3d) mantendo continuidade de elenco e cenários entre cenas.
+4. Matriz Dual-Color v9.0: Ambientes 2D, Objetos 2D e Personagens 2D preservam cores naturais fiéis (pele, cabelo, céu, madeira, metal) e adaptam roupas, telões, placas e telas à Marca Ativa Global + acabamento do estilo ${params.styleId}.
+5. Para histórias, desenhos, documentários ou explicadores, combine os Ambientes 2D Paralaxe, Objetos 2D com micro-animações e Personagens 2D (char-narrator-pro, char-executive-host, char-cartoon-creator, char-robot-ai, char-teacher-mentor, char-detective-noir, char-fox-mascot) mantendo continuidade de elenco e cenários entre cenas.
 
 Retorne APENAS JSON:
 {

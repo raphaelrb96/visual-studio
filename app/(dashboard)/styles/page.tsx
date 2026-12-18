@@ -17,6 +17,7 @@ import type { VisualStyleRecord } from '@/lib/visual-styles';
 import EffectStageFrame from '@/components/effects/EffectStageFrame';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { useIsInsideMediaHub } from '@/components/studio/MediaHubContext';
 
 const FAMILIES = [
   'Todos',
@@ -27,6 +28,7 @@ const FAMILIES = [
 ] as const;
 
 export default function VisualStylesPage() {
+  const isInsideMediaHub = useIsInsideMediaHub();
   const { activeBrand, brandLogoUrl, brandPalette, brandThemeEnabled, setBrandThemeEnabled, effectiveBrandPalette } = useActiveBrand();
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
@@ -119,13 +121,13 @@ export default function VisualStylesPage() {
         </button>
       </div>
 
-      {/* Status da Paleta da Marca Ativa Global */}
-      {activeBrand && (
+      {/* Status da Paleta da Marca Ativa Global (oculto dentro de /media pois já fica na sub-sidebar) */}
+      {!isInsideMediaHub && activeBrand && (
         <div className="rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-3.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             {brandLogoUrl && (
-              <div className="w-8 h-8 rounded-lg bg-zinc-950 border border-zinc-700 p-1 flex items-center justify-center overflow-hidden">
-                <img src={brandLogoUrl} alt={activeBrand.name} className="w-full h-full object-contain" />
+              <div className="w-8 h-8 rounded-lg bg-zinc-950 ring-1 ring-white/15 p-0 flex items-center justify-center overflow-hidden">
+                <img src={brandLogoUrl} alt={activeBrand.name} className="w-full h-full object-cover block" />
               </div>
             )}
             <div className="text-xs">

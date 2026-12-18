@@ -6,13 +6,14 @@ import {
   BUILTIN_PROCEDURAL_WORLDS,
   type CameraMoveKind,
   type CharacterActionKind,
-  type CharacterArchetype,
   type CharacterBlueprint,
+  type CharacterFraming,
   type CharacterRenderMode,
   type EnvironmentBlueprint,
   type EnvironmentPresetId,
   type WorldRenderMode,
 } from '@/lib/procedural-world';
+import type { BrandColorInput } from '@/lib/studio-2d';
 import ProceduralWorldRuntime from './runtimes/ProceduralWorldRuntime';
 import ProceduralCharacterRuntime from './runtimes/ProceduralCharacterRuntime';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
@@ -22,6 +23,8 @@ interface ProceduralWorldStudioProps {
   action: CharacterActionKind;
   environment: EnvironmentBlueprint;
   activeStyle?: VisualStyleRecord | null;
+  brandPalette?: BrandColorInput | null;
+  brandLogoUrl?: string | null;
   onChangeCharacter: (next: CharacterBlueprint) => void;
   onChangeAction: (next: CharacterActionKind) => void;
   onChangeEnvironment: (next: EnvironmentBlueprint) => void;
@@ -32,6 +35,8 @@ export function ProceduralWorldStudio({
   action,
   environment,
   activeStyle = null,
+  brandPalette = null,
+  brandLogoUrl = null,
   onChangeCharacter,
   onChangeAction,
   onChangeEnvironment,
@@ -39,25 +44,35 @@ export function ProceduralWorldStudio({
   return (
     <div className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-950/80 p-4">
       <div className="grid gap-4 md:grid-cols-[190px_1fr]">
-        {/* Palco Vivo Composto: Mundo 2D/3D/HDRI/Real + Personagem Rigado ao vivo (cores próprias preservadas) */}
+        {/* Palco Vivo Composto 2D Dual-Color: Ambiente 2D Paralaxe + Personagem 2D Contínuo */}
         <div className="relative aspect-[9/14] w-full rounded-xl overflow-hidden border border-zinc-700 bg-[#09090B]">
           <div className="absolute inset-0 z-0">
             <ProceduralWorldRuntime
               blueprint={environment}
               activeStyle={activeStyle}
+              brandPalette={brandPalette}
+              brandLogoUrl={brandLogoUrl}
               mode="loop"
               aspectRatio="9:16"
             />
           </div>
           <div
             className="absolute z-10 pointer-events-none"
-            style={{ left: '50%', top: '58%', width: '68%', height: '62%', transform: 'translate(-50%, -50%)' }}
+            style={{
+              left: '50%',
+              top: '58%',
+              width: '68%',
+              height: '62%',
+              transform: 'translate(-50%, -50%)',
+            }}
           >
             <ProceduralCharacterRuntime
               blueprint={character}
               action={action}
               isSpeaking={action === 'talk-gesture' || action === 'present-board'}
               activeStyle={activeStyle}
+              brandPalette={brandPalette}
+              brandLogoUrl={brandLogoUrl}
               mode="loop"
             />
           </div>
@@ -65,13 +80,13 @@ export function ProceduralWorldStudio({
 
         <div className="space-y-3">
           <div className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-            Estúdio de Personagem & Ambiente (GLB · VRM · HDRI 360° · 2D · Ultra-Realista)
+            Estúdio 2D de Personagem & Ambiente (Dual-Color + Logo da Marca)
           </div>
 
-          {/* Seletor Rápido Visual de Elenco (Personagens v7.0) */}
+          {/* Seletor Rápido de Elenco 2D */}
           <div>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
-              Escolher Personagem do Catálogo ({BUILTIN_PROCEDURAL_CHARACTERS.length})
+              Escolher Personagem 2D ({BUILTIN_PROCEDURAL_CHARACTERS.length})
             </span>
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {BUILTIN_PROCEDURAL_CHARACTERS.map((ch) => {
@@ -97,10 +112,10 @@ export function ProceduralWorldStudio({
             </div>
           </div>
 
-          {/* Seletor Rápido Visual de Mundos (HDRI 360° + 2D/3D) */}
+          {/* Seletor Rápido de Ambientes 2D */}
           <div>
             <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400 mb-1.5">
-              Escolher Cenário / Mundo ({BUILTIN_PROCEDURAL_WORLDS.length})
+              Escolher Ambiente 2D ({BUILTIN_PROCEDURAL_WORLDS.length})
             </span>
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {BUILTIN_PROCEDURAL_WORLDS.map((w) => {
@@ -116,7 +131,7 @@ export function ProceduralWorldStudio({
                         : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600'
                     }`}
                   >
-                    {w.name}
+                    {w.name.replace(/ \(.*\)$/, '')}
                   </button>
                 );
               })}
@@ -136,45 +151,39 @@ export function ProceduralWorldStudio({
                 }
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
               >
-                <option value="3d-avatar-gltf">Personagem 3D Rigado (.GLB/.GLTF)</option>
-                <option value="3d-vrm-avatar">Avatar Anime / VTuber (.VRM)</option>
-                <option value="3d-procedural-rig">Boneco 3D PBR (Three.js)</option>
-                <option value="2d-vector-rig">Ilustração 2D Editorial (Rig 14 Juntas)</option>
-                <option value="ultrarealistic-photo-rig">Personagem Ultra-Realista</option>
-                <option value="ultrarealistic-video-avatar">Avatar Vídeo Real</option>
+                <option value="2d-vector-rig">Personagem 2D Editorial (Dual-Color)</option>
+                <option value="ultrarealistic-photo-rig">Foto Cutout Real 2.5D</option>
+                <option value="ultrarealistic-video-avatar">Avatar Vídeo Real (.MP4)</option>
               </select>
             </label>
 
             <label className="text-[11px] text-zinc-400">
-              Arquétipo
+              Enquadramento 2D
               <select
-                value={character.archetype}
+                value={character.framing || 'full-body-rig'}
                 onChange={(e) =>
-                  onChangeCharacter({ ...character, archetype: e.target.value as CharacterArchetype })
+                  onChangeCharacter({
+                    ...character,
+                    framing: e.target.value as CharacterFraming,
+                  })
                 }
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
               >
-                <option value="narrator-pro">Narrador Editorial</option>
-                <option value="robot-ai-assistant">Robô Assistente IA</option>
-                <option value="cartoon-creator">Criador Cartoon</option>
-                <option value="detective-noir">Detetive Noir</option>
-                <option value="astronaut-explorer">Astronauta</option>
-                <option value="teacher-mentor">Mentor / Professor</option>
-                <option value="cyber-hacker">Dev / Cyber Hacker</option>
-                <option value="minimal-mascot">Mascote Minimalista</option>
+                <option value="full-body-rig">Corpo Inteiro (Rig Bézier)</option>
+                <option value="editorial-bust">Busto Editorial (Close-Up)</option>
               </select>
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="text-[11px] text-zinc-400">
-              Ação na Timeline (IK/FK/GLB)
+              Ação na Timeline (IK/FK)
               <select
                 value={action}
                 onChange={(e) => onChangeAction(e.target.value as CharacterActionKind)}
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
               >
-                <option value="talk-gesture">Falando (Lip-Sync)</option>
+                <option value="talk-gesture">Falando (Lip-Sync PT-BR)</option>
                 <option value="walk-cycle">Andando (Walk)</option>
                 <option value="run-cycle">Correndo (Run)</option>
                 <option value="wave-hand">Acenando</option>
@@ -190,29 +199,27 @@ export function ProceduralWorldStudio({
             <label className="text-[11px] text-zinc-400">
               Modalidade do Ambiente
               <select
-                value={environment.renderMode || (environment.mode === '3d' ? '3d-procedural' : '2d-parallax')}
-                onChange={(e) => {
-                  const rm = e.target.value as WorldRenderMode;
+                value={environment.renderMode || '2d-parallax'}
+                onChange={(e) =>
                   onChangeEnvironment({
                     ...environment,
-                    renderMode: rm,
-                    mode: rm === '3d-procedural' ? '3d' : '2d',
-                  });
-                }}
+                    renderMode: e.target.value as WorldRenderMode,
+                    mode: '2d',
+                  })
+                }
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
               >
-                <option value="3d-procedural">3D Three.js + HDRI 360° + PBR</option>
-                <option value="2d-parallax">2D Paralaxe + Partículas</option>
-                <option value="fictional-stylized">Fictício Estilizado</option>
-                <option value="ultrarealistic-photo-2.5d">Foto Ultra-Realista 2.5D</option>
-                <option value="ultrarealistic-video-bg">Vídeo Real (B-Roll)</option>
+                <option value="2d-parallax">Ilustração 2D Paralaxe</option>
+                <option value="fictional-stylized">Cenário Fictício 2D</option>
+                <option value="ultrarealistic-photo-2.5d">Foto Real 2.5D (Ken Burns)</option>
+                <option value="ultrarealistic-video-bg">Vídeo Real B-Roll (.MP4)</option>
               </select>
             </label>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <label className="text-[11px] text-zinc-400">
-              Cenário / Preset
+              Cenário 2D Base
               <select
                 value={environment.preset}
                 onChange={(e) =>
@@ -223,21 +230,21 @@ export function ProceduralWorldStudio({
                 }
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
               >
-                <option value="studio-editorial">Estúdio Editorial</option>
-                <option value="night-city-parallax">Cidade Noturna</option>
-                <option value="cartoon-forest">Floresta Cartoon</option>
-                <option value="deep-space-nebula">Espaço & Nebulosa</option>
-                <option value="low-poly-mountains">Montanhas Low-Poly</option>
-                <option value="cyber-grid-lab">Cyber Grid Lab</option>
-                <option value="noir-rain-alley">Beco Noir Chuva</option>
-                <option value="documentary-desert">Deserto Documentário</option>
-                <option value="modern-office">Escritório Moderno</option>
+                <option value="studio-editorial">Estúdio Editorial + Telão</option>
                 <option value="podcast-stage">Palco Podcast</option>
+                <option value="modern-office">Escritório & Sala Criativa</option>
+                <option value="night-city-parallax">Metrópole Noturna</option>
+                <option value="cartoon-forest">Floresta Cartoon</option>
+                <option value="low-poly-mountains">Montanhas & Natureza</option>
+                <option value="cyber-grid-lab">Laboratório Tech</option>
+                <option value="deep-space-nebula">Espaço & Nebulosa</option>
+                <option value="noir-rain-alley">Cena Noir & Chuva</option>
+                <option value="documentary-desert">Deserto Documentário</option>
               </select>
             </label>
 
             <label className="text-[11px] text-zinc-400">
-              Câmera Virtual
+              Câmera 2D Paralaxe
               <select
                 value={environment.cameraMove || 'dolly-in'}
                 onChange={(e) =>
@@ -248,11 +255,11 @@ export function ProceduralWorldStudio({
                 }
                 className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-900 px-2.5 py-2 text-xs text-zinc-100"
               >
-                <option value="dolly-in">Dolly-In</option>
-                <option value="orbit">Órbita 360°</option>
-                <option value="tracking-shot">Tracking Lateral</option>
-                <option value="crane-up">Crane Up</option>
-                <option value="pan-parallax">Pan Paralaxe</option>
+                <option value="dolly-in">Dolly-In Suave</option>
+                <option value="pan-right">Pan Direita</option>
+                <option value="pan-left">Pan Esquerda</option>
+                <option value="orbit">Órbita Paralaxe</option>
+                <option value="ken-burns">Ken Burns Editorial</option>
                 <option value="static">Estático</option>
               </select>
             </label>

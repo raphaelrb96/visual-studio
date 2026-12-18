@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Globe, Check, Loader2, Wand2, X, Save, Sparkles, Search, Download, Upload } from 'lucide-react';
+import { Globe, Check, Loader2, Wand2, X, Save, Sparkles, Upload, Layers } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { uploadStudio3DAssetFile } from '@/lib/client-asset-upload';
 import {
   BUILTIN_PROCEDURAL_WORLDS,
@@ -17,16 +18,22 @@ import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styl
 import ProceduralWorldRuntime from '@/components/studio/runtimes/ProceduralWorldRuntime';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
 
-interface PolyHavenHdriResult {
-  id: string;
-  name: string;
-  categories: string[];
-  thumbUrl: string;
-  hdriUrl?: string;
-}
+const PRESET_OPTIONS: Array<{ id: EnvironmentPresetId; label: string }> = [
+  { id: 'studio-editorial', label: 'Estúdio Editorial + Telão' },
+  { id: 'podcast-stage', label: 'Estúdio Podcast / Talk Show' },
+  { id: 'modern-office', label: 'Escritório & Sala Criativa' },
+  { id: 'night-city-parallax', label: 'Metrópole Noturna Paralaxe' },
+  { id: 'low-poly-mountains', label: 'Montanhas & Natureza' },
+  { id: 'cartoon-forest', label: 'Floresta Cartoon Ilustrada' },
+  { id: 'cyber-grid-lab', label: 'Laboratório Tech & Dados' },
+  { id: 'deep-space-nebula', label: 'Espaço & Nebulosa' },
+  { id: 'noir-rain-alley', label: 'Cena Noir & Chuva' },
+  { id: 'documentary-desert', label: 'Deserto Documentário' },
+];
 
 export default function WorldsPage() {
   const { user } = useAuth();
+  const { activeBrand, effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
@@ -34,20 +41,16 @@ export default function WorldsPage() {
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState('Todos');
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'brand'>('all');
   const [aspectRatio, setAspectRatio] = useState<WorldAspectRatio>('9:16');
   const [activeWorld, setActiveWorld] = useState<EnvironmentBlueprint | null>(null);
   const [saving, setSaving] = useState(false);
 
+  // IA Modal
   const [showAiModal, setShowAiModal] = useState(false);
   const [aiPrompt, setAiPrompt] = useState('');
+  const [aiScope, setAiScope] = useState<'global' | 'brand'>('brand');
   const [generatingAi, setGeneratingAi] = useState(false);
-
-  // Explorador Poly Haven HDRIs 360° (1.000+ CC0 Grátis)
-  const [showHdriModal, setShowHdriModal] = useState(false);
-  const [hdriQuery, setHdriQuery] = useState('');
-  const [hdriResults, setHdriResults] = useState<PolyHavenHdriResult[]>([]);
-  const [hdriLoading, setHdriLoading] = useState(false);
-  const [importingId, setImportingId] = useState<string | null>(null);
 
   const loadWorlds = () => {
     setLoading(true);
@@ -56,71 +59,13 @@ export default function WorldsPage() {
       .then((data) => {
         if (Array.isArray(data?.worlds) && data.worlds.length > 0) setWorlds(data.worlds);
       })
-      .catch((err) => console.error('Erro ao carregar mundos:', err))
+      .catch((err) => console.error('Erro ao carregar ambientes 2D:', err))
       .finally(() => setLoading(false));
   };
 
   useEffect(() => {
     loadWorlds();
   }, []);
-
-  const searchPolyHdris = async (q: string) => {
-    setHdriLoading(true);
-    try {
-      const res = await fetch(
-        `/api/studio/assets-3d/search?source=polyhaven&type=hdris&limit=16&query=${encodeURIComponent(q)}`
-      );
-      const data = await res.json();
-      if (Array.isArray(data?.results)) {
-        setHdriResults(data.results);
-      }
-    } finally {
-      setHdriLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    if (showHdriModal && hdriResults.length === 0) {
-      void searchPolyHdris('');
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showHdriModal]);
-
-  const handleImportHdriWorld = async (item: PolyHavenHdriResult) => {
-    if (!item.hdriUrl) return;
-    setImportingId(item.id);
-    try {
-      const newWorld: EnvironmentBlueprint = {
-        id: `world-ph-${item.id.toLowerCase().replace(/[^a-z0-9-_]/g, '-')}`,
-        name: `${item.name} 360° (Poly Haven CC0)`,
-        category: 'HDRIs 360° Reais (CC0)',
-        description: `Ambiente 3D real 360° com iluminação global IBL da Poly Haven (${item.categories.slice(0, 3).join(', ')}).`,
-        tags: ['polyhaven', 'hdri', 'cc0', ...item.categories.slice(0, 3)],
-        preset: 'studio-editorial',
-        mode: '3d',
-        renderMode: '3d-procedural',
-        realismTier: 'ultrarealistic',
-        motionBehavior: 'animated',
-        cameraMove: 'orbit',
-        particleKind: 'dust',
-        fogDensity: 0.024,
-        hdriUrl: item.hdriUrl,
-        hdriBackgroundBlur: 0.06,
-        pbrGroundPreset: 'concrete',
-        sourceCredit: 'Poly Haven HDRI (CC0)',
-      };
-      await fetch('/api/studio/worlds', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ world: newWorld }),
-      });
-      loadWorlds();
-      setShowHdriModal(false);
-      setActiveWorld(newWorld);
-    } finally {
-      setImportingId(null);
-    }
-  };
 
   const handleSeed = async () => {
     setSyncing(true);
@@ -140,10 +85,16 @@ export default function WorldsPage() {
     if (!activeWorld) return;
     setSaving(true);
     try {
+      const payload: EnvironmentBlueprint = {
+        ...activeWorld,
+        mode: '2d',
+        scope: activeWorld.scope || 'global',
+        brandId: activeWorld.scope === 'brand' ? activeWorld.brandId || activeBrand?.id || null : null,
+      };
       const res = await fetch('/api/studio/worlds', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ world: activeWorld }),
+        body: JSON.stringify({ world: payload }),
       });
       if (res.ok) loadWorlds();
     } finally {
@@ -158,65 +109,78 @@ export default function WorldsPage() {
       const res = await fetch('/api/studio/procedural/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ assetType: 'world', prompt: aiPrompt.trim() }),
+        body: JSON.stringify({
+          assetType: 'world',
+          prompt: aiPrompt.trim(),
+          scope: aiScope === 'brand' && activeBrand ? 'brand' : 'global',
+          brandId: aiScope === 'brand' && activeBrand ? activeBrand.id : null,
+        }),
       });
       const data = await res.json();
       if (res.ok && data?.asset) {
+        const w = data.asset as EnvironmentBlueprint;
         setShowAiModal(false);
         setAiPrompt('');
         loadWorlds();
-        setActiveWorld(data.asset as EnvironmentBlueprint);
+        setActiveWorld(w);
       }
     } finally {
       setGeneratingAi(false);
     }
   };
 
-  const activeStyle = useMemo(
+  const selectedStyle = useMemo(
     () => styles.find((s) => s.id === selectedStyleId) || null,
     [styles, selectedStyleId]
   );
 
   const categories = useMemo(
-    () => ['Todos', ...Array.from(new Set(worlds.map((w) => w.category || 'Cenário')))],
+    () => ['Todos', ...Array.from(new Set(worlds.map((w) => w.category || 'Ambiente 2D')))],
     [worlds]
   );
 
-  const filtered = useMemo(
-    () =>
-      selectedCategory === 'Todos'
-        ? worlds
-        : worlds.filter((w) => (w.category || 'Cenário') === selectedCategory),
-    [worlds, selectedCategory]
-  );
-
-  const aspectCls =
-    aspectRatio === '16:9' ? 'aspect-video' : aspectRatio === '1:1' ? 'aspect-square' : 'aspect-[9/12]';
+  const filtered = useMemo(() => {
+    return worlds.filter((w) => {
+      if (selectedCategory !== 'Todos' && (w.category || 'Ambiente 2D') !== selectedCategory) {
+        return false;
+      }
+      if (scopeFilter === 'global' && w.scope === 'brand') return false;
+      if (scopeFilter === 'brand') {
+        if (!activeBrand) return w.scope === 'brand';
+        return w.scope === 'brand' && (!w.brandId || w.brandId === activeBrand.id);
+      }
+      if (w.scope === 'brand' && activeBrand && w.brandId && w.brandId !== activeBrand.id) {
+        return false;
+      }
+      return true;
+    });
+  }, [worlds, selectedCategory, scopeFilter, activeBrand]);
 
   return (
-    <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-6">
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-5">
+      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <Globe className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Mundos & Cenários • HDRI 360° Poly Haven CC0 · PBR · 2D · Foto 2.5D</span>
+            <span>Ambientes 2D Paralaxe • Dual-Color (Natureza Fiel + Telões/LEDs e Logo da Marca)</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-            Mundos & Ambientes
+          <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
+            Ambientes & Cenários 2D
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
-            Cenários com iluminação global 360°, terrenos PBR, sombras macias, neblina FogExp2 e partículas — preservando suas cores naturais com qualquer um dos 27 Estilos.
+          <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
+            Cenários genéricos universais com múltiplas camadas de paralaxe em 60 FPS: céu, árvores e arquitetura preservam cores naturais, enquanto telões, LEDs e placas vestem automaticamente a paleta e a logomarca da marca selecionada no cabeçalho.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start">
-          <div className="inline-flex rounded-xl border border-zinc-800 bg-zinc-950 p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1">
             {(['9:16', '16:9', '1:1'] as WorldAspectRatio[]).map((ar) => (
               <button
                 key={ar}
                 type="button"
                 onClick={() => setAspectRatio(ar)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors ${
                   aspectRatio === ar ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-400 hover:text-white'
                 }`}
               >
@@ -226,316 +190,362 @@ export default function WorldsPage() {
           </div>
           <button
             type="button"
-            onClick={() => setShowHdriModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 font-bold text-xs"
+            onClick={() => setShowAiModal(true)}
+            className="px-3.5 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center gap-1.5"
           >
-            <Search className="w-3.5 h-3.5" />
-            <span>HDRIs 360° (CC0)</span>
+            <Wand2 className="w-3.5 h-3.5" />
+            Criar Ambiente com IA
           </button>
           <button
             type="button"
             onClick={handleSeed}
             disabled={syncing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 font-bold text-xs"
+            className="px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold flex items-center gap-1.5"
           >
-            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-            <span>Sincronizar</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowAiModal(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black font-bold text-xs shadow-lg"
-          >
-            <Wand2 className="w-4 h-4" />
-            <span>Criar com IA</span>
+            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            Sincronizar ({BUILTIN_PROCEDURAL_WORLDS.length})
           </button>
         </div>
       </div>
 
-      {/* Barra Global: Seletor de 27 Estilos (Mundos preservam cores próprias!) */}
+      {/* Toolbar 27 Estilos + Marca Ativa Global */}
       <StylePreviewToolbar
         selectedStyleId={selectedStyleId}
         onChangeStyleId={setSelectedStyleId}
-        inheritsBrandPalette={false}
+        inheritsBrandPalette={true}
+        hybridLabel="Natureza fiel + Telões/LEDs e Logo da marca"
         stylesList={styles}
         onStylesLoaded={setStyles}
       />
 
-      {/* Categorias */}
-      <div className="flex flex-wrap gap-2">
-        {categories.map((cat) => (
-          <button
-            key={cat}
-            onClick={() => setSelectedCategory(cat)}
-            className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
-              selectedCategory === cat
-                ? 'bg-zinc-200 text-zinc-950'
-                : 'bg-[#0a0a0a] text-zinc-400 border border-zinc-800 hover:text-white'
-            }`}
-          >
-            {cat}
-          </button>
-        ))}
+      {/* Filtros Escopo + Categorias */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              type="button"
+              onClick={() => setSelectedCategory(cat)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                selectedCategory === cat
+                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
+                  : 'bg-zinc-900/70 text-zinc-400 border-zinc-800 hover:text-white'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1 text-[11px] font-bold">
+          {(
+            [
+              { id: 'all', label: 'Todos' },
+              { id: 'global', label: 'Plataforma (Globais)' },
+              { id: 'brand', label: activeBrand ? `Da Marca (${activeBrand.name})` : 'Customizados' },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setScopeFilter(tab.id)}
+              className={`px-2.5 py-1 rounded-lg transition-colors ${
+                scopeFilter === tab.id ? 'bg-zinc-200 text-zinc-950' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Grid de Mundos */}
+      {/* Grid de Ambientes 2D */}
       {loading ? (
-        <div className="flex items-center justify-center py-20 text-zinc-400 gap-3 text-sm">
+        <div className="py-16 flex items-center justify-center gap-2 text-zinc-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin" />
-          <span>Carregando mundos PBR / HDRI...</span>
+          Carregando ambientes 2D...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="p-10 rounded-2xl border border-zinc-800 bg-[#0a0a0a] text-center space-y-2">
+          <Layers className="w-8 h-8 text-zinc-600 mx-auto" />
+          <p className="text-sm font-bold text-white">Nenhum ambiente encontrado nesse filtro</p>
+          <p className="text-xs text-zinc-400">
+            Crie um cenário exclusivo com o botão <strong>Criar Ambiente com IA</strong> acima.
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filtered.map((w) => (
-            <div
-              key={w.id}
-              onClick={() => setActiveWorld({ ...w })}
-              className="group cursor-pointer rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden hover:border-zinc-500 transition-all flex flex-col"
-            >
-              <div className={`relative ${aspectCls} w-full bg-[#09090B] overflow-hidden border-b border-zinc-800`}>
-                <ProceduralWorldRuntime
-                  blueprint={w}
-                  mode="loop"
-                  aspectRatio={aspectRatio}
-                  activeStyle={activeStyle}
-                />
-                <div className="absolute top-2.5 left-2.5 flex flex-wrap items-center gap-1.5 z-20">
-                  <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-700 text-[10px] font-extrabold uppercase text-zinc-200">
-                    {w.renderMode || w.mode}
-                  </span>
-                  {w.sourceCredit && (
-                    <span className="px-2 py-0.5 rounded-md bg-zinc-950/85 border border-zinc-800 text-[9px] font-bold text-zinc-300">
-                      {w.sourceCredit}
+          {filtered.map((world) => {
+            const aspectClass =
+              aspectRatio === '16:9'
+                ? 'aspect-video'
+                : aspectRatio === '1:1'
+                  ? 'aspect-square'
+                  : 'aspect-[9/14]';
+            return (
+              <div
+                key={world.id}
+                onClick={() => setActiveWorld({ ...world })}
+                className="group cursor-pointer rounded-2xl border border-zinc-800 hover:border-zinc-500 bg-[#0a0a0a] overflow-hidden flex flex-col transition-all"
+              >
+                <div className={`relative w-full ${aspectClass} overflow-hidden bg-zinc-950`}>
+                  <ProceduralWorldRuntime
+                    blueprint={world}
+                    mode="loop"
+                    aspectRatio={aspectRatio}
+                    activeStyle={selectedStyle}
+                    brandPalette={effectiveBrandPalette}
+                    brandLogoUrl={brandLogoUrl}
+                  />
+                  <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 z-10">
+                    <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-200 backdrop-blur">
+                      {world.renderMode === 'ultrarealistic-photo-2.5d'
+                        ? 'Foto Real 2.5D'
+                        : world.renderMode === 'ultrarealistic-video-bg'
+                          ? 'Vídeo Real'
+                          : '2D Paralaxe'}
                     </span>
-                  )}
+                    <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-semibold text-zinc-300 backdrop-blur">
+                      {world.scope === 'brand' ? 'Da Marca' : 'Global'}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 flex-1 flex flex-col justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-bold text-white group-hover:text-zinc-200 transition-colors">
+                      {world.name}
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-1 line-clamp-2">{world.description}</p>
+                  </div>
+                  <div className="flex items-center justify-between text-[10px] text-zinc-500 pt-2 border-t border-zinc-800/80">
+                    <span className="font-mono">{world.id}</span>
+                    <span className="text-zinc-300 font-semibold">Personalizar →</span>
+                  </div>
                 </div>
               </div>
-              <div className="p-4 space-y-1">
-                <h3 className="text-sm font-bold text-zinc-100 group-hover:text-white">
-                  {w.name || w.preset}
-                </h3>
-                <p className="text-[11px] text-zinc-400 line-clamp-2">{w.description}</p>
-              </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* Modal Inspector de Mundo */}
+      {/* Modal Inspector & Customização */}
       {activeWorld && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-5xl max-h-[92vh] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden flex flex-col">
-            <div className="px-5 py-3.5 border-b border-zinc-800 flex items-center justify-between">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 md:p-6 space-y-5">
+            <div className="flex items-center justify-between gap-3">
               <div>
-                <h2 className="text-base font-black text-white">{activeWorld.name || activeWorld.preset}</h2>
-                <p className="text-[11px] text-zinc-400">
-                  Configure HDRI 360°, modalidade 2D/3D/Ultra-Realista, câmera virtual, neblina FogExp2 e partículas
+                <h2 className="text-lg font-black text-white">{activeWorld.name}</h2>
+                <p className="text-xs text-zinc-400">
+                  Ajuste câmera 2D, partículas, foto/vídeo de fundo e escopo (Global ou Marca Ativa).
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveWorld(null)}
-                className="p-2 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[1.15fr_1fr] gap-5 p-5">
-              <div className="rounded-2xl overflow-hidden border border-zinc-700 bg-[#09090B] min-h-[360px]">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div className="aspect-[9/14] rounded-2xl overflow-hidden border border-zinc-800 bg-black">
                 <ProceduralWorldRuntime
                   blueprint={activeWorld}
                   mode="loop"
-                  aspectRatio={aspectRatio}
-                  activeStyle={activeStyle}
+                  aspectRatio="9:16"
+                  activeStyle={selectedStyle}
+                  brandPalette={effectiveBrandPalette}
+                  brandLogoUrl={brandLogoUrl}
                 />
               </div>
 
-              <div className="space-y-3.5">
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Modalidade Visual
-                    <select
-                      value={activeWorld.renderMode || (activeWorld.mode === '3d' ? '3d-procedural' : '2d-parallax')}
-                      onChange={(e) => {
-                        const rm = e.target.value as WorldRenderMode;
-                        setActiveWorld({
-                          ...activeWorld,
-                          renderMode: rm,
-                          mode: rm === '3d-procedural' ? '3d' : '2d',
-                        });
-                      }}
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="3d-procedural">3D PBR + HDRI 360° (Three.js)</option>
-                      <option value="2d-parallax">2D Paralaxe + Partículas</option>
-                      <option value="fictional-stylized">Fictício Estilizado</option>
-                      <option value="ultrarealistic-photo-2.5d">Foto Ultra-Realista 2.5D</option>
-                      <option value="ultrarealistic-video-bg">Vídeo Real (B-Roll)</option>
-                    </select>
-                  </label>
+              <div className="space-y-3.5 text-xs">
+                <div>
+                  <label className="text-zinc-400 font-semibold block mb-1">Nome do Ambiente</label>
+                  <input
+                    value={activeWorld.name}
+                    onChange={(e) => setActiveWorld({ ...activeWorld, name: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                  />
+                </div>
 
-                  <label className="text-xs text-zinc-400">
-                    Cenário Base
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Cenário Base 2D</label>
                     <select
                       value={activeWorld.preset}
                       onChange={(e) =>
-                        setActiveWorld({ ...activeWorld, preset: e.target.value as EnvironmentPresetId })
+                        setActiveWorld({
+                          ...activeWorld,
+                          preset: e.target.value as EnvironmentPresetId,
+                        })
                       }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                     >
-                      <option value="studio-editorial">Estúdio Editorial</option>
-                      <option value="night-city-parallax">Cidade Noturna</option>
-                      <option value="cartoon-forest">Floresta Natural</option>
-                      <option value="deep-space-nebula">Espaço & Exoplaneta</option>
-                      <option value="low-poly-mountains">Cordilheira Alpina</option>
-                      <option value="cyber-grid-lab">Cyber Neon Lab</option>
-                      <option value="noir-rain-alley">Rua Noir Chuva</option>
-                      <option value="documentary-desert">Deserto & Dunas</option>
-                      <option value="modern-office">Ateliê / Escritório</option>
-                      <option value="podcast-stage">Palco Podcast</option>
+                      {PRESET_OPTIONS.map((opt) => (
+                        <option key={opt.id} value={opt.id}>
+                          {opt.label}
+                        </option>
+                      ))}
                     </select>
-                  </label>
-                </div>
+                  </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <label className="text-xs text-zinc-400">
-                    Movimento de Câmera
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Modalidade</label>
                     <select
-                      value={activeWorld.cameraMove || 'dolly-in'}
+                      value={activeWorld.renderMode || '2d-parallax'}
                       onChange={(e) =>
-                        setActiveWorld({ ...activeWorld, cameraMove: e.target.value as CameraMoveKind })
+                        setActiveWorld({
+                          ...activeWorld,
+                          renderMode: e.target.value as WorldRenderMode,
+                        })
                       }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                     >
-                      <option value="dolly-in">Dolly-In (Aproximação)</option>
-                      <option value="dolly-out">Dolly-Out (Afastamento)</option>
-                      <option value="orbit">Órbita 360°</option>
-                      <option value="tracking-shot">Tracking Lateral</option>
-                      <option value="crane-up">Grua (Crane Up)</option>
-                      <option value="pan-parallax">Pan Paralaxe</option>
-                      <option value="static">Estático</option>
+                      <option value="2d-parallax">Ilustração 2D Paralaxe</option>
+                      <option value="fictional-stylized">Cenário Fictício 2D</option>
+                      <option value="ultrarealistic-photo-2.5d">Foto Real 2.5D (Ken Burns)</option>
+                      <option value="ultrarealistic-video-bg">Vídeo Real B-Roll (.MP4)</option>
                     </select>
-                  </label>
-
-                  <label className="text-xs text-zinc-400">
-                    Partículas / Clima
-                    <select
-                      value={activeWorld.particleKind || 'dust'}
-                      onChange={(e) =>
-                        setActiveWorld({ ...activeWorld, particleKind: e.target.value as ParticleKind })
-                      }
-                      className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-2 text-xs text-white"
-                    >
-                      <option value="none">Nenhuma</option>
-                      <option value="dust">Poeira Cinematográfica</option>
-                      <option value="stars">Estrelas</option>
-                      <option value="rain">Chuva</option>
-                      <option value="snow">Neve</option>
-                      <option value="sparks">Faíscas</option>
-                    </select>
-                  </label>
-                </div>
-
-                <label className="block text-xs text-zinc-400">
-                  Densidade da Neblina 3D (FogExp2): {(activeWorld.fogDensity ?? 0.032).toFixed(3)}
-                  <input
-                    type="range"
-                    min={0}
-                    max={0.12}
-                    step={0.004}
-                    value={activeWorld.fogDensity ?? 0.032}
-                    onChange={(e) =>
-                      setActiveWorld({ ...activeWorld, fogDensity: Number(e.target.value) })
-                    }
-                    className="mt-1 w-full accent-zinc-200"
-                  />
-                </label>
-
-                <div className="space-y-1.5">
-                  <span className="block text-xs text-zinc-400">
-                    URL ou Upload Privado de HDRI 360° (.hdr), Foto 2.5D ou Vídeo B-Roll (.mp4)
-                  </span>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={activeWorld.hdriUrl || ''}
-                      onChange={(e) => setActiveWorld({ ...activeWorld, hdriUrl: e.target.value })}
-                      placeholder="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/..."
-                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-                    />
-                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer shrink-0">
-                      {uploadingAsset ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-                      <span>{uploadingAsset ? 'Enviando...' : 'Enviar .HDR/Mídia'}</span>
-                      <input
-                        type="file"
-                        accept=".hdr,.jpg,.jpeg,.png,.webp,.mp4"
-                        disabled={uploadingAsset || !user?.uid}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          e.target.value = '';
-                          if (!file || !user?.uid) return;
-                          setUploadingAsset(true);
-                          try {
-                            const res = await uploadStudio3DAssetFile(user.uid, 'worlds', file);
-                            if (res.ext === 'hdr') {
-                              setActiveWorld({
-                                ...activeWorld,
-                                mode: '3d',
-                                renderMode: '3d-procedural',
-                                hdriUrl: res.downloadUrl,
-                              });
-                            } else if (res.ext === 'mp4') {
-                              setActiveWorld({
-                                ...activeWorld,
-                                renderMode: 'ultrarealistic-video-bg',
-                                videoUrl: res.downloadUrl,
-                              });
-                            } else {
-                              setActiveWorld({
-                                ...activeWorld,
-                                renderMode: 'ultrarealistic-photo-2.5d',
-                                mediaUrl: res.downloadUrl,
-                              });
-                            }
-                          } finally {
-                            setUploadingAsset(false);
-                          }
-                        }}
-                        className="hidden"
-                      />
-                    </label>
                   </div>
                 </div>
 
-                <label className="block text-xs text-zinc-400">
-                  URL de Foto Ultra-Realista (2.5D) ou Vídeo B-Roll (opcional)
-                  <input
-                    type="text"
-                    value={activeWorld.mediaUrl || activeWorld.videoUrl || ''}
-                    onChange={(e) => {
-                      const v = e.target.value;
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Movimento de Câmera</label>
+                    <select
+                      value={activeWorld.cameraMove || 'dolly-in'}
+                      onChange={(e) =>
+                        setActiveWorld({
+                          ...activeWorld,
+                          cameraMove: e.target.value as CameraMoveKind,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="dolly-in">Dolly In (Aproximação)</option>
+                      <option value="pan-right">Pan Direita</option>
+                      <option value="pan-left">Pan Esquerda</option>
+                      <option value="orbit">Órbita Suave</option>
+                      <option value="ken-burns">Ken Burns Editorial</option>
+                      <option value="static">Estático</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-zinc-400 font-semibold block mb-1">Partículas Atmosféricas</label>
+                    <select
+                      value={activeWorld.particleKind || 'dust'}
+                      onChange={(e) =>
+                        setActiveWorld({
+                          ...activeWorld,
+                          particleKind: e.target.value as ParticleKind,
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                    >
+                      <option value="dust">Poeira de Luz</option>
+                      <option value="bokeh">Bokeh Editorial</option>
+                      <option value="stars">Estrelas / Cosmos</option>
+                      <option value="rain">Chuva Noir</option>
+                      <option value="snow">Neve / Flocos</option>
+                      <option value="fireflies">Vagalumes</option>
+                      <option value="none">Sem partículas</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-zinc-400 font-semibold block mb-1">Escopo do Ambiente</label>
+                  <select
+                    value={activeWorld.scope || 'global'}
+                    onChange={(e) =>
                       setActiveWorld({
                         ...activeWorld,
-                        ...(activeWorld.renderMode === 'ultrarealistic-video-bg'
-                          ? { videoUrl: v }
-                          : { mediaUrl: v }),
-                      });
-                    }}
-                    placeholder="https://... (.jpg, .png ou .mp4)"
-                    className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-                  />
-                </label>
+                        scope: e.target.value as 'global' | 'brand',
+                        brandId: e.target.value === 'brand' ? activeBrand?.id || null : null,
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+                  >
+                    <option value="global">Global da Plataforma (todos os projetos)</option>
+                    <option value="brand">
+                      Exclusivo da Marca Ativa {activeBrand ? `(${activeBrand.name})` : ''}
+                    </option>
+                  </select>
+                </div>
 
-                <div className="pt-2 flex justify-end">
+                {(activeWorld.renderMode === 'ultrarealistic-photo-2.5d' ||
+                  activeWorld.renderMode === 'ultrarealistic-video-bg') && (
+                  <div className="p-3 rounded-xl border border-zinc-800 bg-zinc-950/70 space-y-2">
+                    <label className="text-zinc-300 font-semibold block">
+                      {activeWorld.renderMode === 'ultrarealistic-video-bg'
+                        ? 'Upload de Vídeo de Fundo (.MP4 / .WEBM)'
+                        : 'Upload de Foto de Cenário (.PNG / .JPG / .WEBP)'}
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white font-bold">
+                        {uploadingAsset ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        Enviar Arquivo
+                        <input
+                          type="file"
+                          accept={
+                            activeWorld.renderMode === 'ultrarealistic-video-bg'
+                              ? 'video/mp4,video/webm'
+                              : 'image/png,image/jpeg,image/webp'
+                          }
+                          className="hidden"
+                          onChange={async (e) => {
+                            const f = e.target.files?.[0];
+                            if (!f || !user?.uid) return;
+                            setUploadingAsset(true);
+                            try {
+                              const uploaded = await uploadStudio3DAssetFile(user.uid, 'worlds', f);
+                              if (activeWorld.renderMode === 'ultrarealistic-video-bg') {
+                                setActiveWorld({ ...activeWorld, videoUrl: uploaded.downloadUrl });
+                              } else {
+                                setActiveWorld({ ...activeWorld, mediaUrl: uploaded.downloadUrl });
+                              }
+                            } finally {
+                              setUploadingAsset(false);
+                            }
+                          }}
+                        />
+                      </label>
+                      <span className="text-[10px] text-zinc-500 truncate">
+                        {activeWorld.videoUrl || activeWorld.mediaUrl || 'Nenhum arquivo enviado'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl border border-zinc-800 bg-zinc-900/40 text-[11px] text-zinc-300">
+                  <strong className="text-white block mb-0.5">Dual-Color Automático Ativo</strong>
+                  Céu, montanhas, vegetação e arquitetura preservam cores naturais. Telões, LEDs e placas de destaque acompanham a marca selecionada no cabeçalho — incluindo sua logomarca oficial!
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveWorld(null)}
+                    className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-300 font-semibold"
+                  >
+                    Fechar
+                  </button>
                   <button
                     type="button"
                     onClick={handleSave}
                     disabled={saving}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold"
+                    className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 font-bold flex items-center gap-1.5"
                   >
                     {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                    <span>Salvar Mundo no Catálogo</span>
+                    Salvar Ambiente
                   </button>
                 </div>
               </div>
@@ -544,122 +554,49 @@ export default function WorldsPage() {
         </div>
       )}
 
-      {/* Modal Explorador Poly Haven HDRIs 360° (1.000+ CC0 Grátis) */}
-      {showHdriModal && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl max-h-[90vh] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden flex flex-col">
-            <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-black text-white">
-                  Biblioteca Poly Haven HDRIs 360° (1.004 Ambientes Reais · CC0 Grátis)
-                </h3>
-                <p className="text-[11px] text-zinc-400">
-                  Busque qualquer cenário em inglês (ex.: studio, night, forest, desert, sunset, street, indoor, snow) e importe em 1 clique.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowHdriModal(false)}
-                className="p-2 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-4 border-b border-zinc-800 flex gap-2">
-              <input
-                type="text"
-                value={hdriQuery}
-                onChange={(e) => setHdriQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void searchPolyHdris(hdriQuery);
-                }}
-                placeholder="Buscar HDRI 360° CC0 (ex: studio, night, forest, desert, office, neon)..."
-                className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-xs text-white"
-              />
-              <button
-                type="button"
-                onClick={() => void searchPolyHdris(hdriQuery)}
-                disabled={hdriLoading}
-                className="px-4 py-2 rounded-xl bg-zinc-100 text-zinc-950 text-xs font-bold"
-              >
-                {hdriLoading ? 'Buscando...' : 'Buscar'}
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3.5">
-              {hdriLoading ? (
-                <div className="col-span-full py-12 flex items-center justify-center gap-2 text-xs text-zinc-400">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Consultando Poly Haven HDRIs CC0...</span>
-                </div>
-              ) : (
-                hdriResults.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-xl border border-zinc-800 bg-zinc-950 overflow-hidden flex flex-col"
-                  >
-                    <div className="aspect-video bg-zinc-900 overflow-hidden">
-                      <img src={item.thumbUrl} alt={item.name} className="w-full h-full object-cover" />
-                    </div>
-                    <div className="p-2.5 flex-1 flex flex-col justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-bold text-white truncate">{item.name}</p>
-                        <p className="text-[10px] text-zinc-500 truncate">
-                          {item.categories.slice(0, 2).join(' · ')}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={importingId === item.id}
-                        onClick={() => handleImportHdriWorld(item)}
-                        className="w-full inline-flex items-center justify-center gap-1.5 py-1.5 rounded-lg bg-zinc-200 hover:bg-white text-zinc-950 text-[11px] font-bold disabled:opacity-50"
-                      >
-                        {importingId === item.id ? (
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                        ) : (
-                          <Download className="w-3 h-3" />
-                        )}
-                        <span>Importar Mundo 360°</span>
-                      </button>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-            <div className="px-5 py-2.5 border-t border-zinc-800 text-[10px] text-zinc-500 flex justify-between">
-              <span>Powered by Poly Haven API (CC0 Public Domain · Zero API Key)</span>
-              <span>Formato: HDRI 1K Equiretangular IBL</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal Criar Mundo com IA */}
+      {/* Modal Criar Ambiente com IA */}
       {showAiModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-5 space-y-4">
+          <div className="w-full max-w-lg rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 space-y-4">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-gold-400" />
-                <h3 className="text-sm font-black text-white">Criar Mundo / Ambiente com IA</h3>
-              </div>
-              <button type="button" onClick={() => setShowAiModal(false)} className="text-zinc-400 hover:text-white">
+              <h3 className="text-base font-black text-white flex items-center gap-2">
+                <Wand2 className="w-4 h-4 text-zinc-200" />
+                Criar Ambiente 2D com IA
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAiModal(false)}
+                className="p-1.5 rounded-lg bg-zinc-900 text-zinc-400 hover:text-white"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
+            <p className="text-xs text-zinc-400">
+              Descreva o cenário desejado (ex.: &ldquo;Estúdio minimalista de tecnologia com janelas noturnas e partículas bokeh&rdquo;). A IA gera o blueprint 2D Dual-Color pronto para todos os seus vídeos.
+            </p>
             <textarea
               rows={3}
               value={aiPrompt}
               onChange={(e) => setAiPrompt(e.target.value)}
-              placeholder="Ex.: Crie uma cidade noturna 3D com chuva e câmera orbital para um curta noir..."
-              className="w-full rounded-xl border border-zinc-800 bg-zinc-950 p-3 text-xs text-white"
+              placeholder="Ex.: Sala de podcast acolhedora com prateleiras, iluminação suave e telão da marca..."
+              className="w-full px-3 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
             />
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <label className="text-zinc-400 font-semibold">Salvar em:</label>
+              <select
+                value={aiScope}
+                onChange={(e) => setAiScope(e.target.value as 'global' | 'brand')}
+                className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
+              >
+                {activeBrand && <option value="brand">Exclusivo de {activeBrand.name}</option>}
+                <option value="global">Global da Plataforma</option>
+              </select>
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowAiModal(false)}
-                className="px-4 py-2 rounded-xl bg-zinc-900 text-xs font-bold text-zinc-300"
+                className="px-4 py-2 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-zinc-300 font-semibold"
               >
                 Cancelar
               </button>
@@ -667,10 +604,10 @@ export default function WorldsPage() {
                 type="button"
                 onClick={handleGenerateAi}
                 disabled={generatingAi || !aiPrompt.trim()}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-bold disabled:opacity-50"
+                className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
               >
-                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Wand2 className="w-3.5 h-3.5" />}
-                <span>Gerar Agora</span>
+                {generatingAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                Gerar Ambiente 2D
               </button>
             </div>
           </div>

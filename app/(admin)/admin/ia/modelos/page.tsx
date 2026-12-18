@@ -54,19 +54,32 @@ export default function AiModelsPage() {
     }
   }
 
+  async function handleSeedGemini() {
+    const res = await fetch('/api/admin/ia/models/seed', { method: 'POST' });
+    if (res.ok) load();
+  }
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-100">IA & Custos — Catálogo de Modelos</h1>
           <p className="text-xs text-zinc-400">Tarifas dinâmicas em USD por provedor e modelo.</p>
         </div>
-        <button
-          onClick={() => setDrawerOpen(true)}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
-        >
-          <Plus className="w-4 h-4" /> Novo Modelo
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleSeedGemini}
+            className="px-3.5 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 text-xs font-medium hover:bg-zinc-800"
+          >
+            Carregar Padrões Gemini
+          </button>
+          <button
+            onClick={() => setDrawerOpen(true)}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
+          >
+            <Plus className="w-4 h-4" /> Novo Modelo
+          </button>
+        </div>
       </div>
 
       <AiModuleNav />

@@ -7,26 +7,45 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const DEPRECATED_3D_BUILTIN_OBJECT_IDS = new Set([
+  'obj-retro-tv-3d',
+  'obj-vintage-radio-3d',
+  'obj-cinema-lantern-3d',
+  'obj-scifi-helmet-3d',
+]);
+
 /**
  * GET /api/studio/objects
- * Retorna o catálogo completo de Objetos 2D / 3D Procedural / 3D GLTF / Ultra-Realista Cutout.
+ * Retorna o catálogo completo de Objetos 2D Editorial Dual-Color + Iconify CC0 + Cutouts Reais.
  */
 export async function GET() {
   try {
     const snap = await adminDb.collection('procedural_objects').get();
     const byId = new Map<string, ProceduralObjectBlueprint>();
+    const builtinIds = new Set(BUILTIN_PROCEDURAL_OBJECTS.map((o) => o.id));
 
     for (const item of BUILTIN_PROCEDURAL_OBJECTS) {
       byId.set(item.id, item);
     }
+
     snap.docs.forEach((docSnap) => {
-      const data = docSnap.data() as Partial<ProceduralObjectBlueprint>;
-      if (data && data.kind) {
-        byId.set(docSnap.id, {
-          ...(data as ProceduralObjectBlueprint),
-          id: docSnap.id,
-        });
+      const data = docSnap.data() as Partial<ProceduralObjectBlueprint> & {
+        source?: string;
+        schemaVersion?: string;
+      };
+      if (!data || !data.kind) return;
+      if (DEPRECATED_3D_BUILTIN_OBJECT_IDS.has(docSnap.id) && data.source === 'builtin') return;
+      if (builtinIds.has(docSnap.id) && data.source === 'builtin' && data.schemaVersion !== '9.0.0') {
+        return;
       }
+
+      byId.set(docSnap.id, {
+        ...(data as ProceduralObjectBlueprint),
+        id: docSnap.id,
+        renderMode:
+          data.renderMode === 'ultrarealistic-cutout' ? 'ultrarealistic-cutout' : '2d-vector',
+        scope: data.scope || (data.brandId ? 'brand' : 'global'),
+      });
     });
 
     return NextResponse.json({
@@ -44,11 +63,6 @@ export async function GET() {
   }
 }
 
-/**
- * POST /api/studio/objects
- * - { action: 'seed_builtin' }: sincroniza os 16 objetos no Firestore `procedural_objects`.
- * - { object: ProceduralObjectBlueprint }: cria ou atualiza um objeto customizado (usuário/IA).
- */
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
@@ -63,12 +77,16 @@ export async function POST(req: NextRequest) {
           adminDb.collection('procedural_objects').doc(obj.id),
           {
             ...obj,
-            schemaVersion: '1.0.0',
+            schemaVersion: '9.0.0',
             source: 'builtin',
+            scope: 'global',
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           },
-          { merge: true }
+          { merge: false }
         );
+      }
+      for (const oldId of DEPRECATED_3D_BUILTIN_OBJECT_IDS) {
+        batch.delete(adminDb.collection('procedural_objects').doc(oldId));
       }
       await batch.commit();
       return NextResponse.json({
@@ -85,11 +103,16 @@ export async function POST(req: NextRequest) {
       const record: ProceduralObjectBlueprint = {
         ...body.object,
         id,
+        renderMode:
+          body.object.renderMode === 'ultrarealistic-cutout'
+            ? 'ultrarealistic-cutout'
+            : '2d-vector',
+        scope: body.object.scope || (body.object.brandId ? 'brand' : 'global'),
       };
       await adminDb.collection('procedural_objects').doc(id).set(
         {
           ...record,
-          schemaVersion: '1.0.0',
+          schemaVersion: '9.0.0',
           source: 'custom',
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         },

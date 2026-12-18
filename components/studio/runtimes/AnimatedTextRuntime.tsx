@@ -9,6 +9,11 @@ import {
   type AnimatedTextWordTiming,
 } from '@/lib/animated-text';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
+import {
+  resolveStudio2DStyleProfile,
+  sanitizeSvgId,
+  useStyleGoogleFont,
+} from '@/lib/studio-2d';
 
 export interface AnimatedTextBrandPalette {
   primary?: string;
@@ -139,7 +144,11 @@ export default function AnimatedTextRuntime({
     return () => cancelAnimationFrame(rafId);
   }, [mode, inView, effectiveLoopDuration]);
 
-  const activeTime = mode === 'controlled' ? currentTimeSec : loopTime;
+  const styleProfile = useMemo(() => resolveStudio2DStyleProfile(activeStyle), [activeStyle]);
+  useStyleGoogleFont(activeStyle);
+  const rawTime = mode === 'controlled' ? currentTimeSec : loopTime;
+  const activeTime = styleProfile.quantizeTime(rawTime);
+  const stageUid = useMemo(() => sanitizeSvgId(`txt-${layer.id}`), [layer.id]);
 
   const resolvedTimings = useMemo(() => {
     if (wordTimings && wordTimings.length > 0) return wordTimings;
@@ -198,8 +207,30 @@ export default function AnimatedTextRuntime({
     ['--st-surface' as string]: resolvedSurface,
     ['--st-surface-text' as string]: resolvedSurfaceText,
     ['--st-border' as string]: resolvedBorder,
-    fontFamily: activeStyle?.tokens.fontDisplay || undefined,
+    fontFamily: styleProfile.isStyled ? styleProfile.fontDisplay : undefined,
+    letterSpacing: styleProfile.isStyled ? styleProfile.letterSpacing : undefined,
   };
+
+  // Sobreposição ultra-granulada v10.0 quando um dos 27 Temas & Estilos está selecionado
+  const styleContainerOverride: React.CSSProperties = styleProfile.isStyled
+    ? {
+        fontFamily:
+          layer.kind === 'code-block' ? "'JetBrains Mono', monospace" : styleProfile.fontDisplay,
+        letterSpacing: styleProfile.letterSpacing,
+        textShadow: styleProfile.textShadow,
+        borderRadius: `${styleProfile.cardRadiusPx}px`,
+        border: `${styleProfile.cardBorderWidth}px ${styleProfile.cardBorderStyle} ${styleProfile.cardBorderColor}`,
+        boxShadow: styleProfile.cardShadowStyle,
+        ...(layer.kind !== 'caption' || theme.id !== 'hormozi-pop'
+          ? {
+              background: styleProfile.cardSurfaceBg,
+              color: styleProfile.cardSurfaceText,
+            }
+          : {
+              color: styleProfile.textPrimary,
+            }),
+      }
+    : {};
 
   const renderContent = () => {
     const baseSize = layer.fontSizePx ?? (layer.kind === 'headline' ? 26 : layer.kind === 'code-block' ? 11.5 : 16);
@@ -451,6 +482,7 @@ export default function AnimatedTextRuntime({
         className="relative overflow-hidden"
         style={{
           ...theme.containerStyle,
+          ...styleContainerOverride,
           textAlign,
         }}
       >
@@ -477,14 +509,16 @@ export default function AnimatedTextRuntime({
     );
   }
 
-  // Palco standalone (usa fundo/filtro do estilo se selecionado, senão neutro prata/cinza/preto)
-  const stageBg =
-    activeStyle?.tokens.canvasBg ||
-    'radial-gradient(circle at 50% 35%, #27272A 0%, #09090B 82%)';
+  // Palco standalone ultra-imersivo v10.0 (usa canvasBg, textura, moldura e vinheta do estilo)
+  const stageBg = styleProfile.stageBackground;
   const stageFilter =
-    activeStyle?.surfaceFx?.cssFilter && activeStyle.surfaceFx.cssFilter !== 'none'
-      ? activeStyle.surfaceFx.cssFilter
+    styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
+      ? styleProfile.cssFilter
       : undefined;
+
+  const stageOverlaySvg = styleProfile.isStyled
+    ? `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid, resolvedAccent, activeTime)}</defs>${styleProfile.buildOverlayMarkup(stageUid, 360, 640, activeTime)}</svg>`
+    : '';
 
   return (
     <div
@@ -493,23 +527,32 @@ export default function AnimatedTextRuntime({
       style={{
         background: stageBg,
         filter: stageFilter,
+        fontFamily: styleProfile.fontDisplay,
       }}
     >
-      {/* Grade técnica sutil prata */}
-      <div
-        className="absolute inset-0 opacity-20 pointer-events-none"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
-          backgroundSize: '20px 20px',
-        }}
-      />
+      {!styleProfile.isStyled && (
+        <div
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{
+            backgroundImage:
+              'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
+            backgroundSize: '20px 20px',
+          }}
+        />
+      )}
+      {stageOverlaySvg && (
+        <div
+          className="absolute inset-0 pointer-events-none z-20 [&>svg]:w-full [&>svg]:h-full"
+          dangerouslySetInnerHTML={{ __html: stageOverlaySvg }}
+        />
+      )}
       {layerNode}
       {/* Barra de progresso discreta da timeline na prévia */}
-      <div className="absolute bottom-2 inset-x-3 h-1 rounded-full bg-zinc-800/80 overflow-hidden pointer-events-none">
+      <div className="absolute bottom-2 inset-x-3 h-1 rounded-full bg-zinc-800/80 overflow-hidden pointer-events-none z-40">
         <div
-          className="h-full bg-zinc-300/80 transition-[width] duration-75"
+          className="h-full transition-[width] duration-75"
           style={{
+            background: resolvedPrimary,
             width: `${Math.min(100, (activeTime / effectiveLoopDuration) * 100).toFixed(1)}%`,
           }}
         />

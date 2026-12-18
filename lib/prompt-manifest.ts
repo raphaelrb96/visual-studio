@@ -280,7 +280,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       noConsecutiveEffectRepeat: true,
       sfxHandledDeterministicallyByEffects: true,
       forbidManualSfxSearch: true,
-      allowPolymorphicCreativeSlots: ['image', 'gif', 'video', 'ai_image', 'html_gsap', 'json_lottie', 'gltf_cc0', 'hdri_360'],
+      allowPolymorphicCreativeSlots: ['image', 'gif', 'video', 'ai_image', 'html_gsap', 'json_lottie', 'svg_iconify_cc0'],
       allowDynamicEffectExtension: true,
     },
     endpoints: {
@@ -289,7 +289,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       effectsCatalog: effectsEndpoint,
       styleDoc: `${stylesEndpoint}?id=${resolvedStyle.id}`,
       sfxStreamBase: audioStreamBase,
-      assets3dCc0Search: `${baseUrl}/api/studio/assets-3d/search`,
+      assets2dCc0Search: `${baseUrl}/api/studio/assets-2d/search`,
     },
   };
 
@@ -307,9 +307,9 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
   const compactEffectsList = formatCompactEffectsForPrompt();
   const compactNarrativeAssets = [
     formatCompactAnimatedTextsForPrompt(),
-    `\nMUNDOS & AMBIENTES 2D/3D/ULTRA-REALISTAS:\n${formatCompactWorldsForPrompt()}`,
-    `\nOBJETOS 2D/3D/GLTF/CUTOUT:\n${formatCompactObjectsForPrompt()}`,
-    `\nPERSONAGENS & AVATARES (2D/3D/GLTF/ULTRA-REALISTA):\n${formatCompactCharactersForPrompt()}`,
+    `\nAMBIENTES 2D PARALAXE & FOTO 2.5D (DUAL-COLOR: natureza fiel + telões/LEDs/logo da marca):\n${formatCompactWorldsForPrompt()}`,
+    `\nOBJETOS 2D EDITORIAIS & CUTOUTS (DUAL-COLOR: materiais fiéis + telas/faixas/logo da marca):\n${formatCompactObjectsForPrompt()}`,
+    `\nPERSONAGENS 2D CONTÍNUOS + 6 VISEMAS PT-BR (DUAL-COLOR: pele/cabelo fiéis + roupa/crachá da marca):\n${formatCompactCharactersForPrompt()}`,
   ].join('\n');
 
   return `# VIDEO TURBO v5.0 — PROMPT DE EXECUÇÃO ENXUTO & CLOUD-READY (JOB ${params.jobId})
@@ -336,11 +336,14 @@ ${manualBlock}
 ## [2. BRIEFING & DIREÇÃO DE CONTEÚDO]
 ${planBriefingBlock}
 
-## [2.1 CATÁLOGO NARRATIVO v7.0 (TEXTOS ANIMADOS · MUNDOS HDRI 360° · OBJETOS POLY HAVEN CC0 · PERSONAGENS GLB/VRM)]
-> **MATRIZ OFICIAL DE HERANÇA DE CORES & SHADERS v7.0 (OBRIGATÓRIA)**:
-> - **HERDAM PALETA DA MARCA + LOGO OFICIAL** (\`brand.logoUrl\`): Textos Animados, Efeitos Visuais, Objetos 2D/3D procedurais, Temas & Estilos e Modelos de Vídeo.
-> - **PRESERVAM CORES PRÓPRIAS** (NUNCA tingir com a cor da marca): **Mundos/Ambientes** e **Personagens** — estes herdam apenas o shader/acabamento do \`styleId\` escolhido (\`pbr-realistic\`, \`toon-cel\`, \`clay-matte\`, \`wireframe-neon\`, \`retro-pixel\`).
-> - **BUSCADOR 3D CC0 GRATUITO (0 API KEY)**: use \`GET ${baseUrl}/api/studio/assets-3d/search?type=models|hdris|textures&q=<termo>\` (Poly Haven: 1.004 HDRIs 360°, 522 Modelos 3D PBR, 876 Texturas PBR + ambientCG) para buscar novos cenários HDRI ou objetos 3D reais sob demanda.
+## [2.1 CATÁLOGO NARRATIVO v9.0 (100% 2D DE ALTA SOFISTICAÇÃO · DUAL-COLOR · ICONIFY CC0)]
+> **MATRIZ OFICIAL DUAL-COLOR & ESTILOS v9.0 (OBRIGATÓRIA)**:
+> - **DUAL-COLOR EM TODAS AS CAMADAS 2D**:
+>   - **Ambientes 2D**: céu, árvores, madeira e arquitetura mantêm cores naturais fiéis; telões, LEDs, outdoors e neon herdam a paleta + logomarca (\`brand.logoUrl\`) da Marca Ativa.
+>   - **Objetos 2D**: alumínio, papel, madeira e vidro mantêm cores fiéis; telas, gráficos, botões e placas herdam a paleta + logomarca.
+>   - **Personagens 2D**: pele, cabelo, olhos e boca mantêm cores naturais fiéis; blazers, camisetas, gravatas, capas, headsets e crachá herdam a paleta + logomarca.
+>   - **Textos Animados, Efeitos Visuais e Modelos de Vídeo**: herdam paleta da marca + acabamento dos 27 Temas & Estilos.
+> - **BUSCADOR 2D CC0 GRATUITO (0 API KEY)**: use \`GET ${baseUrl}/api/studio/assets-2d/search?query=<termo>\` (Iconify: 200.000+ vetores open source CC0/MIT) para importar novos ícones/objetos 2D sob demanda.
 
 ${compactNarrativeAssets}
 ${modelSection}

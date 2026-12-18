@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
+  resolveBrandLogoAsync,
   resolveBrandLogoUrl,
   resolveBrandPalette,
   subscribeUserBrands,
@@ -14,7 +15,10 @@ interface ActiveBrandContextValue {
   brands: UserBrandKit[];
   activeBrand: UserBrandKit | null;
   activeBrandId: string | undefined;
+  /** URL HTTPS real resolvida (inclui assets/logo/* da subcoleção + conversão gs:// via getDownloadURL) */
   brandLogoUrl: string | null;
+  /** Mapa brandId -> URL HTTPS oficial da logomarca para exibir no dropdown e listas */
+  brandLogosMap: Record<string, string | null>;
   brandPalette: ResolvedBrandPalette;
   brandThemeEnabled: boolean;
   setBrandThemeEnabled: (enabled: boolean) => void;
@@ -30,6 +34,7 @@ const ActiveBrandContext = createContext<ActiveBrandContextValue>({
   activeBrand: null,
   activeBrandId: undefined,
   brandLogoUrl: null,
+  brandLogosMap: {},
   brandPalette: DEFAULT_PALETTE,
   brandThemeEnabled: true,
   setBrandThemeEnabled: () => {},
@@ -47,6 +52,7 @@ export function ActiveBrandProvider({
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [activeBrandId, setActiveBrandId] = useState<string | undefined>(undefined);
   const [brandThemeEnabled, setBrandThemeEnabled] = useState<boolean>(true);
+  const [brandLogosMap, setBrandLogosMap] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
     if (!uid) return;
@@ -82,6 +88,30 @@ export function ActiveBrandProvider({
     };
   }, [uid]);
 
+  // Resolve automaticamente as URLs HTTPS reais das logomarcas de TODAS as marcas (incluindo subcoleção assets/logo/* + gs://)
+  useEffect(() => {
+    if (!uid || brands.length === 0) return;
+    let cancelled = false;
+
+    Promise.all(
+      brands.map(async (b) => {
+        const url = await resolveBrandLogoAsync(uid, b);
+        return [b.id, url] as const;
+      })
+    ).then((entries) => {
+      if (cancelled) return;
+      const next: Record<string, string | null> = {};
+      for (const [id, url] of entries) {
+        next[id] = url;
+      }
+      setBrandLogosMap(next);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, brands]);
+
   const selectBrand = useCallback(
     (brandId: string) => {
       setActiveBrandId(brandId);
@@ -100,7 +130,14 @@ export function ActiveBrandProvider({
     [brands, activeBrandId]
   );
 
-  const brandLogoUrl = useMemo(() => resolveBrandLogoUrl(activeBrand), [activeBrand]);
+  const brandLogoUrl = useMemo(() => {
+    if (!activeBrand) return null;
+    if (activeBrand.id in brandLogosMap) {
+      return brandLogosMap[activeBrand.id] || resolveBrandLogoUrl(activeBrand);
+    }
+    return resolveBrandLogoUrl(activeBrand);
+  }, [activeBrand, brandLogosMap]);
+
   const brandPalette = useMemo(() => resolveBrandPalette(activeBrand), [activeBrand]);
 
   const effectiveBrandPalette = useMemo(() => {
@@ -114,7 +151,7 @@ export function ActiveBrandProvider({
     };
   }, [activeBrand, brandThemeEnabled, brandPalette]);
 
-  // Injeta variáveis CSS globais da marca ativa no documento (útil para badges e componentes adaptativos)
+  // Injeta variáveis CSS globais da marca ativa no documento
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const root = document.documentElement;
@@ -135,6 +172,7 @@ export function ActiveBrandProvider({
       activeBrand,
       activeBrandId: activeBrand?.id,
       brandLogoUrl,
+      brandLogosMap,
       brandPalette,
       brandThemeEnabled,
       setBrandThemeEnabled,
@@ -145,6 +183,7 @@ export function ActiveBrandProvider({
       brands,
       activeBrand,
       brandLogoUrl,
+      brandLogosMap,
       brandPalette,
       brandThemeEnabled,
       selectBrand,

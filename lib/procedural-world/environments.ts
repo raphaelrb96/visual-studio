@@ -1,28 +1,23 @@
 /**
- * Visual Studio v7.0 — Engine Multi-Modal de Mundos & Ambientes (HDRI 360° Poly Haven CC0 + PBR + 2D Paralaxe)
+ * Visual Studio v9.0 — Engine 100% 2D de Alta Sofisticação para Ambientes & Cenários Parallax
  *
- * Regra Global v7.0: Mundos & Ambientes NÃO herdam a paleta da marca ativa — preservam
- * suas cores, iluminação e atmosferas naturais próprias; o Estilo Visual (27 estilos)
- * adapta apenas shader/material/acabamento (PBR, Toon, Clay, Neon, Retro).
+ * ZERO WebGL / ZERO Three.js — 100% SVG Vetorial Multi-Camada + Foto 2.5D + Vídeo B-Roll.
+ *
+ * SISTEMA HÍBRIDO DE CORES v9.0:
+ * - CANAL FIEL (imutável): céu, nuvens, sol/lua, montanhas, vegetação, madeira, tijolos, asfalto.
+ * - CANAL ADAPTÁVEL À MARCA: painéis LED, telões, outdoors, letreiros neon, telas de monitor, luz de palco.
+ * - SLOT OFICIAL DA LOGOMARCA: exibe automaticamente a logo da marca ativa nos telões/outdoors/placas do cenário.
  */
-import * as THREE from 'three';
-import { createStudioPhysicalMaterial, type ProceduralPbrPreset } from './pbr-engine';
-
-export type WorldRenderMode =
-  | '2d-parallax'
-  | '3d-procedural'
-  | 'ultrarealistic-photo-2.5d'
-  | 'ultrarealistic-video-bg'
-  | 'fictional-stylized';
-
-export type WorldRealismTier =
-  | 'flat-2d'
-  | 'cartoon'
-  | 'stylized-3d'
-  | 'fictional'
-  | 'ultrarealistic';
-
-export type WorldMotionBehavior = 'static' | 'animated';
+import {
+  hexToRgba,
+  renderBrandLogoSlotSvg,
+  resolveDualBrandTokens,
+  resolveStudio2DStyleProfile,
+  sanitizeSvgId,
+  shadeHex,
+  type BrandColorInput,
+} from '@/lib/studio-2d';
+import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 export type EnvironmentPresetId =
   | 'studio-editorial'
@@ -34,13 +29,26 @@ export type EnvironmentPresetId =
   | 'modern-office'
   | 'podcast-stage'
   | 'noir-rain-alley'
-  | 'low-poly-mountains'
-  // Aliases legados
-  | 'studio-clean'
-  | 'cyber-grid'
-  | 'mountain-horizon'
-  | 'documentary-noir'
-  | 'sunset-cartoon';
+  | 'low-poly-mountains';
+
+export type WorldRenderMode =
+  | '2d-parallax'
+  | 'fictional-stylized'
+  | 'ultrarealistic-photo-2.5d'
+  | 'ultrarealistic-video-bg'
+  // Alias legado mantido apenas para leitura retroativa de docs antigos (renderiza em 2D sofisticado)
+  | '3d-procedural';
+
+export type WorldRealismTier =
+  | 'flat-2d'
+  | 'cartoon'
+  | 'editorial-2d'
+  | 'fictional'
+  | 'ultrarealistic'
+  | 'stylized-3d';
+
+export type WorldMotionBehavior = 'static' | 'animated';
+export type WorldAspectRatio = '9:16' | '16:9' | '1:1';
 
 export type CameraMoveKind =
   | 'static'
@@ -49,14 +57,24 @@ export type CameraMoveKind =
   | 'orbit'
   | 'tracking-shot'
   | 'crane-up'
-  | 'pan-parallax';
+  | 'pan-parallax'
+  | 'pan-right'
+  | 'pan-left'
+  | 'ken-burns';
 
-export type ParticleKind = 'none' | 'stars' | 'dust' | 'rain' | 'snow' | 'sparks';
-export type WorldAspectRatio = '9:16' | '16:9' | '1:1';
+export type ParticleKind =
+  | 'none'
+  | 'stars'
+  | 'dust'
+  | 'rain'
+  | 'snow'
+  | 'sparks'
+  | 'bokeh'
+  | 'fireflies';
 
 export interface EnvironmentBlueprint {
   id: string;
-  name?: string;
+  name: string;
   category?: string;
   description?: string;
   tags?: string[];
@@ -65,6 +83,9 @@ export interface EnvironmentBlueprint {
   renderMode?: WorldRenderMode;
   realismTier?: WorldRealismTier;
   motionBehavior?: WorldMotionBehavior;
+  /** Escopo de organização: global da plataforma ou exclusivo da marca */
+  scope?: 'global' | 'brand';
+  brandId?: string | null;
   bgColor?: string;
   skyTopColor?: string;
   skyBottomColor?: string;
@@ -74,306 +95,247 @@ export interface EnvironmentBlueprint {
   fogDensity?: number;
   cameraMove?: CameraMoveKind;
   particleKind?: ParticleKind;
-  /** HDRI 360° real da Poly Haven CC0 para iluminação IBL e céu 360° */
-  hdriUrl?: string;
-  hdriBackgroundBlur?: number;
-  pbrGroundPreset?: ProceduralPbrPreset;
-  sourceCredit?: string;
-  /** URL de foto ultra-realista para 'ultrarealistic-photo-2.5d' */
+  /** URL de foto para 'ultrarealistic-photo-2.5d' */
   mediaUrl?: string;
   /** URL de vídeo B-roll para 'ultrarealistic-video-bg' */
   videoUrl?: string;
+  /** Prompt de IA para personalizar ou gerar novo cenário */
   aiPrompt?: string;
 }
-
-const PH_HDRI = (id: string) =>
-  `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/${id}_1k.hdr`;
 
 export const BUILTIN_PROCEDURAL_WORLDS: EnvironmentBlueprint[] = [
   {
     id: 'world-studio-editorial',
-    name: 'Estúdio Fotográfico 3D (HDRI Real CC0)',
+    name: 'Estúdio Editorial Profissional',
     category: 'Estúdio & Apresentação',
-    description: 'Estúdio 3D com iluminação global HDRI real da Poly Haven, piso PBR concreto polido e poeira cinematográfica.',
-    tags: ['estudio', 'hdri', 'polyhaven', '3d', 'apresentador'],
+    description:
+      'Parede acústica em madeira e grafite (cores fiéis) com telão central, barras LED e luz de recorte adaptadas à cor e logomarca da marca.',
+    tags: ['estudio', 'generico', 'editorial', 'marca', '2d'],
     preset: 'studio-editorial',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'ultrarealistic',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
     motionBehavior: 'animated',
-    bgColor: '#121216',
-    skyTopColor: '#27272A',
-    skyBottomColor: '#09090B',
-    horizonColor: '#3F3F46',
-    accentColor: '#E4E4E7',
-    fogColor: '#121216',
-    fogDensity: 0.032,
+    scope: 'global',
+    skyTopColor: '#181A22',
+    skyBottomColor: '#0E1016',
+    horizonColor: '#262A36',
+    accentColor: '#71717A',
     cameraMove: 'dolly-in',
     particleKind: 'dust',
-    hdriUrl: PH_HDRI('poly_haven_studio'),
-    hdriBackgroundBlur: 0.14,
-    pbrGroundPreset: 'concrete',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
+  },
+  {
+    id: 'world-podcast-stage',
+    name: 'Palco Podcast & Entrevista',
+    category: 'Estúdio & Apresentação',
+    description:
+      'Cenário acolhedor de tijolos aparentes e bancada de madeira (fiéis) com letreiro luminoso, fitas LED e placa traseira na cor e logo da marca.',
+    tags: ['podcast', 'entrevista', 'generico', 'marca', '2d'],
+    preset: 'podcast-stage',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#221C1A',
+    skyBottomColor: '#141110',
+    horizonColor: '#3A2B24',
+    accentColor: '#71717A',
+    cameraMove: 'dolly-in',
+    particleKind: 'dust',
+  },
+  {
+    id: 'world-modern-office',
+    name: 'Escritório Criativo & Tech',
+    category: 'Negócios & Trabalho',
+    description:
+      'Ambiente corporativo universal com janela natural, plantas verdes e mesa de madeira (fiéis) + monitores, quadro Kanban e detalhes na cor/logo da marca.',
+    tags: ['escritorio', 'negocios', 'saas', 'generico', '2d'],
+    preset: 'modern-office',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#DCE8F5',
+    skyBottomColor: '#F2E9DE',
+    horizonColor: '#C5B8A8',
+    accentColor: '#71717A',
+    cameraMove: 'pan-parallax',
+    particleKind: 'dust',
   },
   {
     id: 'world-night-city-parallax',
-    name: 'Metrópole Noturna 3D (Shanghai Bund HDRI)',
-    category: 'Urbano & Histórias',
-    description: 'Céu noturno real 360° da Poly Haven, asfalto molhado PBR com reflexos e torres urbanas iluminadas.',
-    tags: ['cidade', 'noite', 'hdri', 'urbano', 'historia'],
+    name: 'Metrópole Noturna Parallax',
+    category: 'Urbano & Tecnologia',
+    description:
+      'Skyline urbano em 5 planos de profundidade com lua e edifícios fiéis + outdoor central com logo, vitrines e letreiros na cor da marca.',
+    tags: ['cidade', 'noite', 'urbano', 'parallax', 'generico'],
     preset: 'night-city-parallax',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'ultrarealistic',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
     motionBehavior: 'animated',
-    bgColor: '#070a12',
-    skyTopColor: '#0c1322',
-    skyBottomColor: '#1e293b',
-    horizonColor: '#18181B',
-    accentColor: '#fde68a',
-    fogColor: '#0b101d',
-    fogDensity: 0.03,
-    cameraMove: 'tracking-shot',
-    particleKind: 'dust',
-    hdriUrl: PH_HDRI('shanghai_bund'),
-    hdriBackgroundBlur: 0.06,
-    pbrGroundPreset: 'asphalt-wet',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
-  },
-  {
-    id: 'world-cartoon-forest',
-    name: 'Floresta Natural 3D (Ahornsteig HDRI)',
-    category: 'Desenho & Ficção',
-    description: 'Bosque iluminado por HDRI florestal real com árvores esculpidas em camadas, terreno orgânico e partículas.',
-    tags: ['floresta', 'natureza', 'desenho', 'hdri', 'aventura'],
-    preset: 'cartoon-forest',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'stylized-3d',
-    motionBehavior: 'animated',
-    bgColor: '#102016',
-    skyTopColor: '#2d4a36',
-    skyBottomColor: '#13261a',
-    horizonColor: '#1f3b28',
-    accentColor: '#bbf7d0',
-    fogColor: '#1a2e22',
-    fogDensity: 0.036,
-    cameraMove: 'tracking-shot',
-    particleKind: 'dust',
-    hdriUrl: PH_HDRI('ahornsteig'),
-    hdriBackgroundBlur: 0.05,
-    pbrGroundPreset: 'rock-mountain',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
+    scope: 'global',
+    skyTopColor: '#0D1326',
+    skyBottomColor: '#1F2944',
+    horizonColor: '#2E3A59',
+    accentColor: '#71717A',
+    cameraMove: 'pan-parallax',
+    particleKind: 'stars',
   },
   {
     id: 'world-low-poly-mountains',
-    name: 'Cordilheira Alpina 3D (Alps Field HDRI + Neve)',
-    category: 'Documentário & Cinema',
-    description: 'Montanhas esculpidas por heightmap com cumes nevados por altitude, HDRI alpino real e neve caindo.',
-    tags: ['montanhas', 'alpes', 'heightmap', '3d', 'documentario'],
+    name: 'Horizonte Montanhoso Editorial',
+    category: 'Natureza & Narrativa',
+    description:
+      'Paisagem ilustrada estilo Kurzgesagt com céu ao amanhecer, picos nevados, pinheiros e lago reflexivo (fiéis) + balão e acentos sutis da marca.',
+    tags: ['montanhas', 'natureza', 'kurzgesagt', 'historia', '2d'],
     preset: 'low-poly-mountains',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'ultrarealistic',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
     motionBehavior: 'animated',
-    bgColor: '#182230',
-    skyTopColor: '#4b6584',
-    skyBottomColor: '#1e272e',
-    horizonColor: '#3d4c5c',
-    accentColor: '#f1f5f9',
-    fogColor: '#2c3a47',
-    fogDensity: 0.028,
+    scope: 'global',
+    skyTopColor: '#233B5D',
+    skyBottomColor: '#E8A87C',
+    horizonColor: '#F2C6A0',
+    accentColor: '#71717A',
     cameraMove: 'crane-up',
-    particleKind: 'snow',
-    hdriUrl: PH_HDRI('alps_field'),
-    hdriBackgroundBlur: 0.04,
-    pbrGroundPreset: 'rock-mountain',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
+    particleKind: 'dust',
   },
   {
-    id: 'world-documentary-desert',
-    name: 'Deserto & Dunas 3D (Goegap HDRI)',
-    category: 'Documentário & Cinema',
-    description: 'Dunas esculpidas com textura PBR de areia ondulada, sol real 360° de savana/deserto e poeira no vento.',
-    tags: ['deserto', 'dunas', 'documentario', 'hdri', 'cinema'],
-    preset: 'documentary-desert',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'ultrarealistic',
+    id: 'world-cartoon-forest',
+    name: 'Floresta Ilustrada Viva',
+    category: 'Natureza & Narrativa',
+    description:
+      'Bosque em camadas com folhagem verde, troncos e raios de sol (fiéis) + placas informativas, flores de destaque e luzes mágicas na cor da marca.',
+    tags: ['floresta', 'desenho', 'natureza', 'historia', '2d'],
+    preset: 'cartoon-forest',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'cartoon',
     motionBehavior: 'animated',
-    bgColor: '#2d1e14',
-    skyTopColor: '#b47b4e',
-    skyBottomColor: '#4a3222',
-    horizonColor: '#7c5538',
-    accentColor: '#fde68a',
-    fogColor: '#5c412c',
-    fogDensity: 0.026,
+    scope: 'global',
+    skyTopColor: '#5DA9E9',
+    skyBottomColor: '#D6F0E6',
+    horizonColor: '#7FB685',
+    accentColor: '#71717A',
     cameraMove: 'tracking-shot',
     particleKind: 'dust',
-    hdriUrl: PH_HDRI('goegap'),
-    hdriBackgroundBlur: 0.04,
-    pbrGroundPreset: 'sand-dunes',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
   },
   {
     id: 'world-cyber-grid-lab',
-    name: 'Estúdio Neon & Cyber Lab 3D (HDRI)',
-    category: 'Tecnologia & IA',
-    description: 'Ambiente tecnológico iluminado pelo HDRI Neon Photostudio com piso de circuitos PBR e anéis orbitais.',
-    tags: ['tech', 'ia', 'neon', 'cyber', 'hdri'],
+    name: 'Laboratório Tech & Dados 2D',
+    category: 'Urbano & Tecnologia',
+    description:
+      'Sala futurista com estrutura escura fiel + grade em perspectiva, painéis holográficos, gráficos e logomarca brilhando na cor da marca.',
+    tags: ['tech', 'dados', 'ia', 'codigo', 'generico', '2d'],
     preset: 'cyber-grid-lab',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'stylized-3d',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
     motionBehavior: 'animated',
-    bgColor: '#090910',
-    skyTopColor: '#111124',
-    skyBottomColor: '#07070c',
-    horizonColor: '#1e1b4b',
-    accentColor: '#c4b5fd',
-    fogColor: '#0b0a18',
-    fogDensity: 0.04,
-    cameraMove: 'orbit',
+    scope: 'global',
+    skyTopColor: '#0A0D14',
+    skyBottomColor: '#131824',
+    horizonColor: '#1C2436',
+    accentColor: '#71717A',
+    cameraMove: 'dolly-in',
     particleKind: 'sparks',
-    hdriUrl: PH_HDRI('neon_photostudio'),
-    hdriBackgroundBlur: 0.12,
-    pbrGroundPreset: 'cyber-circuit',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
   },
   {
     id: 'world-deep-space-nebula',
-    name: 'Espaço Profundo & Exoplaneta 3D',
+    name: 'Cosmos & Estação Orbital 2D',
     category: 'Ficção & Ciência',
-    description: 'Campo estelar 3D com exoplaneta texturizado, atmosfera orbital e câmera cinematográfica 360°.',
-    tags: ['espaco', 'sci-fi', 'ciencia', '3d'],
+    description:
+      'Espaço sideral ilustrado com estrelas e planetas (fiéis) + anéis orbitais, radar holográfico e feixes luminosos na cor da marca.',
+    tags: ['espaco', 'ciencia', 'cosmos', 'ficcao', '2d'],
     preset: 'deep-space-nebula',
-    mode: '3d',
-    renderMode: '3d-procedural',
+    mode: '2d',
+    renderMode: 'fictional-stylized',
     realismTier: 'fictional',
     motionBehavior: 'animated',
-    bgColor: '#03040a',
-    skyTopColor: '#03040a',
-    skyBottomColor: '#111827',
-    horizonColor: '#1e293b',
-    accentColor: '#e2e8f0',
-    fogColor: '#03040a',
-    fogDensity: 0.02,
+    scope: 'global',
+    skyTopColor: '#070913',
+    skyBottomColor: '#17132B',
+    horizonColor: '#251F42',
+    accentColor: '#71717A',
     cameraMove: 'orbit',
     particleKind: 'stars',
   },
   {
     id: 'world-noir-rain-alley',
-    name: 'Rua Noir Noturna com Chuva 3D (HDRI)',
-    category: 'Documentário & Cinema',
-    description: 'Asfalto molhado PBR refletindo luzes urbanas noturnas reais com chuva caindo para documentários e true crime.',
-    tags: ['noir', 'chuva', 'documentario', 'true-crime', 'hdri'],
+    name: 'Rua Chuvosa Cinematográfica',
+    category: 'Cinema & Documentário',
+    description:
+      'Cenário dramático com tijolos, poste quente e asfalto molhado (fiéis) + letreiro luminoso com logo e reflexo na poça na cor da marca.',
+    tags: ['noir', 'documentario', 'chuva', 'cinema', '2d'],
     preset: 'noir-rain-alley',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'ultrarealistic',
-    motionBehavior: 'animated',
-    bgColor: '#08090c',
-    skyTopColor: '#0d1117',
-    skyBottomColor: '#161b22',
-    horizonColor: '#1f2937',
-    accentColor: '#cbd5e1',
-    fogColor: '#0a0d12',
-    fogDensity: 0.042,
-    cameraMove: 'dolly-in',
-    particleKind: 'rain',
-    hdriUrl: PH_HDRI('blaubeuren_church_square'),
-    hdriBackgroundBlur: 0.08,
-    pbrGroundPreset: 'asphalt-wet',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
-  },
-  {
-    id: 'world-modern-office',
-    name: 'Ateliê / Escritório Arquitetônico 3D (Art Studio HDRI)',
-    category: 'Estúdio & Apresentação',
-    description: 'Interior real 360° de estúdio criativo com piso de madeira PBR para tutoriais, entrevistas e negócios.',
-    tags: ['escritorio', 'negocios', 'atelier', 'hdri'],
-    preset: 'modern-office',
-    mode: '3d',
-    renderMode: '3d-procedural',
-    realismTier: 'ultrarealistic',
-    motionBehavior: 'animated',
-    bgColor: '#1c1917',
-    skyTopColor: '#44403c',
-    skyBottomColor: '#1c1917',
-    horizonColor: '#292524',
-    accentColor: '#f5f5f4',
-    fogColor: '#1c1917',
-    fogDensity: 0.022,
-    cameraMove: 'pan-parallax',
-    particleKind: 'none',
-    hdriUrl: PH_HDRI('art_studio'),
-    hdriBackgroundBlur: 0.1,
-    pbrGroundPreset: 'wood-studio',
-    sourceCredit: 'Poly Haven HDRI (CC0)',
-  },
-  {
-    id: 'world-podcast-stage',
-    name: 'Palco Podcast & Estúdio 2D Paralaxe',
-    category: 'Estúdio & Apresentação',
-    description: 'Cenário 2D com holofotes volumétricos, ondas acústicas e palco escuro — leve para desenhos e explicadores.',
-    tags: ['podcast', 'entrevista', 'palco', '2d', 'paralaxe'],
-    preset: 'podcast-stage',
     mode: '2d',
     renderMode: '2d-parallax',
-    realismTier: 'flat-2d',
+    realismTier: 'editorial-2d',
     motionBehavior: 'animated',
-    bgColor: '#0c0a09',
-    skyTopColor: '#1c1917',
-    skyBottomColor: '#09090b',
-    horizonColor: '#292524',
-    accentColor: '#f5f5f4',
-    fogColor: '#09090b',
-    fogDensity: 0.04,
-    cameraMove: 'pan-parallax',
+    scope: 'global',
+    skyTopColor: '#0C1018',
+    skyBottomColor: '#1B2230',
+    horizonColor: '#2A3346',
+    accentColor: '#71717A',
+    cameraMove: 'dolly-in',
+    particleKind: 'rain',
+  },
+  {
+    id: 'world-documentary-desert',
+    name: 'Deserto Documentário ao Pôr do Sol',
+    category: 'Cinema & Documentário',
+    description:
+      'Dunas douradas em 4 planos e sol baixo (cores naturais fiéis) + sinalização/HUD cartográfico minimalista adaptado à cor da marca.',
+    tags: ['deserto', 'documentario', 'historia', '2d'],
+    preset: 'documentary-desert',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#C96B3B',
+    skyBottomColor: '#F4C98B',
+    horizonColor: '#D99B58',
+    accentColor: '#71717A',
+    cameraMove: 'tracking-shot',
     particleKind: 'dust',
   },
   {
     id: 'world-ultrareal-photo-25d',
-    name: 'Cenário Ultra-Realista (Foto 2.5D + Partículas)',
-    category: 'Ultra-Realista & Real',
-    description: 'Fotografia cinematográfica real ou gerada por IA com câmera Ken Burns 2.5D, vinheta e partículas vivas.',
-    tags: ['ultrarealista', 'foto', 'real', 'cinema', '2.5d'],
+    name: 'Cenário Foto Real 2.5D',
+    category: 'Foto & Vídeo Real',
+    description:
+      'Foto real ou imagem gerada por IA com movimento suave Ken Burns, partículas atmosféricas e selo/moldura opcional da marca.',
+    tags: ['foto', 'real', '2.5d', 'ken-burns'],
     preset: 'studio-editorial',
     mode: '2d',
     renderMode: 'ultrarealistic-photo-2.5d',
     realismTier: 'ultrarealistic',
     motionBehavior: 'animated',
-    bgColor: '#09090B',
-    skyTopColor: '#27272A',
-    skyBottomColor: '#09090B',
-    horizonColor: '#3F3F46',
-    accentColor: '#E4E4E7',
+    scope: 'global',
     cameraMove: 'dolly-in',
     particleKind: 'dust',
-    mediaUrl: 'https://cdn.polyhaven.com/asset_img/primary/modern_evening_street.png?height=760',
-    sourceCredit: 'Poly Haven (CC0)',
-    aiPrompt: 'Ultra-realistic cinematic evening street photography, shallow depth of field, moody natural street lighting, 8K anamorphic film frame',
+    aiPrompt: 'Editorial studio architectural backdrop, warm key light, shallow depth of field',
   },
   {
-    id: 'world-ultrareal-video-broll',
-    name: 'Ambiente Real em Vídeo (B-Roll)',
-    category: 'Ultra-Realista & Real',
-    description: 'Camada de vídeo real/IA sincronizada com a timeline + color grading cinematográfico.',
-    tags: ['ultrarealista', 'video', 'broll', 'real', 'documentario'],
+    id: 'world-ultrareal-video-bg',
+    name: 'Cenário Vídeo Real / B-Roll',
+    category: 'Foto & Vídeo Real',
+    description:
+      'Fundo de vídeo MP4 sincronizado à timeline com camada atmosférica e assinatura sutil da marca.',
+    tags: ['video', 'b-roll', 'real', 'documentario'],
     preset: 'noir-rain-alley',
     mode: '2d',
     renderMode: 'ultrarealistic-video-bg',
     realismTier: 'ultrarealistic',
     motionBehavior: 'animated',
-    bgColor: '#09090B',
-    skyTopColor: '#18181B',
-    skyBottomColor: '#09090B',
-    horizonColor: '#27272A',
-    accentColor: '#FAFAFA',
-    cameraMove: 'dolly-in',
+    scope: 'global',
+    cameraMove: 'static',
     particleKind: 'none',
-    mediaUrl: 'https://cdn.polyhaven.com/asset_img/primary/shanghai_bund.png?height=760',
-    sourceCredit: 'Poly Haven (CC0)',
   },
 ];
 
@@ -381,473 +343,625 @@ export function getProceduralWorldById(id: string): EnvironmentBlueprint | undef
   return BUILTIN_PROCEDURAL_WORLDS.find((w) => w.id === id);
 }
 
-function resolveCanonicalPreset(preset: EnvironmentPresetId): EnvironmentPresetId {
-  switch (preset) {
-    case 'studio-clean':
-      return 'studio-editorial';
-    case 'cyber-grid':
-      return 'cyber-grid-lab';
-    case 'mountain-horizon':
-      return 'low-poly-mountains';
-    case 'documentary-noir':
-      return 'noir-rain-alley';
-    case 'sunset-cartoon':
-      return 'cartoon-forest';
-    default:
-      return preset;
-  }
-}
-
-export function getWorldViewBox(aspect: WorldAspectRatio = '9:16'): { w: number; h: number } {
-  if (aspect === '16:9') return { w: 640, h: 360 };
-  if (aspect === '1:1') return { w: 480, h: 480 };
+export function getWorldViewBox(aspectRatio: WorldAspectRatio = '9:16'): { w: number; h: number } {
+  if (aspectRatio === '16:9') return { w: 640, h: 360 };
+  if (aspectRatio === '1:1') return { w: 480, h: 480 };
   return { w: 360, h: 640 };
 }
 
+/**
+ * Camada atmosférica determinística (poeira cinematográfica, estrelas, chuva com brilho, neve, faíscas).
+ */
 export function renderParticlesSvgLayer(
   kind: ParticleKind | undefined,
   t: number,
   w: number,
   h: number,
-  accent = '#E4E4E7'
+  accentHex = '#E4E4E7'
 ): string {
   if (!kind || kind === 'none') return '';
   const items: string[] = [];
 
   if (kind === 'stars') {
-    for (let i = 0; i < 40; i++) {
-      const x = (i * 97.3) % w;
-      const y = (i * 53.7) % (h * 0.68);
+    for (let i = 0; i < 42; i++) {
+      const px = ((i * 83 + 17) % 100) * 0.01 * w;
+      const py = ((i * 53 + 11) % 68) * 0.01 * h;
       const r = 0.8 + (i % 3) * 0.65;
-      const op = 0.25 + ((Math.sin(t * 2.4 + i * 1.3) + 1) / 2) * 0.72;
-      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${accent}" opacity="${op.toFixed(2)}"/>`);
+      const tw = 0.25 + Math.abs(Math.sin(t * (1.2 + (i % 4) * 0.45) + i)) * 0.75;
+      items.push(`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFFFFF" opacity="${tw.toFixed(2)}"/>`);
     }
   } else if (kind === 'rain') {
-    for (let i = 0; i < 46; i++) {
-      const x = ((i * 29.7 + t * 44) % (w + 40)) - 20;
-      const y = (((i * 61.3) + t * (440 + (i % 4) * 55)) % (h + 60)) - 30;
-      items.push(`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x - 6).toFixed(1)}" y2="${(y + 24).toFixed(1)}" stroke="${accent}" stroke-width="1.2" opacity="0.42"/>`);
+    for (let i = 0; i < 36; i++) {
+      const x = ((i * 29 + t * 48) % (w + 60)) - 30;
+      const y = ((i * 71 + t * 340) % (h + 50)) - 25;
+      const len = 18 + (i % 3) * 9;
+      items.push(
+        `<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${(x - 4.5).toFixed(1)}" y2="${(y + len).toFixed(1)}" stroke="${i % 5 === 0 ? accentHex : '#CBD5E1'}" stroke-width="1.15" opacity="${i % 5 === 0 ? '0.45' : '0.28'}" stroke-linecap="round"/>`
+      );
     }
   } else if (kind === 'snow') {
-    for (let i = 0; i < 32; i++) {
-      const x = (((i * 47.1 + Math.sin(t * 1.4 + i) * 18) % w) + w) % w;
-      const y = (i * 41.9 + t * (48 + (i % 3) * 18)) % h;
-      const r = 1.4 + (i % 3) * 0.9;
-      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#FAFAFA" opacity="0.6"/>`);
+    for (let i = 0; i < 30; i++) {
+      const x = ((i * 47 + Math.sin(t * 1.3 + i) * 18) % w + w) % w;
+      const y = ((i * 61 + t * (36 + (i % 4) * 12)) % (h + 20)) - 10;
+      const r = 1.4 + (i % 3) * 1.0;
+      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#FAFAFA" opacity="0.62"/>`);
     }
   } else if (kind === 'sparks') {
-    for (let i = 0; i < 26; i++) {
-      const x = (((i * 53.1 + Math.sin(t * 2.2 + i) * 16) % w) + w) % w;
-      const y = h - ((i * 47.3 + t * (65 + (i % 4) * 20)) % h);
-      const op = 0.35 + ((Math.sin(t * 5 + i) + 1) / 2) * 0.6;
-      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="1.9" fill="${accent}" opacity="${op.toFixed(2)}"/>`);
+    for (let i = 0; i < 24; i++) {
+      const x = ((i * 67 + Math.sin(t * 2.1 + i) * 20) % w + w) % w;
+      const y = h - (((i * 43 + t * (55 + (i % 5) * 14)) % (h + 20)) - 10);
+      const r = 1.3 + (i % 3) * 0.85;
+      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${i % 2 === 0 ? accentHex : '#FAFAFA'}" opacity="0.72"/>`);
+    }
+  } else if (kind === 'bokeh') {
+    for (let i = 0; i < 18; i++) {
+      const x = ((i * 73 + Math.sin(t * 0.4 + i) * 20) % w + w) % w;
+      const y = ((i * 97 + Math.cos(t * 0.35 + i) * 16) % h + h) % h;
+      const r = 7 + (i % 4) * 5;
+      const op = 0.08 + Math.abs(Math.sin(t * 0.7 + i)) * 0.16;
+      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${i % 3 === 0 ? accentHex : '#FFFFFF'}" opacity="${op.toFixed(2)}"/>`);
+    }
+  } else if (kind === 'fireflies') {
+    for (let i = 0; i < 20; i++) {
+      const x = ((i * 61 + Math.sin(t * 1.1 + i * 1.7) * 28) % w + w) % w;
+      const y = ((i * 79 + Math.cos(t * 0.9 + i * 1.3) * 22) % h + h) % h;
+      const r = 1.6 + (i % 3) * 0.9;
+      const op = 0.25 + Math.abs(Math.sin(t * 2.4 + i)) * 0.65;
+      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * 2.8).toFixed(1)}" fill="${accentHex}" opacity="${(op * 0.28).toFixed(2)}"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="#FEF08A" opacity="${op.toFixed(2)}"/>`);
     }
   } else {
-    for (let i = 0; i < 24; i++) {
-      const x = (i * 67.3 + t * (10 + (i % 3) * 5)) % w;
-      const y = (((i * 43.1 + Math.sin(t * 1.2 + i) * 14) % h) + h) % h;
-      const r = 1.3 + (i % 3) * 0.85;
-      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${accent}" opacity="0.32"/>`);
+    // dust bokeh cinematográfico
+    for (let i = 0; i < 22; i++) {
+      const x = ((i * 59 + Math.sin(t * 0.55 + i) * 16) % w + w) % w;
+      const y = ((i * 83 + Math.cos(t * 0.45 + i) * 14) % h + h) % h;
+      const r = 1.6 + (i % 4) * 1.1;
+      const op = 0.14 + Math.abs(Math.sin(t * 0.9 + i)) * 0.24;
+      items.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${i % 4 === 0 ? accentHex : '#FFFFFF'}" opacity="${op.toFixed(2)}"/>`);
     }
   }
-
-  return `<g class="pw-particles">${items.join('')}</g>`;
+  return items.join('');
 }
 
 /**
- * Cenário 2D em camadas paralaxe com cores naturais próprias de cada mundo + iluminação atmosférica.
+ * Renderiza Cenário 2D Multi-Camada Parallax de Alta Sofisticação no instante t.
+ * Combina CORES FIÉIS (natureza, arquitetura, madeira, céu) + ATRIBUTOS DA MARCA + LOGOMARCA OFICIAL + SHADER 2D DOS 27 ESTILOS.
  */
 export function renderEnvironment2DSvg(
-  env: EnvironmentBlueprint,
-  t = 0,
-  aspect: WorldAspectRatio = '9:16'
+  bp: EnvironmentBlueprint,
+  t: number,
+  aspectRatio: WorldAspectRatio = '9:16',
+  brandPalette?: BrandColorInput | null,
+  brandLogoUrl?: string | null,
+  activeStyle?: VisualStyleRecord | null
 ): string {
-  const { w, h } = getWorldViewBox(aspect);
-  const isStatic = env.motionBehavior === 'static' || env.cameraMove === 'static';
-  const time = isStatic ? 0 : t;
-  const preset = resolveCanonicalPreset(env.preset);
+  const { w, h } = getWorldViewBox(aspectRatio);
+  const uid = sanitizeSvgId(`w_${bp.id}`);
+  const isStatic = bp.motionBehavior === 'static' || bp.cameraMove === 'static';
+  const brand = resolveDualBrandTokens(brandPalette, bp.accentColor, bp.accentColor, brandLogoUrl);
+  const style2d = resolveStudio2DStyleProfile(activeStyle);
+  const tt = isStatic ? 0 : style2d.quantizeTime(t);
+  const dashAttr = style2d.inkStrokeDasharray ? ` stroke-dasharray="${style2d.inkStrokeDasharray}"` : '';
+  const strokeAttr = style2d.isStyled
+    ? `stroke="${style2d.inkStrokeColor}" stroke-width="${style2d.inkStrokeWidth.toFixed(1)}"${dashAttr}`
+    : '';
+  const artFilter = style2d.getArtGroupFilterAttr(uid);
 
-  const skyTop = env.skyTopColor ?? env.bgColor ?? '#0f172a';
-  const skyBot = env.skyBottomColor ?? '#1e293b';
-  const accent = env.accentColor ?? '#e2e8f0';
-  const pan = Math.sin(time * 0.45) * 28;
-  const horizonY = Math.round(h * 0.64);
+  // Movimentação cinematográfica de câmera 2D com paralaxe diferencial por camada (z = 0.15 .. 1.0)
+  const camMove = bp.cameraMove ?? 'dolly-in';
+  const panBase =
+    camMove === 'pan-parallax' || camMove === 'tracking-shot' || camMove === 'pan-right'
+      ? Math.sin(tt * 0.48) * 18
+      : camMove === 'pan-left'
+        ? -Math.sin(tt * 0.48) * 18
+        : camMove === 'orbit'
+          ? Math.sin(tt * 0.55) * 14
+          : Math.sin(tt * 0.32) * 5;
+  const craneBase = camMove === 'crane-up' ? Math.sin(tt * 0.42) * 12 : Math.sin(tt * 0.35) * 2.5;
+  const zoomScale =
+    camMove === 'dolly-in' || camMove === 'ken-burns'
+      ? 1.02 + (Math.sin(tt * 0.45) * 0.5 + 0.5) * 0.055
+      : camMove === 'dolly-out'
+        ? 1.075 - (Math.sin(tt * 0.45) * 0.5 + 0.5) * 0.055
+        : 1.03;
 
-  let layers = '';
-  switch (preset) {
-    case 'night-city-parallax': {
-      const far: string[] = [];
-      const near: string[] = [];
-      for (let i = -1; i < 10; i++) {
-        const bx = i * 74;
-        const bh = 95 + ((i * 37) % 115);
-        far.push(`<rect x="${bx}" y="${horizonY - bh}" width="58" height="${bh + h * 0.4}" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>`);
-      }
-      for (let i = -1; i < 8; i++) {
-        const bx = i * 96 + 18;
-        const bh = 70 + ((i * 53) % 100);
-        near.push(`<rect x="${bx}" y="${horizonY + 25 - bh}" width="72" height="${bh + h * 0.4}" fill="#070a12" stroke="#334155" stroke-width="1.2"/>`);
-        for (let wy = 12; wy < bh - 12; wy += 16) {
-          near.push(`<rect x="${bx + 12}" y="${horizonY + 25 - bh + wy}" width="10" height="6" fill="${accent}" opacity="${(i + wy) % 3 === 0 ? 0.8 : 0.14}"/>`);
-          near.push(`<rect x="${bx + 32}" y="${horizonY + 25 - bh + wy}" width="10" height="6" fill="${accent}" opacity="${(i + wy) % 2 === 0 ? 0.65 : 0.1}"/>`);
-          near.push(`<rect x="${bx + 52}" y="${horizonY + 25 - bh + wy}" width="10" height="6" fill="${accent}" opacity="${(i + wy) % 4 === 0 ? 0.85 : 0.12}"/>`);
+  const layerTransform = (depth: number) =>
+    `translate(${(panBase * depth).toFixed(1)}, ${(craneBase * depth).toFixed(1)})`;
+
+  const skyTop = bp.skyTopColor ?? '#181A22';
+  const skyBot = bp.skyBottomColor ?? '#0E1016';
+  const horizon = bp.horizonColor ?? '#262A36';
+  const glowFilter = style2d.neonGlow ? `filter="url(#${uid}-glow)"` : '';
+  const screenRx = Math.min(18, Math.max(0, Math.round(style2d.cardRadiusPx * 0.65)));
+  const screenBorderW = style2d.isStyled ? Math.max(1.4, style2d.cardBorderWidth) : 1.4;
+  const screenBorderCol = style2d.isStyled ? style2d.cardBorderColor : brand.accent;
+  const screenBorderDash =
+    style2d.cardBorderStyle === 'dashed' ? ' stroke-dasharray="6 4"' : '';
+
+  let bodyLayers = '';
+
+  switch (bp.preset) {
+    case 'studio-editorial': {
+      // Estúdio Editorial: parede acústica grafite + ripas madeira (FIÉIS) + barras LED, telão com LOGO e rim light (MARCA)
+      const slatCount = Math.floor(w / 18);
+      const slats = Array.from({ length: slatCount }, (_, i) => {
+        const x = i * 18;
+        const isWood = i < slatCount * 0.24 || i > slatCount * 0.76;
+        return `<rect x="${x}" y="0" width="11" height="${(h * 0.74).toFixed(0)}" fill="${isWood ? '#3D2B1F' : '#1E212B'}" opacity="${isWood ? '0.9' : '0.7'}"/>
+                <rect x="${x + 11}" y="0" width="7" height="${(h * 0.74).toFixed(0)}" fill="#0D0F14" opacity="0.85"/>`;
+      }).join('');
+      const screenW = w * 0.54;
+      const screenH = h * 0.24;
+      const screenX = (w - screenW) / 2;
+      const screenY = h * 0.14;
+      const pulse = (0.68 + Math.sin(tt * 2.2) * 0.18).toFixed(2);
+      bodyLayers = `
+        <g transform="${layerTransform(0.2)}">
+          ${slats}
+          <!-- Luz radial de recorte da Marca no fundo -->
+          <ellipse cx="${w * 0.5}" cy="${h * 0.34}" rx="${w * 0.48}" ry="${h * 0.26}" fill="${hexToRgba(brand.primary, 0.28)}"/>
+        </g>
+        <g transform="${layerTransform(0.45)}">
+          <!-- Barras LED verticais na cor da Marca -->
+          <rect x="${w * 0.12}" y="${h * 0.12}" width="6" height="${h * 0.46}" rx="3" fill="${brand.primary}" opacity="${pulse}" ${glowFilter}/>
+          <rect x="${w * 0.88 - 6}" y="${h * 0.12}" width="6" height="${h * 0.46}" rx="3" fill="${brand.accent}" opacity="${pulse}" ${glowFilter}/>
+          <!-- Telão central com Logomarca Oficial -->
+          <rect x="${screenX - 5}" y="${screenY - 5}" width="${screenW + 10}" height="${screenH + 10}" rx="12" fill="#12141B" stroke="${brand.primary}" stroke-width="2"/>
+          <rect x="${screenX}" y="${screenY}" width="${screenW}" height="${screenH}" rx="8" fill="url(#${uid}-brandscreen)"/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: screenX + screenW * 0.14,
+            y: screenY + screenH * 0.18,
+            width: screenW * 0.72,
+            height: screenH * 0.64,
+            rx: 8,
+            bgColor: 'rgba(10,12,18,0.68)',
+            borderColor: hexToRgba(brand.accent, 0.55),
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'STUDIO',
+          })}
+        </g>
+        <g transform="${layerTransform(0.75)}">
+          <!-- Chão reflexivo escuro (FIEL) + faixa luminosa da marca -->
+          <rect x="-30" y="${h * 0.73}" width="${w + 60}" height="${h * 0.32}" fill="url(#${uid}-floor)"/>
+          <line x1="0" y1="${h * 0.73}" x2="${w}" y2="${h * 0.73}" stroke="${brand.primary}" stroke-width="2.5" opacity="0.75"/>
+          <ellipse cx="${w * 0.5}" cy="${h * 0.79}" rx="${w * 0.42}" ry="16" fill="${hexToRgba(brand.primary, 0.22)}"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'podcast-stage': {
+      // Tijolos quentes & madeira (FIÉIS) + letreiro neon, placa com LOGO da marca e ondas sonoras (MARCA)
+      const bricks: string[] = [];
+      for (let row = 0; row < 14; row++) {
+        const y = row * 28;
+        const offset = (row % 2) * 26;
+        for (let col = -1; col < Math.ceil(w / 52) + 1; col++) {
+          const bx = col * 52 + offset;
+          bricks.push(
+            `<rect x="${bx}" y="${y}" width="48" height="24" rx="2" fill="${row % 3 === 0 ? '#4A2E25' : '#3E261F'}" opacity="0.65"/>`
+          );
         }
       }
-      layers = `
-        <circle cx="${w * 0.76}" cy="${h * 0.2}" r="36" fill="${accent}" opacity="0.16"/>
-        <circle cx="${w * 0.76}" cy="${h * 0.2}" r="18" fill="${accent}" opacity="0.9"/>
-        <g transform="translate(${(pan * 0.35).toFixed(1)},0)">${far.join('')}</g>
-        <g transform="translate(${(pan * 0.85).toFixed(1)},0)">${near.join('')}</g>
-        <rect x="0" y="${horizonY + 55}" width="${w}" height="${h - horizonY}" fill="#05070d"/>
+      const waveBars = Array.from({ length: 17 }, (_, i) => {
+        const bh = 8 + Math.abs(Math.sin(tt * 4.5 + i * 0.55)) * 28;
+        const x = w * 0.16 + i * ((w * 0.68) / 17);
+        return `<rect x="${x.toFixed(1)}" y="${(h * 0.44 - bh / 2).toFixed(1)}" width="6" height="${bh.toFixed(1)}" rx="3" fill="${i % 2 === 0 ? brand.primary : brand.accent}" opacity="0.88"/>`;
+      }).join('');
+      bodyLayers = `
+        <g transform="${layerTransform(0.2)}">
+          ${bricks.join('')}
+          <ellipse cx="${w * 0.5}" cy="${h * 0.32}" rx="${w * 0.46}" ry="${h * 0.25}" fill="${hexToRgba(brand.primary, 0.24)}"/>
+        </g>
+        <g transform="${layerTransform(0.5)}">
+          <!-- Placa luminosa ON AIR + Logo da Marca -->
+          <rect x="${w * 0.2}" y="${h * 0.12}" width="${w * 0.6}" height="${h * 0.17}" rx="12" fill="#161414" stroke="${brand.primary}" stroke-width="2.2" ${glowFilter}/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: w * 0.24,
+            y: h * 0.14,
+            width: w * 0.52,
+            height: h * 0.13,
+            rx: 8,
+            bgColor: 'rgba(18,16,16,0.75)',
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'ON AIR',
+          })}
+          <!-- Ondas sonoras animadas na cor da marca -->
+          ${waveBars}
+          <!-- Luzes pendentes quentes (FIÉIS) -->
+          <line x1="${w * 0.18}" y1="0" x2="${w * 0.18}" y2="${h * 0.14}" stroke="#18181B" stroke-width="2"/>
+          <path d="M${w * 0.18 - 16} ${h * 0.14} L${w * 0.18 + 16} ${h * 0.14} L${w * 0.18 + 10} ${h * 0.11} L${w * 0.18 - 10} ${h * 0.11} Z" fill="#27272A"/>
+          <circle cx="${w * 0.18}" cy="${h * 0.15}" r="7" fill="#FDE68A" opacity="0.85"/>
+          <line x1="${w * 0.82}" y1="0" x2="${w * 0.82}" y2="${h * 0.14}" stroke="#18181B" stroke-width="2"/>
+          <path d="M${w * 0.82 - 16} ${h * 0.14} L${w * 0.82 + 16} ${h * 0.14} L${w * 0.82 + 10} ${h * 0.11} L${w * 0.82 - 10} ${h * 0.11} Z" fill="#27272A"/>
+          <circle cx="${w * 0.82}" cy="${h * 0.15}" r="7" fill="#FDE68A" opacity="0.85"/>
+        </g>
+        <g transform="${layerTransform(0.85)}">
+          <!-- Bancada de madeira nogueira (FIEL) com fita LED da marca -->
+          <rect x="-24" y="${h * 0.74}" width="${w + 48}" height="14" rx="4" fill="#6B442A" ${strokeAttr}/>
+          <rect x="-24" y="${h * 0.74 + 14}" width="${w + 48}" height="4" fill="${brand.primary}" opacity="0.9"/>
+          <rect x="-24" y="${h * 0.74 + 18}" width="${w + 48}" height="${h * 0.28}" fill="#3D2618"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'modern-office': {
+      // Escritório: céu natural na janela, paredes claras, madeira e planta verde (FIÉIS) + monitor com LOGO, quadro Kanban e detalhes (MARCA)
+      bodyLayers = `
+        <g transform="${layerTransform(0.15)}">
+          <!-- Parede arquitetônica clara (FIEL) -->
+          <rect x="-30" y="-20" width="${w + 60}" height="${h * 0.78}" fill="#EDEAE4"/>
+          <!-- Janela com céu natural e nuvens suaves (FIEL) -->
+          <rect x="${w * 0.08}" y="${h * 0.1}" width="${w * 0.42}" height="${h * 0.34}" rx="8" fill="#8EC5EE" stroke="#CBD5E1" stroke-width="4"/>
+          <ellipse cx="${w * 0.22 + Math.sin(tt * 0.3) * 10}" cy="${h * 0.2}" rx="28" ry="10" fill="#FFFFFF" opacity="0.88"/>
+          <ellipse cx="${w * 0.38 - Math.sin(tt * 0.25) * 8}" cy="${h * 0.28}" rx="22" ry="8" fill="#FFFFFF" opacity="0.78"/>
+          <line x1="${w * 0.29}" y1="${h * 0.1}" x2="${w * 0.29}" y2="${h * 0.44}" stroke="#E2E8F0" stroke-width="3"/>
+        </g>
+        <g transform="${layerTransform(0.45)}">
+          <!-- Quadro Kanban / Estratégia com cards na cor da Marca -->
+          <rect x="${w * 0.56}" y="${h * 0.11}" width="${w * 0.36}" height="${h * 0.26}" rx="10" fill="#FFFFFF" stroke="#D4D4D8" stroke-width="2"/>
+          <rect x="${w * 0.59}" y="${h * 0.14}" width="${w * 0.3}" height="10" rx="4" fill="${brand.primary}"/>
+          <rect x="${w * 0.59}" y="${h * 0.19}" width="${w * 0.13}" height="24" rx="5" fill="${hexToRgba(brand.primary, 0.2)}" stroke="${brand.primary}" stroke-width="1"/>
+          <rect x="${w * 0.75}" y="${h * 0.19}" width="${w * 0.14}" height="34" rx="5" fill="${hexToRgba(brand.accent, 0.25)}" stroke="${brand.accent}" stroke-width="1"/>
+          <rect x="${w * 0.59}" y="${h * 0.27}" width="${w * 0.13}" height="22" rx="5" fill="#F4F4F5"/>
+          <!-- Planta natural verde no vaso terracota (FIEL) -->
+          <path d="M${w * 0.12} ${h * 0.72} L${w * 0.22} ${h * 0.72} L${w * 0.2} ${h * 0.62} L${w * 0.14} ${h * 0.62} Z" fill="#C46D4E"/>
+          <ellipse cx="${w * 0.17}" cy="${h * 0.57}" rx="16" ry="24" fill="#3B8256" transform="rotate(-14 ${w * 0.17} ${h * 0.57})"/>
+          <ellipse cx="${w * 0.2}" cy="${h * 0.59}" rx="13" ry="20" fill="#2E6B46" transform="rotate(18 ${w * 0.2} ${h * 0.59})"/>
+        </g>
+        <g transform="${layerTransform(0.75)}">
+          <!-- Monitor widescreen com Logomarca + Mesa de Carvalho (FIEL) -->
+          <rect x="${w * 0.34}" y="${h * 0.44}" width="${w * 0.44}" height="${h * 0.22}" rx="9" fill="#18181B" stroke="#3F3F46" stroke-width="2.5"/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: w * 0.365,
+            y: h * 0.46,
+            width: w * 0.39,
+            height: h * 0.18,
+            rx: 6,
+            bgColor: '#0F1117',
+            borderColor: brand.primary,
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'WORKSPACE',
+          })}
+          <rect x="${w * 0.53}" y="${h * 0.66}" width="${w * 0.06}" height="${h * 0.06}" fill="#52525B"/>
+          <rect x="-24" y="${h * 0.72}" width="${w + 48}" height="18" rx="4" fill="#C79A6B"/>
+          <rect x="-24" y="${h * 0.72 + 18}" width="${w + 48}" height="${h * 0.28}" fill="#9B724A"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'night-city-parallax': {
+      // Skyline em 3 planos (FIÉIS) + Lua + Outdoor central com LOGO + letreiros neon (MARCA)
+      const farBld = Array.from({ length: 9 }, (_, i) => {
+        const bw = w * 0.14;
+        const bh = h * (0.26 + ((i * 19) % 24) * 0.01);
+        const bx = i * (w * 0.12) - 20;
+        return `<rect x="${bx.toFixed(1)}" y="${(h * 0.72 - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="#161E33" rx="2"/>`;
+      }).join('');
+      const midBld = Array.from({ length: 7 }, (_, i) => {
+        const bw = w * 0.18;
+        const bh = h * (0.3 + ((i * 23) % 22) * 0.01);
+        const bx = i * (w * 0.16) - 24;
+        const wins = Array.from({ length: 6 }, (_, wi) => {
+          const wy = h * 0.74 - bh + 18 + wi * 20;
+          const isBrandWin = (i + wi) % 4 === 0;
+          return `<rect x="${(bx + 10).toFixed(1)}" y="${wy.toFixed(1)}" width="${(bw - 20).toFixed(1)}" height="6" rx="1.5" fill="${isBrandWin ? brand.accent : '#FDE68A'}" opacity="${isBrandWin ? '0.85' : '0.32'}"/>`;
+        }).join('');
+        return `<rect x="${bx.toFixed(1)}" y="${(h * 0.74 - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="#0E1424" stroke="#1E293B" stroke-width="1" rx="3"/>${wins}`;
+      }).join('');
+      bodyLayers = `
+        <g transform="${layerTransform(0.15)}">
+          <circle cx="${w * 0.78}" cy="${h * 0.18}" r="${Math.min(w, h) * 0.09}" fill="#F8FAFC" opacity="0.9"/>
+          <circle cx="${w * 0.78}" cy="${h * 0.18}" r="${Math.min(w, h) * 0.15}" fill="${hexToRgba(brand.primary, 0.2)}"/>
+        </g>
+        <g transform="${layerTransform(0.32)}">${farBld}</g>
+        <g transform="${layerTransform(0.6)}">
+          ${midBld}
+          <!-- Outdoor luminoso principal com Logomarca -->
+          <rect x="${w * 0.22}" y="${h * 0.24}" width="${w * 0.56}" height="${h * 0.15}" rx="10" fill="#0B0F1A" stroke="${brand.primary}" stroke-width="2.5" ${glowFilter}/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: w * 0.25,
+            y: h * 0.258,
+            width: w * 0.5,
+            height: h * 0.114,
+            rx: 7,
+            bgColor: 'rgba(11,15,26,0.85)',
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'LIVE CITY',
+          })}
+        </g>
+        <g transform="${layerTransform(0.9)}">
+          <rect x="-30" y="${h * 0.74}" width="${w + 60}" height="${h * 0.3}" fill="#090C14"/>
+          <line x1="0" y1="${h * 0.74}" x2="${w}" y2="${h * 0.74}" stroke="${brand.primary}" stroke-width="2" opacity="0.65"/>
+          <ellipse cx="${w * 0.5}" cy="${h * 0.84}" rx="${w * 0.34}" ry="10" fill="${hexToRgba(brand.primary, 0.25)}"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'low-poly-mountains': {
+      // Estilo Kurzgesagt: céu amanhecer, sol, picos nevados, lago e pinheiros (FIÉIS) + balão/faixa da Marca
+      const balloonY = h * 0.24 + Math.sin(tt * 1.3) * 8;
+      const balloonX = w * 0.74 + Math.cos(tt * 0.6) * 8;
+      bodyLayers = `
+        <g transform="${layerTransform(0.15)}">
+          <circle cx="${w * 0.32}" cy="${h * 0.28}" r="${Math.min(w, h) * 0.13}" fill="#FDE68A" opacity="0.92"/>
+          <circle cx="${w * 0.32}" cy="${h * 0.28}" r="${Math.min(w, h) * 0.22}" fill="rgba(253,230,138,0.22)"/>
+        </g>
+        <g transform="${layerTransform(0.32)}">
+          <polygon points="-30,${h * 0.72} ${w * 0.22},${h * 0.36} ${w * 0.55},${h * 0.72}" fill="#4A5D7A"/>
+          <polygon points="${w * 0.22},${h * 0.36} ${w * 0.15},${h * 0.45} ${w * 0.29},${h * 0.45}" fill="#F8FAFC"/>
+          <polygon points="${w * 0.35},${h * 0.72} ${w * 0.72},${h * 0.31} ${w + 40},${h * 0.72}" fill="#3A4B66"/>
+          <polygon points="${w * 0.72},${h * 0.31} ${w * 0.64},${h * 0.42} ${w * 0.8},${h * 0.42}" fill="#F1F5F9"/>
+          <!-- Balão editorial na cor da Marca -->
+          <g transform="translate(${balloonX.toFixed(1)}, ${balloonY.toFixed(1)})">
+            <ellipse cx="0" cy="0" rx="18" ry="22" fill="${brand.primary}" ${strokeAttr}/>
+            <path d="M-7 -20 Q0 0 -7 20 M7 -20 Q0 0 7 20" fill="none" stroke="${brand.accent}" stroke-width="3.5"/>
+            <rect x="-6" y="26" width="12" height="8" rx="2" fill="#78513A"/>
+            <line x1="-5" y1="20" x2="-4" y2="26" stroke="#CBD5E1" stroke-width="1"/>
+            <line x1="5" y1="20" x2="4" y2="26" stroke="#CBD5E1" stroke-width="1"/>
+          </g>
+        </g>
+        <g transform="${layerTransform(0.62)}">
+          <path d="M-30 ${h * 0.68} Q${w * 0.28} ${h * 0.54} ${w * 0.6} ${h * 0.66} T${w + 40} ${h * 0.62} L${w + 40} ${h} L-30 ${h} Z" fill="#2A4A43"/>
+          <!-- Lago reflexivo natural (FIEL) -->
+          <rect x="-30" y="${h * 0.72}" width="${w + 60}" height="${h * 0.32}" fill="#1E3A52"/>
+          <ellipse cx="${w * 0.32}" cy="${h * 0.8}" rx="${w * 0.2}" ry="6" fill="rgba(253,230,138,0.45)"/>
+        </g>
+        <g transform="${layerTransform(0.9)}">
+          <polygon points="${w * 0.08},${h * 0.92} ${w * 0.14},${h * 0.64} ${w * 0.2},${h * 0.92}" fill="#17332D"/>
+          <polygon points="${w * 0.82},${h * 0.95} ${w * 0.89},${h * 0.61} ${w * 0.96},${h * 0.95}" fill="#142B26"/>
+        </g>
       `;
       break;
     }
 
     case 'cartoon-forest': {
-      const trees: string[] = [];
-      for (let i = -1; i < 9; i++) {
-        const tx = i * 86 + 20;
-        const ty = horizonY + 18;
-        trees.push(`
-          <rect x="${tx - 5}" y="${ty - 20}" width="10" height="44" fill="#3b2618"/>
-          <polygon points="${tx},${ty - 94} ${tx - 32},${ty - 16} ${tx + 32},${ty - 16}" fill="#1e462f" stroke="#2d6a4f" stroke-width="1.2"/>
-          <polygon points="${tx},${ty - 118} ${tx - 24},${ty - 50} ${tx + 24},${ty - 50}" fill="#2d6a4f"/>
-        `);
-      }
-      layers = `
-        <path d="M-60 ${horizonY + 20} Q${w * 0.25} ${horizonY - 90} ${w * 0.55} ${horizonY - 10} T${w + 60} ${horizonY + 10} L${w + 60} ${h} L-60 ${h} Z" fill="#183826" transform="translate(${(pan * 0.45).toFixed(1)},0)"/>
-        <g transform="translate(${(pan * 0.9).toFixed(1)},0)">${trees.join('')}</g>
-        <rect x="0" y="${horizonY + 34}" width="${w}" height="${h - horizonY}" fill="#0f2418"/>
+      // Floresta natural (verde/madeira FIÉIS) + placa com cor/logo da Marca + luzes
+      const trees = [0.1, 0.28, 0.72, 0.9].map((pos, i) => {
+        const tx = w * pos;
+        const th = h * (0.28 + (i % 2) * 0.08);
+        return `
+          <rect x="${(tx - 8).toFixed(1)}" y="${(h * 0.74 - th * 0.55).toFixed(1)}" width="16" height="${(th * 0.62).toFixed(1)}" rx="5" fill="#6D4C3D"/>
+          <circle cx="${tx.toFixed(1)}" cy="${(h * 0.74 - th * 0.68).toFixed(1)}" r="${(30 + (i % 2) * 8).toFixed(1)}" fill="${i % 2 === 0 ? '#3E8E5A' : '#2E7448'}" ${strokeAttr}/>
+          <circle cx="${(tx - 10).toFixed(1)}" cy="${(h * 0.74 - th * 0.74).toFixed(1)}" r="16" fill="#52AD6E" opacity="0.7"/>
+        `;
+      }).join('');
+      bodyLayers = `
+        <g transform="${layerTransform(0.2)}">
+          <ellipse cx="${w * 0.24 + Math.sin(tt * 0.25) * 12}" cy="${h * 0.16}" rx="42" ry="15" fill="#FFFFFF" opacity="0.88"/>
+          <ellipse cx="${w * 0.74 - Math.sin(tt * 0.2) * 10}" cy="${h * 0.22}" rx="36" ry="13" fill="#FFFFFF" opacity="0.8"/>
+          <path d="M-30 ${h * 0.66} Q${w * 0.35} ${h * 0.52} ${w * 0.7} ${h * 0.64} T${w + 40} ${h * 0.6} L${w + 40} ${h} L-30 ${h} Z" fill="#68A872"/>
+        </g>
+        <g transform="${layerTransform(0.55)}">
+          ${trees}
+          <!-- Placa de madeira com selo da Marca -->
+          <rect x="${w * 0.48}" y="${h * 0.62}" width="8" height="44" fill="#6D4C3D"/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: w * 0.36,
+            y: h * 0.56,
+            width: w * 0.28,
+            height: 30,
+            rx: 6,
+            bgColor: brand.primary,
+            borderColor: brand.accent,
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'HISTÓRIA',
+          })}
+        </g>
+        <g transform="${layerTransform(0.85)}">
+          <path d="M-30 ${h * 0.74} Q${w * 0.5} ${h * 0.69} ${w + 30} ${h * 0.74} L${w + 30} ${h + 20} L-30 ${h + 20} Z" fill="#3D7C4D"/>
+          <!-- Flores sutis na cor da marca -->
+          <circle cx="${w * 0.22}" cy="${h * 0.82}" r="4.5" fill="${brand.accent}"/>
+          <circle cx="${w * 0.78}" cy="${h * 0.84}" r="5" fill="${brand.primary}"/>
+        </g>
       `;
       break;
     }
 
-    case 'podcast-stage':
+    case 'cyber-grid-lab': {
+      // Grade perspectiva animada + painéis holográficos na cor/logo da Marca
+      const vLines = Array.from({ length: 13 }, (_, i) => {
+        const ratio = (i - 6) / 6;
+        return `<line x1="${(w * 0.5 + ratio * w * 0.14).toFixed(1)}" y1="${(h * 0.62).toFixed(1)}" x2="${(w * 0.5 + ratio * w * 1.15).toFixed(1)}" y2="${h}" stroke="${brand.primary}" stroke-width="1.2" opacity="0.48"/>`;
+      }).join('');
+      const hLines = Array.from({ length: 9 }, (_, i) => {
+        const p = ((i / 9 + (tt * 0.28) % (1 / 9)));
+        const y = h * 0.62 + Math.pow(p, 1.7) * (h * 0.38);
+        return `<line x1="0" y1="${y.toFixed(1)}" x2="${w}" y2="${y.toFixed(1)}" stroke="${brand.accent}" stroke-width="1.1" opacity="${(0.18 + p * 0.6).toFixed(2)}"/>`;
+      }).join('');
+      bodyLayers = `
+        <g transform="${layerTransform(0.25)}">
+          <ellipse cx="${w * 0.5}" cy="${h * 0.42}" rx="${w * 0.44}" ry="${h * 0.22}" fill="${hexToRgba(brand.primary, 0.22)}"/>
+          <!-- Painel holográfico central com Logo -->
+          <rect x="${w * 0.18}" y="${h * 0.14}" width="${w * 0.64}" height="${h * 0.22}" rx="12" fill="rgba(12,18,30,0.8)" stroke="${brand.primary}" stroke-width="1.8" ${glowFilter}/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: w * 0.24,
+            y: h * 0.17,
+            width: w * 0.52,
+            height: h * 0.12,
+            rx: 8,
+            bgColor: 'rgba(10,14,24,0.85)',
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'AI ENGINE',
+          })}
+          <rect x="${w * 0.24}" y="${h * 0.315}" width="${(w * 0.52 * (0.4 + Math.abs(Math.sin(tt * 1.4)) * 0.6)).toFixed(1)}" height="5" rx="2.5" fill="${brand.accent}"/>
+        </g>
+        <g transform="${layerTransform(0.7)}">
+          <rect x="0" y="${h * 0.62}" width="${w}" height="${h * 0.38}" fill="#090D16"/>
+          ${vLines}
+          ${hLines}
+          <line x1="0" y1="${h * 0.62}" x2="${w}" y2="${h * 0.62}" stroke="${brand.accent}" stroke-width="2" ${glowFilter}/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'deep-space-nebula': {
+      bodyLayers = `
+        <g transform="${layerTransform(0.2)}">
+          <ellipse cx="${w * 0.3}" cy="${h * 0.28}" rx="${w * 0.42}" ry="${h * 0.22}" fill="${hexToRgba(brand.primary, 0.22)}"/>
+          <ellipse cx="${w * 0.72}" cy="${h * 0.52}" rx="${w * 0.36}" ry="${h * 0.2}" fill="rgba(99,102,241,0.16)"/>
+        </g>
+        <g transform="${layerTransform(0.55)}">
+          <!-- Planeta natural (FIEL) + anel orbital na cor da Marca -->
+          <circle cx="${w * 0.7}" cy="${h * 0.3}" r="${Math.min(w, h) * 0.14}" fill="#C7926A"/>
+          <path d="M${w * 0.56} ${h * 0.3} A${Math.min(w, h) * 0.14} ${Math.min(w, h) * 0.14} 0 0 0 ${w * 0.84} ${h * 0.3}" fill="#8F5D40" opacity="0.5"/>
+          <ellipse cx="${w * 0.7}" cy="${h * 0.3}" rx="${Math.min(w, h) * 0.24}" ry="${Math.min(w, h) * 0.05}" fill="none" stroke="${brand.accent}" stroke-width="4" transform="rotate(-16 ${w * 0.7} ${h * 0.3})" ${glowFilter}/>
+          <ellipse cx="${w * 0.7}" cy="${h * 0.3}" rx="${Math.min(w, h) * 0.28}" ry="${Math.min(w, h) * 0.065}" fill="none" stroke="${brand.primary}" stroke-width="2" opacity="0.7" transform="rotate(-16 ${w * 0.7} ${h * 0.3})"/>
+        </g>
+        <g transform="${layerTransform(0.85)}">
+          <!-- Plataforma orbital inferior -->
+          <path d="M-20 ${h * 0.84} Q${w * 0.5} ${h * 0.76} ${w + 20} ${h * 0.84} L${w + 20} ${h + 20} L-20 ${h + 20} Z" fill="#131624" stroke="${brand.primary}" stroke-width="1.5"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'noir-rain-alley': {
+      bodyLayers = `
+        <g transform="${layerTransform(0.25)}">
+          <!-- Prédios laterais em perspectiva (FIÉIS) -->
+          <polygon points="0,0 ${w * 0.28},${h * 0.14} ${w * 0.28},${h * 0.72} 0,${h * 0.84}" fill="#191F2C"/>
+          <polygon points="${w},0 ${w * 0.72},${h * 0.14} ${w * 0.72},${h * 0.72} ${w},${h * 0.84}" fill="#141924"/>
+          <!-- Poste quente (FIEL) -->
+          <rect x="${w * 0.78}" y="${h * 0.18}" width="5" height="${h * 0.56}" fill="#272D3D"/>
+          <circle cx="${w * 0.75}" cy="${h * 0.2}" r="8" fill="#FDE68A"/>
+          <polygon points="${w * 0.75},${h * 0.2} ${w * 0.58},${h * 0.74} ${w * 0.92},${h * 0.74}" fill="rgba(253,230,138,0.1)"/>
+        </g>
+        <g transform="${layerTransform(0.55)}">
+          <!-- Letreiro luminoso na cor e logo da Marca -->
+          <rect x="${w * 0.24}" y="${h * 0.24}" width="${w * 0.52}" height="${h * 0.13}" rx="8" fill="#0B0E14" stroke="${brand.primary}" stroke-width="2.4" ${glowFilter}/>
+          ${renderBrandLogoSlotSvg({
+            uid,
+            logoUrl: brand.logoUrl,
+            x: w * 0.27,
+            y: h * 0.255,
+            width: w * 0.46,
+            height: h * 0.1,
+            rx: 6,
+            bgColor: 'rgba(11,14,20,0.88)',
+            accentColor: brand.accent,
+            onAccent: brand.onPrimary,
+            fallbackText: 'NOIR DOC',
+          })}
+        </g>
+        <g transform="${layerTransform(0.85)}">
+          <!-- Asfalto molhado (FIEL) com reflexo da Marca -->
+          <rect x="-20" y="${h * 0.72}" width="${w + 40}" height="${h * 0.3}" fill="#0D1018"/>
+          <ellipse cx="${w * 0.5}" cy="${h * 0.83}" rx="${w * 0.28}" ry="9" fill="${hexToRgba(brand.primary, 0.32)}"/>
+          <ellipse cx="${w * 0.75}" cy="${h * 0.8}" rx="28" ry="5" fill="rgba(253,230,138,0.22)"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'documentary-desert':
     default: {
-      const wave = Math.sin(time * 3) * 16;
-      layers = `
-        <polygon points="${w * 0.2},0 ${w * 0.04},${h} ${w * 0.44},${h}" fill="${accent}" opacity="0.07"/>
-        <polygon points="${w * 0.5},0 ${w * 0.26},${h} ${w * 0.74},${h}" fill="${accent}" opacity="0.12"/>
-        <polygon points="${w * 0.8},0 ${w * 0.56},${h} ${w * 0.96},${h}" fill="${accent}" opacity="0.07"/>
-        <path d="M0 ${h * 0.46} Q${w * 0.25} ${(h * 0.46 - wave).toFixed(1)} ${w * 0.5} ${h * 0.46} T${w} ${h * 0.46}" fill="none" stroke="${accent}" stroke-width="1.8" opacity="0.32"/>
-        <ellipse cx="${w * 0.5}" cy="${horizonY + 62}" rx="${w * 0.44}" ry="30" fill="#18181b" stroke="#3f3f46" stroke-width="1.5"/>
+      bodyLayers = `
+        <g transform="${layerTransform(0.15)}">
+          <circle cx="${w * 0.5}" cy="${h * 0.32}" r="${Math.min(w, h) * 0.15}" fill="#FFF1C2" opacity="0.92"/>
+          <circle cx="${w * 0.5}" cy="${h * 0.32}" r="${Math.min(w, h) * 0.24}" fill="rgba(255,241,194,0.2)"/>
+        </g>
+        <g transform="${layerTransform(0.35)}">
+          <path d="M-30 ${h * 0.62} Q${w * 0.28} ${h * 0.48} ${w * 0.62} ${h * 0.6} T${w + 40} ${h * 0.56} L${w + 40} ${h} L-30 ${h} Z" fill="#C68148"/>
+        </g>
+        <g transform="${layerTransform(0.65)}">
+          <path d="M-30 ${h * 0.72} Q${w * 0.4} ${h * 0.6} ${w * 0.78} ${h * 0.7} T${w + 40} ${h * 0.68} L${w + 40} ${h} L-30 ${h} Z" fill="#A66130"/>
+        </g>
+        <g transform="${layerTransform(0.9)}">
+          <path d="M-30 ${h * 0.82} Q${w * 0.32} ${h * 0.74} ${w + 40} ${h * 0.82} L${w + 40} ${h + 20} L-30 ${h + 20} Z" fill="#7D431E"/>
+          <!-- Faixa HUD documental sutil na cor da Marca -->
+          <rect x="${w * 0.08}" y="${h * 0.08}" width="36" height="4" rx="2" fill="${brand.primary}"/>
+          <rect x="${w * 0.08}" y="${h * 0.08 + 8}" width="20" height="3" rx="1.5" fill="${brand.accent}" opacity="0.8"/>
+        </g>
       `;
       break;
     }
   }
 
-  const particles = renderParticlesSvgLayer(env.particleKind, time, w, h, accent);
+  const particles = renderParticlesSvgLayer(bp.particleKind, tt, w, h, brand.accent);
+  const atmosphereWash =
+    style2d.skyAtmosphereTint && style2d.skyAtmosphereOpacity > 0
+      ? `<rect width="${w}" height="${h}" fill="${style2d.skyAtmosphereTint}" opacity="${style2d.skyAtmosphereOpacity.toFixed(2)}" pointer-events="none"/>`
+      : '';
 
-  return `<svg class="pw-env-2d" viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+  // Regras CSS SVG ultra-granuladas por arquétipo: aplicam traço, costura, neon ou ink em todas as formas do cenário!
+  let scopedSvgStyle = '';
+  if (style2d.archetype === 'comic-hq') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon, #${uid}-art ellipse { stroke: #09090B; stroke-width: 2.6px; stroke-linejoin: round; }`;
+  } else if (style2d.archetype === 'cel-anime' || style2d.archetype === 'toy-plastic') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon { stroke: ${style2d.inkStrokeColor}; stroke-width: ${style2d.inkStrokeWidth.toFixed(1)}px; stroke-linejoin: round; }`;
+  } else if (style2d.archetype === 'crayon-boil') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon, #${uid}-art ellipse { stroke: #9A3412; stroke-width: 2.3px; stroke-dasharray: 8 2 4 1.6; stroke-linecap: round; }`;
+  } else if (style2d.archetype === 'felt-wool') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon, #${uid}-art ellipse { stroke: #9D174D; stroke-width: 2px; stroke-dasharray: 4.5 3.2; stroke-linecap: round; }`;
+  } else if (style2d.archetype === 'rubber-hose-1930') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon, #${uid}-art ellipse { stroke: #1C1917; stroke-width: 2.8px; stroke-linejoin: round; }`;
+  } else if (style2d.archetype === 'neon-cyber') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon { stroke: ${style2d.stylePrimary}; stroke-width: 1.7px; }`;
+  } else if (style2d.archetype === 'pixel-retro') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon { stroke: ${style2d.inkStrokeColor}; stroke-width: 1.6px; }`;
+  } else if (style2d.archetype === 'lcd-gameboy') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon, #${uid}-art ellipse { stroke: #0F380F; stroke-width: 2.2px; }`;
+  } else if (style2d.archetype === 'clay-sculpt' || style2d.archetype === 'storybook-gouache' || style2d.archetype === 'tin-vintage') {
+    scopedSvgStyle = `#${uid}-art path, #${uid}-art polygon { stroke: ${style2d.inkStrokeColor}; stroke-width: 1.5px; stroke-linejoin: round; }`;
+  }
+
+  return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" shape-rendering="${style2d.shapeRendering}" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <linearGradient id="pwSky" x1="0" y1="0" x2="0" y2="1">
+      ${scopedSvgStyle ? `<style>${scopedSvgStyle}</style>` : ''}
+      <linearGradient id="${uid}-sky" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="${skyTop}"/>
-        <stop offset="100%" stop-color="${skyBot}"/>
+        <stop offset="68%" stop-color="${skyBot}"/>
+        <stop offset="100%" stop-color="${horizon}"/>
       </linearGradient>
+      <linearGradient id="${uid}-brandscreen" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0%" stop-color="${shadeHex(brand.primary, -38)}"/>
+        <stop offset="100%" stop-color="#0A0C12"/>
+      </linearGradient>
+      <linearGradient id="${uid}-floor" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#151822"/>
+        <stop offset="100%" stop-color="#07090D"/>
+      </linearGradient>
+      ${style2d.buildSvgDefs(uid, brand.accent, tt)}
     </defs>
-    <rect width="${w}" height="${h}" fill="url(#pwSky)"/>
-    ${layers}
-    ${particles}
+
+    <g id="${uid}-art" ${artFilter}>
+      <g transform="translate(${(w / 2).toFixed(1)}, ${(h / 2).toFixed(1)}) scale(${zoomScale.toFixed(4)}) translate(${(-w / 2).toFixed(1)}, ${(-h / 2).toFixed(1)})">
+        <rect width="${w}" height="${h}" fill="url(#${uid}-sky)"/>
+        ${atmosphereWash}
+        ${bodyLayers}
+        ${particles}
+      </g>
+    </g>
+
+    ${style2d.buildOverlayMarkup(uid, w, h, tt)}
   </svg>`;
-}
-
-/**
- * Monta cena 3D PBR de estúdio em Three.js com terreno texturizado, cumes nevados por altitude,
- * prédios com janelas iluminadas, árvores orgânicas, sombras macias, partículas 3D e câmera virtual.
- */
-export function buildEnvironment3DScene(
-  env: EnvironmentBlueprint,
-  aspect: WorldAspectRatio = '9:16'
-): {
-  scene: THREE.Scene;
-  worldGroup: THREE.Group;
-  camera: THREE.PerspectiveCamera;
-  updateCameraAt: (t: number, durationSec: number) => void;
-  updateAt: (t: number, durationSec: number) => void;
-} {
-  const preset = resolveCanonicalPreset(env.preset);
-  const scene = new THREE.Scene();
-  const worldGroup = new THREE.Group();
-  scene.add(worldGroup);
-
-  const bg = new THREE.Color(env.bgColor ?? '#09090B');
-  scene.background = bg;
-  scene.fog = new THREE.FogExp2(env.fogColor ?? bg.getHex(), env.fogDensity ?? 0.032);
-
-  // Iluminação cinematográfica 3 pontos com sombra real
-  const hemi = new THREE.HemisphereLight(0xf4f4f5, 0x18181b, 0.7);
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.85);
-  keyLight.position.set(6, 10, 6);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(1024, 1024);
-  keyLight.shadow.camera.near = 1;
-  keyLight.shadow.camera.far = 35;
-  keyLight.shadow.camera.left = -12;
-  keyLight.shadow.camera.right = 12;
-  keyLight.shadow.camera.top = 12;
-  keyLight.shadow.camera.bottom = -12;
-  const rimLight = new THREE.DirectionalLight(new THREE.Color(env.accentColor ?? '#E4E4E7'), 0.9);
-  rimLight.position.set(-5, 6, -8);
-  scene.add(hemi, keyLight, rimLight);
-
-  // Terreno PBR com heightmap + vertex colors para montanhas/dunas
-  const geo = new THREE.PlaneGeometry(38, 38, 48, 48);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const colors: number[] = [];
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    let y = 0;
-    const c = new THREE.Color('#3f3f46');
-
-    if (preset === 'low-poly-mountains') {
-      const dist = Math.hypot(x, z + 1);
-      const ridge =
-        Math.abs(Math.sin(x * 0.28) * Math.cos(z * 0.26)) * 3.4 +
-        Math.sin(x * 0.7 + z * 0.5) * 0.45;
-      y = dist > 3.2 ? ridge * Math.min(1, (dist - 3.2) / 4.5) : 0;
-      if (y > 2.0) c.set('#f1f5f9'); // Neve nos picos
-      else if (y > 0.9) c.set('#475569'); // Rocha alpina
-      else c.set('#2d4a36'); // Vale
-    } else if (preset === 'documentary-desert') {
-      y = Math.sin(x * 0.24 + z * 0.14) * 0.95 + Math.cos(x * 0.52) * 0.22;
-      c.set(y > 0.35 ? '#c89b6e' : '#9c6e44');
-    } else if (preset === 'cartoon-forest') {
-      y = Math.sin(x * 0.25) * Math.cos(z * 0.25) * 0.45;
-      c.set('#22462e');
-    } else {
-      c.set('#3f3f46');
-    }
-
-    pos.setY(i, y);
-    colors.push(c.r, c.g, c.b);
-  }
-  geo.computeVertexNormals();
-
-  const useVertexColors =
-    preset === 'low-poly-mountains' ||
-    preset === 'documentary-desert' ||
-    preset === 'cartoon-forest';
-  if (useVertexColors) {
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-  }
-
-  const groundMat = createStudioPhysicalMaterial({
-    color: useVertexColors
-      ? '#ffffff'
-      : preset === 'modern-office'
-        ? '#6b4f3a'
-        : preset === 'night-city-parallax' || preset === 'noir-rain-alley'
-          ? '#1e2430'
-          : '#2b2b30',
-    preset: env.pbrGroundPreset ?? 'concrete',
-    metalness: preset === 'night-city-parallax' || preset === 'noir-rain-alley' ? 0.38 : 0.12,
-    roughness: preset === 'night-city-parallax' || preset === 'noir-rain-alley' ? 0.24 : 0.78,
-    clearcoat: preset === 'noir-rain-alley' || preset === 'night-city-parallax' ? 0.65 : 0.08,
-    repeat: 8,
-    flatShading: preset === 'low-poly-mountains',
-  });
-  if (useVertexColors) {
-    groundMat.vertexColors = true;
-  }
-
-  const ground = new THREE.Mesh(geo, groundMat);
-  ground.position.y = -1.35;
-  ground.receiveShadow = true;
-  worldGroup.add(ground);
-
-  const animatedGroups: Array<(t: number) => void> = [];
-
-  // Cenografia 3D rica por preset
-  if (preset === 'night-city-parallax' || preset === 'noir-rain-alley') {
-    const winCanvas =
-      typeof document !== 'undefined'
-        ? (() => {
-            const c = document.createElement('canvas');
-            c.width = 128;
-            c.height = 256;
-            const ctx = c.getContext('2d')!;
-            ctx.fillStyle = '#0f172a';
-            ctx.fillRect(0, 0, 128, 256);
-            for (let y = 10; y < 246; y += 18) {
-              for (let x = 10; x < 118; x += 22) {
-                const lit = (x * 7 + y * 13) % 5 !== 0;
-                ctx.fillStyle = lit ? '#fde68a' : '#1e293b';
-                ctx.fillRect(x, y, 12, 9);
-              }
-            }
-            const tex = new THREE.CanvasTexture(c);
-            tex.colorSpace = THREE.SRGBColorSpace;
-            return tex;
-          })()
-        : null;
-
-    const bMat = new THREE.MeshPhysicalMaterial({
-      color: '#cbd5e1',
-      map: winCanvas,
-      emissiveMap: winCanvas,
-      emissive: new THREE.Color('#fef08a'),
-      emissiveIntensity: 0.42,
-      roughness: 0.35,
-      metalness: 0.45,
-    });
-
-    for (let i = 0; i < 16; i++) {
-      const h = 2.4 + ((i * 1.47) % 4.8);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(1.15, h, 1.15), bMat);
-      const side = i % 2 === 0 ? -1 : 1;
-      b.position.set(side * (2.6 + (i % 3) * 1.45), -1.35 + h / 2, -2.5 - i * 0.85);
-      b.castShadow = true;
-      b.receiveShadow = true;
-      worldGroup.add(b);
-    }
-  } else if (preset === 'cartoon-forest') {
-    const trunkMat = createStudioPhysicalMaterial({ color: '#5c3a21', preset: 'wood-studio', roughness: 0.9 });
-    const leafMat1 = createStudioPhysicalMaterial({ color: '#1b5e3a', preset: 'clay-matte', roughness: 0.8 });
-    const leafMat2 = createStudioPhysicalMaterial({ color: '#2d7a4d', preset: 'clay-matte', roughness: 0.78 });
-    for (let i = 0; i < 16; i++) {
-      const tree = new THREE.Group();
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.1, 10), trunkMat);
-      trunk.castShadow = true;
-      const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.82, 1.35, 10), leafMat1);
-      c1.position.y = 0.95;
-      c1.castShadow = true;
-      const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.15, 10), leafMat2);
-      c2.position.y = 1.65;
-      c2.castShadow = true;
-      tree.add(trunk, c1, c2);
-      const ang = (i / 16) * Math.PI * 2;
-      const rad = 3.8 + (i % 3) * 1.8;
-      tree.position.set(Math.cos(ang) * rad, -0.85, Math.sin(ang) * rad - 2.2);
-      worldGroup.add(tree);
-    }
-  } else if (preset === 'deep-space-nebula') {
-    ground.visible = false;
-    const pMat = createStudioPhysicalMaterial({
-      color: '#475569',
-      preset: 'rock-mountain',
-      roughness: 0.72,
-      metalness: 0.25,
-    });
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(1.35, 42, 42), pMat);
-    planet.position.set(0, 0.4, -2.8);
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(1.75, 2.55, 64),
-      new THREE.MeshPhysicalMaterial({
-        color: '#cbd5e1',
-        roughness: 0.35,
-        metalness: 0.4,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.65,
-      })
-    );
-    ring.rotation.x = Math.PI / 2.3;
-    ring.rotation.y = 0.25;
-    ring.position.copy(planet.position);
-    worldGroup.add(planet, ring);
-    animatedGroups.push((t) => {
-      planet.rotation.y = t * 0.25;
-      ring.rotation.z = t * 0.12;
-    });
-  } else if (preset === 'cyber-grid-lab' || preset === 'studio-editorial') {
-    const ringMat = createStudioPhysicalMaterial({
-      color: env.accentColor ?? '#E4E4E7',
-      preset: 'brushed-metal',
-      metalness: 0.8,
-      roughness: 0.18,
-      clearcoat: 0.8,
-    });
-    const arch = new THREE.Mesh(new THREE.TorusGeometry(2.7, 0.06, 18, 64), ringMat);
-    arch.position.set(0, 0.85, -3.2);
-    arch.castShadow = true;
-    worldGroup.add(arch);
-    animatedGroups.push((t) => {
-      arch.rotation.z = t * 0.28;
-    });
-  }
-
-  // Partículas 3D
-  const pKind = env.particleKind ?? 'dust';
-  if (pKind !== 'none') {
-    const count = pKind === 'stars' ? 320 : 150;
-    const positions = new Float32Array(count * 3);
-    for (let i = 0; i < count; i++) {
-      positions[i * 3] = ((i * 19.3) % 18) - 9;
-      positions[i * 3 + 1] = ((i * 13.7) % 11) - 1.5;
-      positions[i * 3 + 2] = ((i * 23.1) % 18) - 11;
-    }
-    const pGeo = new THREE.BufferGeometry();
-    pGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: env.accentColor ?? '#FAFAFA',
-      size: pKind === 'stars' ? 0.085 : 0.065,
-      transparent: true,
-      opacity: 0.75,
-    });
-    const points = new THREE.Points(pGeo, pMat);
-    scene.add(points);
-    animatedGroups.push((t) => {
-      if (pKind === 'rain' || pKind === 'snow') {
-        points.position.y = -((t * (pKind === 'rain' ? 3.6 : 0.75)) % 4.5);
-      } else {
-        points.rotation.y = t * 0.06;
-      }
-    });
-  }
-
-  const { w, h } = getWorldViewBox(aspect);
-  const camera = new THREE.PerspectiveCamera(46, w / h, 0.1, 120);
-  camera.position.set(0, 1.45, 5.6);
-
-  const updateCameraAt = (t: number, durationSec: number) => {
-    const isStatic = env.motionBehavior === 'static' || env.cameraMove === 'static';
-    if (isStatic) {
-      camera.position.set(0, 1.45, 5.6);
-      camera.lookAt(0, 0.4, -1.2);
-      return;
-    }
-    const p = (t % Math.max(1, durationSec)) / Math.max(1, durationSec);
-    const wave = Math.sin(p * Math.PI * 2) * 0.5 + 0.5;
-    switch (env.cameraMove ?? 'dolly-in') {
-      case 'orbit': {
-        const ang = p * Math.PI * 2;
-        camera.position.set(Math.sin(ang) * 5.4, 1.6, Math.cos(ang) * 5.4);
-        break;
-      }
-      case 'crane-up':
-        camera.position.set(0, 0.9 + wave * 2.1, 5.6);
-        break;
-      case 'tracking-shot':
-      case 'pan-parallax':
-        camera.position.set(-2.0 + wave * 4.0, 1.45, 5.4);
-        break;
-      case 'dolly-out':
-        camera.position.set(0, 1.45, 3.8 + wave * 1.9);
-        break;
-      case 'dolly-in':
-      default:
-        camera.position.set(0, 1.45, 5.8 - wave * 1.7);
-        break;
-    }
-    camera.lookAt(0, 0.4, -1.2);
-  };
-
-  const updateAt = (t: number, durationSec: number) => {
-    updateCameraAt(t, durationSec);
-    if (env.motionBehavior !== 'static') {
-      for (const fn of animatedGroups) fn(t);
-    }
-  };
-
-  return { scene, worldGroup, camera, updateCameraAt, updateAt };
 }
 
 export function formatCompactWorldsForPrompt(): string {
   return BUILTIN_PROCEDURAL_WORLDS.map(
     (w) =>
-      `- \`${w.id}\` [${w.renderMode || w.mode} · cam:${w.cameraMove || 'dolly-in'} · part:${w.particleKind || 'none'}${w.hdriUrl ? ' · HDRI-360-CC0' : ''}] — ${w.name || w.preset}: ${w.description || ''}`
+      `- \`${w.id}\` [${w.renderMode || '2d-parallax'} · cam:${w.cameraMove || 'dolly-in'} · dual-color: fiel+marca+logo] — ${w.name}: ${w.description || ''}`
   ).join('\n');
 }

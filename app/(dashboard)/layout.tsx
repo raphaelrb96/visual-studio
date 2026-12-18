@@ -8,8 +8,6 @@ import {
   LayoutDashboard,
   Building2,
   Video,
-  Palette,
-  Layers,
   Clapperboard,
   Star,
   Activity,
@@ -20,10 +18,6 @@ import {
   X,
   LogOut,
   Loader2,
-  Type,
-  Globe,
-  Box,
-  UserRound,
   BookOpen,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
@@ -35,7 +29,6 @@ import {
 } from '@/lib/job-queue-db';
 import { RenderJobRecord } from '@/types/job-queue';
 import { DashboardTopNavbar } from '@/components/studio/DashboardTopNavbar';
-import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
@@ -43,18 +36,8 @@ const NAV_ITEMS = [
   { label: 'Planejamentos', href: '/planning', icon: CalendarClock },
   { label: 'Trabalhos', href: '/engine', icon: Activity },
   { label: 'Vídeos Gerados', href: '/videos', icon: Video },
-  { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
-  { label: 'Efeitos Visuais', href: '/effects', icon: Layers },
-  { label: 'Textos Animados', href: '/animated-texts', icon: Type },
-  ...(SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
-    ? [
-        { label: 'Mundos & Cenários', href: '/worlds', icon: Globe },
-        { label: 'Objetos 2D/3D', href: '/objects', icon: Box },
-        { label: 'Personagens', href: '/characters', icon: UserRound },
-      ]
-    : []),
-  { label: 'Temas e Estilos', href: '/styles', icon: Palette },
   { label: 'Modelos de Vídeo', href: '/templates', icon: Clapperboard },
+  { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Minhas Marcas', href: '/brands', icon: Building2 },
   { label: 'Agentes e Skills', href: '/skills', icon: Star },
 ];
@@ -70,6 +53,7 @@ export default function DashboardLayout({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activeJob, setActiveJob] = useState<RenderJobRecord | null>(null);
+  const [roleStatus, setRoleStatus] = useState<'checking' | 'user' | 'superadmin'>('checking');
 
   useEffect(() => {
     if (!loading && !user) {
@@ -79,6 +63,41 @@ export default function DashboardLayout({
           router.replace('/login');
         });
     }
+  }, [loading, user, router]);
+
+  // Isolamento estrito: superadmin nunca acessa páginas do modelo de usuário
+  useEffect(() => {
+    if (loading || !user) return;
+    let cancelled = false;
+    setRoleStatus('checking');
+
+    (async () => {
+      try {
+        const tokenRes = await user.getIdTokenResult();
+        if (tokenRes.claims?.role === 'superadmin') {
+          if (!cancelled) {
+            setRoleStatus('superadmin');
+            router.replace('/admin');
+          }
+          return;
+        }
+        const res = await fetch('/api/admin/session', { cache: 'no-store' });
+        if (res.ok) {
+          if (!cancelled) {
+            setRoleStatus('superadmin');
+            router.replace('/admin');
+          }
+          return;
+        }
+      } catch {
+        // segue como usuário comum
+      }
+      if (!cancelled) setRoleStatus('user');
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [loading, user, router]);
 
   useEffect(() => {
@@ -106,12 +125,14 @@ export default function DashboardLayout({
     pathname.startsWith('/video-editor/') ||
     pathname.startsWith('/planning/editor');
 
-  if (loading || !user) {
+  if (loading || !user || roleStatus !== 'user') {
     return (
       <div className="min-h-screen bg-[#050505] text-zinc-100 flex flex-col items-center justify-center gap-3">
         <Loader2 className="w-7 h-7 animate-spin text-gold-400" />
         <p className="text-xs font-semibold text-zinc-400">
-          Verificando sessão no VideoTurbo...
+          {roleStatus === 'superadmin'
+            ? 'Redirecionando Super Admin para o painel administrativo...'
+            : 'Verificando sessão no VideoTurbo...'}
         </p>
       </div>
     );

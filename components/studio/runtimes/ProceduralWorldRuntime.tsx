@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  buildEnvironment3DScene,
   getWorldViewBox,
   renderEnvironment2DSvg,
   renderParticlesSvgLayer,
@@ -10,10 +9,10 @@ import {
   type WorldAspectRatio,
 } from '@/lib/procedural-world/environments';
 import {
-  applyStyleProfileToObject3D,
-  resolveThreeStyleProfile,
-} from '@/lib/procedural-world/pbr-engine';
-import { getSharedWebGLPool } from '@/lib/procedural-world/shared-webgl-pool';
+  resolveStudio2DStyleProfile,
+  useStyleGoogleFont,
+  type BrandColorInput,
+} from '@/lib/studio-2d';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 interface ProceduralWorldRuntimeProps {
@@ -22,8 +21,15 @@ interface ProceduralWorldRuntimeProps {
   currentTimeSec?: number;
   durationSec?: number;
   aspectRatio?: WorldAspectRatio;
-  /** Tema & Estilo Visual opcional (27 estilos) — altera shader/acabamento SEM alterar as cores naturais do mundo */
+  /** Tema & Estilo Visual (27 estilos -> filtros SVG/textura/contorno 2D) */
   activeStyle?: VisualStyleRecord | null;
+  /**
+   * Paleta da Marca Ativa Global (Sistema Híbrido v9.0):
+   * colore APENAS telões, LEDs, outdoors e acentos variáveis — mantendo céu/natureza/arquitetura fiéis!
+   */
+  brandPalette?: BrandColorInput | null;
+  /** URL HTTPS da logomarca oficial para exibição nos telões/outdoors do cenário */
+  brandLogoUrl?: string | null;
   className?: string;
 }
 
@@ -33,26 +39,20 @@ export default function ProceduralWorldRuntime({
   currentTimeSec = 0,
   durationSec = 8,
   aspectRatio = '9:16',
-  activeStyle,
+  activeStyle = null,
+  brandPalette = null,
+  brandLogoUrl = null,
   className = '',
 }: ProceduralWorldRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [inView, setInView] = useState(mode === 'controlled');
   const [loopTime, setLoopTime] = useState(0);
 
-  const sceneBundleRef = useRef<ReturnType<typeof buildEnvironment3DScene> | null>(null);
-  const sizeRef = useRef<{ w: number; h: number }>({ w: 320, h: 320 });
-
-  const renderMode =
-    blueprint.renderMode ?? (blueprint.mode === '3d' ? '3d-procedural' : '2d-parallax');
-  const isThree =
-    renderMode === '3d-procedural' ||
-    (renderMode === 'fictional-stylized' && blueprint.mode === '3d');
+  const renderMode = blueprint.renderMode ?? '2d-parallax';
   const isStatic = blueprint.motionBehavior === 'static';
-
-  const styleProfile = useMemo(() => resolveThreeStyleProfile(activeStyle), [activeStyle]);
+  const styleProfile = useMemo(() => resolveStudio2DStyleProfile(activeStyle), [activeStyle]);
+  useStyleGoogleFont(activeStyle);
 
   useEffect(() => {
     if (mode === 'controlled') {
@@ -66,9 +66,7 @@ export default function ProceduralWorldRuntime({
     }
     const obs = new IntersectionObserver(
       (entries) => {
-        for (const entry of entries) {
-          setInView(entry.isIntersecting);
-        }
+        for (const entry of entries) setInView(entry.isIntersecting);
       },
       { rootMargin: '120px 0px' }
     );
@@ -93,100 +91,9 @@ export default function ProceduralWorldRuntime({
     return () => cancelAnimationFrame(rafId);
   }, [mode, inView, isStatic]);
 
-  const activeTime = isStatic ? 0 : mode === 'controlled' ? currentTimeSec : loopTime;
-
-  const paintNow = () => {
-    const canvas = canvas2dRef.current;
-    const bundle = sceneBundleRef.current;
-    if (!canvas || !bundle) return;
-    const { w, h } = sizeRef.current;
-    getSharedWebGLPool().renderToCanvas2D(bundle.scene, bundle.camera, canvas, {
-      width: w,
-      height: h,
-      exposure: styleProfile.exposure,
-      pixelRatioCap: styleProfile.pixelRatioCap,
-      transparentBg: false,
-      clearColor: blueprint.bgColor || '#09090B',
-    });
-  };
-
-  // Setup Cena 3D usando Pool Único WebGL v8.0 + HDRI 360° em Cache Persistente
-  useEffect(() => {
-    if (!isThree || !inView) return;
-    const canvas = canvas2dRef.current;
-    const host = containerRef.current;
-    if (!canvas || !host) return;
-
-    const pool = getSharedWebGLPool();
-    const width = Math.max(160, host.clientWidth || 320);
-    const height = Math.max(160, host.clientHeight || 320);
-    sizeRef.current = { w: width, h: height };
-
-    const bundle = buildEnvironment3DScene(blueprint, aspectRatio);
-    bundle.camera.aspect = width / height;
-    bundle.camera.updateProjectionMatrix();
-    applyStyleProfileToObject3D(bundle.worldGroup, styleProfile);
-    sceneBundleRef.current = bundle;
-
-    const detachEnv = pool.attachSharedEnvironment(bundle.scene, {
-      hdriUrl: blueprint.hdriUrl,
-      asBackground: Boolean(blueprint.hdriUrl),
-      backgroundBlurriness: blueprint.hdriBackgroundBlur ?? 0.07,
-      backgroundIntensity: 0.85,
-      environmentIntensity: 1.05,
-      onLoaded: () => paintNow(),
-    });
-
-    bundle.updateAt(0, durationSec);
-    paintNow();
-
-    const onResize = () => {
-      if (!host || !sceneBundleRef.current) return;
-      const w = Math.max(140, host.clientWidth || 320);
-      const h = Math.max(140, host.clientHeight || 320);
-      sizeRef.current = { w, h };
-      sceneBundleRef.current.camera.aspect = w / h;
-      sceneBundleRef.current.camera.updateProjectionMatrix();
-      paintNow();
-    };
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
-    ro?.observe(host);
-
-    return () => {
-      ro?.disconnect();
-      detachEnv();
-      sceneBundleRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    isThree,
-    inView,
-    aspectRatio,
-    durationSec,
-    blueprint.id,
-    blueprint.preset,
-    blueprint.mode,
-    blueprint.renderMode,
-    blueprint.bgColor,
-    blueprint.fogColor,
-    blueprint.fogDensity,
-    blueprint.cameraMove,
-    blueprint.particleKind,
-    blueprint.motionBehavior,
-    blueprint.hdriUrl,
-    blueprint.hdriBackgroundBlur,
-    blueprint.pbrGroundPreset,
-    styleProfile,
-  ]);
-
-  useEffect(() => {
-    if (!isThree || !inView) return;
-    const bundle = sceneBundleRef.current;
-    if (!bundle) return;
-    bundle.updateAt(activeTime, durationSec);
-    paintNow();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isThree, inView, activeTime, durationSec, styleProfile]);
+  const activeTime = isStatic
+    ? 0
+    : styleProfile.quantizeTime(mode === 'controlled' ? currentTimeSec : loopTime);
 
   useEffect(() => {
     if (renderMode !== 'ultrarealistic-video-bg' || !blueprint.videoUrl) return;
@@ -225,11 +132,25 @@ export default function ProceduralWorldRuntime({
   }, [isStatic, blueprint.cameraMove, activeTime, durationSec]);
 
   const svg2dMarkup = useMemo(() => {
-    if (isThree) return '';
     if (renderMode === 'ultrarealistic-photo-2.5d' && blueprint.mediaUrl) return '';
     if (renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl) return '';
-    return renderEnvironment2DSvg(blueprint, activeTime, aspectRatio);
-  }, [isThree, renderMode, blueprint, activeTime, aspectRatio]);
+    return renderEnvironment2DSvg(
+      blueprint,
+      activeTime,
+      aspectRatio,
+      brandPalette,
+      brandLogoUrl,
+      activeStyle
+    );
+  }, [
+    renderMode,
+    blueprint,
+    activeTime,
+    aspectRatio,
+    brandPalette,
+    brandLogoUrl,
+    activeStyle,
+  ]);
 
   const overlayParticlesMarkup = useMemo(() => {
     if (
@@ -244,7 +165,7 @@ export default function ProceduralWorldRuntime({
       activeTime,
       w,
       h,
-      blueprint.accentColor ?? '#E4E4E7'
+      brandPalette?.accent || blueprint.accentColor || '#E4E4E7'
     );
     if (!inner) return '';
     return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
@@ -254,6 +175,7 @@ export default function ProceduralWorldRuntime({
     blueprint.videoUrl,
     blueprint.particleKind,
     blueprint.accentColor,
+    brandPalette?.accent,
     aspectRatio,
     activeTime,
   ]);
@@ -269,9 +191,7 @@ export default function ProceduralWorldRuntime({
       style={styleFilter}
       className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}
     >
-      {isThree ? (
-        <canvas ref={canvas2dRef} className="w-full h-full block" />
-      ) : renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl ? (
+      {renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl ? (
         <>
           <video
             ref={videoRef}
@@ -319,7 +239,7 @@ export default function ProceduralWorldRuntime({
             <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-[9px] font-bold uppercase tracking-wider text-zinc-300">
               {renderMode === 'ultrarealistic-video-bg'
                 ? 'Slot Vídeo Real / B-Roll'
-                : 'Slot Foto Ultra-Realista 2.5D'}
+                : 'Slot Foto Real 2.5D'}
             </div>
           )}
         </div>

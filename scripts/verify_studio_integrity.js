@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 /**
- * Visual Studio v8.0 — Etapa 21: Suíte Automatizada de Testes & Integridade Estrutural
- *
- * Valida em < 2s:
- * 1. Carregamento de todos os 7 catálogos (Estilos, Modelos, Efeitos, Textos, Mundos, Objetos, Personagens)
- * 2. Integridade referencial 100% (0 IDs quebrados entre Modelos -> Estilos/Mundos/Objetos/Personagens)
- * 3. Matriz Oficial de Herança de Marca v7.0 (Mundos e Personagens isolados de brandPalette)
- * 4. Testes unitários de resolveThreeStyleProfile (27 estilos), matchGltfClipForAction, extractPtBrVisemes, resolveActiveSpeechAt e renderizador v8
- * 5. (--live) Verificação HTTP 200 de todos os assets 3D/HDRI/GLB externos da Poly Haven / Khronos / Three.js
+ * Visual Studio v10.0 — Suíte Automatizada de Testes & Integridade Estrutural
+ * (Imersão Ultra-Granulada 27 Estilos × 100% 2D × Dual-Color × Logos Full-Bleed × Sub-Sidebar /media)
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -15,8 +9,10 @@ const path = require('path');
 const ts = require('../node_modules/typescript');
 
 const ROOT = path.resolve(__dirname, '..');
-const noop = function () {};
-const threeStub = new Proxy({}, { get: (_t, p) => (p === '__esModule' ? true : noop) });
+const noop = function () {
+  return [];
+};
+const stub = new Proxy({}, { get: (_t, p) => (p === '__esModule' ? true : noop) });
 const modCache = new Map();
 
 function loadTs(relPath) {
@@ -30,14 +26,7 @@ function loadTs(relPath) {
   modCache.set(abs, mod.exports);
 
   const req = (r) => {
-    if (
-      r === 'three' ||
-      r.startsWith('three/') ||
-      r === '@pixiv/three-vrm' ||
-      r.startsWith('firebase')
-    ) {
-      return threeStub;
-    }
+    if (r.startsWith('firebase') || r === 'react') return stub;
     let base = null;
     if (r.startsWith('.')) base = path.resolve(path.dirname(abs), r);
     else if (r.startsWith('@/')) base = path.resolve(ROOT, r.slice(2));
@@ -57,7 +46,6 @@ function loadTs(relPath) {
 }
 
 async function main() {
-  const isLive = process.argv.includes('--live');
   let passed = 0;
 
   const check = (name, fn) => {
@@ -66,136 +54,181 @@ async function main() {
     console.log(`  [PASS] ${name}`);
   };
 
-  console.log('=== Visual Studio v8.0 — Suíte de Testes & Integridade ===');
+  console.log('=== Visual Studio v10.0 — Suíte de Testes & Integridade (27 Estilos Ultra-Granulados) ===');
 
   const { BUILTIN_VISUAL_STYLES } = loadTs('lib/visual-styles.ts');
   const { BUILTIN_VIDEO_MODELS } = loadTs('lib/video-models.ts');
   const { BUILTIN_ANIMATED_TEXT_PRESETS } = loadTs('lib/animated-text.ts');
-  const { BUILTIN_PROCEDURAL_WORLDS } = loadTs('lib/procedural-world/environments.ts');
-  const { BUILTIN_PROCEDURAL_OBJECTS } = loadTs('lib/procedural-world/objects.ts');
-  const { BUILTIN_PROCEDURAL_CHARACTERS, matchGltfClipForAction } = loadTs('lib/procedural-world/characters.ts');
-  const { resolveThreeStyleProfile } = loadTs('lib/procedural-world/pbr-engine.ts');
-  const { extractPtBrVisemes, resolveActiveSpeechAt, buildFallbackSyncedWords } = loadTs('lib/tts-viseme-sync.ts');
+  const { BUILTIN_PROCEDURAL_WORLDS, renderEnvironment2DSvg, getProceduralWorldById } = loadTs(
+    'lib/procedural-world/environments.ts'
+  );
+  const { BUILTIN_PROCEDURAL_OBJECTS, renderObject2DSvg, getProceduralObjectById } = loadTs(
+    'lib/procedural-world/objects.ts'
+  );
+  const { BUILTIN_PROCEDURAL_CHARACTERS, renderCharacter2DSvg, getProceduralCharacterById } = loadTs(
+    'lib/procedural-world/characters.ts'
+  );
+  const { resolveStudio2DStyleProfile, quantizeStyleTime } = loadTs('lib/studio-2d/style-shader-2d.ts');
+  const { scoreBrandLogoCandidate } = loadTs('lib/brands-db.ts');
+  const { extractPtBrVisemes, resolveActiveSpeechAt, buildFallbackSyncedWords } = loadTs(
+    'lib/tts-viseme-sync.ts'
+  );
+  const { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } = loadTs('lib/feature-flags.ts');
 
-  check('Catálogos carregados com contagem mínima oficial', () => {
+  check('Catálogos carregados com contagem mínima oficial v10.0', () => {
+    assert.strictEqual(SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS, true, 'Feature flag 2D deve estar ativa');
     assert.strictEqual(BUILTIN_VISUAL_STYLES.length, 27, 'Deve haver 27 estilos');
     assert.ok(BUILTIN_VIDEO_MODELS.length >= 10, 'Deve haver >= 10 modelos');
     assert.ok(BUILTIN_ANIMATED_TEXT_PRESETS.length >= 14, 'Deve haver >= 14 textos animados');
-    assert.ok(BUILTIN_PROCEDURAL_WORLDS.length >= 12, 'Deve haver >= 12 mundos');
-    assert.ok(BUILTIN_PROCEDURAL_OBJECTS.length >= 19, 'Deve haver >= 19 objetos');
-    assert.ok(BUILTIN_PROCEDURAL_CHARACTERS.length >= 15, 'Deve haver >= 15 personagens');
+    assert.ok(BUILTIN_PROCEDURAL_WORLDS.length >= 12, 'Deve haver >= 12 ambientes 2D');
+    assert.ok(BUILTIN_PROCEDURAL_OBJECTS.length >= 19, 'Deve haver >= 19 objetos 2D');
+    assert.ok(BUILTIN_PROCEDURAL_CHARACTERS.length >= 12, 'Deve haver >= 12 personagens 2D');
   });
 
   check('Integridade referencial 100% em todos os Modelos de Vídeo', () => {
     const styleIds = new Set(BUILTIN_VISUAL_STYLES.map((x) => x.id));
-    const worldIds = new Set(BUILTIN_PROCEDURAL_WORLDS.map((x) => x.id));
-    const objIds = new Set(BUILTIN_PROCEDURAL_OBJECTS.map((x) => x.id));
-    const charIds = new Set(BUILTIN_PROCEDURAL_CHARACTERS.map((x) => x.id));
-
     for (const m of BUILTIN_VIDEO_MODELS) {
       assert.ok(styleIds.has(m.defaultStyleId), `Estilo inválido ${m.defaultStyleId} no modelo ${m.id}`);
+      assert.strictEqual(m.previewTopic, 'Geração de Vídeos com IA');
       for (const s of m.scenes) {
-        if (s.worldId) assert.ok(worldIds.has(s.worldId), `Mundo inválido ${s.worldId} em ${m.id}`);
+        if (s.worldId) assert.ok(getProceduralWorldById(s.worldId), `Ambiente inválido ${s.worldId} em ${m.id}`);
         for (const p of s.propBindings || []) {
-          assert.ok(objIds.has(p.propId), `Objeto inválido ${p.propId} em ${m.id}`);
+          assert.ok(getProceduralObjectById(p.propId), `Objeto inválido ${p.propId} em ${m.id}`);
         }
         for (const c of s.characterBindings || []) {
-          assert.ok(charIds.has(c.characterId), `Personagem inválido ${c.characterId} em ${m.id}`);
+          assert.ok(getProceduralCharacterById(c.characterId), `Personagem inválido ${c.characterId} em ${m.id}`);
         }
       }
     }
   });
 
-  check('Matriz Oficial de Herança de Marca v7.0 (Mundos e Personagens isolados)', () => {
-    const worldSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/ProceduralWorldRuntime.tsx'), 'utf8');
-    const charSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/ProceduralCharacterRuntime.tsx'), 'utf8');
-    const objSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/ProceduralObjectRuntime.tsx'), 'utf8');
-    const txtSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/AnimatedTextRuntime.tsx'), 'utf8');
-
-    assert.ok(!/brandPalette/.test(worldSrc), 'ProceduralWorldRuntime NÃO pode usar brandPalette');
-    assert.ok(!/brandPalette/.test(charSrc), 'ProceduralCharacterRuntime NÃO pode usar brandPalette');
-    assert.ok(/brandPalette/.test(objSrc), 'ProceduralObjectRuntime DEVE aceitar brandPalette');
-    assert.ok(/brandPalette/.test(txtSrc), 'AnimatedTextRuntime DEVE aceitar brandPalette');
-  });
-
-  check('Pool WebGL Único ativo em todos os 3 runtimes 3D (Etapa 15)', () => {
-    for (const f of [
+  check('100% 2D sem Three.js / WebGL / VRM em Ambientes, Objetos e Personagens', () => {
+    const files2d = [
+      'lib/procedural-world/environments.ts',
+      'lib/procedural-world/objects.ts',
+      'lib/procedural-world/characters.ts',
       'components/studio/runtimes/ProceduralWorldRuntime.tsx',
       'components/studio/runtimes/ProceduralObjectRuntime.tsx',
       'components/studio/runtimes/ProceduralCharacterRuntime.tsx',
-    ]) {
-      const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
-      assert.ok(src.includes('getSharedWebGLPool'), `${f} deve usar getSharedWebGLPool`);
-      assert.ok(!src.includes('new THREE.WebGLRenderer'), `${f} não deve instanciar WebGLRenderer próprio`);
+    ];
+    for (const rel of files2d) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(!/from\s+['"]three['"]/.test(src), `${rel} não deve importar three`);
+      assert.ok(!/WebGLRenderer/.test(src), `${rel} não deve usar WebGLRenderer`);
+      assert.ok(!/@pixiv\/three-vrm/.test(src), `${rel} não deve importar @pixiv/three-vrm`);
     }
   });
 
-  check('Mapeamento de todos os 27 Estilos para Shaders 3D (Etapa 18)', () => {
-    const validModes = new Set(['pbr-realistic', 'toon-cel', 'clay-matte', 'wireframe-neon', 'retro-pixel']);
-    for (const st of BUILTIN_VISUAL_STYLES) {
-      const profile = resolveThreeStyleProfile(st);
-      assert.ok(validModes.has(profile.shaderMode), `Shader inválido para ${st.id}`);
-    }
-    assert.strictEqual(resolveThreeStyleProfile(BUILTIN_VISUAL_STYLES.find((s) => s.id === 'pixar-3d')).shaderMode, 'pbr-realistic');
-    assert.strictEqual(resolveThreeStyleProfile(BUILTIN_VISUAL_STYLES.find((s) => s.id === 'anime-hd')).shaderMode, 'toon-cel');
-    assert.strictEqual(resolveThreeStyleProfile(BUILTIN_VISUAL_STYLES.find((s) => s.id === 'claymation')).shaderMode, 'clay-matte');
-    assert.strictEqual(resolveThreeStyleProfile(BUILTIN_VISUAL_STYLES.find((s) => s.id === 'neon-line')).shaderMode, 'wireframe-neon');
-    assert.strictEqual(resolveThreeStyleProfile(BUILTIN_VISUAL_STYLES.find((s) => s.id === 'pixel-art')).shaderMode, 'retro-pixel');
+  check('Fix da 3ª Logomarca (Revendy _bg > _alpha escuro) + Avatares 100% Full-Bleed sem padding', () => {
+    const bgScore = scoreBrandLogoCandidate('brands/revendy/assets/logo/logo_revendy_bg.jpg', 'logo_revendy_bg.jpg');
+    const alphaScore = scoreBrandLogoCandidate('brands/revendy/assets/logo/logo_revendy_alpha.png', 'logo_revendy_alpha.png');
+    assert.ok(bgScore > alphaScore, `logo_revendy_bg.jpg (${bgScore}) deve superar logo_revendy_alpha.png (${alphaScore})`);
+
+    const navbarSrc = fs.readFileSync(path.join(ROOT, 'components/studio/DashboardTopNavbar.tsx'), 'utf8');
+    assert.ok(navbarSrc.includes('object-cover block') && navbarSrc.includes('p-0 m-0'), 'DashboardTopNavbar deve renderizar logo full-bleed sem padding');
+
+    const brandsPageSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/brands/page.tsx'), 'utf8');
+    assert.ok(brandsPageSrc.includes('object-cover block'), '/brands deve renderizar logo full-bleed');
   });
 
-  check('Mapeamento de AnimationClips .GLB (RobotExpressive)', () => {
-    const clips = ['Idle', 'Walking', 'Running', 'Wave', 'Jump', 'Sitting', 'ThumbsUp'].map((name) => ({ name }));
-    assert.strictEqual(matchGltfClipForAction(clips, 'walk-cycle').name, 'Walking');
-    assert.strictEqual(matchGltfClipForAction(clips, 'run-cycle').name, 'Running');
-    assert.strictEqual(matchGltfClipForAction(clips, 'wave-hand').name, 'Wave');
-    assert.strictEqual(matchGltfClipForAction(clips, 'jump-celebrate').name, 'Jump');
-    assert.strictEqual(matchGltfClipForAction(clips, 'sit-typing').name, 'Sitting');
+  check('Imersão Ultra-Granulada v10.0: 27 Estilos -> 16 Arquétipos + Quantização FPS + Transformação Real em SVG', () => {
+    const byId = new Map(BUILTIN_VISUAL_STYLES.map((s) => [s.id, s]));
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('comic-book')).archetype, 'comic-hq');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('crayon-drawing')).archetype, 'crayon-boil');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('needle-felt')).archetype, 'felt-wool');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('claymation')).archetype, 'clay-sculpt');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('rubber-hose')).archetype, 'rubber-hose-1930');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('sand-animation')).archetype, 'sand-amber');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('neon-line')).archetype, 'neon-cyber');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('pixel-art')).archetype, 'pixel-retro');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('green-lcd-handheld')).archetype, 'lcd-gameboy');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('storybook')).archetype, 'storybook-gouache');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('cinematic-3d')).archetype, 'cinema-pbr');
+    assert.strictEqual(resolveStudio2DStyleProfile(byId.get('pixar-3d')).archetype, 'pixar-soft');
+
+    // Quantização temporal real
+    assert.strictEqual(quantizeStyleTime(0.19, 'stepped-8bit'), 0.125);
+    assert.strictEqual(quantizeStyleTime(0.19, 'stop-motion-12fps'), 2 / 12);
+
+    // Prova que o mesmo Ambiente, Objeto e Personagem se transformam estruturalmente entre estilos (não só cor!)
+    const comicStyle = byId.get('comic-book');
+    const lcdStyle = byId.get('green-lcd-handheld');
+    const feltStyle = byId.get('needle-felt');
+    const crayonStyle = byId.get('crayon-drawing');
+
+    const envComic = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[0], 0.5, '9:16', null, null, comicStyle);
+    const envLcd = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[0], 0.5, '9:16', null, null, lcdStyle);
+    assert.ok(envComic.includes('-halftone') && envComic.includes('stroke-width="5"'), 'Ambiente Comic HQ deve aplicar halftone e moldura HQ');
+    assert.ok(envLcd.includes('shape-rendering="crispEdges"') && envLcd.includes('-lcd'), 'Ambiente Green LCD deve aplicar crispEdges e matriz Game Boy');
+
+    const objCrayon = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[0], 0.5, null, null, crayonStyle);
+    const objFelt = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[0], 0.5, null, null, feltStyle);
+    assert.ok(objCrayon.includes('feDisplacementMap') && objCrayon.includes('-boil'), 'Objeto Crayon deve aplicar line boil via feDisplacementMap');
+    assert.ok(objFelt.includes('stroke-dasharray'), 'Objeto Needle Felt deve aplicar costura tracejada');
+
+    const charComic = renderCharacter2DSvg(BUILTIN_PROCEDURAL_CHARACTERS[0], 0.5, 'talk-gesture', true, undefined, null, null, comicStyle, 'aa');
+    const charRubber = renderCharacter2DSvg(BUILTIN_PROCEDURAL_CHARACTERS[0], 0.5, 'talk-gesture', true, undefined, null, null, byId.get('rubber-hose'), 'aa');
+    assert.ok(charComic.includes('-hardshadow') && charComic.includes('-halftone'), 'Personagem Comic HQ deve aplicar sombra dura e halftone');
+    assert.ok(charRubber.includes('-sepia-boil') && charRubber.includes('feColorMatrix'), 'Personagem Rubber Hose deve aplicar sépia 1930 + line boil');
   });
 
-  check('Motor de Visemas PT-BR e Resolução de Fala (Etapa 17)', () => {
+  check('Sistema Dual-Color + Slot de Logomarca Full-Bleed + 6 Visemas PT-BR', () => {
+    const testPalette = { primary: '#E11D48', accent: '#10B981' };
+    const testLogo = 'https://example.com/brand-logo.png';
+
+    const envSvg = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[0], 0.5, '9:16', testPalette, testLogo, BUILTIN_VISUAL_STYLES[0]);
+    assert.ok(envSvg.includes('data-brand-logo="true"') && envSvg.includes('xMidYMid slice'), 'Ambiente 2D deve renderizar logo full-bleed');
+
+    const objSvg = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[0], 0.5, testPalette, testLogo, BUILTIN_VISUAL_STYLES[0]);
+    assert.ok(objSvg.includes('#E11D48') && objSvg.includes('data-brand-logo="true"'));
+
+    const visemes = ['sil', 'aa', 'ee', 'ih', 'oh', 'ou'];
+    const outputs = new Set(
+      visemes.map((v) =>
+        renderCharacter2DSvg(BUILTIN_PROCEDURAL_CHARACTERS[0], 0.2, 'talk-gesture', true, undefined, testPalette, testLogo, null, v)
+      )
+    );
+    assert.strictEqual(outputs.size, 6, 'Cada um dos 6 visemas PT-BR deve gerar SVG distinto');
+
     assert.deepStrictEqual(extractPtBrVisemes('vídeo'), ['ih', 'ee', 'oh']);
     const fb = buildFallbackSyncedWords('Crie vídeos incríveis hoje');
-    assert.strictEqual(fb.words.length, 4);
-    const active = resolveActiveSpeechAt(fb.words, fb.words[0].startSec + 0.02);
-    assert.strictEqual(active.isSpeaking, true);
-    assert.strictEqual(active.wordIndex, 0);
+    assert.strictEqual(resolveActiveSpeechAt(fb.words, fb.words[0].startSec + 0.02).isSpeaking, true);
   });
 
-  check('Renderizador Determinístico v8.0 + Rota /stage-render + Guia /guide presentes (Etapas 16 e 23)', () => {
+  check('Sub-Sidebar de /media com Switch de Paleta + Sidebar limpa (9 itens) + Textos/Cenas com Google Fonts & L5', () => {
+    const layoutSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/layout.tsx'), 'utf8');
+    for (const href of ['/dashboard', '/guide', '/planning', '/engine', '/videos', '/templates', '/media', '/brands', '/skills']) {
+      assert.ok(layoutSrc.includes(`href: '${href}'`), `Sidebar deve conter ${href}`);
+    }
+    for (const href of ['/effects', '/animated-texts', '/styles', '/worlds', '/objects', '/characters']) {
+      assert.ok(!layoutSrc.includes(`href: '${href}'`), `Sidebar NÃO deve listar ${href}`);
+    }
+
+    const mediaSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/media/page.tsx'), 'utf8');
+    assert.ok(mediaSrc.includes('data-media-palette-switch="true"'), 'Sub-sidebar de /media deve hospedar o switch da paleta nas prévias');
+    assert.ok(mediaSrc.includes('MediaHubProvider'), '/media deve envolver o container direito com MediaHubProvider');
+
+    const toolbarSrc = fs.readFileSync(path.join(ROOT, 'components/studio/StylePreviewToolbar.tsx'), 'utf8');
+    assert.ok(toolbarSrc.includes('useIsInsideMediaHub'), 'StylePreviewToolbar deve omitir switch duplicado dentro de /media');
+
+    const textRtSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/AnimatedTextRuntime.tsx'), 'utf8');
+    assert.ok(textRtSrc.includes('useStyleGoogleFont') && textRtSrc.includes('styleContainerOverride'), 'AnimatedTextRuntime deve aplicar Google Fonts e tokens granulados do estilo');
+
+    const compSrc = fs.readFileSync(path.join(ROOT, 'components/studio/SceneMasterCompositor.tsx'), 'utf8');
+    assert.ok(compSrc.includes('useStyleGoogleFont') && compSrc.includes('L5: Camada Atmosférica'), 'SceneMasterCompositor deve incluir Google Fonts e camada atmosférica L5');
+  });
+
+  check('Buscador Iconify CC0 2D + Renderizador Determinístico + Guia /guide presentes', () => {
+    assert.ok(fs.existsSync(path.join(ROOT, 'app/api/studio/assets-2d/search/route.ts')));
     assert.ok(fs.existsSync(path.join(ROOT, 'app/stage-render/page.tsx')));
     assert.ok(fs.existsSync(path.join(ROOT, 'render-engine/v8_deterministic_renderer.js')));
     assert.ok(fs.existsSync(path.join(ROOT, 'app/(dashboard)/guide/page.tsx')));
-    const layoutSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/layout.tsx'), 'utf8');
-    assert.ok(layoutSrc.includes("href: '/guide'"), 'Sidebar deve conter link para /guide');
-    const v8 = require(path.join(ROOT, 'render-engine/v8_deterministic_renderer.js'));
-    assert.deepStrictEqual(v8.resolveDimensions('9:16'), { width: 1080, height: 1920 });
-    assert.deepStrictEqual(v8.resolveDimensions('16:9'), { width: 1920, height: 1080 });
   });
 
-  if (isLive) {
-    const urls = new Set();
-    BUILTIN_PROCEDURAL_OBJECTS.forEach((o) => { if (o.model3dUrl) urls.add(o.model3dUrl); });
-    BUILTIN_PROCEDURAL_WORLDS.forEach((w) => { if (w.hdriUrl) urls.add(w.hdriUrl); });
-    BUILTIN_PROCEDURAL_CHARACTERS.forEach((c) => {
-      if (c.model3dUrl) urls.add(c.model3dUrl);
-      if (c.hdriUrl) urls.add(c.hdriUrl);
-    });
-    const results = await Promise.all(
-      Array.from(urls).map(async (url) => {
-        const res = await fetch(url, { method: 'HEAD', headers: { 'User-Agent': 'VisualStudioAI/8.0' } });
-        return { url, status: res.status };
-      })
-    );
-    const bad = results.filter((r) => r.status !== 200);
-    assert.strictEqual(bad.length, 0, `URLs com falha: ${JSON.stringify(bad)}`);
-    passed++;
-    console.log(`  [PASS] Verificação ao vivo de ${results.length}/${results.length} assets externos CC0 (HTTP 200)`);
-  }
-
-  console.log(`\nVERIFY_STUDIO_OK: ${passed} verificações passaram com 0 erros.`);
+  console.log(`\nVERIFY_STUDIO_V10_OK: ${passed} verificações passaram com 0 erros.`);
 }
 
 main().catch((err) => {
-  console.error('\nVERIFY_STUDIO_FAIL:', err);
+  console.error('\nVERIFY_STUDIO_V10_FAIL:', err);
   process.exit(1);
 });

@@ -14,18 +14,6 @@ if (!admin.apps.length) {
 const db = admin.firestore();
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 
-// Stub leve para módulos Three.js ESM que não são executados durante a leitura dos blueprints estáticos
-const noopCtor = function () {};
-const threeStub = new Proxy(
-  {},
-  {
-    get(_target, prop) {
-      if (prop === '__esModule') return true;
-      return noopCtor;
-    },
-  }
-);
-
 const moduleCache = new Map();
 
 function loadTsModule(filePath) {
@@ -40,14 +28,6 @@ function loadTsModule(filePath) {
   moduleCache.set(abs, mod.exports);
 
   const localRequire = (reqPath) => {
-    if (
-      reqPath === 'three' ||
-      reqPath.startsWith('three/') ||
-      reqPath === '@pixiv/three-vrm'
-    ) {
-      return threeStub;
-    }
-
     let resolvedBase = null;
     if (reqPath.startsWith('.')) {
       resolvedBase = path.resolve(path.dirname(abs), reqPath);
@@ -77,7 +57,7 @@ function loadTsModule(filePath) {
   return mod.exports;
 }
 
-async function syncCollection(colName, docs, schemaVersion = '1.0.0') {
+async function syncCollection(colName, docs, schemaVersion = '9.0.0', deprecatedBuiltinIds = []) {
   const batch = db.batch();
   for (const item of docs) {
     batch.set(
@@ -88,8 +68,11 @@ async function syncCollection(colName, docs, schemaVersion = '1.0.0') {
         source: 'builtin',
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true }
+      { merge: false }
     );
+  }
+  for (const oldId of deprecatedBuiltinIds) {
+    batch.delete(db.collection(colName).doc(oldId));
   }
   await batch.commit();
 }
@@ -115,13 +98,24 @@ async function main() {
   }
   await batch1.commit();
 
-  // 2. Sync Video Models (10), Animated Texts (14), Worlds (12), Objects (19), Characters (15)
+  // 2. Sync Video Models (10), Animated Texts (14), 2D Worlds (12), 2D Objects (19), 2D Characters (12)
   await Promise.all([
     syncCollection('video_models', BUILTIN_VIDEO_MODELS, '2.0.0'),
     syncCollection('animated_texts', BUILTIN_ANIMATED_TEXT_PRESETS, '1.0.0'),
-    syncCollection('procedural_worlds', BUILTIN_PROCEDURAL_WORLDS, '2.0.0'),
-    syncCollection('procedural_objects', BUILTIN_PROCEDURAL_OBJECTS, '2.0.0'),
-    syncCollection('procedural_characters', BUILTIN_PROCEDURAL_CHARACTERS, '2.0.0'),
+    syncCollection('procedural_worlds', BUILTIN_PROCEDURAL_WORLDS, '9.0.0'),
+    syncCollection('procedural_objects', BUILTIN_PROCEDURAL_OBJECTS, '9.0.0', [
+      'obj-retro-tv-3d',
+      'obj-vintage-radio-3d',
+      'obj-cinema-lantern-3d',
+      'obj-scifi-helmet-3d',
+    ]),
+    syncCollection('procedural_characters', BUILTIN_PROCEDURAL_CHARACTERS, '9.0.0', [
+      'char-xbot-cyber',
+      'char-soldier-doc',
+      'char-michelle-host',
+      'char-vrm-anime-avatar',
+      'char-3d-avatar-gltf',
+    ]),
   ]);
 
   const [sSnap, mSnap, eSnap, tSnap, wSnap, oSnap, cSnap] = await Promise.all([
@@ -135,11 +129,11 @@ async function main() {
   ]);
 
   console.log(
-    `SYNC_V7_OK: styles=${sSnap.size} (${BUILTIN_VISUAL_STYLES.length}), video_models=${mSnap.size} (${BUILTIN_VIDEO_MODELS.length}), effects=${eSnap.size} (>=50), animated_texts=${tSnap.size} (${BUILTIN_ANIMATED_TEXT_PRESETS.length}), worlds=${wSnap.size} (${BUILTIN_PROCEDURAL_WORLDS.length}), objects=${oSnap.size} (${BUILTIN_PROCEDURAL_OBJECTS.length}), characters=${cSnap.size} (${BUILTIN_PROCEDURAL_CHARACTERS.length})`
+    `SYNC_V9_OK: styles=${sSnap.size} (${BUILTIN_VISUAL_STYLES.length}), video_models=${mSnap.size} (${BUILTIN_VIDEO_MODELS.length}), effects=${eSnap.size} (>=50), animated_texts=${tSnap.size} (${BUILTIN_ANIMATED_TEXT_PRESETS.length}), worlds_2d=${wSnap.size} (${BUILTIN_PROCEDURAL_WORLDS.length}), objects_2d=${oSnap.size} (${BUILTIN_PROCEDURAL_OBJECTS.length}), characters_2d=${cSnap.size} (${BUILTIN_PROCEDURAL_CHARACTERS.length})`
   );
 }
 
 main().catch((err) => {
-  console.error('SYNC_V7_ERR:', err);
+  console.error('SYNC_V9_ERR:', err);
   process.exit(1);
 });

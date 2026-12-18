@@ -4,10 +4,12 @@ import {
   addDoc,
   updateDoc,
   deleteDoc,
+  getDocs,
   onSnapshot,
   serverTimestamp,
 } from 'firebase/firestore';
-import { db } from '@/app/lib/firebase';
+import { ref, getDownloadURL } from 'firebase/storage';
+import { db, storage } from '@/app/lib/firebase';
 import type { BrandKit } from '@/lib/brands-catalog';
 
 export interface BrandFavoriteAsset {
@@ -87,14 +89,34 @@ const NEUTRAL_STUDIO_PALETTE: ResolvedBrandPalette = {
   isBrandActive: false,
 };
 
+const resolvedLogoCache = new Map<string, string | null>();
+
+function isHttpUrl(val?: string | null): boolean {
+  return Boolean(val && /^https?:\/\//i.test(val.trim()));
+}
+
+async function resolveStorageOrHttpUrl(urlOrPath?: string | null): Promise<string | null> {
+  const raw = (urlOrPath || '').trim();
+  if (!raw) return null;
+  if (isHttpUrl(raw)) return raw;
+  try {
+    // Suporta tanto `gs://bucket/path` quanto `users/uid/brands/...`
+    const storagePath = raw.startsWith('gs://')
+      ? raw.replace(/^gs:\/\/[^/]+\//i, '')
+      : raw.replace(/^\/+/, '');
+    if (!storagePath) return null;
+    return await getDownloadURL(ref(storage, storagePath));
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Resolve a logomarca oficial da marca:
- * 1) Campo explícito `brand.logoUrl`
- * 2) Qualquer asset essencial/favorito do tipo `image` cujo nome/grupo/descrição mencione logo/marca/ícone
+ * Resolve de forma síncrona a logomarca oficial quando já houver URL HTTPS direta no documento da marca.
  */
 export function resolveBrandLogoUrl(brand?: UserBrandKit | null): string | null {
   if (!brand) return null;
-  if (brand.logoUrl && brand.logoUrl.trim()) return brand.logoUrl.trim();
+  if (isHttpUrl(brand.logoUrl)) return brand.logoUrl!.trim();
   const candidates = [
     ...(brand.essentialAssets || []),
     ...(brand.favoriteAssets || []),
@@ -102,12 +124,114 @@ export function resolveBrandLogoUrl(brand?: UserBrandKit | null): string | null 
   const logoMatch = candidates.find(
     (a) =>
       a.fileType === 'image' &&
-      Boolean(a.url) &&
+      isHttpUrl(a.url) &&
       /logo|marca|brand|simbolo|símbolo|icon|emblema/i.test(
         `${a.filename || ''} ${a.groupLabel || ''} ${a.usageDescription || ''}`
       )
   );
   if (logoMatch?.url) return logoMatch.url;
+  return null;
+}
+
+export function scoreBrandLogoCandidate(relPath: string, filename: string): number {
+  const ext = (filename.split('.').pop() || '').toLowerCase();
+  let score = 10;
+  if (/\/logo\/|assets\/logo/i.test(relPath)) score += 60;
+  if (/logo/i.test(filename)) score += 35;
+  // Prioriza ícones cheios/sólidos (_bg / padrão de app icon) sobre versões _alpha escuras invisíveis em fundos dark
+  if (/_bg\.|_solid\.|_icon\./i.test(filename)) score += 28;
+  if (ext === 'svg' || ext === 'png') score += 16;
+  if (ext === 'jpg' || ext === 'jpeg' || ext === 'webp') score += 14;
+  if (/alpha|transparent|transp/i.test(filename)) score -= 18;
+  if (ext === 'ico' || /favicon/i.test(filename)) score -= 35;
+  return score;
+}
+
+/**
+ * Resolve assincronamente a logomarca oficial da marca a partir de:
+ * 1) `brand.logoUrl` (HTTPS ou `gs://`)
+ * 2) `essentialAssets` / `favoriteAssets` (HTTPS ou `storage_path`)
+ * 3) Subcoleção real `users/{uid}/brands/{brand.id}/assets` (ex.: `assets/logo/*.png|*.svg|*.jpg` com `gs://` ou `storage_path`)
+ */
+export async function resolveBrandLogoAsync(
+  uid: string | undefined,
+  brand?: UserBrandKit | null
+): Promise<string | null> {
+  if (!brand) return null;
+  const cacheKey = `${uid || 'anon'}:${brand.id}:${brand.logoUrl || ''}`;
+  if (resolvedLogoCache.has(cacheKey)) {
+    return resolvedLogoCache.get(cacheKey) ?? null;
+  }
+
+  // 1. Campo explícito logoUrl (HTTPS ou gs://)
+  if (brand.logoUrl) {
+    const resolved = await resolveStorageOrHttpUrl(brand.logoUrl);
+    if (resolved) {
+      resolvedLogoCache.set(cacheKey, resolved);
+      return resolved;
+    }
+  }
+
+  // 2. Essential / Favorite assets
+  const directSync = resolveBrandLogoUrl(brand);
+  if (directSync) {
+    resolvedLogoCache.set(cacheKey, directSync);
+    return directSync;
+  }
+
+  const favCandidates = [
+    ...(brand.essentialAssets || []),
+    ...(brand.favoriteAssets || []),
+  ].filter(
+    (a) =>
+      a.fileType === 'image' &&
+      /logo|marca|brand|simbolo|símbolo|icon|emblema/i.test(
+        `${a.filename || ''} ${a.groupLabel || ''} ${a.usageDescription || ''}`
+      )
+  );
+  for (const cand of favCandidates) {
+    const resolved = await resolveStorageOrHttpUrl(cand.storage_path || cand.url);
+    if (resolved) {
+      resolvedLogoCache.set(cacheKey, resolved);
+      return resolved;
+    }
+  }
+
+  // 3. Subcoleção `users/{uid}/brands/{brand.id}/assets`
+  if (uid && brand.id) {
+    try {
+      const snap = await getDocs(collection(db, 'users', uid, 'brands', brand.id, 'assets'));
+      const scored: Array<{ score: number; path: string }> = [];
+
+      snap.docs.forEach((docSnap: { id: string; data: () => Record<string, unknown> }) => {
+        const d = docSnap.data();
+        const filename = String(d.filename || docSnap.id);
+        const relPath = String(d.relative_path || '');
+        const storagePath = String(d.storage_path || d.url || '');
+        const ext = (filename.split('.').pop() || '').toLowerCase();
+        if (!['png', 'svg', 'webp', 'jpg', 'jpeg', 'ico'].includes(ext)) return;
+
+        const combined = `${relPath} ${filename}`.toLowerCase();
+        if (!/logo|marca|brand|icon|emblema|favicon/.test(combined)) return;
+
+        const score = scoreBrandLogoCandidate(relPath, filename);
+        if (storagePath) scored.push({ score, path: storagePath });
+      });
+
+      scored.sort((a, b) => b.score - a.score);
+      for (const item of scored) {
+        const httpsUrl = await resolveStorageOrHttpUrl(item.path);
+        if (httpsUrl) {
+          resolvedLogoCache.set(cacheKey, httpsUrl);
+          return httpsUrl;
+        }
+      }
+    } catch (err) {
+      console.warn('[resolveBrandLogoAsync] erro ao buscar assets da marca:', err);
+    }
+  }
+
+  resolvedLogoCache.set(cacheKey, null);
   return null;
 }
 

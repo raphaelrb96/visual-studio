@@ -1,1061 +1,366 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   FolderOpen,
-  Upload,
-  Trash2,
-  Copy,
-  Check,
-  Image as ImageIcon,
-  Film,
-  Music,
+  Layers,
+  Type,
+  Palette,
+  Globe,
   Box,
-  FileCode2,
-  Loader2,
+  UserRound,
   Building2,
-  ExternalLink,
-  Play,
-  Pause,
-  Star,
-  ShieldCheck,
+  Sparkles,
+  Loader2,
 } from 'lucide-react';
-import {
-  collection,
-  addDoc,
-  deleteDoc,
-  doc,
-  onSnapshot,
-  serverTimestamp,
-} from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { db, storage } from '@/app/lib/firebase';
-import { useAuth } from '@/app/lib/AuthContext';
-import {
-  BrandFavoriteAsset,
-  subscribeUserBrands,
-  updateUserBrand,
-  UserBrandKit,
-} from '@/lib/brands-db';
-import Select from '@/components/ui/Select';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { MediaHubProvider } from '@/components/studio/MediaHubContext';
+import MediaFilesVaultPanel from '@/components/studio/MediaFilesVaultPanel';
+import EffectsPage from '@/app/(dashboard)/effects/page';
+import AnimatedTextsPage from '@/app/(dashboard)/animated-texts/page';
+import VisualStylesPage from '@/app/(dashboard)/styles/page';
+import WorldsPage from '@/app/(dashboard)/worlds/page';
+import ObjectsPage from '@/app/(dashboard)/objects/page';
+import CharactersPage from '@/app/(dashboard)/characters/page';
 
-type AssetTypeCategory = 'image' | 'video' | 'music' | 'sfx' | '3d' | 'code';
-type MediaScope = 'brand' | 'global';
+export type MediaHubTabId =
+  | 'files'
+  | 'effects'
+  | 'animated-texts'
+  | 'styles'
+  | 'worlds'
+  | 'objects'
+  | 'characters';
 
-interface RawAssetDoc {
-  id: string;
-  uid: string;
-  brand_id: string;
-  filename: string;
-  relative_path: string;
-  storage_path: string;
-  url?: string;
-  gs_url?: string;
-  category?: string;
-  subcategory?: string;
-  type?: string;
-  durationSec?: number;
-  size_bytes?: number;
-}
-
-interface ResolvedAsset extends RawAssetDoc {
-  fileType: AssetTypeCategory;
-  groupLabel: string;
-  ext: string;
-  url: string;
-}
-
-const TYPE_TABS: Array<{
-  id: AssetTypeCategory;
+interface HubTabItem {
+  id: MediaHubTabId;
   label: string;
+  subtitle: string;
+  badge: string;
   icon: React.ComponentType<{ className?: string }>;
-  accept: string;
-}> = [
-  { id: 'image', label: 'Imagens', icon: ImageIcon, accept: 'image/*,.svg' },
-  { id: 'video', label: 'Vídeos', icon: Film, accept: 'video/*' },
-  { id: 'music', label: 'Trilhas Sonoras', icon: Music, accept: 'audio/*' },
-  { id: 'sfx', label: 'Efeitos Sonoros', icon: Music, accept: 'audio/*' },
-  { id: '3d', label: 'Modelos 3D', icon: Box, accept: '.glb,.gltf,.obj,.fbx' },
+  group: 'pieces' | 'vault';
+}
+
+const HUB_TABS: HubTabItem[] = [
   {
-    id: 'code',
-    label: 'Códigos & Docs',
-    icon: FileCode2,
-    accept: '.md,.json,.html,.css,.js,.ts,.txt',
+    id: 'effects',
+    label: 'Efeitos Visuais',
+    subtitle: 'Motion + SFX sincronizado',
+    badge: '50',
+    icon: Layers,
+    group: 'pieces',
+  },
+  {
+    id: 'animated-texts',
+    label: 'Textos Animados',
+    subtitle: 'Legendas, títulos e TTS',
+    badge: '14',
+    icon: Type,
+    group: 'pieces',
+  },
+  {
+    id: 'styles',
+    label: 'Temas & Estilos',
+    subtitle: 'Acabamentos visuais v4',
+    badge: '27',
+    icon: Palette,
+    group: 'pieces',
+  },
+  {
+    id: 'worlds',
+    label: 'Ambientes 2D',
+    subtitle: 'Cenários paralaxe & IA',
+    badge: '12+',
+    icon: Globe,
+    group: 'pieces',
+  },
+  {
+    id: 'objects',
+    label: 'Objetos 2D',
+    subtitle: 'Ilustrações + 200k CC0',
+    badge: '19+',
+    icon: Box,
+    group: 'pieces',
+  },
+  {
+    id: 'characters',
+    label: 'Personagens 2D',
+    subtitle: 'Elenco + 6 visemas PT-BR',
+    badge: '12+',
+    icon: UserRound,
+    group: 'pieces',
+  },
+  {
+    id: 'files',
+    label: 'Arquivos & Cofre',
+    subtitle: 'Logos, vídeos, trilhas & SFX',
+    badge: 'Cofre',
+    icon: FolderOpen,
+    group: 'vault',
   },
 ];
 
-function isHttpUrl(u?: string): boolean {
-  return Boolean(u && /^https?:\/\//i.test(u));
-}
+const VALID_TABS = new Set<MediaHubTabId>(HUB_TABS.map((t) => t.id));
 
-function getExtension(filename: string): string {
-  const parts = (filename || '').toLowerCase().split('.');
-  return parts.length > 1 ? parts[parts.length - 1] : '';
-}
+function MediaHubInner() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { activeBrand, brandLogoUrl, brandPalette, brandThemeEnabled, setBrandThemeEnabled } =
+    useActiveBrand();
 
-function classifyByType(
-  filename: string,
-  docCategory?: string,
-  relativePath?: string,
-  subcategory?: string
-): AssetTypeCategory {
-  if (docCategory === 'model-3d' || docCategory === '3d') return '3d';
-  if (docCategory === 'audios' || docCategory === 'music') return 'music';
-  if (docCategory === 'sons' || docCategory === 'sfx') return 'sfx';
-  const ext = getExtension(filename);
-  if (['mp4', 'webm', 'mov', 'avi', 'mkv'].includes(ext)) return 'video';
-  if (['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'].includes(ext)) {
-    const hint = `${relativePath || ''} ${subcategory || ''} ${filename}`.toLowerCase();
-    if (/sfx|whoosh|blip|click|hit|impact|riser|sweep|pop|type|key|sons/.test(hint)) {
-      return 'sfx';
+  const initialTab = (searchParams.get('tab') as MediaHubTabId) || 'effects';
+  const [activeTab, setActiveTab] = useState<MediaHubTabId>(
+    VALID_TABS.has(initialTab) ? initialTab : 'effects'
+  );
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab') as MediaHubTabId | null;
+    if (paramTab && VALID_TABS.has(paramTab) && paramTab !== activeTab) {
+      setActiveTab(paramTab);
     }
-    return 'music';
-  }
-  if (['glb', 'gltf', 'obj', 'fbx', 'usdz'].includes(ext)) return '3d';
-  if (
-    [
-      'md',
-      'json',
-      'html',
-      'htm',
-      'css',
-      'js',
-      'ts',
-      'tsx',
-      'jsx',
-      'txt',
-      'yaml',
-      'yml',
-      'xml',
-    ].includes(ext)
-  ) {
-    return 'code';
-  }
-  return 'image';
-}
+  }, [searchParams, activeTab]);
 
-function formatGroupLabel(raw?: string): string {
-  if (!raw) return 'Geral';
-  return raw
-    .replace(/[-_]+/g, ' ')
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
+  const handleSelectTab = (tabId: MediaHubTabId) => {
+    setActiveTab(tabId);
+    router.replace(`/media?tab=${tabId}`, { scroll: false });
+  };
 
-function formatBytes(bytes?: number): string {
-  if (!bytes) return '';
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-}
+  const piecesTabs = HUB_TABS.filter((t) => t.group === 'pieces');
+  const vaultTabs = HUB_TABS.filter((t) => t.group === 'vault');
 
-function formatTime(sec?: number): string {
-  if (!sec || !Number.isFinite(sec) || sec <= 0) return '--:--';
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${m}:${s.toString().padStart(2, '0')}`;
+  return (
+    <div className="min-h-[calc(100vh-4rem)] p-4 md:p-6 max-w-[1600px] mx-auto">
+      <div className="flex flex-col lg:flex-row gap-5 items-start">
+        {/* CONTAINER ESQUERDO — Menu Vertical Limpo das Peças do Quebra-Cabeça */}
+        <aside className="w-full lg:w-[260px] shrink-0 lg:sticky lg:top-20 rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] p-3.5 space-y-4">
+          <div className="px-2 pt-1 pb-2 border-b border-zinc-800/80">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center shrink-0">
+                <FolderOpen className="w-4 h-4 text-gold-400" />
+              </div>
+              <div className="min-w-0">
+                <h1 className="text-sm font-black text-white leading-tight">
+                  Biblioteca de Mídia
+                </h1>
+                <p className="text-[10.5px] text-zinc-400 truncate">
+                  Todas as peças dos seus vídeos
+                </p>
+              </div>
+            </div>
+
+            {/* Card da Marca Ativa + Seletor de Paleta nas Prévias (único controle em /media) */}
+            <div className="mt-3 p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-zinc-900 ring-1 ring-white/15 flex items-center justify-center overflow-hidden p-0 m-0 shrink-0">
+                  {brandLogoUrl ? (
+                    <img
+                      src={brandLogoUrl}
+                      alt={activeBrand?.name || 'Logo'}
+                      className="w-full h-full object-cover block"
+                    />
+                  ) : (
+                    <Building2 className="w-4 h-4 text-zinc-400" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-zinc-100 truncate">
+                    {activeBrand ? activeBrand.name : 'Sem marca ativa'}
+                  </p>
+                  <p className="text-[10px] text-zinc-400 truncate">
+                    {activeBrand ? 'Troque no cabeçalho' : 'Selecione no topo'}
+                  </p>
+                </div>
+                {activeBrand && (
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span
+                      className="w-3 h-3 rounded-full border border-white/25"
+                      style={{ backgroundColor: brandPalette.primary }}
+                      title={`Primária: ${brandPalette.primary}`}
+                    />
+                    <span
+                      className="w-3 h-3 rounded-full border border-white/25"
+                      style={{ backgroundColor: brandPalette.accent }}
+                      title={`Destaque: ${brandPalette.accent}`}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {activeBrand && (
+                <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="text-[10.5px] font-bold text-zinc-200 block leading-tight">
+                      Paleta nas prévias
+                    </span>
+                    <span className="text-[9.5px] text-zinc-500 block truncate">
+                      {brandThemeEnabled ? 'Cores + Logo da marca' : 'Neutro (prata/cinza)'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={brandThemeEnabled}
+                    data-media-palette-switch="true"
+                    onClick={() => setBrandThemeEnabled(!brandThemeEnabled)}
+                    title="Ativar ou pausar a paleta da marca nas prévias da Biblioteca de Mídia"
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
+                      brandThemeEnabled ? 'bg-gold-400 justify-end' : 'bg-zinc-800 justify-start'
+                    }`}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-zinc-950 shadow" />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Grupo 1: Peças Visuais de Vídeo */}
+          <div className="space-y-1">
+            <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 flex items-center gap-1.5 mb-1.5">
+              <Sparkles className="w-3 h-3" />
+              Peças de Vídeo (Globais & Marca)
+            </p>
+            {piecesTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleSelectTab(tab.id)}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-all border ${
+                    isActive
+                      ? 'bg-gradient-to-r from-gold-600/20 to-gold-500/10 text-white border-gold-500/40 shadow-inner'
+                      : 'bg-transparent text-zinc-400 border-transparent hover:bg-zinc-900/80 hover:text-zinc-100'
+                  }`}
+                >
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      isActive ? 'bg-gold-500/20 text-gold-300' : 'bg-zinc-900 text-zinc-400'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-bold truncate">{tab.label}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold ${
+                          isActive
+                            ? 'bg-gold-500/25 text-gold-200'
+                            : 'bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-zinc-500 block truncate">{tab.subtitle}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Grupo 2: Arquivos & Cofre */}
+          <div className="space-y-1 pt-2 border-t border-zinc-800/80">
+            <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">
+              Arquivos & Storage
+            </p>
+            {vaultTabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => handleSelectTab(tab.id)}
+                  className={`w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl text-left transition-all border ${
+                    isActive
+                      ? 'bg-gradient-to-r from-gold-600/20 to-gold-500/10 text-white border-gold-500/40 shadow-inner'
+                      : 'bg-transparent text-zinc-400 border-transparent hover:bg-zinc-900/80 hover:text-zinc-100'
+                  }`}
+                >
+                  <div
+                    className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
+                      isActive ? 'bg-gold-500/20 text-gold-300' : 'bg-zinc-900 text-zinc-400'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-bold truncate">{tab.label}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold ${
+                          isActive
+                            ? 'bg-gold-500/25 text-gold-200'
+                            : 'bg-zinc-900 text-zinc-400'
+                        }`}
+                      >
+                        {tab.badge}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-zinc-500 block truncate">{tab.subtitle}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </aside>
+
+        {/* CONTAINER DIREITO — Conteúdo Renderizado da Aba Ativa */}
+        <section className="flex-1 min-w-0 w-full rounded-2xl border border-zinc-800/80 bg-[#070709] p-4 md:p-6 [&>.embedded-panel>div]:!p-0 [&>.embedded-panel>div]:!max-w-none">
+          <MediaHubProvider>
+            {activeTab === 'files' && <MediaFilesVaultPanel />}
+            {activeTab === 'effects' && (
+              <div className="embedded-panel">
+                <EffectsPage />
+              </div>
+            )}
+            {activeTab === 'animated-texts' && (
+              <div className="embedded-panel">
+                <AnimatedTextsPage />
+              </div>
+            )}
+            {activeTab === 'styles' && (
+              <div className="embedded-panel">
+                <VisualStylesPage />
+              </div>
+            )}
+            {activeTab === 'worlds' && (
+              <div className="embedded-panel">
+                <WorldsPage />
+              </div>
+            )}
+            {activeTab === 'objects' && (
+              <div className="embedded-panel">
+                <ObjectsPage />
+              </div>
+            )}
+            {activeTab === 'characters' && (
+              <div className="embedded-panel">
+                <CharactersPage />
+              </div>
+            )}
+          </MediaHubProvider>
+        </section>
+      </div>
+    </div>
+  );
 }
 
 export default function MediaLibraryPage() {
-  const { user } = useAuth();
-  const [scope, setScope] = useState<MediaScope>('brand');
-  const [brands, setBrands] = useState<UserBrandKit[]>([]);
-  const [selectedBrandId, setSelectedBrandId] = useState<string>('');
-  const [activeType, setActiveType] = useState<AssetTypeCategory>('image');
-  const [selectedGroup, setSelectedGroup] = useState<string>('ALL');
-  const [onlyFavorites, setOnlyFavorites] = useState(false);
-
-  const [brandRawAssets, setBrandRawAssets] = useState<RawAssetDoc[]>([]);
-  const [globalRawAssets, setGlobalRawAssets] = useState<RawAssetDoc[]>([]);
-  const [urlMap, setUrlMap] = useState<Record<string, string>>({});
-  const [durationMap, setDurationMap] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
-  const [uploading, setUploading] = useState(false);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  // Player único global (nunca sobrepõe áudio)
-  const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
-  const [audioCurrentTime, setAudioCurrentTime] = useState(0);
-
-  useEffect(() => {
-    if (!user?.uid) return;
-    const unsub = subscribeUserBrands(user.uid, (list) => {
-      setBrands(list);
-      setSelectedBrandId((prev) =>
-        list.length > 0 && !list.some((b) => b.id === prev) ? list[0].id : prev
-      );
-      setLoading(false);
-    });
-    return () => unsub();
-  }, [user?.uid]);
-
-  // Assets da Marca selecionada
-  useEffect(() => {
-    if (!user?.uid || !selectedBrandId) {
-      setBrandRawAssets([]);
-      return;
-    }
-
-    const colRef = collection(
-      db,
-      'users',
-      user.uid,
-      'brands',
-      selectedBrandId,
-      'assets'
-    );
-
-    const unsub = onSnapshot(
-      colRef,
-      (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => {
-        const list: RawAssetDoc[] = snapshot.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            uid: user.uid,
-            brand_id: selectedBrandId,
-            filename: String(data.filename || d.id),
-            relative_path: String(data.relative_path || ''),
-            storage_path: String(data.storage_path || ''),
-            url: data.url ? String(data.url) : undefined,
-            gs_url: data.gs_url ? String(data.gs_url) : undefined,
-            category: data.category ? String(data.category) : undefined,
-            subcategory: data.subcategory ? String(data.subcategory) : undefined,
-            type: data.type ? String(data.type) : undefined,
-            durationSec:
-              typeof data.duration_sec === 'number'
-                ? data.duration_sec
-                : typeof data.duration === 'number'
-                ? data.duration
-                : undefined,
-            size_bytes: typeof data.size_bytes === 'number' ? data.size_bytes : undefined,
-          };
-        });
-        setBrandRawAssets(list);
-      },
-      () => setBrandRawAssets([])
-    );
-
-    return () => unsub();
-  }, [user?.uid, selectedBrandId]);
-
-  // Assets Globais (lê model-3d, audios e sons unificados)
-  useEffect(() => {
-    if (scope !== 'global') return;
-    const byCat = new Map<string, RawAssetDoc[]>();
-    const emit = () => {
-      const merged: RawAssetDoc[] = [];
-      byCat.forEach((arr) => merged.push(...arr));
-      setGlobalRawAssets(merged);
-    };
-
-    const cats = ['model-3d', 'audios', 'sons'] as const;
-    const unsubs = cats.map((cat) =>
-      onSnapshot(
-        collection(db, 'assets', cat, 'items'),
-        (snapshot: { docs: Array<{ id: string; data: () => Record<string, unknown> }> }) => {
-          const list: RawAssetDoc[] = snapshot.docs.map((d) => {
-            const data = d.data();
-            return {
-              id: `${cat}_${d.id}`,
-              uid: 'global',
-              brand_id: 'global',
-              filename: String(data.filename || data.name || data.file || d.id),
-              relative_path: String(data.relative_path || ''),
-              storage_path: String(data.storage_path || ''),
-              url: data.url ? String(data.url) : data.downloadUrl ? String(data.downloadUrl) : undefined,
-              category: String(data.category || cat),
-              subcategory: data.subcategory ? String(data.subcategory) : undefined,
-              type: data.type ? String(data.type) : undefined,
-              durationSec:
-                typeof data.duration_sec === 'number'
-                  ? data.duration_sec
-                  : typeof data.duration === 'number'
-                  ? data.duration
-                  : undefined,
-              size_bytes: typeof data.size_bytes === 'number' ? data.size_bytes : undefined,
-            };
-          });
-          byCat.set(cat, list);
-          emit();
-        },
-        () => {
-          byCat.set(cat, []);
-          emit();
-        }
-      )
-    );
-
-    return () => unsubs.forEach((u) => u());
-  }, [scope]);
-
-  // Resolve URLs HTTPS do Firebase Storage
-  useEffect(() => {
-    let cancelled = false;
-    const resolveUrls = async () => {
-      const allPending = [...brandRawAssets, ...globalRawAssets];
-      const missing = allPending.filter(
-        (a) =>
-          (a.storage_path || a.gs_url || (a.url && !isHttpUrl(a.url))) &&
-          !isHttpUrl(a.url) &&
-          !urlMap[a.id]
-      );
-      if (missing.length === 0) return;
-
-      const updates: Record<string, string> = {};
-      await Promise.all(
-        missing.map(async (asset) => {
-          const rawPath =
-            asset.storage_path ||
-            asset.gs_url ||
-            (!isHttpUrl(asset.url) ? asset.url : '') ||
-            '';
-          const targetPath = rawPath.startsWith('gs://')
-            ? rawPath
-            : rawPath.replace(/^\/+/, '');
-          if (!targetPath) return;
-          try {
-            const url = await getDownloadURL(ref(storage, targetPath));
-            updates[asset.id] = url;
-          } catch {
-            // ignore inaccessible path
-          }
-        })
-      );
-
-      if (!cancelled && Object.keys(updates).length > 0) {
-        setUrlMap((prev) => ({ ...prev, ...updates }));
-      }
-    };
-
-    resolveUrls();
-    return () => {
-      cancelled = true;
-    };
-  }, [brandRawAssets, globalRawAssets, urlMap]);
-
-  // Precarrega duração total dos áudios visíveis assim que têm URL HTTPS
-  const activeRawList = scope === 'global' ? globalRawAssets : brandRawAssets;
-
-  const resolvedAllAssets = useMemo<ResolvedAsset[]>(() => {
-    return activeRawList.map((a) => {
-      const fileType = classifyByType(
-        a.filename,
-        a.category,
-        a.relative_path,
-        a.subcategory
-      );
-      const rawGroup =
-        a.subcategory ||
-        a.type ||
-        (a.category === 'audios'
-          ? 'Trilhas'
-          : a.category === 'sons'
-          ? 'Efeitos Sonoros'
-          : undefined);
-      return {
-        ...a,
-        fileType,
-        groupLabel: formatGroupLabel(rawGroup),
-        ext: getExtension(a.filename).toUpperCase() || 'FILE',
-        url: (isHttpUrl(a.url) ? a.url : '') || urlMap[a.id] || '',
-      };
-    });
-  }, [activeRawList, urlMap]);
-
-  const isAudioTab = activeType === 'music' || activeType === 'sfx';
-
-  useEffect(() => {
-    if (!isAudioTab) return;
-    let cancelled = false;
-
-    const audioItems = resolvedAllAssets.filter(
-      (a) =>
-        (a.fileType === 'music' || a.fileType === 'sfx') &&
-        a.url &&
-        !durationMap[a.id] &&
-        !a.durationSec
-    );
-
-    if (audioItems.length === 0) return;
-
-    audioItems.slice(0, 24).forEach((asset) => {
-      const probe = new Audio();
-      probe.preload = 'metadata';
-      probe.src = asset.url;
-      probe.addEventListener('loadedmetadata', () => {
-        if (!cancelled && Number.isFinite(probe.duration) && probe.duration > 0) {
-          setDurationMap((prev) => ({ ...prev, [asset.id]: probe.duration }));
-        }
-      });
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isAudioTab, resolvedAllAssets, durationMap]);
-
-  useEffect(() => {
-    return () => {
-      if (audioElRef.current) {
-        audioElRef.current.pause();
-        audioElRef.current = null;
-      }
-    };
-  }, []);
-
-  const activeBrand = brands.find((b) => b.id === selectedBrandId) || null;
-  const essentialAssetsMap = useMemo(() => {
-    const map = new Map<string, BrandFavoriteAsset>();
-    for (const f of activeBrand?.essentialAssets || []) {
-      map.set(f.id, f);
-    }
-    return map;
-  }, [activeBrand]);
-  const essentialIds = useMemo(() => {
-    const set = new Set<string>();
-    essentialAssetsMap.forEach((_v, k) => set.add(k));
-    return set;
-  }, [essentialAssetsMap]);
-  const favoriteAssetsMap = useMemo(() => {
-    const map = new Map<string, BrandFavoriteAsset>();
-    for (const f of activeBrand?.favoriteAssets || []) {
-      map.set(f.id, f);
-    }
-    return map;
-  }, [activeBrand]);
-  const favoriteIds = useMemo(() => {
-    const set = new Set<string>(activeBrand?.favoriteAudioIds || []);
-    favoriteAssetsMap.forEach((_v, k) => set.add(k));
-    return set;
-  }, [activeBrand, favoriteAssetsMap]);
-
-  const typeAssets = useMemo(
-    () => resolvedAllAssets.filter((a) => a.fileType === activeType),
-    [resolvedAllAssets, activeType]
-  );
-
-  const availableGroups = useMemo(() => {
-    const groups = new Set<string>();
-    typeAssets.forEach((a) => {
-      if (a.groupLabel && a.groupLabel !== 'Geral') {
-        groups.add(a.groupLabel);
-      }
-    });
-    return Array.from(groups).sort();
-  }, [typeAssets]);
-
-  const displayedAssets = useMemo(() => {
-    let list =
-      selectedGroup === 'ALL'
-        ? typeAssets
-        : typeAssets.filter((a) => a.groupLabel === selectedGroup);
-
-    if (onlyFavorites && activeBrand) {
-      list = list.filter((a) => favoriteIds.has(a.id));
-    }
-
-    // Prioriza Essenciais primeiro, depois Favoritos da marca no topo em qualquer consulta/aba
-    if (activeBrand) {
-      list = [...list].sort((a, b) => {
-        const ea = essentialIds.has(a.id) ? 0 : 1;
-        const eb = essentialIds.has(b.id) ? 0 : 1;
-        if (ea !== eb) return ea - eb;
-        const fa = favoriteIds.has(a.id) ? 0 : 1;
-        const fb = favoriteIds.has(b.id) ? 0 : 1;
-        return fa - fb;
-      });
-    }
-
-    return list;
-  }, [typeAssets, selectedGroup, onlyFavorites, activeBrand, favoriteIds, essentialIds]);
-
-  const activeTypeMeta = TYPE_TABS.find((t) => t.id === activeType)!;
-
-  const handleTogglePlay = (asset: ResolvedAsset) => {
-    if (!asset.url) return;
-
-    if (playingAudioId === asset.id && audioElRef.current) {
-      audioElRef.current.pause();
-      setPlayingAudioId(null);
-      return;
-    }
-
-    if (audioElRef.current) {
-      audioElRef.current.pause();
-      audioElRef.current.src = '';
-    }
-
-    const audio = new Audio(asset.url);
-    audioElRef.current = audio;
-    setPlayingAudioId(asset.id);
-    setAudioCurrentTime(0);
-
-    audio.addEventListener('loadedmetadata', () => {
-      if (Number.isFinite(audio.duration) && audio.duration > 0) {
-        setDurationMap((prev) => ({ ...prev, [asset.id]: audio.duration }));
-      }
-    });
-    audio.addEventListener('timeupdate', () => {
-      setAudioCurrentTime(audio.currentTime || 0);
-    });
-    audio.addEventListener('ended', () => {
-      setPlayingAudioId(null);
-      setAudioCurrentTime(0);
-    });
-
-    audio.play().catch(() => setPlayingAudioId(null));
-  };
-
-  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const val = parseFloat(e.target.value);
-    if (audioElRef.current && Number.isFinite(val)) {
-      audioElRef.current.currentTime = val;
-      setAudioCurrentTime(val);
-    }
-  };
-
-  const defaultUsageDescription = (asset: ResolvedAsset): string => {
-    if (asset.fileType === 'sfx') {
-      return `Efeito sonoro de ${asset.groupLabel} (${asset.filename}) — aplicar quando houver ação ou transição correspondente a ${asset.groupLabel}.`;
-    }
-    if (asset.fileType === 'music') {
-      return `Trilha sonora estilo ${asset.groupLabel} (${asset.filename}) — manter contínua durante blocos desse clima narrativo.`;
-    }
-    return `Asset ${asset.fileType.toUpperCase()} (${asset.groupLabel}) — usar como referência ou elemento visual padrão da marca.`;
-  };
-
-  const handleToggleEssential = async (asset: ResolvedAsset) => {
-    if (!user?.uid || !activeBrand) return;
-    const currentList = [...(activeBrand.essentialAssets || [])];
-    const existsIdx = currentList.findIndex((f) => f.id === asset.id);
-
-    if (existsIdx >= 0) {
-      const nextList = currentList.filter((f) => f.id !== asset.id);
-      await updateUserBrand(user.uid, activeBrand.id, {
-        essentialAssets: nextList,
-      });
-    } else {
-      const newEss: BrandFavoriteAsset = {
-        id: asset.id,
-        scope,
-        fileType: asset.fileType,
-        filename: asset.filename,
-        groupLabel: asset.groupLabel,
-        usageDescription: defaultUsageDescription(asset),
-        storage_path: asset.storage_path || undefined,
-        relative_path: asset.relative_path || undefined,
-        url: asset.url || undefined,
-        isEssential: true,
-      };
-      currentList.push(newEss);
-      await updateUserBrand(user.uid, activeBrand.id, {
-        essentialAssets: currentList,
-      });
-    }
-  };
-
-  const handleToggleFavorite = async (asset: ResolvedAsset) => {
-    if (!user?.uid || !activeBrand) return;
-    const currentList = [...(activeBrand.favoriteAssets || [])];
-    const currentAudioIds = new Set(activeBrand.favoriteAudioIds || []);
-    const existsIdx = currentList.findIndex((f) => f.id === asset.id);
-
-    if (existsIdx >= 0 || currentAudioIds.has(asset.id)) {
-      const nextList = currentList.filter((f) => f.id !== asset.id);
-      currentAudioIds.delete(asset.id);
-      await updateUserBrand(user.uid, activeBrand.id, {
-        favoriteAssets: nextList,
-        favoriteAudioIds: Array.from(currentAudioIds),
-      });
-    } else {
-      const newFav: BrandFavoriteAsset = {
-        id: asset.id,
-        scope,
-        fileType: asset.fileType,
-        filename: asset.filename,
-        groupLabel: asset.groupLabel,
-        usageDescription: defaultUsageDescription(asset),
-        storage_path: asset.storage_path || undefined,
-        relative_path: asset.relative_path || undefined,
-        url: asset.url || undefined,
-      };
-      currentList.push(newFav);
-      if (asset.fileType === 'music' || asset.fileType === 'sfx') {
-        currentAudioIds.add(asset.id);
-      }
-      await updateUserBrand(user.uid, activeBrand.id, {
-        favoriteAssets: currentList,
-        favoriteAudioIds: Array.from(currentAudioIds),
-      });
-    }
-  };
-
-  const handleEditFavoriteDescription = async (asset: ResolvedAsset) => {
-    if (!user?.uid || !activeBrand) return;
-    const existing = favoriteAssetsMap.get(asset.id);
-    const currentText = existing?.usageDescription || defaultUsageDescription(asset);
-    const nextText = window.prompt(
-      `Descrição de quando a IA deve usar "${asset.filename}":`,
-      currentText
-    );
-    if (nextText === null) return;
-    const currentList = [...(activeBrand.favoriteAssets || [])];
-    const idx = currentList.findIndex((f) => f.id === asset.id);
-    if (idx >= 0) {
-      currentList[idx] = { ...currentList[idx], usageDescription: nextText.trim() || currentText };
-    } else {
-      currentList.push({
-        id: asset.id,
-        scope,
-        fileType: asset.fileType,
-        filename: asset.filename,
-        groupLabel: asset.groupLabel,
-        usageDescription: nextText.trim() || currentText,
-        storage_path: asset.storage_path || undefined,
-        relative_path: asset.relative_path || undefined,
-        url: asset.url || undefined,
-      });
-    }
-    await updateUserBrand(user.uid, activeBrand.id, { favoriteAssets: currentList });
-  };
-
-  const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0 || !user?.uid || !activeBrand) return;
-
-    const brandSlug = activeBrand.brandKey || activeBrand.id;
-    setUploading(true);
-    try {
-      for (const file of Array.from(files)) {
-        const relativePath = `${activeType}/${file.name}`;
-        const storagePath = `users/${user.uid}/brands/${brandSlug}/${relativePath}`;
-        const storageRef = ref(storage, storagePath);
-        await uploadBytes(storageRef, file);
-        const url = await getDownloadURL(storageRef);
-
-        const docRef = await addDoc(
-          collection(db, 'users', user.uid, 'brands', activeBrand.id, 'assets'),
-          {
-            uid: user.uid,
-            brand_id: brandSlug,
-            filename: file.name,
-            relative_path: relativePath,
-            storage_path: storagePath,
-            url,
-            category: activeType,
-            size_bytes: file.size,
-            updated_at: serverTimestamp(),
-          }
-        );
-
-        setUrlMap((prev) => ({ ...prev, [docRef.id]: url }));
-      }
-    } finally {
-      setUploading(false);
-      e.target.value = '';
-    }
-  };
-
-  const handleDelete = async (assetId: string) => {
-    if (!user?.uid || !selectedBrandId || scope !== 'brand') return;
-    await deleteDoc(
-      doc(db, 'users', user.uid, 'brands', selectedBrandId, 'assets', assetId)
-    );
-  };
-
-  const handleCopyUrl = async (asset: ResolvedAsset) => {
-    if (!asset.url) return;
-    await navigator.clipboard.writeText(asset.url);
-    setCopiedId(asset.id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
-
-  const renderAudioPlayer = (asset: ResolvedAsset) => {
-    const isPlaying = playingAudioId === asset.id;
-    const totalDur = asset.durationSec || durationMap[asset.id] || 0;
-
-    return (
-      <div
-        className={`w-full h-full p-4 flex flex-col justify-between transition-colors ${
-          isPlaying
-            ? 'bg-gradient-to-br from-[#0a0a0a] via-[#0a0a0a] to-[#050505]'
-            : 'bg-gradient-to-br from-zinc-900/90 to-[#050505]'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 pr-8">
-          <span className="px-2 py-0.5 rounded-md bg-zinc-500/15 border border-zinc-500/30 text-[10px] font-bold text-zinc-300 truncate">
-            {asset.groupLabel}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            disabled={!asset.url}
-            onClick={() => handleTogglePlay(asset)}
-            className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-all ${
-              !asset.url
-                ? 'bg-zinc-800 text-zinc-600'
-                : isPlaying
-                ? 'bg-gold-400 text-zinc-950 shadow-lg shadow-gold-500/30'
-                : 'bg-gold-600 hover:bg-gold-500 text-black'
-            }`}
-          >
-            {!asset.url ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : isPlaying ? (
-              <Pause className="w-4 h-4 fill-current" />
-            ) : (
-              <Play className="w-4 h-4 fill-current ml-0.5" />
-            )}
-          </button>
-
-          <div className="flex-1 min-w-0 space-y-1">
-            <input
-              type="range"
-              min={0}
-              max={totalDur > 0 ? totalDur : 100}
-              step={0.1}
-              value={isPlaying ? audioCurrentTime : 0}
-              onChange={handleSeek}
-              disabled={!isPlaying}
-              className="w-full accent-gold-400 h-1.5 bg-zinc-800 rounded-lg cursor-pointer"
-            />
-            <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
-              <span>{isPlaying ? formatTime(audioCurrentTime) : '0:00'}</span>
-              <span>{formatTime(totalDur)}</span>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
   return (
-    <div className="p-6 md:p-10 max-w-6xl mx-auto space-y-6">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-black text-white flex items-center gap-2.5">
-            <FolderOpen className="w-6 h-6 text-gold-400" />
-            Biblioteca de Mídia
-          </h1>
-          <p className="text-sm text-zinc-400 mt-1">
-            Classificação por tipo de arquivo,{' '}
-            <span className="text-emerald-300 font-semibold">Essenciais</span>{' '}
-            (obrigatórios em todo planejamento e vídeo) e{' '}
-            <span className="text-gold-300 font-semibold">Favoritos</span>{' '}
-            (prioritários no topo).
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Seletor de Escopo */}
-          <Select
-            value={scope}
-            onChange={(val) => {
-              setScope(val as MediaScope);
-              setSelectedGroup('ALL');
-            }}
-            options={[
-              { value: 'brand', label: 'Assets da Marca' },
-              { value: 'global', label: 'Assets Globais' },
-            ]}
-            className="min-w-[160px]"
-          />
-
-          {/* Seletor de Marca */}
-          {brands.length > 0 && (
-            <Select
-              value={selectedBrandId}
-              onChange={(val) => {
-                setSelectedBrandId(val);
-                setSelectedGroup('ALL');
-              }}
-              options={brands.map((b) => ({ value: b.id, label: b.name }))}
-              className="min-w-[160px]"
-            />
-          )}
-
-          {scope === 'brand' && activeBrand && (
-            <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity">
-              {uploading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Upload className="w-4 h-4" />
-              )}
-              {uploading ? 'Enviando...' : `Enviar ${activeTypeMeta.label}`}
-              <input
-                type="file"
-                multiple
-                accept={activeTypeMeta.accept}
-                onChange={handleUpload}
-                disabled={uploading}
-                className="hidden"
-              />
-            </label>
-          )}
-        </div>
-      </div>
-
-      {/* Abas SÓ por Tipo de Arquivo */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-3">
-        <div className="flex flex-wrap gap-2">
-          {TYPE_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const count = resolvedAllAssets.filter((a) => a.fileType === tab.id).length;
-            const isActive = activeType === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => {
-                  setActiveType(tab.id);
-                  setSelectedGroup('ALL');
-                }}
-                className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
-                  isActive
-                    ? 'bg-gold-500/15 text-gold-300 border-gold-500/40'
-                    : 'bg-zinc-900/40 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {tab.label}
-                <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[10px] text-zinc-300">
-                  {count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {activeBrand && (
-          <button
-            type="button"
-            onClick={() => setOnlyFavorites(!onlyFavorites)}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-              onlyFavorites
-                ? 'bg-gold-500/15 text-gold-300 border-gold-400/50'
-                : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-gold-300'
-            }`}
-          >
-            <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-gold-400' : ''}`} />
-            Favoritos de {activeBrand.name}
-          </button>
-        )}
-      </div>
-
-      {/* Filtros baseados nos metadados reais do documento (subcategory / type) */}
-      {availableGroups.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-zinc-500 font-semibold">Categorias:</span>
-          <button
-            onClick={() => setSelectedGroup('ALL')}
-            className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
-              selectedGroup === 'ALL'
-                ? 'bg-gold-500/15 text-gold-300 border-gold-500/40'
-                : 'bg-zinc-900/50 text-zinc-400 border-zinc-800 hover:text-white'
-            }`}
-          >
-            Todos ({typeAssets.length})
-          </button>
-          {availableGroups.map((grp) => (
-            <button
-              key={grp}
-              onClick={() => setSelectedGroup(grp)}
-              className={`px-2.5 py-1 rounded-lg font-semibold border transition-colors ${
-                selectedGroup === grp
-                  ? 'bg-gold-500/15 text-gold-300 border-gold-500/40'
-                  : 'bg-zinc-900/50 text-zinc-400 border-zinc-800 hover:text-white'
-              }`}
-            >
-              {grp}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Grid de Assets */}
-      {loading && scope === 'brand' ? (
-        <div className="flex items-center justify-center py-20 gap-3 text-zinc-400 text-sm">
+    <Suspense
+      fallback={
+        <div className="min-h-[60vh] flex items-center justify-center gap-2 text-zinc-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin text-gold-400" />
-          <span>Carregando biblioteca de mídia...</span>
+          Carregando Biblioteca de Mídia...
         </div>
-      ) : scope === 'brand' && brands.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0a0a0a] border border-zinc-800 text-center space-y-2">
-          <Building2 className="w-10 h-10 text-zinc-600 mx-auto" />
-          <p className="text-sm font-bold text-white">Nenhuma marca encontrada</p>
-          <p className="text-xs text-zinc-400">
-            Crie uma marca em <strong>Marcas & Brand Kits</strong> ou mude o seletor acima para <strong>Assets Globais</strong>.
-          </p>
-        </div>
-      ) : displayedAssets.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0a0a0a] border border-zinc-800/80 text-center text-xs text-zinc-500">
-          Nenhum arquivo encontrado em <strong>{activeTypeMeta.label}</strong>.
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {displayedAssets.map((asset) => {
-            const isEss = essentialIds.has(asset.id);
-            const isFav = favoriteIds.has(asset.id);
-            const favMeta = favoriteAssetsMap.get(asset.id);
-            return (
-            <div
-              key={asset.id}
-              className={`rounded-2xl bg-[#0a0a0a] border overflow-hidden flex flex-col justify-between ${
-                isEss
-                  ? 'border-emerald-400/50'
-                  : isFav
-                  ? 'border-gold-400/40'
-                  : 'border-zinc-800'
-              }`}
-            >
-              <div className="aspect-video bg-[#050505] flex items-center justify-center overflow-hidden relative">
-                {isEss && (
-                  <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-emerald-500/90 text-black text-[9px] font-black uppercase tracking-wider shadow">
-                    ESSENCIAL
-                  </span>
-                )}
-                {activeBrand && (
-                  <div className="absolute top-2 right-2 z-10 flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleToggleEssential(asset)}
-                      title={
-                        isEss
-                          ? `Remover dos Essenciais obrigatórios de ${activeBrand.name}`
-                          : `Marcar como Essencial (obrigatório em todo planejamento e vídeo de ${activeBrand.name})`
-                      }
-                      className={`p-1.5 rounded-lg backdrop-blur-md transition-colors ${
-                        isEss
-                          ? 'text-emerald-300 bg-emerald-500/25 border border-emerald-400/50'
-                          : 'text-zinc-300 bg-black/55 hover:text-emerald-300 border border-white/10'
-                      }`}
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleFavorite(asset)}
-                      title={
-                        isFav
-                          ? `Remover dos favoritos de ${activeBrand.name}`
-                          : `Favoritar para ${activeBrand.name} (prioritário no topo)`
-                      }
-                      className={`p-1.5 rounded-lg backdrop-blur-md transition-colors ${
-                        isFav
-                          ? 'text-gold-400 bg-gold-500/20 border border-gold-400/40'
-                          : 'text-zinc-300 bg-black/55 hover:text-gold-300 border border-white/10'
-                      }`}
-                    >
-                      <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-gold-400' : ''}`} />
-                    </button>
-                  </div>
-                )}
-                {asset.fileType === 'code' ? (
-                  <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-zinc-900 to-[#050505]">
-                    <div className="w-11 h-11 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-2">
-                      <FileCode2 className="w-5 h-5 text-gold-400" />
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-gold-500/20 text-gold-300 text-[10px] font-mono font-bold">
-                      .{asset.ext}
-                    </span>
-                    <span className="text-[11px] text-zinc-400 font-mono mt-1.5 truncate max-w-full px-2">
-                      {asset.filename}
-                    </span>
-                  </div>
-                ) : asset.fileType === '3d' ? (
-                  <div className="w-full h-full p-4 flex flex-col items-center justify-center text-center bg-gradient-to-br from-zinc-900 to-[#050505]">
-                    <div className="w-11 h-11 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-2">
-                      <Box className="w-5 h-5 text-gold-400" />
-                    </div>
-                    <span className="px-2 py-0.5 rounded bg-gold-500/20 text-gold-300 text-[10px] font-mono font-bold">
-                      3D • .{asset.ext}
-                    </span>
-                    <span className="text-[11px] text-zinc-400 font-mono mt-1.5 truncate max-w-full px-2">
-                      {asset.filename}
-                    </span>
-                  </div>
-                ) : asset.fileType === 'music' || asset.fileType === 'sfx' ? (
-                  renderAudioPlayer(asset)
-                ) : !asset.url ? (
-                  <Loader2 className="w-5 h-5 animate-spin text-zinc-600" />
-                ) : asset.fileType === 'video' ? (
-                  <video
-                    src={asset.url}
-                    controls
-                    preload="metadata"
-                    playsInline
-                    className="w-full h-full object-cover bg-black"
-                  />
-                ) : (
-                  <img
-                    src={asset.url}
-                    alt={asset.filename}
-                    className="w-full h-full object-contain p-2 bg-black"
-                  />
-                )}
-              </div>
-
-              {/* Rodapé do Card */}
-              <div className="p-3 flex items-center justify-between gap-2 border-t border-zinc-800/80">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-zinc-200 truncate" title={asset.relative_path}>
-                    {asset.filename}
-                  </p>
-                  <p className="text-[10px] text-zinc-500 truncate">
-                    {asset.groupLabel}
-                    {asset.size_bytes ? ` • ${formatBytes(asset.size_bytes)}` : ''}
-                  </p>
-                  {isFav && (
-                    <button
-                      type="button"
-                      onClick={() => handleEditFavoriteDescription(asset)}
-                      title="Editar descrição de uso para a IA"
-                      className="text-[10px] text-gold-300/90 hover:text-gold-200 truncate block text-left mt-0.5 max-w-full"
-                    >
-                      ★ {favMeta?.usageDescription || 'Editar descrição de uso...'}
-                    </button>
-                  )}
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {asset.url && (
-                    <a
-                      href={asset.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="Abrir arquivo"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                    </a>
-                  )}
-                  <button
-                    onClick={() => handleCopyUrl(asset)}
-                    title="Copiar URL"
-                    className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-400 hover:bg-zinc-800"
-                  >
-                    {copiedId === asset.id ? (
-                      <Check className="w-3.5 h-3.5 text-gold-400" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                  </button>
-                  {scope === 'brand' && (
-                    <button
-                      onClick={() => handleDelete(asset.id)}
-                      title="Excluir"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-400 hover:bg-zinc-500/10"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+      }
+    >
+      <MediaHubInner />
+    </Suspense>
   );
 }
