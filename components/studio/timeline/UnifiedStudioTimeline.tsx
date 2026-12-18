@@ -44,11 +44,17 @@ interface UnifiedStudioTimelineProps {
   selectedClipId: string | null;
   zoomPxPerSec?: number;
   readOnlyStructure?: boolean;
+  /**
+   * Modo Visualização (v11.2): réplica exata da Super Timeline do editor para modais de prévia.
+   * Mantém Play/Pause, Reiniciar, Timecode, Zoom, Scrubbing na régua e clique-para-ir no clipe,
+   * mas bloqueia edição/arraste/trim/divisão e não abre o modal de variáveis editáveis.
+   */
+  viewOnly?: boolean;
   onSeek: (timeSec: number) => void;
   onTogglePlay: () => void;
   onSelectClip: (clipId: string | null) => void;
-  onUpdateClip: (updated: StudioTimelineClip) => void;
-  onUpdateClipTiming: (clipId: string, startSec: number, durationSec: number) => void;
+  onUpdateClip?: (updated: StudioTimelineClip) => void;
+  onUpdateClipTiming?: (clipId: string, startSec: number, durationSec: number) => void;
   onDuplicateClip?: (clip: StudioTimelineClip) => void;
   onDeleteClip?: (clipId: string) => void;
   onSplitAtPlayhead?: () => void;
@@ -98,6 +104,7 @@ export default function UnifiedStudioTimeline({
   selectedClipId,
   zoomPxPerSec = 70,
   readOnlyStructure = false,
+  viewOnly = false,
   onSeek,
   onTogglePlay,
   onSelectClip,
@@ -115,6 +122,7 @@ export default function UnifiedStudioTimeline({
   onChangeZoom,
   onTestAudioClip,
 }: UnifiedStudioTimelineProps) {
+  const effectiveReadOnlyStructure = readOnlyStructure || viewOnly;
   const rulerRef = useRef<HTMLDivElement>(null);
   const isScrubbingRef = useRef(false);
   const [showAddMenu, setShowAddMenu] = useState(false);
@@ -163,7 +171,7 @@ export default function UnifiedStudioTimeline({
   };
 
   const handleMouseMoveGlobal = (e: React.MouseEvent) => {
-    if (dragActionRef.current) {
+    if (!viewOnly && dragActionRef.current && onUpdateClipTiming) {
       const act = dragActionRef.current;
       const deltaPx = e.clientX - act.startX;
       if (Math.abs(deltaPx) > 3) {
@@ -249,7 +257,7 @@ export default function UnifiedStudioTimeline({
               </span>
             </div>
 
-            {onSplitAtPlayhead && (
+            {!viewOnly && onSplitAtPlayhead && (
               <button
                 type="button"
                 onClick={onSplitAtPlayhead}
@@ -262,7 +270,7 @@ export default function UnifiedStudioTimeline({
               </button>
             )}
 
-            {selectedClip && (
+            {!viewOnly && selectedClip && (
               <button
                 type="button"
                 onClick={() => setModalClipId(selectedClip.id)}
@@ -273,11 +281,19 @@ export default function UnifiedStudioTimeline({
                 <span className="hidden md:inline">Variáveis</span>
               </button>
             )}
+
+            {viewOnly && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 text-[10px] font-black uppercase tracking-wider text-zinc-300">
+                <Eye className="w-3 h-3 text-gold-400" />
+                <span>Modo Visualização</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
             <span className="hidden lg:inline text-[10px] font-mono text-zinc-500">
-              {sortedTracks.length} camadas · {project.clips.length} elementos · Clique para editar variáveis
+              {sortedTracks.length} camadas · {project.clips.length} elementos ·{' '}
+              {viewOnly ? 'Clique em um clipe ou na régua para navegar' : 'Clique para editar variáveis'}
             </span>
 
             {onChangeZoom && (
@@ -304,7 +320,7 @@ export default function UnifiedStudioTimeline({
               </div>
             )}
 
-            {!readOnlyStructure && onAddTrack && (
+            {!effectiveReadOnlyStructure && onAddTrack && (
               <div className="relative">
                 <button
                   type="button"
@@ -420,7 +436,7 @@ export default function UnifiedStudioTimeline({
                       </div>
 
                       <div className="flex items-center gap-0.5 shrink-0">
-                        {onToggleTrackVisibility && !isAudio && (
+                        {!viewOnly && onToggleTrackVisibility && !isAudio && (
                           <button
                             type="button"
                             onClick={() => onToggleTrackVisibility(track.id)}
@@ -432,7 +448,7 @@ export default function UnifiedStudioTimeline({
                             {track.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
                           </button>
                         )}
-                        {onToggleTrackMute && isAudio && (
+                        {!viewOnly && onToggleTrackMute && isAudio && (
                           <button
                             type="button"
                             onClick={() => onToggleTrackMute(track.id)}
@@ -444,7 +460,7 @@ export default function UnifiedStudioTimeline({
                             {track.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
                           </button>
                         )}
-                        {onToggleTrackLock && (
+                        {!viewOnly && onToggleTrackLock && (
                           <button
                             type="button"
                             onClick={() => onToggleTrackLock(track.id)}
@@ -456,7 +472,7 @@ export default function UnifiedStudioTimeline({
                             {track.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
                           </button>
                         )}
-                        {!readOnlyStructure && onMoveTrackOrder && (
+                        {!effectiveReadOnlyStructure && onMoveTrackOrder && (
                           <>
                             <button
                               type="button"
@@ -478,7 +494,7 @@ export default function UnifiedStudioTimeline({
                             </button>
                           </>
                         )}
-                        {!readOnlyStructure && onDeleteTrack && sortedTracks.length > 1 && (
+                        {!effectiveReadOnlyStructure && onDeleteTrack && sortedTracks.length > 1 && (
                           <button
                             type="button"
                             onClick={() => onDeleteTrack(track.id)}
@@ -529,7 +545,7 @@ export default function UnifiedStudioTimeline({
                               e.stopPropagation();
                               didDragRef.current = false;
                               onSelectClip(clip.id);
-                              if (track.locked) return;
+                              if (viewOnly || track.locked || !onUpdateClipTiming) return;
                               dragActionRef.current = {
                                 type: 'move',
                                 clipId: clip.id,
@@ -542,7 +558,14 @@ export default function UnifiedStudioTimeline({
                               e.stopPropagation();
                               if (didDragRef.current) return;
                               onSelectClip(clip.id);
-                              setModalClipId(clip.id);
+                              if (viewOnly) {
+                                onSeek(clip.startSec);
+                                if (clip.kind === 'audio' && onTestAudioClip) {
+                                  onTestAudioClip(clip);
+                                }
+                              } else {
+                                setModalClipId(clip.id);
+                              }
                             }}
                             title={`${clip.label} • ${clip.startSec.toFixed(2)}s → ${(clip.startSec + clip.durationSec).toFixed(2)}s (${exactMs}ms)`}
                             className={`absolute top-1.5 bottom-1.5 rounded-lg border px-2 flex items-center justify-between gap-1.5 overflow-hidden transition-colors cursor-pointer ${
@@ -554,7 +577,7 @@ export default function UnifiedStudioTimeline({
                             }`}
                           >
                             {/* Left Trim Handle */}
-                            {!track.locked && (
+                            {!viewOnly && !track.locked && onUpdateClipTiming && (
                               <div
                                 onMouseDown={(e) => {
                                   e.stopPropagation();
@@ -619,7 +642,7 @@ export default function UnifiedStudioTimeline({
                             </span>
 
                             {/* Right Trim Handle */}
-                            {!track.locked && (
+                            {!viewOnly && !track.locked && onUpdateClipTiming && (
                               <div
                                 onMouseDown={(e) => {
                                   e.stopPropagation();
@@ -653,16 +676,18 @@ export default function UnifiedStudioTimeline({
         </div>
       </div>
 
-      {/* Modal de Variáveis do Elemento */}
-      <TimelineElementVariablesModal
-        clip={modalClip}
-        totalDurationSec={totalDuration}
-        onClose={() => setModalClipId(null)}
-        onSave={onUpdateClip}
-        onDuplicate={onDuplicateClip}
-        onDelete={onDeleteClip}
-        onTestAudio={onTestAudioClip}
-      />
+      {/* Modal de Variáveis do Elemento (somente fora de viewOnly) */}
+      {!viewOnly && onUpdateClip && (
+        <TimelineElementVariablesModal
+          clip={modalClip}
+          totalDurationSec={totalDuration}
+          onClose={() => setModalClipId(null)}
+          onSave={onUpdateClip}
+          onDuplicate={onDuplicateClip}
+          onDelete={onDeleteClip}
+          onTestAudio={onTestAudioClip}
+        />
+      )}
     </>
   );
 }

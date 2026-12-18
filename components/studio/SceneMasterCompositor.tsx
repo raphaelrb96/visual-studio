@@ -37,7 +37,7 @@ export interface SceneMasterCompositorProps {
   injectedEffectHtml?: string;
   activeStyle?: VisualStyleRecord | StageSkinStyle | null;
   brandPalette?: StageBrandPalette | null;
-  /** Logomarca oficial da Marca Ativa Global para telões 2D, notebooks, troféus e crachás */
+  /** Campo opcional mantido apenas por compatibilidade — não injeta logo em elementos globais */
   brandLogoUrl?: string | null;
   mediaOverrides?: Record<string, string> | null;
   captionThemeId?: CaptionThemeId;
@@ -54,13 +54,14 @@ export interface SceneMasterCompositorProps {
 }
 
 /**
- * SceneMasterCompositor v9.0 — Compositor Multi-Camada 100% 2D Determinístico (Dual-Color + Logo)
+ * SceneMasterCompositor v11.0 — Compositor Multi-Camada 100% 2D Determinístico (Dual-Color sem logo automática)
  * Empilha sob o mesmo clock t:
- *  L0: Ambiente 2D Paralaxe / Foto 2.5D / Vídeo B-Roll (ProceduralWorldRuntime) → Natureza Fiel + Telões/LEDs/Logo da Marca ✅
+ *  L0: Ambiente 2D Paralaxe / Foto 2.5D / Vídeo B-Roll (ProceduralWorldRuntime) → Natureza Fiel + Telões/LEDs da Marca ✅
  *  L1: Efeito Visual Atômico (EffectStageFrame, opcional) → Estilo + Paleta da Marca ✅
- *  L2: Objetos 2D Editoriais / Iconify CC0 / Cutout PNG (ProceduralObjectRuntime) → Materiais Fiéis + Telas/Logo da Marca ✅
- *  L3: Personagens 2D Contínuos + 6 Visemas PT-BR (ProceduralCharacterRuntime) → Pele/Cabelo Fiéis + Uniforme/Logo da Marca ✅
+ *  L2: Objetos 2D Editoriais / Iconify CC0 / Cutout PNG (ProceduralObjectRuntime) → Materiais Fiéis + Telas/Acentos da Marca ✅
+ *  L3: Personagens 2D Contínuos + 6 Visemas PT-BR (ProceduralCharacterRuntime) → Pele/Cabelo Fiéis + Uniforme da Marca ✅
  *  L4: Camadas de Texto Animado + Legenda Karaoke Edge TTS (AnimatedTextRuntime) → Estilo + Paleta da Marca ✅
+ *  L5: Camada Atmosférica Unificadora do Estilo Ativo ✅
  */
 const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterCompositorProps>(
   function SceneMasterCompositor(
@@ -228,14 +229,13 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
 
     return (
       <div className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}>
-        {/* L0: Ambiente 2D Paralaxe Dual-Color (Natureza fiel + Telões/LEDs e Logo da Marca) */}
+        {/* L0: Ambiente 2D Paralaxe Dual-Color (Natureza fiel + Telões/LEDs da Marca) */}
         {resolvedWorld && (
           <div className="absolute inset-0 z-0">
             <ProceduralWorldRuntime
               blueprint={resolvedWorld}
               activeStyle={fullVisualStyle}
               brandPalette={brandPalette}
-              brandLogoUrl={brandLogoUrl}
               mode={mode}
               currentTimeSec={currentTimeSec}
               durationSec={dur}
@@ -287,7 +287,6 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 blueprint={blueprint}
                 activeStyle={fullVisualStyle}
                 brandPalette={brandPalette}
-                brandLogoUrl={brandLogoUrl}
                 mode={mode}
                 currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
               />
@@ -325,7 +324,6 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 targetPoint={binding.targetPoint}
                 activeStyle={fullVisualStyle}
                 brandPalette={brandPalette}
-                brandLogoUrl={brandLogoUrl}
                 mode={mode}
                 currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
               />

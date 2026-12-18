@@ -1,23 +1,21 @@
 /**
- * Visual Studio v9.0 — Engine 100% 2D Editorial de Objetos & Elementos (Dual-Color + Logo + Micro-Animações)
+ * Visual Studio v11.0 — Engine 100% 2D Editorial de Objetos & Elementos (Dual-Color + Micro-Animações)
  *
- * Arquitetura v9.0 (ZERO WebGL / ZERO Three.js):
+ * Arquitetura v11.0 (ZERO WebGL / ZERO Three.js / ZERO injeção automática de logomarca):
  * - '2d-vector': Ilustrações vetoriais 2D de alta sofisticação (gradientes em 3 camadas, sombras de contato,
  *   micro-animações internas sincronizadas com `t`, e acabamento dos 27 Temas & Estilos).
- * - 'ultrarealistic-cutout': Slot leve para fotos reais/produtos recortados em PNG com moldura/selo da marca.
+ * - 'ultrarealistic-cutout': Slot leve para fotos reais/produtos recortados em PNG.
  * - Suporte a vetores CC0 importados da Iconify API (`customSvgMarkup`).
  *
- * Sistema Dual-Color v9.0:
+ * Sistema Dual-Color v11.0:
  * - CORES FIÉIS (imutáveis): alumínio, grafite, madeira, papel, vidro, lente óptica e fogo natural.
  * - ATRIBUTOS VARIÁVEIS DA MARCA: telas, faixas, gráficos, botões, fitas, LEDs e badges herdam a Marca Ativa
  *   Global (com fallback prata/cinza neutro quando sem marca — zero azul, zero dourado).
- * - SLOT DE LOGOMARCA (`brandLogoUrl`): exibe a logomarca oficial em notebooks, celulares, troféus, claquetes e cards.
  */
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import {
   contrastOnHex,
   hexToRgba,
-  renderBrandLogoSlotSvg,
   resolveDualBrandTokens,
   resolveStudio2DStyleProfile,
   sanitizeSvgId,
@@ -524,20 +522,21 @@ function buildGearPath(cx: number, cy: number, outerR: number, innerR: number, t
 }
 
 /**
- * Renderizador 2D Editorial de Alta Sofisticação para todos os Objetos (Dual-Color + Logo + 27 Estilos + Micro-Animação).
+ * Renderizador 2D Editorial de Alta Sofisticação para todos os Objetos (Dual-Color + 27 Estilos + Micro-Animação, sem logo automática).
  */
 export function renderObject2DSvg(
   bp: ProceduralObjectBlueprint,
   rawT = 0,
   brandPalette?: BrandColorInput | null,
-  brandLogoUrl?: string | null,
+  _brandLogoUrl?: string | null,
   activeStyle?: VisualStyleRecord | null
 ): string {
+  // Regra v11.0: objetos globais NUNCA injetam logomarca automaticamente
   const brand = resolveDualBrandTokens(
     brandPalette,
     bp.primaryColor || '#71717A',
     bp.accentColor || '#E4E4E7',
-    brandLogoUrl
+    null
   );
   const style = resolveStudio2DStyleProfile(activeStyle);
   const t = style.quantizeTime(rawT);
@@ -626,20 +625,12 @@ export function renderObject2DSvg(
       const w2 = 70 + Math.cos(t * 2.2) * 18;
       const w3 = 52 + Math.sin(t * 3.1 + 1.2) * 16;
       const playheadX = 56 + ((t * 24) % 108);
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 136,
-        y: 66,
-        width: 44,
-        height: 22,
-        rx: 5,
-        bgColor: 'rgba(15,17,24,0.85)',
-        borderColor: brand.accent,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'BRAND',
-      });
+      const miniWidget = `
+        <rect x="136" y="66" width="44" height="26" rx="5" fill="#0D0F16" stroke="${hexToRgba(brand.accent, 0.6)}" stroke-width="1.2"/>
+        <circle cx="145" cy="75" r="3" fill="${brand.accent}"/>
+        <rect x="152" y="73" width="22" height="4" rx="2" fill="${brand.primary}"/>
+        <rect x="142" y="83" width="32" height="4" rx="2" fill="rgba(255,255,255,0.22)"/>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="196" rx="88" ry="11" fill="rgba(0,0,0,0.45)"/>
         <!-- Tampa alumínio fiel -->
@@ -660,7 +651,7 @@ export function renderObject2DSvg(
         <rect x="102" y="121" width="46" height="6" rx="2" fill="${brand.accent}"/>
         <rect x="68" y="130" width="66" height="5" rx="2" fill="${shadeHex(brand.primary, 20)}" opacity="0.8"/>
         <line x1="${playheadX.toFixed(1)}" y1="115" x2="${playheadX.toFixed(1)}" y2="141" stroke="${brand.accent}" stroke-width="1.8"/>
-        ${logoSlot}
+        ${miniWidget}
         <!-- Reflexo diagonal de vidro -->
         <polygon points="49,62 94,62 66,147 49,147" fill="rgba(255,255,255,0.05)"/>
         <!-- Base teclado alumínio fiel -->
@@ -674,20 +665,12 @@ export function renderObject2DSvg(
     case 'prop-smartphone': {
       const scrollY = Math.sin(t * 2.2) * 8;
       const heartScale = 1 + 0.16 * Math.abs(Math.sin(t * 3.6));
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 92,
-        y: 54,
-        width: 56,
-        height: 22,
-        rx: 6,
-        bgColor: 'rgba(15,17,24,0.85)',
-        borderColor: brand.accent,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'LIVE',
-      });
+      const appHeaderBar = `
+        <rect x="82" y="54" width="76" height="18" rx="6" fill="rgba(18,20,28,0.9)" stroke="${hexToRgba(brand.accent, 0.45)}" stroke-width="1"/>
+        <circle cx="91" cy="63" r="3" fill="${brand.accent}"/>
+        <rect x="98" y="60.5" width="34" height="5" rx="2.5" fill="${brand.primary}"/>
+        <rect x="138" y="60.5" width="14" height="5" rx="2.5" fill="rgba(255,255,255,0.22)"/>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="214" rx="52" ry="9" fill="rgba(0,0,0,0.44)"/>
         <!-- Corpo titânio fiel -->
@@ -704,7 +687,7 @@ export function renderObject2DSvg(
           <rect x="80" y="156" width="76" height="5" rx="2.5" fill="rgba(255,255,255,0.28)"/>
           <rect x="80" y="166" width="60" height="5" rx="2.5" fill="rgba(255,255,255,0.18)"/>
         </g>
-        ${logoSlot}
+        ${appHeaderBar}
         <!-- Botão flutuante lateral -->
         <g transform="translate(154, 150) scale(${heartScale.toFixed(2)})">
           <circle cx="0" cy="0" r="10" fill="${brand.accent}" stroke="#09090B" stroke-width="1.5"/>
@@ -719,20 +702,11 @@ export function renderObject2DSvg(
     case 'prop-cinema-camera': {
       const recOpacity = Math.sin(t * 5.2) > 0 ? 1 : 0.28;
       const lensRot = (t * 48) % 360;
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 52,
-        y: 120,
-        width: 44,
-        height: 20,
-        rx: 4,
-        bgColor: 'rgba(10,12,18,0.86)',
-        borderColor: brand.primary,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'REC',
-      });
+      const lcdMeter = `
+        <rect x="50" y="120" width="44" height="22" rx="4" fill="#090B10" stroke="${brand.primary}" stroke-width="1.3"/>
+        <rect x="55" y="125" width="22" height="4" rx="2" fill="${brand.accent}"/>
+        <rect x="55" y="133" width="${(14 + Math.abs(Math.sin(t * 4)) * 20).toFixed(1)}" height="4" rx="2" fill="${brand.primary}"/>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="198" rx="76" ry="11" fill="rgba(0,0,0,0.44)"/>
         <!-- Alça superior metálica fiel -->
@@ -757,7 +731,7 @@ export function renderObject2DSvg(
         <!-- LED REC fiel vermelho -->
         <circle cx="56" cy="92" r="5" fill="${FIXED.recRed}" opacity="${recOpacity.toFixed(2)}"/>
         <text x="66" y="95.5" font-family="system-ui, sans-serif" font-weight="800" font-size="9" fill="#F4F4F5">REC</text>
-        ${logoSlot}
+        ${lcdMeter}
         <!-- Base tripé -->
         <rect x="74" y="166" width="60" height="14" rx="4" fill="${FIXED.metalDark}"/>
       `;
@@ -773,20 +747,15 @@ export function renderObject2DSvg(
           : phase < 0.72
             ? -24 * (1 - (phase - 0.5) / 0.22)
             : 0;
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 62,
-        y: 128,
-        width: 116,
-        height: 36,
-        rx: 7,
-        bgColor: 'rgba(10,12,18,0.88)',
-        borderColor: brand.accent,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'SCENE 01',
-      });
+      const slateGrid = `
+        <rect x="60" y="128" width="120" height="36" rx="6" fill="rgba(10,12,18,0.86)" stroke="${hexToRgba(brand.accent, 0.55)}" stroke-width="1.3"/>
+        <line x1="60" y1="146" x2="180" y2="146" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+        <line x1="120" y1="128" x2="120" y2="164" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+        <text x="90" y="140.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="9" fill="${brand.accent}">SCENE 01</text>
+        <text x="150" y="140.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="9" fill="#E4E4E7">TAKE 02</text>
+        <rect x="70" y="152" width="38" height="5" rx="2.5" fill="${brand.primary}"/>
+        <rect x="130" y="152" width="38" height="5" rx="2.5" fill="rgba(255,255,255,0.28)"/>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="204" rx="76" ry="10" fill="rgba(0,0,0,0.44)"/>
         <!-- Corpo principal da claquete -->
@@ -806,8 +775,8 @@ export function renderObject2DSvg(
           <polygon points="166,72 184,72 192,94 176,94" fill="${brand.accent}"/>
           <circle cx="52" cy="83" r="4" fill="${FIXED.metalLight}"/>
         </g>
-        <!-- Linhas de cena + Logo oficial -->
-        ${logoSlot}
+        <!-- Grade de cena editorial -->
+        ${slateGrid}
         <line x1="60" y1="176" x2="180" y2="176" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
         <rect x="60" y="180" width="38" height="5" rx="2" fill="${brand.primary}"/>
         <rect x="142" y="180" width="38" height="5" rx="2" fill="${brand.accent}"/>
@@ -874,25 +843,16 @@ export function renderObject2DSvg(
       const b2 = 58 + Math.cos(t * 1.9) * 12;
       const b3 = 82 + Math.sin(t * 2.3 + 0.7) * 14;
       const b4 = 104 + Math.cos(t * 2.5) * 12;
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 42,
-        y: 44,
-        width: 58,
-        height: 22,
-        rx: 6,
-        bgColor: 'rgba(12,14,20,0.85)',
-        borderColor: brand.primary,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'GROWTH',
-      });
+      const kpiHeaderPill = `
+        <rect x="42" y="44" width="66" height="22" rx="11" fill="rgba(12,14,20,0.88)" stroke="${brand.primary}" stroke-width="1.3"/>
+        <circle cx="53" cy="55" r="3.5" fill="${brand.accent}"/>
+        <text x="80" y="58.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="9" fill="#E4E4E7">GROWTH</text>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="206" rx="82" ry="10" fill="rgba(0,0,0,0.44)"/>
         <!-- Cartão vidro escuro editorial -->
         <rect x="28" y="32" width="184" height="162" rx="18" fill="url(#${uid}-metal-dark)" stroke="${hexToRgba(brand.accent, 0.5)}" stroke-width="2" filter="url(#${uid}-softshadow)"/>
-        ${logoSlot}
+        ${kpiHeaderPill}
         <!-- Badge KPI -->
         <rect x="148" y="44" width="50" height="22" rx="11" fill="${brand.primary}"/>
         <text x="173" y="58.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="800" font-size="10" fill="${brand.onPrimary}">+148%</text>
@@ -914,20 +874,10 @@ export function renderObject2DSvg(
 
     case 'prop-trophy': {
       const sparkA = 0.4 + 0.6 * Math.abs(Math.sin(t * 3.4));
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 84,
-        y: 166,
-        width: 72,
-        height: 24,
-        rx: 5,
-        bgColor: 'rgba(15,17,22,0.9)',
-        borderColor: brand.accent,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'TOP #1',
-      });
+      const plaqueSvg = `
+        <rect x="84" y="167" width="72" height="22" rx="5" fill="#13161F" stroke="${brand.accent}" stroke-width="1.3"/>
+        <text x="120" y="181.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="9.5" letter-spacing="1.2" fill="${brand.accent}">TOP #1</text>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="208" rx="64" ry="9" fill="rgba(0,0,0,0.44)"/>
         <!-- Alças metálicas fiéis -->
@@ -941,7 +891,7 @@ export function renderObject2DSvg(
         <!-- Haste + Base de madeira fiel -->
         <rect x="110" y="142" width="20" height="20" fill="${FIXED.metalMid}"/>
         <path d="M 70 160 L 170 160 L 178 196 L 62 196 Z" fill="url(#${uid}-wood)" stroke="${strokeInk}" stroke-width="${strokeW}"/>
-        ${logoSlot}
+        ${plaqueSvg}
         <!-- Brilhos orbitais -->
         <circle cx="56" cy="44" r="4" fill="${brand.accent}" opacity="${sparkA.toFixed(2)}"/>
         <circle cx="188" cy="54" r="3.2" fill="#FAFAFA" opacity="${(1 - sparkA * 0.5).toFixed(2)}"/>
@@ -952,20 +902,10 @@ export function renderObject2DSvg(
     case 'prop-pix-card': {
       const shimmerX = -40 + ((t * 95) % 280);
       const nfcAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t * 3.5));
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 132,
-        y: 66,
-        width: 58,
-        height: 26,
-        rx: 6,
-        bgColor: 'rgba(9,10,16,0.75)',
-        borderColor: brand.accent,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'PAY',
-      });
+      const payBadge = `
+        <rect x="142" y="68" width="52" height="22" rx="11" fill="rgba(9,10,16,0.55)" stroke="${hexToRgba(brand.onPrimary, 0.35)}" stroke-width="1"/>
+        <text x="168" y="82.5" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="9.5" letter-spacing="1.2" fill="${brand.onPrimary}">PAY</text>
+      `;
       bodySvg = `
         <ellipse cx="120" cy="196" rx="84" ry="10" fill="rgba(0,0,0,0.44)"/>
         <defs>
@@ -984,7 +924,7 @@ export function renderObject2DSvg(
         <!-- Ondas NFC animadas -->
         <path d="M 92 84 Q 98 91 92 98" fill="none" stroke="${brand.onPrimary}" stroke-width="2.2" stroke-linecap="round" opacity="${nfcAlpha.toFixed(2)}"/>
         <path d="M 98 79 Q 107 91 98 103" fill="none" stroke="${brand.onPrimary}" stroke-width="2.2" stroke-linecap="round" opacity="${(nfcAlpha * 0.72).toFixed(2)}"/>
-        ${logoSlot}
+        ${payBadge}
         <!-- Linhas estilizadas do cartão -->
         <rect x="44" y="132" width="112" height="7" rx="3.5" fill="${hexToRgba(brand.onPrimary, 0.85)}"/>
         <rect x="44" y="148" width="66" height="5" rx="2.5" fill="${hexToRgba(brand.onPrimary, 0.5)}"/>
@@ -1195,26 +1135,19 @@ export function renderObject2DSvg(
     }
 
     case 'prop-studio-desk': {
-      const logoSlot = renderBrandLogoSlotSvg({
-        uid,
-        logoUrl: brand.logoUrl,
-        x: 78,
-        y: 64,
-        width: 84,
-        height: 36,
-        rx: 6,
-        bgColor: 'rgba(12,14,22,0.88)',
-        borderColor: brand.accent,
-        accentColor: brand.accent,
-        onAccent: brand.onAccent,
-        fallbackText: 'STUDIO',
-      });
+      const studioScreenUi = Array.from({ length: 9 }, (_, i) => {
+        const bh = 8 + Math.abs(Math.sin(t * 3.4 + i * 0.75)) * 22;
+        const bx = 80 + i * 9.5;
+        return `<rect x="${bx.toFixed(1)}" y="${(82 - bh / 2).toFixed(1)}" width="5.5" height="${bh.toFixed(1)}" rx="2.75" fill="${i % 2 === 0 ? brand.primary : brand.accent}"/>`;
+      }).join('');
       bodySvg = `
         <ellipse cx="120" cy="204" rx="92" ry="10" fill="rgba(0,0,0,0.44)"/>
         <!-- Monitor de estúdio -->
         <rect x="64" y="48" width="112" height="68" rx="10" fill="url(#${uid}-metal-dark)" stroke="${FIXED.metalMid}" stroke-width="2" filter="url(#${uid}-softshadow)"/>
         <rect x="70" y="54" width="100" height="56" rx="5" fill="#10121A"/>
-        ${logoSlot}
+        ${studioScreenUi}
+        <rect x="78" y="99" width="84" height="4" rx="2" fill="rgba(255,255,255,0.16)"/>
+        <rect x="78" y="99" width="${(26 + Math.abs(Math.sin(t * 1.1)) * 50).toFixed(1)}" height="4" rx="2" fill="${brand.accent}"/>
         <rect x="112" y="116" width="16" height="18" fill="${FIXED.metalMid}"/>
         <rect x="96" y="130" width="48" height="6" rx="3" fill="${FIXED.metalDark}"/>
         <!-- Pés metálicos fiéis -->

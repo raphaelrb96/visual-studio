@@ -6,7 +6,6 @@ import {
   type ProceduralObjectBlueprint,
 } from '@/lib/procedural-world/objects';
 import {
-  resolveDualBrandTokens,
   resolveStudio2DStyleProfile,
   useStyleGoogleFont,
   type BrandColorInput,
@@ -20,10 +19,8 @@ interface ProceduralObjectRuntimeProps {
   standaloneStage?: boolean;
   /** Tema & Estilo Visual opcional (27 estilos -> Editorial / Cel-Ink / Tactile Paper / Neon / Retro Pixel) */
   activeStyle?: VisualStyleRecord | null;
-  /** Paleta da Marca Ativa Global (Dual-Color: materiais fiéis preservados + telas/faixas/botões da marca) */
+  /** Paleta da Marca Ativa Global (Dual-Color: materiais fiéis preservados + telas/faixas/botões da marca, sem logo automática) */
   brandPalette?: BrandColorInput | null;
-  /** Logomarca oficial da Marca Ativa Global (exibida em notebooks, celulares, troféus e cartões) */
-  brandLogoUrl?: string | null;
   className?: string;
 }
 
@@ -34,7 +31,6 @@ export default function ProceduralObjectRuntime({
   standaloneStage = false,
   activeStyle,
   brandPalette,
-  brandLogoUrl,
   className = '',
 }: ProceduralObjectRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -46,16 +42,6 @@ export default function ProceduralObjectRuntime({
 
   const styleProfile = useMemo(() => resolveStudio2DStyleProfile(activeStyle), [activeStyle]);
   useStyleGoogleFont(activeStyle);
-  const brandTokens = useMemo(
-    () =>
-      resolveDualBrandTokens(
-        brandPalette,
-        blueprint.primaryColor,
-        blueprint.accentColor,
-        brandLogoUrl
-      ),
-    [brandPalette, blueprint.primaryColor, blueprint.accentColor, brandLogoUrl]
-  );
 
   useEffect(() => {
     if (mode === 'controlled') {
@@ -141,8 +127,8 @@ export default function ProceduralObjectRuntime({
 
   const svgMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl) return '';
-    return renderObject2DSvg(blueprint, activeTime, brandPalette, brandLogoUrl, activeStyle);
-  }, [renderMode, blueprint, activeTime, brandPalette, brandLogoUrl, activeStyle]);
+    return renderObject2DSvg(blueprint, activeTime, brandPalette, null, activeStyle);
+  }, [renderMode, blueprint, activeTime, brandPalette, activeStyle]);
 
   const cssFilterStyle =
     styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
@@ -161,17 +147,6 @@ export default function ProceduralObjectRuntime({
             alt={blueprint.name || blueprint.label}
             className="max-w-full max-h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.72)]"
           />
-          {brandTokens.logoUrl && (
-            <div
-              className="absolute -bottom-2 -right-2 w-8 h-8 rounded-lg p-1 shadow-lg border flex items-center justify-center"
-              style={{
-                background: 'rgba(12,14,20,0.9)',
-                borderColor: brandTokens.accent,
-              }}
-            >
-              <img src={brandTokens.logoUrl} alt="Logo" className="w-full h-full object-contain" />
-            </div>
-          )}
         </div>
       </div>
     ) : (

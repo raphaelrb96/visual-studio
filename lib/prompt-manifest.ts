@@ -718,6 +718,10 @@ Confirme ao final o \`planId\`, o \`styleId\` escolhido e a lista de cenas/efeit
 export interface EffectExtractorPromptParams {
   referenceUrl: string;
   notes?: string;
+  targetScope?: 'global' | 'brand';
+  uid?: string;
+  brandId?: string;
+  brandName?: string;
   appUrl?: string;
 }
 
@@ -728,60 +732,68 @@ export function buildEffectExtractorPrompt(params: EffectExtractorPromptParams):
     process.env.NEXT_PUBLIC_APP_URL ||
     'http://localhost:3000';
 
+  const isGlobal = params.targetScope === 'global';
+  const scopeLabel = isGlobal
+    ? 'GLOBAL DA PLATAFORMA (Admin — mídias e arquivos globais)'
+    : `USUÁRIO & MARCA ATIVA (${params.brandName || params.brandId || 'Marca Selecionada'} — uid: ${params.uid || '<uid>'}, brandId: ${params.brandId || '<brandId>'})`;
+
+  const extractUrl = `${baseUrl}/api/studio/effects/extract`;
   const stylesUrl = `${baseUrl}/api/studio/styles`;
   const effectsUrl = `${baseUrl}/api/studio/effects`;
+  const textsUrl = `${baseUrl}/api/studio/animated-texts`;
+  const worldsUrl = `${baseUrl}/api/studio/worlds`;
+  const objectsUrl = `${baseUrl}/api/studio/objects`;
+  const charactersUrl = `${baseUrl}/api/studio/characters`;
   const modelsUrl = `${baseUrl}/api/studio/models`;
+  const audioDestination = isGlobal
+    ? 'Firestore `global_audio_assets/{id}` + Storage global `assets/audio/sfx/extracted/`'
+    : `Firestore \`users/${params.uid || '<uid>'}/brands/${params.brandId || '<brandId>'}/assets/{id}\` + Storage da marca`;
 
   return `/design-system-extractor
 
-# VIDEO TURBO v4.0 — EXTRATOR TRIPLO (TEMA & ESTILO + EFEITOS VISUAIS + MODELO DE VÍDEO)
+# VIDEO TURBO v11.2 — EXTRATOR COMPLETO 8-EM-1 DE VÍDEO DE REFERÊNCIA
 
-## [VÍDEO DE REFERÊNCIA]
+## [VÍDEO DE REFERÊNCIA & ESCOPO DE DESTINO]
 - **Fonte / URL**: ${params.referenceUrl}
+- **Escopo Obrigatório**: **${scopeLabel}** (\`targetScope: "${isGlobal ? 'global' : 'brand'}"\`)
 ${params.notes ? `- **Observações / Foco**: ${params.notes}` : ''}
 
-## [MISSÃO — EXTRAÇÃO TRIPLA v4.0]
-Analise este vídeo frame a frame (via \`ffmpeg\` + contact sheets numerados com \`drawtext\` antes de \`tile\`) e extraia **3 ativos desacoplados e reutilizáveis** salvos diretamente no banco da plataforma:
+## [REGRA DE ISOLAMENTO DE ESCOPO]
+- ${isGlobal ? '**MODO ADMIN (GLOBAL)**: salve todos os 8 ativos com `scope: "global"`, `uid: null`, `brandId: null` e mídias/áudios em `global_audio_assets`.' : `**MODO USUÁRIO & MARCA**: salve todos os 8 ativos com \`scope: "brand"\`, \`uid: "${params.uid || '<uid>'}"\`, \`brandId: "${params.brandId || '<brandId>'}"\` e mídias/SFX em \`users/${params.uid || '<uid>'}/brands/${params.brandId || '<brandId>'}/assets\`.`}
+
+## [MISSÃO — EXTRAÇÃO COMPLETA DE 8 ATIVOS DESACOPLADOS (100% 2D)]
+Analise este vídeo frame a frame (via \`ffmpeg\` + contact sheets numerados com \`drawtext\` antes de \`tile\`) e extraia **TODOS os 8 ativos separadamente** para o Firestore:
+
+### 1. TEMA & ESTILO VISUAL (\`POST ${stylesUrl}\` · \`styles/{id}\`)
+- Extraia DNA estético macro (100% agnóstico de assunto/marca): \`tokens\`, \`surfaceFx\` (\`material\`, \`textureOverlay\`, \`cssFilter\`, \`motionFeel\`), \`aiDirectives\`, \`cssSkinOverride\` (sem deformar \`360×640\`), \`googleFontsUrl\`, \`previewHtml\` e \`previewCss\`.
+
+### 2. EFEITOS VISUAIS ATÔMICOS (\`POST ${effectsUrl}\` · \`effects/{id}\` · Schema v3.1)
+- Extraia **o máximo de efeitos visuais distintos** em palco virtual \`360×640\` (margens \`24px\`, **zero sobreposição**): \`htmlTemplate\`, \`cssTemplate\`, \`gsapTimeline\` (\`tl.time(t)\`), \`timelineLayers[]\` reais e \`audio.sfxCues[]\` sincronizados.
+
+### 3. EFEITOS SONOROS / SFX (${audioDestination})
+- Extraia e catalogue todos os eventos sonoros da referência (whoosh, impacto, pop, clique, câmera, riser, notificação, moeda) com \`sfxRole\`, \`offsetSec\`, \`maxDurationSec\` e registro de áudio no escopo correto (${isGlobal ? 'global' : 'usuário + marca'}).
+
+### 4. TEXTOS ANIMADOS & LEGENDAS (\`POST ${textsUrl}\` · \`animated_texts/{id}\`)
+- Extraia os estilos de legenda karaoke, headlines cinéticas, tópicos, checklists ou código da referência como \`AnimatedTextPresetRecord\` (\`kind\`, \`themeId\`, \`animation\`, \`position\`, \`timing\`, \`sync\`).
+
+### 5. AMBIENTES 2D (\`POST ${worldsUrl}\` · \`procedural_worlds/{id}\`)
+- Extraia os cenários e fundos observados como \`EnvironmentBlueprint\` (\`mode: "2d"\`, \`renderMode: "2d-parallax" | "fictional-stylized"\`, \`preset\`, \`cameraMove\`, \`particleKind\`, Dual-Color sem logomarca automática).
+
+### 6. OBJETOS 2D (\`POST ${objectsUrl}\` · \`procedural_objects/{id}\`)
+- Extraia props, ícones, gráficos e dispositivos como \`ProceduralObjectBlueprint\` (\`renderMode: "2d-vector"\`, \`kind\`, \`motionBehavior\`, \`motionPreset\`, Dual-Color sem logomarca automática).
+
+### 7. PERSONAGENS 2D (\`POST ${charactersUrl}\` · \`procedural_characters/{id}\`)
+- Extraia apresentadores, avatares ou mascotes como \`CharacterBlueprint\` (\`renderMode: "2d-vector-rig"\`, \`archetype\`, \`framing\`, \`defaultAction\`, \`expression\`, \`accessory\`, \`traits\` numéricos, 6 visemas PT-BR, sem logomarca automática).
+
+### 8. MODELO DE VÍDEO COMPOSTO (\`POST ${modelsUrl}\` · \`video_models/{id}\`)
+- Combine todos os ativos acima (\`defaultStyleId\`, \`defaultCaptionThemeId\`, \`scenes[]\` conectando \`worldId\`, \`effectId\`, \`characterBindings[]\`, \`propBindings[]\`, \`animatedTextLayers[]\`) com zoneamento espacial 9:16 sem sobreposição.
+- **REGRA UNIVERSAL DE PRÉVIA**: \`previewTopic: "Geração de Vídeos com IA"\` — todos os títulos e \`narrationText\` DEVEM falar sobre **Geração de Vídeos com IA**.
 
 ---
 
-### ENTREGA 1 — TEMA & ESTILO VISUAL (\`POST ${stylesUrl}\` · Schema v4.0)
-Identifique a identidade visual macro do vídeo de referência (ex.: *Neon Line*, *Pixar 3D*, *Comic Book*, *Claymation*, *Pixel Art*, *Editorial Paper*, etc.) e compile um \`VisualStyleRecord\` **100% agnóstico de assunto/marca**:
-- \`id\` (slug limpo), \`schemaVersion: "4.0.0"\`, \`name\`, \`family\` (\`"3D & Cinema" | "Artesanal & Tátil" | "Ilustração & Anime" | "Games & Retrô"\`), \`tagline\`, \`description\`, \`whenToUse\`, \`tags[]\`.
-- \`tokens\`: \`canvasBg\`, \`surfaceBg\`, \`surfaceAlt\`, \`primary\`, \`secondary\`, \`accent\`, \`textPrimary\`, \`textMuted\`, \`borderColor\`, \`borderWidthPx\`, \`borderStyle\`, \`radiusPx\`, \`shadowStyle\`, \`fontDisplay\`, \`fontBody\`, \`letterSpacing\`, \`textShadow\`.
-- \`surfaceFx\`: \`material\`, \`textureOverlay\`, \`cssFilter\`, \`vignetteStrength\`, \`grainOpacity\`, \`motionFeel\`.
-- \`aiDirectives\`: \`imagePromptPrefix\`, \`imagePromptNegative\`, \`lightingDirective\`, \`colorGradingLut\`.
-- \`variablesSchema[]\`, \`googleFontsUrl\`, \`cssSkinOverride\` (CSS injetável sobre o palco \`360×640\` de qualquer efeito sem quebrar layout), \`previewHtml\` e \`previewCss\`.
+## [ENVIO AUTOMÁTICO UNIFICADO (UTF-8)]
+- Endpoint consolidado 8-em-1: \`POST ${extractUrl}\` com \`{ referenceUrl, targetScope: "${isGlobal ? 'global' : 'brand'}"${isGlobal ? '' : `, uid: "${params.uid || '<uid>'}", brandId: "${params.brandId || '<brandId>'}"`} }\`
+- Ou envie separadamente para cada endpoint acima respeitando o escopo \`${isGlobal ? 'global' : 'brand'}\`.
 
----
-
-### ENTREGA 2 — MÁXIMO DE EFEITOS VISUAIS COMPLETOS (\`POST ${effectsUrl}\` · Schema v3.1)
-Absorva e extraia **cada efeito visual individual** presente no vídeo (entradas de cards, ilustrações SVG/UI, gráficos, mockups, transições, tipografia cinética, checklists, carimbos, CTAs):
-- **Palco Virtual Obrigatório \`360×640\` (9:16)** com margens seguras de \`24px\` e **zero sobreposição**.
-- **Código completo rico** (\`htmlTemplate\`, \`cssTemplate\`, \`gsapTimeline\` usando \`tl, el, t0, dur, palette, gsap\` compatível com Clock Mestre \`tl.time(t)\`).
-- **\`timelineLayers[]\` reais**: cada camada (\`camera\`, \`backdrop\`, \`lighting\`, \`subject\`, \`typography\`, \`overlay\`) com \`startSec\` e \`endSec\` fiéis ao \`gsapTimeline\`.
-- **\`audio.sfxCues[]\` coerentes e sincronizados** usando IDs reais de \`global_audio_assets\`:
-  - Camera: \`assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg\`
-  - Click: \`assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_fs788933_ogg\`
-  - Confirm/Ding: \`assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_ding_kenney-interface-confirmation-002_ogg\`
-  - Pop: \`assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_pop_ogg\`
-  - Whoosh: \`assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_kit_whoosh_ogg\`
-  - Impacto/Carimbo (disparar no frame exato da colisão \`startSec + duration\`): \`assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_impact_kenney-impact-impactpunch-heavy-000_ogg\`
-  - Digitação/Riser: incluir \`maxDurationSec\` igual à duração visual da ação!
-- \`variablesSchema[]\`, \`camera\`, \`lighting\`, \`environment\`, \`subject\`, \`motion\`, \`typography\`, \`physics\`, \`colorGrading\`, \`source: "extracted"\`, \`sourceVideoUrl: "${params.referenceUrl}"\`.
-
----
-
-### ENTREGA 3 — MODELO DE VÍDEO COMPOSTO (\`POST ${modelsUrl}\` · Schema v1.0)
-Junte o **Tema & Estilo extraído (\`defaultStyleId\`)** + a **sequência ordenada de todos os Efeitos Visuais extraídos (\`scenes[]\`)** em um novo \`VideoModelRecord\`:
-- **REGRA OBRIGATÓRIA DE PRÉVIA**: \`previewTopic: "Geração de Vídeos com IA"\` — todos os títulos de cena e \`narrationText\` do Modelo de Vídeo DEVEM falar sobre **Geração de Vídeos com IA** (nunca copie o tema literal do vídeo original!).
-
----
-
-## [ENVIO AUTOMÁTICO PARA A PLATAFORMA (UTF-8)]
-1. Envie \`{ "style": { ... } }\` para \`POST ${stylesUrl}\`
-2. Envie \`{ "effects": [ ... ] }\` para \`POST ${effectsUrl}\`
-3. Envie \`{ "model": { ... } }\` para \`POST ${modelsUrl}\`
-
-Confirme ao final: o ID do Tema & Estilo criado, a lista completa de Efeitos Visuais extraídos e o ID do Modelo de Vídeo pronto em \`/templates\`.`;
+Confirme ao final os IDs criados nas 8 coleções (Estilo, Efeitos, SFX, Textos Animados, Ambientes 2D, Objetos 2D, Personagens 2D e Modelo de Vídeo).`;
 }

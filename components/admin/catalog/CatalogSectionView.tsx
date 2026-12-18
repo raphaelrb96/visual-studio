@@ -3,16 +3,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Search, CheckCircle2, EyeOff, Loader2, RefreshCw } from 'lucide-react';
+import { Search, CheckCircle2, EyeOff, Loader2, RefreshCw, Wand2 } from 'lucide-react';
+import ReferenceVideoExtractorModal from '@/components/studio/ReferenceVideoExtractorModal';
 
 const CATALOG_TABS = [
   { href: '/admin/catalog/effects', label: 'Efeitos (50)', collection: 'effects' },
-  { href: '/admin/catalog/styles', label: 'Estilos (27)', collection: 'styles' },
+  { href: '/admin/catalog/styles', label: 'Estilos (33)', collection: 'styles' },
   { href: '/admin/catalog/models', label: 'Modelos (10)', collection: 'video_models' },
   { href: '/admin/catalog/animated-texts', label: 'Textos Animados', collection: 'animated_texts' },
-  { href: '/admin/catalog/objects', label: 'Objetos 2D/3D', collection: 'procedural_objects' },
-  { href: '/admin/catalog/characters', label: 'Personagens', collection: 'procedural_characters' },
-  { href: '/admin/catalog/worlds', label: 'Ambientes', collection: 'procedural_worlds' },
+  { href: '/admin/catalog/objects', label: 'Objetos 2D', collection: 'procedural_objects' },
+  { href: '/admin/catalog/characters', label: 'Personagens 2D', collection: 'procedural_characters' },
+  { href: '/admin/catalog/worlds', label: 'Ambientes 2D', collection: 'procedural_worlds' },
 ] as const;
 
 interface CatalogItem {
@@ -36,6 +37,7 @@ export function CatalogSectionView({
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [showGlobalExtractor, setShowGlobalExtractor] = useState(false);
 
   const loadItems = async () => {
     setLoading(true);
@@ -96,14 +98,24 @@ export function CatalogSectionView({
           <p className="text-xs text-zinc-400">{subtitle}</p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadItems}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-200"
-        >
-          <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-          Atualizar ({items.length})
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
+          <button
+            type="button"
+            onClick={loadItems}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-200"
+          >
+            <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+            Atualizar ({items.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowGlobalExtractor(true)}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black shadow-lg"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            Extrair Vídeo (Global)
+          </button>
+        </div>
       </div>
 
       {/* Sub-navigation across all 7 v8.0 layers */}
@@ -186,6 +198,13 @@ export function CatalogSectionView({
             </div>
           ))}
         </div>
+      )}
+      {showGlobalExtractor && (
+        <ReferenceVideoExtractorModal
+          mode="admin"
+          onClose={() => setShowGlobalExtractor(false)}
+          onExtracted={() => loadItems()}
+        />
       )}
     </div>
   );

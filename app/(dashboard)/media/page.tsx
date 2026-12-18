@@ -6,20 +6,16 @@ import {
   FolderOpen,
   Layers,
   Type,
-  Palette,
   Globe,
   Box,
   UserRound,
-  Building2,
   Sparkles,
   Loader2,
 } from 'lucide-react';
-import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { MediaHubProvider } from '@/components/studio/MediaHubContext';
 import MediaFilesVaultPanel from '@/components/studio/MediaFilesVaultPanel';
 import EffectsPage from '@/app/(dashboard)/effects/page';
 import AnimatedTextsPage from '@/app/(dashboard)/animated-texts/page';
-import VisualStylesPage from '@/app/(dashboard)/styles/page';
 import WorldsPage from '@/app/(dashboard)/worlds/page';
 import ObjectsPage from '@/app/(dashboard)/objects/page';
 import CharactersPage from '@/app/(dashboard)/characters/page';
@@ -28,7 +24,6 @@ export type MediaHubTabId =
   | 'files'
   | 'effects'
   | 'animated-texts'
-  | 'styles'
   | 'worlds'
   | 'objects'
   | 'characters';
@@ -60,14 +55,6 @@ const HUB_TABS: HubTabItem[] = [
     group: 'pieces',
   },
   {
-    id: 'styles',
-    label: 'Temas & Estilos',
-    subtitle: 'Acabamentos visuais v4',
-    badge: '27',
-    icon: Palette,
-    group: 'pieces',
-  },
-  {
     id: 'worlds',
     label: 'Ambientes 2D',
     subtitle: 'Cenários paralaxe & IA',
@@ -87,7 +74,7 @@ const HUB_TABS: HubTabItem[] = [
     id: 'characters',
     label: 'Personagens 2D',
     subtitle: 'Elenco + 6 visemas PT-BR',
-    badge: '12+',
+    badge: '13+',
     icon: UserRound,
     group: 'pieces',
   },
@@ -106,8 +93,6 @@ const VALID_TABS = new Set<MediaHubTabId>(HUB_TABS.map((t) => t.id));
 function MediaHubInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { activeBrand, brandLogoUrl, brandPalette, brandThemeEnabled, setBrandThemeEnabled } =
-    useActiveBrand();
 
   const initialTab = (searchParams.get('tab') as MediaHubTabId) || 'effects';
   const [activeTab, setActiveTab] = useState<MediaHubTabId>(
@@ -134,7 +119,7 @@ function MediaHubInner() {
       <div className="flex flex-col lg:flex-row gap-5 items-start">
         {/* CONTAINER ESQUERDO — Menu Vertical Limpo das Peças do Quebra-Cabeça */}
         <aside className="w-full lg:w-[260px] shrink-0 lg:sticky lg:top-20 rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] p-3.5 space-y-4">
-          <div className="px-2 pt-1 pb-2 border-b border-zinc-800/80">
+          <div className="px-2 pt-1 pb-2.5 border-b border-zinc-800/80">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center shrink-0">
                 <FolderOpen className="w-4 h-4 text-gold-400" />
@@ -147,71 +132,6 @@ function MediaHubInner() {
                   Todas as peças dos seus vídeos
                 </p>
               </div>
-            </div>
-
-            {/* Card da Marca Ativa + Seletor de Paleta nas Prévias (único controle em /media) */}
-            <div className="mt-3 p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2.5">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-zinc-900 ring-1 ring-white/15 flex items-center justify-center overflow-hidden p-0 m-0 shrink-0">
-                  {brandLogoUrl ? (
-                    <img
-                      src={brandLogoUrl}
-                      alt={activeBrand?.name || 'Logo'}
-                      className="w-full h-full object-cover block"
-                    />
-                  ) : (
-                    <Building2 className="w-4 h-4 text-zinc-400" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-xs font-black text-zinc-100 truncate">
-                    {activeBrand ? activeBrand.name : 'Sem marca ativa'}
-                  </p>
-                  <p className="text-[10px] text-zinc-400 truncate">
-                    {activeBrand ? 'Troque no cabeçalho' : 'Selecione no topo'}
-                  </p>
-                </div>
-                {activeBrand && (
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      className="w-3 h-3 rounded-full border border-white/25"
-                      style={{ backgroundColor: brandPalette.primary }}
-                      title={`Primária: ${brandPalette.primary}`}
-                    />
-                    <span
-                      className="w-3 h-3 rounded-full border border-white/25"
-                      style={{ backgroundColor: brandPalette.accent }}
-                      title={`Destaque: ${brandPalette.accent}`}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {activeBrand && (
-                <div className="pt-2 border-t border-zinc-800/80 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[10.5px] font-bold text-zinc-200 block leading-tight">
-                      Paleta nas prévias
-                    </span>
-                    <span className="text-[9.5px] text-zinc-500 block truncate">
-                      {brandThemeEnabled ? 'Cores + Logo da marca' : 'Neutro (prata/cinza)'}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={brandThemeEnabled}
-                    data-media-palette-switch="true"
-                    onClick={() => setBrandThemeEnabled(!brandThemeEnabled)}
-                    title="Ativar ou pausar a paleta da marca nas prévias da Biblioteca de Mídia"
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center shrink-0 ${
-                      brandThemeEnabled ? 'bg-gold-400 justify-end' : 'bg-zinc-800 justify-start'
-                    }`}
-                  >
-                    <span className="w-4 h-4 rounded-full bg-zinc-950 shadow" />
-                  </button>
-                </div>
-              )}
             </div>
           </div>
 
@@ -321,11 +241,6 @@ function MediaHubInner() {
             {activeTab === 'animated-texts' && (
               <div className="embedded-panel">
                 <AnimatedTextsPage />
-              </div>
-            )}
-            {activeTab === 'styles' && (
-              <div className="embedded-panel">
-                <VisualStylesPage />
               </div>
             )}
             {activeTab === 'worlds' && (

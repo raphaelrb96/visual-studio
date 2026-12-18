@@ -22,15 +22,23 @@ import {
   Globe,
   UserRound,
   Box,
+  Wand2,
 } from 'lucide-react';
 import { resolveModelSceneMediaQuery, type VideoModelRecord, type VideoModelScene } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import { CAPTION_THEMES, type CaptionThemeId } from '@/lib/animated-text';
 import type { EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
+import { StyleSelectorDropdown } from '@/components/studio/StylePreviewToolbar';
+import { useAuth } from '@/app/lib/AuthContext';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
+import PreviewSuperTimeline, {
+  buildModelPreviewTimeline,
+} from '@/components/studio/timeline/PreviewSuperTimeline';
+import ReferenceVideoExtractorModal from '@/components/studio/ReferenceVideoExtractorModal';
+import type { StudioTimelineClip } from '@/types/studio-timeline';
 
 function escapeHtmlSafe(str: string): string {
   return String(str || '')
@@ -71,7 +79,8 @@ const ACT_BADGE: Record<string, string> = {
 };
 
 export default function VideoModelsPage() {
-  const { effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
+  const { user } = useAuth();
+  const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [models, setModels] = useState<VideoModelRecord[]>([]);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
@@ -79,6 +88,7 @@ export default function VideoModelsPage() {
   const [globalAudioByRole, setGlobalAudioByRole] = useState<Record<string, GlobalAudioAssetInfo>>({});
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
+  const [showExtractor, setShowExtractor] = useState(false);
   const [durationFilter, setDurationFilter] = useState<string>('Todos');
 
   // Active Model Player State
@@ -90,6 +100,7 @@ export default function VideoModelsPage() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [muted, setMuted] = useState(false);
   const [stageReady, setStageReady] = useState(false);
+  const [selectedTimelineClipId, setSelectedTimelineClipId] = useState<string | null>(null);
   const [mediaCache, setMediaCache] = useState<Record<string, string[]>>({});
   const fetchedQueriesRef = useRef<Set<string>>(new Set());
 
@@ -98,12 +109,13 @@ export default function VideoModelsPage() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const decodedCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
 
-  const loadAll = () => {
+  const loadAll = useCallback(() => {
     setLoading(true);
+    const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
     Promise.all([
-      fetch('/api/studio/models').then((r) => r.json()),
-      fetch('/api/studio/styles').then((r) => r.json()),
-      fetch('/api/studio/effects').then((r) => r.json()),
+      fetch(`/api/studio/models${qs}`).then((r) => r.json()),
+      fetch(`/api/studio/styles${qs}`).then((r) => r.json()),
+      fetch(`/api/studio/effects${qs}`).then((r) => r.json()),
     ])
       .then(([mData, sData, eData]) => {
         if (Array.isArray(mData?.models)) setModels(mData.models);
@@ -114,11 +126,11 @@ export default function VideoModelsPage() {
       })
       .catch((err) => console.error('Erro ao carregar modelos:', err))
       .finally(() => setLoading(false));
-  };
+  }, [activeBrand?.id]);
 
   useEffect(() => {
     loadAll();
-  }, []);
+  }, [loadAll]);
 
   const effectsMap = useMemo(() => new Map(effects.map((e) => [e.id, e])), [effects]);
   const stylesMap = useMemo(() => new Map(styles.map((s) => [s.id, s])), [styles]);
@@ -270,12 +282,20 @@ export default function VideoModelsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeModel, activeScene, activeEffect, stageReady, isPlaying, sceneIdx, globalAudioById, globalAudioByRole, playCueUrl]);
 
+  // Sincroniza seek quando pausado ou logo após stageReady
+  useEffect(() => {
+    if (stageReady && !isPlaying) {
+      stageRef.current?.seek(sceneTime);
+    }
+  }, [stageReady, isPlaying, sceneTime]);
+
   const handleOpenModel = (m: VideoModelRecord) => {
     setActiveModel(m);
     setSelectedStyleId(m.defaultStyleId);
     setSelectedCaptionThemeId(m.defaultCaptionThemeId || 'hormozi-pop');
     setSceneIdx(0);
     setSceneTime(0);
+    setSelectedTimelineClipId(null);
     setStageReady(false);
     setIsPlaying(true);
   };
@@ -286,6 +306,54 @@ export default function VideoModelsPage() {
     setSceneTime(0);
     setIsPlaying(true);
   };
+
+  const handleSeekGlobalTime = useCallback(
+    (globalSec: number) => {
+      if (!activeModel || activeModel.scenes.length === 0) return;
+      const clamped = Math.max(0, Math.min(activeModel.totalDurationSec, globalSec));
+      let targetIdx = activeModel.scenes.length - 1;
+      for (let i = 0; i < activeModel.scenes.length; i++) {
+        const sc = activeModel.scenes[i];
+        const end = sc.startSec + (sc.durationSec || 5);
+        if (clamped < end || i === activeModel.scenes.length - 1) {
+          targetIdx = i;
+          break;
+        }
+      }
+      const targetScene = activeModel.scenes[targetIdx];
+      const localSec = Math.max(
+        0,
+        Math.min(targetScene.durationSec || 5, clamped - (targetScene.startSec || 0))
+      );
+      if (targetIdx !== sceneIdx) {
+        setStageReady(false);
+        setSceneIdx(targetIdx);
+      } else {
+        stageRef.current?.seek(localSec);
+      }
+      setSceneTime(localSec);
+    },
+    [activeModel, sceneIdx]
+  );
+
+  const modelTimelineProject = useMemo(() => {
+    if (!activeModel) return null;
+    return buildModelPreviewTimeline(activeModel, effectsMap, globalAudioById, globalAudioByRole);
+  }, [activeModel, effectsMap, globalAudioById, globalAudioByRole]);
+
+  const handleTestModelAudioClip = useCallback(
+    (clip: StudioTimelineClip) => {
+      const asset =
+        (clip.assetId && globalAudioById[clip.assetId]) ||
+        (clip.sfxRole && globalAudioByRole[clip.sfxRole.toLowerCase()]) ||
+        null;
+      const url = clip.audioUrl || asset?.url;
+      if (url) {
+        void playCueUrl(url, clip.volume ?? 0.38, clip.maxDurationSec);
+      }
+    },
+    [globalAudioById, globalAudioByRole, playCueUrl]
+  );
 
   const handleStyleChange = (newStyleId: string) => {
     setStageReady(false);
@@ -348,7 +416,7 @@ export default function VideoModelsPage() {
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-7">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 text-xs font-bold mb-2">
             <Clapperboard className="w-3.5 h-3.5" />
             <span>Modelos Compostos • Estilo + Sequência de Efeitos</span>
@@ -361,15 +429,25 @@ export default function VideoModelsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleSeedModels}
-          disabled={syncing}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs self-start disabled:opacity-50"
-        >
-          {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
-          <span>{syncing ? 'Sincronizando...' : 'Sincronizar Modelos no Banco'}</span>
-        </button>
+        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
+          <button
+            type="button"
+            onClick={handleSeedModels}
+            disabled={syncing}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs disabled:opacity-50"
+          >
+            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
+            <span>{syncing ? 'Sincronizando...' : 'Sincronizar Modelos no Banco'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExtractor(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black font-black text-xs shadow-lg hover:opacity-95"
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            <span>Extrair Modelo de Vídeo</span>
+          </button>
+        </div>
       </div>
 
       {/* Filtros de Duração (30s a 90s) */}
@@ -421,7 +499,6 @@ export default function VideoModelsPage() {
                       injectedEffectHtml={injectModelSceneCopy(firstFx?.htmlTemplate, firstScene)}
                       activeStyle={defStyle}
                       brandPalette={effectiveBrandPalette}
-                      brandLogoUrl={brandLogoUrl}
                       mediaOverrides={buildMediaOverrides(firstScene)}
                       captionThemeId={m.defaultCaptionThemeId}
                       mode="loop"
@@ -595,8 +672,9 @@ export default function VideoModelsPage() {
               </div>
             </div>
 
-            {/* Body Player */}
-            <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
+            {/* Body Player + Super Timeline Padronizada Abaixo do Celular */}
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+              <div className="grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
               {/* Palco Multi-Camada 9:16 + Legenda Animada da Cena Atual */}
               <div className="flex flex-col items-center gap-3">
                 <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl relative">
@@ -608,7 +686,6 @@ export default function VideoModelsPage() {
                     injectedEffectHtml={injectModelSceneCopy(activeEffect?.htmlTemplate, activeScene)}
                     activeStyle={activeStyle}
                     brandPalette={effectiveBrandPalette}
-                    brandLogoUrl={brandLogoUrl}
                     mediaOverrides={buildMediaOverrides(activeScene)}
                     captionThemeId={selectedCaptionThemeId}
                     mode="controlled"
@@ -626,25 +703,21 @@ export default function VideoModelsPage() {
 
               {/* Controles de Estilo + Tema de Legenda + Timeline das Cenas */}
               <div className="space-y-4 min-w-0">
-                {/* Seletor de Tema & Estilo + Tema de Legenda ao Vivo */}
+                {/* Seletor Sofisticado de Tema & Estilo + Tema de Legenda ao Vivo */}
                 <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className="block">
+                  <div className="block">
                     <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 flex items-center gap-1.5 mb-1.5">
                       <Palette className="w-3.5 h-3.5" />
                       Tema & Estilo ({styles.length})
                     </span>
-                    <select
-                      value={selectedStyleId}
-                      onChange={(e) => handleStyleChange(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold text-white focus:outline-none focus:border-gold-400"
-                    >
-                      {styles.map((st) => (
-                        <option key={st.id} value={st.id}>
-                          {st.name} ({st.family})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                    <StyleSelectorDropdown
+                      styles={styles}
+                      selectedStyleId={selectedStyleId}
+                      onSelect={handleStyleChange}
+                      allowNeutral={false}
+                      compact
+                    />
+                  </div>
 
                   <label className="block">
                     <span className="text-[10px] font-black uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 mb-1.5">
@@ -740,9 +813,41 @@ export default function VideoModelsPage() {
                   </Link>
                 </div>
               </div>
+              </div>
+
+              {/* Super Timeline Padronizada (Modo Visualização) acoplada abaixo da prévia do celular */}
+              {modelTimelineProject && (
+                <PreviewSuperTimeline
+                  project={modelTimelineProject}
+                  currentTimeSec={totalElapsedSec}
+                  isPlaying={isPlaying}
+                  selectedClipId={selectedTimelineClipId}
+                  defaultZoomPxPerSec={activeModel.totalDurationSec > 45 ? 34 : 52}
+                  heightClassName="h-[260px]"
+                  subtitle={`${activeModel.scenes.length} cenas · ${activeModel.totalDurationSec}s · Clique em qualquer camada ou na régua`}
+                  onSeek={(t) => {
+                    setIsPlaying(false);
+                    handleSeekGlobalTime(t);
+                  }}
+                  onTogglePlay={() => setIsPlaying((p) => !p)}
+                  onSelectClip={setSelectedTimelineClipId}
+                  onTestAudioClip={handleTestModelAudioClip}
+                />
+              )}
             </div>
           </div>
         </div>
+      )}
+      {/* Modal Extrator Completo 8-em-1 (Usuário + Marca Ativa) */}
+      {showExtractor && (
+        <ReferenceVideoExtractorModal
+          mode="user"
+          uid={user?.uid}
+          brandId={activeBrand?.id}
+          brandName={activeBrand?.name}
+          onClose={() => setShowExtractor(false)}
+          onExtracted={() => loadAll()}
+        />
       )}
     </div>
   );

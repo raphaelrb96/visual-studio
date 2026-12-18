@@ -24,12 +24,10 @@ interface ProceduralWorldRuntimeProps {
   /** Tema & Estilo Visual (27 estilos -> filtros SVG/textura/contorno 2D) */
   activeStyle?: VisualStyleRecord | null;
   /**
-   * Paleta da Marca Ativa Global (Sistema Híbrido v9.0):
-   * colore APENAS telões, LEDs, outdoors e acentos variáveis — mantendo céu/natureza/arquitetura fiéis!
+   * Paleta da Marca Ativa Global (Sistema Híbrido v11.0):
+   * colore APENAS telões, LEDs, outdoors e acentos variáveis — mantendo céu/natureza/arquitetura fiéis (sem logo automática).
    */
   brandPalette?: BrandColorInput | null;
-  /** URL HTTPS da logomarca oficial para exibição nos telões/outdoors do cenário */
-  brandLogoUrl?: string | null;
   className?: string;
 }
 
@@ -41,7 +39,6 @@ export default function ProceduralWorldRuntime({
   aspectRatio = '9:16',
   activeStyle = null,
   brandPalette = null,
-  brandLogoUrl = null,
   className = '',
 }: ProceduralWorldRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -139,7 +136,7 @@ export default function ProceduralWorldRuntime({
       activeTime,
       aspectRatio,
       brandPalette,
-      brandLogoUrl,
+      null,
       activeStyle
     );
   }, [
@@ -148,7 +145,6 @@ export default function ProceduralWorldRuntime({
     activeTime,
     aspectRatio,
     brandPalette,
-    brandLogoUrl,
     activeStyle,
   ]);
 

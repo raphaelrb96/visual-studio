@@ -108,7 +108,6 @@ function VideoEditorInner() {
   const {
     brands,
     activeBrand: globalActiveBrand,
-    brandLogoUrl: globalBrandLogoUrl,
     selectBrand: selectGlobalBrand,
     brandThemeEnabled,
   } = useActiveBrand();
@@ -1066,7 +1065,6 @@ function VideoEditorInner() {
                     blueprint={mergedW}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
-                    brandLogoUrl={brandLock ? globalBrandLogoUrl : null}
                     mode="controlled"
                     currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
                     durationSec={activeWorldClip.durationSec}
@@ -1128,7 +1126,6 @@ function VideoEditorInner() {
                     blueprint={mergedO}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
-                    brandLogoUrl={brandLock ? globalBrandLogoUrl : null}
                     mode="controlled"
                     currentTimeSec={localT}
                   />
@@ -1172,7 +1169,6 @@ function VideoEditorInner() {
                     isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
-                    brandLogoUrl={brandLock ? globalBrandLogoUrl : null}
                     mode="controlled"
                     currentTimeSec={localT}
                   />

@@ -36,7 +36,6 @@ export function ProceduralWorldStudio({
   environment,
   activeStyle = null,
   brandPalette = null,
-  brandLogoUrl = null,
   onChangeCharacter,
   onChangeAction,
   onChangeEnvironment,
@@ -51,7 +50,6 @@ export function ProceduralWorldStudio({
               blueprint={environment}
               activeStyle={activeStyle}
               brandPalette={brandPalette}
-              brandLogoUrl={brandLogoUrl}
               mode="loop"
               aspectRatio="9:16"
             />
@@ -72,7 +70,6 @@ export function ProceduralWorldStudio({
               isSpeaking={action === 'talk-gesture' || action === 'present-board'}
               activeStyle={activeStyle}
               brandPalette={brandPalette}
-              brandLogoUrl={brandLogoUrl}
               mode="loop"
             />
           </div>
@@ -80,7 +77,7 @@ export function ProceduralWorldStudio({
 
         <div className="space-y-3">
           <div className="text-xs font-bold uppercase tracking-wider text-zinc-300">
-            Estúdio 2D de Personagem & Ambiente (Dual-Color + Logo da Marca)
+            Estúdio 2D de Personagem & Ambiente (Dual-Color)
           </div>
 
           {/* Seletor Rápido de Elenco 2D */}

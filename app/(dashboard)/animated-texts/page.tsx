@@ -8,9 +8,6 @@ import {
   Loader2,
   Wand2,
   X,
-  Play,
-  Pause,
-  RotateCcw,
   Save,
   Volume2,
   VolumeX,
@@ -34,9 +31,12 @@ import AnimatedTextRuntime from '@/components/studio/runtimes/AnimatedTextRuntim
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
+import PreviewSuperTimeline, {
+  buildAnimatedTextPreviewTimeline,
+} from '@/components/studio/timeline/PreviewSuperTimeline';
 
 export default function AnimatedTextsPage() {
-  const { effectiveBrandPalette } = useActiveBrand();
+  const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const [presets, setPresets] = useState<AnimatedTextPresetRecord[]>(BUILTIN_ANIMATED_TEXT_PRESETS);
@@ -65,7 +65,8 @@ export default function AnimatedTextsPage() {
 
   const loadPresets = () => {
     setLoading(true);
-    fetch('/api/studio/animated-texts')
+    const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
+    fetch(`/api/studio/animated-texts${qs}`)
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.presets) && data.presets.length > 0) {
@@ -78,7 +79,8 @@ export default function AnimatedTextsPage() {
 
   useEffect(() => {
     loadPresets();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBrand?.id]);
 
   // Clock controlado do Modal Inspector
   useEffect(() => {
@@ -247,6 +249,12 @@ export default function AnimatedTextsPage() {
     [presets]
   );
 
+  const activeTextTimelineProject = useMemo(() => {
+    if (!activePreset) return null;
+    const dur = Math.max(2.5, activePreset.defaultDurationSec || activePreset.layer.timing.endSec + 0.4);
+    return buildAnimatedTextPreviewTimeline(activePreset.layer, activePreset.name, dur, ttsWords);
+  }, [activePreset, ttsWords]);
+
   const filtered = useMemo(
     () =>
       selectedCategory === 'Todos'
@@ -259,7 +267,7 @@ export default function AnimatedTextsPage() {
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-7">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <Type className="w-3.5 h-3.5 text-zinc-300" />
             <span>Camadas de Texto Animado • 7 Tipos & 10 Temas de Legenda</span>
@@ -272,7 +280,7 @@ export default function AnimatedTextsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 ml-auto shrink-0">
           <button
             type="button"
             onClick={handleSeed}
@@ -446,10 +454,11 @@ export default function AnimatedTextsPage() {
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto grid grid-cols-1 md:grid-cols-[340px_1fr] gap-5 p-5">
+            <div className="flex-1 overflow-y-auto p-5 space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-[310px_1fr] gap-5 items-start">
               {/* Palco Vivo 9:16 */}
               <div className="flex flex-col items-center gap-3">
-                <div className="w-[290px] aspect-[9/16] rounded-2xl overflow-hidden border border-zinc-700 shadow-2xl">
+                <div className="w-[270px] aspect-[9/16] rounded-2xl overflow-hidden border border-zinc-700 shadow-2xl">
                   <AnimatedTextRuntime
                     layer={activePreset.layer}
                     mode="controlled"
@@ -462,48 +471,18 @@ export default function AnimatedTextsPage() {
                   />
                 </div>
 
-                {/* Scrubber + Play/Pause */}
-                <div className="w-[290px] space-y-2">
-                  <input
-                    type="range"
-                    min={0}
-                    max={Math.max(2.5, activePreset.defaultDurationSec || 4.5)}
-                    step={0.02}
-                    value={modalTime}
-                    onChange={(e) => {
-                      setModalPlaying(false);
-                      setModalTime(Number(e.target.value));
-                    }}
-                    className="w-full accent-zinc-200"
-                  />
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setModalPlaying((p) => !p)}
-                        className="p-2 rounded-lg bg-zinc-800 text-white hover:bg-zinc-700"
-                      >
-                        {modalPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModalTime(0);
-                          setModalPlaying(true);
-                        }}
-                        className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setMuted((m) => !m)}
-                        className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:text-white"
-                      >
-                        {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-                      </button>
-                    </div>
-                    <span className="text-xs font-mono text-zinc-400">
+                {/* Controles rápidos de áudio + Teste de Voz Neural Edge TTS */}
+                <div className="w-[270px] space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setMuted((m) => !m)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] font-bold text-zinc-300 hover:text-white"
+                    >
+                      {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-gold-400" />}
+                      <span>{muted ? 'Mudo' : 'Áudio Ativo'}</span>
+                    </button>
+                    <span className="text-[11px] font-mono text-zinc-400">
                       {modalTime.toFixed(2)}s / {(activePreset.defaultDurationSec || 4.5).toFixed(1)}s
                     </span>
                   </div>
@@ -765,6 +744,24 @@ export default function AnimatedTextsPage() {
                   </button>
                 </div>
               </div>
+              </div>
+
+              {/* Super Timeline Padronizada (Modo Visualização) acoplada abaixo da prévia */}
+              {activeTextTimelineProject && (
+                <PreviewSuperTimeline
+                  project={activeTextTimelineProject}
+                  currentTimeSec={modalTime}
+                  isPlaying={modalPlaying}
+                  defaultZoomPxPerSec={120}
+                  heightClassName="h-[225px]"
+                  subtitle={`${activePreset.layer.kind} · Entrada ${activePreset.layer.animation.enterFx} · Sincronia ${activePreset.layer.sync.mode}`}
+                  onSeek={(t) => {
+                    setModalPlaying(false);
+                    setModalTime(t);
+                  }}
+                  onTogglePlay={() => setModalPlaying((p) => !p)}
+                />
+              )}
             </div>
           </div>
         </div>

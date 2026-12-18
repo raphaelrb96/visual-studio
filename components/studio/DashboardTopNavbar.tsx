@@ -12,7 +12,6 @@ import {
   Settings2,
   PanelLeftClose,
   PanelLeftOpen,
-  Palette,
   BookOpen,
 } from 'lucide-react';
 import { resolveBrandLogoUrl, resolveBrandPalette, type UserBrandKit } from '@/lib/brands-db';
@@ -117,8 +116,6 @@ export function DashboardTopNavbar({
     brandLogoUrl,
     brandLogosMap,
     brandPalette,
-    brandThemeEnabled,
-    setBrandThemeEnabled,
     selectBrand,
   } = useActiveBrand();
   const [isOpen, setIsOpen] = useState(false);
@@ -206,7 +203,7 @@ export function DashboardTopNavbar({
                 <span className="text-[9px] uppercase tracking-widest font-bold text-zinc-500 leading-none">
                   Marca ativa
                 </span>
-                {selectedBrand && brandThemeEnabled && (
+                {selectedBrand && (
                   <span className="inline-flex items-center gap-0.5">
                     <span
                       className="w-2 h-2 rounded-full border border-white/20"
@@ -244,32 +241,6 @@ export function DashboardTopNavbar({
                   {brands.length} {brands.length === 1 ? 'marca' : 'marcas'}
                 </span>
               </div>
-
-              {/* Toggle Global de Tema da Marca nas Prévias */}
-              {selectedBrand && (
-                <div className="px-3.5 py-2.5 border-b border-zinc-800/60 bg-zinc-950/70 flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <span className="text-[11px] font-bold text-zinc-200 flex items-center gap-1.5">
-                      <Palette className="w-3 h-3 text-zinc-400" />
-                      Paleta Global nas Prévias
-                    </span>
-                    <p className="text-[9.5px] text-zinc-500 leading-tight mt-0.5">
-                      Aplica em Efeitos, Textos, Estilos, Modelos e nos atributos adaptáveis de Ambientes, Objetos e Personagens 2D.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={brandThemeEnabled}
-                    onClick={() => setBrandThemeEnabled(!brandThemeEnabled)}
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                      brandThemeEnabled ? 'bg-zinc-200 justify-end' : 'bg-zinc-800 justify-start'
-                    }`}
-                  >
-                    <span className="w-4 h-4 rounded-full bg-zinc-950 shadow" />
-                  </button>
-                </div>
-              )}
 
               <div className="max-h-64 overflow-y-auto p-1.5 space-y-1">
                 {brands.length === 0 ? (

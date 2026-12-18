@@ -223,7 +223,6 @@ function StageRenderInner() {
           effect={payload.effect}
           activeStyle={payload.activeStyle}
           brandPalette={payload.brandPalette}
-          brandLogoUrl={payload.brandLogoUrl}
           mediaOverrides={payload.mediaOverrides}
           captionThemeId={payload.captionThemeId}
           aspectRatio={aspect}

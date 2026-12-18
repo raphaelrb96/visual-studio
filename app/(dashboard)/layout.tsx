@@ -19,6 +19,7 @@ import {
   LogOut,
   Loader2,
   BookOpen,
+  Palette,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { ActiveBrandProvider } from '@/app/lib/ActiveBrandContext';
@@ -37,6 +38,7 @@ const NAV_ITEMS = [
   { label: 'Trabalhos', href: '/engine', icon: Activity },
   { label: 'Vídeos Gerados', href: '/videos', icon: Video },
   { label: 'Modelos de Vídeo', href: '/templates', icon: Clapperboard },
+  { label: 'Temas & Estilos', href: '/styles', icon: Palette },
   { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Minhas Marcas', href: '/brands', icon: Building2 },
   { label: 'Agentes e Skills', href: '/skills', icon: Star },

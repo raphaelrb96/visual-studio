@@ -1,25 +1,24 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Sparkles,
   Play,
   Loader2,
-  X,
   Wand2,
-  Copy,
   Check,
   Camera,
   Volume2,
   Clock,
 } from 'lucide-react';
-import { buildEffectExtractorPrompt } from '@/lib/prompt-manifest';
 import EffectPreviewModal, {
   type GlobalAudioAssetInfo,
   type VideoEffectItem,
 } from '@/components/effects/EffectPreviewModal';
 import EffectStageFrame from '@/components/effects/EffectStageFrame';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
+import ReferenceVideoExtractorModal from '@/components/studio/ReferenceVideoExtractorModal';
+import { useAuth } from '@/app/lib/AuthContext';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import {
@@ -28,7 +27,8 @@ import {
 } from '@/lib/feature-flags';
 
 export default function EffectsPage() {
-  const { effectiveBrandPalette } = useActiveBrand();
+  const { user } = useAuth();
+  const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
@@ -39,13 +39,11 @@ export default function EffectsPage() {
   const [activeEffect, setActiveEffect] = useState<VideoEffectItem | null>(null);
 
   const [showExtractor, setShowExtractor] = useState(false);
-  const [refUrl, setRefUrl] = useState('');
-  const [refNotes, setRefNotes] = useState('');
-  const [copiedExt, setCopiedExt] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
-  const loadEffects = () => {
-    fetch('/api/studio/effects')
+  const loadEffects = useCallback(() => {
+    const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
+    fetch(`/api/studio/effects${qs}`)
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.effects)) setEffects(data.effects);
@@ -54,11 +52,11 @@ export default function EffectsPage() {
       })
       .catch((err) => console.error('Erro ao carregar efeitos:', err))
       .finally(() => setLoading(false));
-  };
+  }, [activeBrand?.id]);
 
   useEffect(() => {
     loadEffects();
-  }, []);
+  }, [loadEffects]);
 
   const handleSyncBuiltin = async () => {
     setSyncing(true);
@@ -104,50 +102,11 @@ export default function EffectsPage() {
     setActiveEffect(fx);
   };
 
-  const extractorPrompt = buildEffectExtractorPrompt({
-    referenceUrl: refUrl.trim() || 'https://www.instagram.com/reel/...',
-    notes: refNotes.trim() || undefined,
-  });
-
-  const [extractingAi, setExtractingAi] = useState(false);
-
-  const handleCopyExtractor = async () => {
-    await navigator.clipboard.writeText(extractorPrompt);
-    setCopiedExt(true);
-    setTimeout(() => setCopiedExt(false), 2500);
-  };
-
-  const handleExtractWithAi = async () => {
-    setExtractingAi(true);
-    try {
-      const res = await fetch('/api/studio/effects/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          referenceUrl: refUrl.trim(),
-          notes: refNotes.trim() || undefined,
-          promptText: extractorPrompt,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data?.error || 'Não foi possível extrair com IA.');
-        return;
-      }
-      setShowExtractor(false);
-    } catch (err) {
-      console.error('Erro ao extrair com IA:', err);
-      alert('Erro ao conectar com a API Gemini.');
-    } finally {
-      setExtractingAi(false);
-    }
-  };
-
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-7">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 text-xs font-bold mb-2">
             <Sparkles className="w-3.5 h-3.5" />
             <span>Biblioteca Atômica • Visual + Áudio Sincronizado</span>
@@ -160,7 +119,7 @@ export default function EffectsPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 ml-auto shrink-0">
           <button
             type="button"
             onClick={handleSyncBuiltin}
@@ -308,95 +267,16 @@ export default function EffectsPage() {
         />
       )}
 
-      {/* Modal Lateral: Extrator de Efeitos */}
+      {/* Modal Extrator Completo 8-em-1 (Usuário + Marca Ativa) */}
       {showExtractor && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end"
-          onClick={() => setShowExtractor(false)}
-        >
-          <aside
-            className="w-full max-w-2xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-800">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
-                  Extrator Triplo v4.0 • Estilo + Efeitos + Modelo
-                </span>
-                <h2 className="text-base font-black text-white flex items-center gap-2 mt-0.5">
-                  <Wand2 className="w-4 h-4 text-gold-400" />
-                  Extrair Estilo, Efeitos e Modelo de Vídeo
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowExtractor(false)}
-                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto space-y-4 flex-1">
-              <div>
-                <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1.5">
-                  URL ou Caminho do Vídeo de Referência
-                </label>
-                <input
-                  type="text"
-                  value={refUrl}
-                  onChange={(e) => setRefUrl(e.target.value)}
-                  placeholder="https://www.instagram.com/reel/... ou URL MP4"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1.5">
-                  Observações / Foco da Extração (opcional)
-                </label>
-                <textarea
-                  rows={3}
-                  value={refNotes}
-                  onChange={(e) => setRefNotes(e.target.value)}
-                  placeholder="Ex.: Extrair efeitos visuais + sfxCues sincronizados..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
-                />
-              </div>
-
-              <pre className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap max-h-80 overflow-y-auto">
-                {extractorPrompt}
-              </pre>
-            </div>
-
-            <div className="px-6 py-4 border-t border-zinc-800 bg-[#0a0a0a] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setShowExtractor(false)}
-                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300"
-              >
-                Fechar
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyExtractor}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-bold border border-zinc-700"
-              >
-                {copiedExt ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-gold-400" />}
-                {copiedExt ? 'Copiado!' : 'Copiar Prompt'}
-              </button>
-              <button
-                type="button"
-                disabled={extractingAi}
-                onClick={handleExtractWithAi}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95 disabled:opacity-50"
-              >
-                {extractingAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {extractingAi ? 'Extraindo...' : 'Extrair com IA'}
-              </button>
-            </div>
-          </aside>
-        </div>
+        <ReferenceVideoExtractorModal
+          mode="user"
+          uid={user?.uid}
+          brandId={activeBrand?.id}
+          brandName={activeBrand?.name}
+          onClose={() => setShowExtractor(false)}
+          onExtracted={() => loadEffects()}
+        />
       )}
     </div>
   );

@@ -268,8 +268,7 @@ const LAB_ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
 ];
 
 export default function UserGuidePage() {
-  const { activeBrand, brandLogoUrl, effectiveBrandPalette, brandThemeEnabled, setBrandThemeEnabled } =
-    useActiveBrand();
+  const { activeBrand, effectiveBrandPalette } = useActiveBrand();
 
   const [activeTab, setActiveTab] = useState<GuideTab>('mapa');
   const [completedSteps, setCompletedSteps] = useState<Record<string, boolean>>({});
@@ -560,7 +559,6 @@ export default function UserGuidePage() {
                   blueprint={labWorld}
                   activeStyle={labStyle}
                   brandPalette={effectiveBrandPalette}
-                  brandLogoUrl={brandLogoUrl}
                   mode="loop"
                   aspectRatio="9:16"
                 />
@@ -574,7 +572,6 @@ export default function UserGuidePage() {
                   blueprint={labObj}
                   activeStyle={labStyle}
                   brandPalette={effectiveBrandPalette}
-                  brandLogoUrl={brandLogoUrl}
                   mode="loop"
                 />
               </div>
@@ -589,7 +586,6 @@ export default function UserGuidePage() {
                   isSpeaking={labAction === 'talk-gesture'}
                   activeStyle={labStyle}
                   brandPalette={effectiveBrandPalette}
-                  brandLogoUrl={brandLogoUrl}
                   mode="loop"
                 />
               </div>
@@ -605,7 +601,7 @@ export default function UserGuidePage() {
               )}
             </div>
             <p className="text-[11px] text-zinc-500 text-center">
-              Palco 100% 2D ao vivo · 0% WebGL · Dual-Color + Logo
+              Palco 100% 2D ao vivo · 0% WebGL · Dual-Color
             </p>
           </div>
 
@@ -621,17 +617,9 @@ export default function UserGuidePage() {
                 </p>
               </div>
               {activeBrand && (
-                <button
-                  type="button"
-                  onClick={() => setBrandThemeEnabled(!brandThemeEnabled)}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
-                    brandThemeEnabled
-                      ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                      : 'bg-zinc-900 text-zinc-300 border-zinc-700'
-                  }`}
-                >
-                  {brandThemeEnabled ? `Marca ${activeBrand.name}: LIGADA` : 'Modo Neutro (Prata/Cinza)'}
-                </button>
+                <span className="px-3 py-1.5 rounded-xl text-xs font-bold border bg-zinc-900 text-zinc-200 border-zinc-700">
+                  Marca ativa: {activeBrand.name}
+                </span>
               )}
             </div>
 

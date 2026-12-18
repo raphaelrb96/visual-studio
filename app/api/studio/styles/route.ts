@@ -7,6 +7,7 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const styleId = searchParams.get('id')?.trim();
     const family = searchParams.get('family')?.toLowerCase().trim() || '';
+    const brandIdFilter = searchParams.get('brandId')?.trim() || '';
 
     const builtinMap = new Map<string, VisualStyleRecord>(
       BUILTIN_VISUAL_STYLES.map((s) => [s.id, s])
@@ -37,13 +38,18 @@ export async function GET(req: NextRequest) {
     }
 
     for (const d of snap.docs) {
-      const data = d.data() as Partial<VisualStyleRecord>;
+      const data = d.data() as Partial<VisualStyleRecord> & { scope?: string; brandId?: string | null };
+      if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
+        continue;
+      }
       // Only include v4.0 Visual Styles (never legacy video-matrix styles)
       if (data.schemaVersion === '4.0.0' || builtinMap.has(d.id)) {
         const fallback = builtinMap.get(d.id);
         merged.set(d.id, {
           ...(fallback || ({} as VisualStyleRecord)),
           ...data,
+          // Preserva o cssSkinOverride estrutural v11.1 do catálogo nativo quando existir
+          ...(fallback?.cssSkinOverride ? { cssSkinOverride: fallback.cssSkinOverride } : {}),
           id: d.id,
         } as VisualStyleRecord);
       }

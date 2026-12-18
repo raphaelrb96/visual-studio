@@ -1,16 +1,14 @@
 /**
- * Visual Studio v9.0 — Engine 100% 2D de Alta Sofisticação para Ambientes & Cenários Parallax
+ * Visual Studio v11.0 — Engine 100% 2D de Alta Sofisticação para Ambientes & Cenários Parallax
  *
  * ZERO WebGL / ZERO Three.js — 100% SVG Vetorial Multi-Camada + Foto 2.5D + Vídeo B-Roll.
  *
- * SISTEMA HÍBRIDO DE CORES v9.0:
+ * SISTEMA HÍBRIDO DE CORES v11.0 (SEM injeção automática de logomarca em componentes globais):
  * - CANAL FIEL (imutável): céu, nuvens, sol/lua, montanhas, vegetação, madeira, tijolos, asfalto.
  * - CANAL ADAPTÁVEL À MARCA: painéis LED, telões, outdoors, letreiros neon, telas de monitor, luz de palco.
- * - SLOT OFICIAL DA LOGOMARCA: exibe automaticamente a logo da marca ativa nos telões/outdoors/placas do cenário.
  */
 import {
   hexToRgba,
-  renderBrandLogoSlotSvg,
   resolveDualBrandTokens,
   resolveStudio2DStyleProfile,
   sanitizeSvgId,
@@ -424,20 +422,21 @@ export function renderParticlesSvgLayer(
 
 /**
  * Renderiza Cenário 2D Multi-Camada Parallax de Alta Sofisticação no instante t.
- * Combina CORES FIÉIS (natureza, arquitetura, madeira, céu) + ATRIBUTOS DA MARCA + LOGOMARCA OFICIAL + SHADER 2D DOS 27 ESTILOS.
+ * Combina CORES FIÉIS (natureza, arquitetura, madeira, céu) + ATRIBUTOS DA MARCA + SHADER 2D DOS 27 ESTILOS (sem logo automática).
  */
 export function renderEnvironment2DSvg(
   bp: EnvironmentBlueprint,
   t: number,
   aspectRatio: WorldAspectRatio = '9:16',
   brandPalette?: BrandColorInput | null,
-  brandLogoUrl?: string | null,
+  _brandLogoUrl?: string | null,
   activeStyle?: VisualStyleRecord | null
 ): string {
   const { w, h } = getWorldViewBox(aspectRatio);
   const uid = sanitizeSvgId(`w_${bp.id}`);
   const isStatic = bp.motionBehavior === 'static' || bp.cameraMove === 'static';
-  const brand = resolveDualBrandTokens(brandPalette, bp.accentColor, bp.accentColor, brandLogoUrl);
+  // Regra v11.0: ambientes globais NUNCA injetam logomarca automaticamente
+  const brand = resolveDualBrandTokens(brandPalette, bp.accentColor, bp.accentColor, null);
   const style2d = resolveStudio2DStyleProfile(activeStyle);
   const tt = isStatic ? 0 : style2d.quantizeTime(t);
   const dashAttr = style2d.inkStrokeDasharray ? ` stroke-dasharray="${style2d.inkStrokeDasharray}"` : '';
@@ -504,23 +503,19 @@ export function renderEnvironment2DSvg(
           <!-- Barras LED verticais na cor da Marca -->
           <rect x="${w * 0.12}" y="${h * 0.12}" width="6" height="${h * 0.46}" rx="3" fill="${brand.primary}" opacity="${pulse}" ${glowFilter}/>
           <rect x="${w * 0.88 - 6}" y="${h * 0.12}" width="6" height="${h * 0.46}" rx="3" fill="${brand.accent}" opacity="${pulse}" ${glowFilter}/>
-          <!-- Telão central com Logomarca Oficial -->
+          <!-- Telão central editorial com gráfico luminoso na cor da Marca -->
           <rect x="${screenX - 5}" y="${screenY - 5}" width="${screenW + 10}" height="${screenH + 10}" rx="12" fill="#12141B" stroke="${brand.primary}" stroke-width="2"/>
           <rect x="${screenX}" y="${screenY}" width="${screenW}" height="${screenH}" rx="8" fill="url(#${uid}-brandscreen)"/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: screenX + screenW * 0.14,
-            y: screenY + screenH * 0.18,
-            width: screenW * 0.72,
-            height: screenH * 0.64,
-            rx: 8,
-            bgColor: 'rgba(10,12,18,0.68)',
-            borderColor: hexToRgba(brand.accent, 0.55),
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'STUDIO',
-          })}
+          <rect x="${(screenX + screenW * 0.1).toFixed(1)}" y="${(screenY + screenH * 0.18).toFixed(1)}" width="${(screenW * 0.24).toFixed(1)}" height="6" rx="3" fill="${brand.accent}" opacity="0.9"/>
+          <circle cx="${(screenX + screenW * 0.86).toFixed(1)}" cy="${(screenY + screenH * 0.21).toFixed(1)}" r="4" fill="${brand.accent}" opacity="${pulse}"/>
+          ${Array.from({ length: 11 }, (_, bi) => {
+            const barH = 10 + Math.abs(Math.sin(tt * 3.2 + bi * 0.65)) * (screenH * 0.34);
+            const bx = screenX + screenW * 0.12 + bi * ((screenW * 0.76) / 11);
+            const by = screenY + screenH * 0.66 - barH / 2;
+            return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="6" height="${barH.toFixed(1)}" rx="3" fill="${bi % 2 === 0 ? brand.primary : brand.accent}" opacity="0.88"/>`;
+          }).join('')}
+          <rect x="${(screenX + screenW * 0.1).toFixed(1)}" y="${(screenY + screenH * 0.84).toFixed(1)}" width="${(screenW * 0.8).toFixed(1)}" height="3" rx="1.5" fill="rgba(255,255,255,0.16)"/>
+          <rect x="${(screenX + screenW * 0.1).toFixed(1)}" y="${(screenY + screenH * 0.84).toFixed(1)}" width="${(screenW * (0.28 + Math.abs(Math.sin(tt * 0.8)) * 0.48)).toFixed(1)}" height="3" rx="1.5" fill="${brand.accent}"/>
         </g>
         <g transform="${layerTransform(0.75)}">
           <!-- Chão reflexivo escuro (FIEL) + faixa luminosa da marca -->
@@ -556,21 +551,11 @@ export function renderEnvironment2DSvg(
           <ellipse cx="${w * 0.5}" cy="${h * 0.32}" rx="${w * 0.46}" ry="${h * 0.25}" fill="${hexToRgba(brand.primary, 0.24)}"/>
         </g>
         <g transform="${layerTransform(0.5)}">
-          <!-- Placa luminosa ON AIR + Logo da Marca -->
-          <rect x="${w * 0.2}" y="${h * 0.12}" width="${w * 0.6}" height="${h * 0.17}" rx="12" fill="#161414" stroke="${brand.primary}" stroke-width="2.2" ${glowFilter}/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: w * 0.24,
-            y: h * 0.14,
-            width: w * 0.52,
-            height: h * 0.13,
-            rx: 8,
-            bgColor: 'rgba(18,16,16,0.75)',
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'ON AIR',
-          })}
+          <!-- Placa luminosa ON AIR editorial (sem logo automática) -->
+          <rect x="${w * 0.2}" y="${h * 0.12}" width="${w * 0.6}" height="${h * 0.15}" rx="12" fill="#161414" stroke="${brand.primary}" stroke-width="2.2" ${glowFilter}/>
+          <rect x="${w * 0.23}" y="${h * 0.142}" width="${w * 0.54}" height="${h * 0.106}" rx="8" fill="rgba(18,16,16,0.82)" stroke="${hexToRgba(brand.accent, 0.45)}" stroke-width="1.2"/>
+          <circle cx="${w * 0.31}" cy="${h * 0.195}" r="5.5" fill="#EF4444" opacity="${(0.45 + Math.abs(Math.sin(tt * 3.8)) * 0.55).toFixed(2)}"/>
+          <text x="${w * 0.54}" y="${h * 0.205}" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-size="${Math.max(13, Math.round(w * 0.046))}" letter-spacing="3" fill="${brand.accent}">ON AIR</text>
           <!-- Ondas sonoras animadas na cor da marca -->
           ${waveBars}
           <!-- Luzes pendentes quentes (FIÉIS) -->
@@ -616,22 +601,13 @@ export function renderEnvironment2DSvg(
           <ellipse cx="${w * 0.2}" cy="${h * 0.59}" rx="13" ry="20" fill="#2E6B46" transform="rotate(18 ${w * 0.2} ${h * 0.59})"/>
         </g>
         <g transform="${layerTransform(0.75)}">
-          <!-- Monitor widescreen com Logomarca + Mesa de Carvalho (FIEL) -->
+          <!-- Monitor widescreen com painel editorial + Mesa de Carvalho (FIEL) -->
           <rect x="${w * 0.34}" y="${h * 0.44}" width="${w * 0.44}" height="${h * 0.22}" rx="9" fill="#18181B" stroke="#3F3F46" stroke-width="2.5"/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: w * 0.365,
-            y: h * 0.46,
-            width: w * 0.39,
-            height: h * 0.18,
-            rx: 6,
-            bgColor: '#0F1117',
-            borderColor: brand.primary,
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'WORKSPACE',
-          })}
+          <rect x="${w * 0.365}" y="${h * 0.46}" width="${w * 0.39}" height="${h * 0.18}" rx="6" fill="#0F1117" stroke="${brand.primary}" stroke-width="1.4"/>
+          <rect x="${w * 0.385}" y="${h * 0.48}" width="${w * 0.14}" height="5" rx="2.5" fill="${brand.accent}"/>
+          <rect x="${w * 0.385}" y="${h * 0.505}" width="${w * 0.16}" height="${h * 0.055}" rx="4" fill="${hexToRgba(brand.primary, 0.28)}" stroke="${brand.primary}" stroke-width="1"/>
+          <rect x="${w * 0.565}" y="${h * 0.505}" width="${w * 0.17}" height="${h * 0.055}" rx="4" fill="rgba(255,255,255,0.06)"/>
+          <polyline points="${(w * 0.39).toFixed(1)},${(h * 0.615).toFixed(1)} ${(w * 0.47).toFixed(1)},${(h * 0.59).toFixed(1)} ${(w * 0.55).toFixed(1)},${(h * 0.602).toFixed(1)} ${(w * 0.64).toFixed(1)},${(h * 0.576).toFixed(1)} ${(w * 0.725).toFixed(1)},${(h * 0.584).toFixed(1)}" fill="none" stroke="${brand.accent}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
           <rect x="${w * 0.53}" y="${h * 0.66}" width="${w * 0.06}" height="${h * 0.06}" fill="#52525B"/>
           <rect x="-24" y="${h * 0.72}" width="${w + 48}" height="18" rx="4" fill="#C79A6B"/>
           <rect x="-24" y="${h * 0.72 + 18}" width="${w + 48}" height="${h * 0.28}" fill="#9B724A"/>
@@ -667,21 +643,13 @@ export function renderEnvironment2DSvg(
         <g transform="${layerTransform(0.32)}">${farBld}</g>
         <g transform="${layerTransform(0.6)}">
           ${midBld}
-          <!-- Outdoor luminoso principal com Logomarca -->
+          <!-- Outdoor luminoso urbano na cor da Marca (sem logo automática) -->
           <rect x="${w * 0.22}" y="${h * 0.24}" width="${w * 0.56}" height="${h * 0.15}" rx="10" fill="#0B0F1A" stroke="${brand.primary}" stroke-width="2.5" ${glowFilter}/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: w * 0.25,
-            y: h * 0.258,
-            width: w * 0.5,
-            height: h * 0.114,
-            rx: 7,
-            bgColor: 'rgba(11,15,26,0.85)',
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'LIVE CITY',
-          })}
+          <rect x="${w * 0.25}" y="${h * 0.258}" width="${w * 0.5}" height="${h * 0.114}" rx="7" fill="rgba(11,15,26,0.9)" stroke="${hexToRgba(brand.accent, 0.45)}" stroke-width="1"/>
+          <rect x="${w * 0.28}" y="${h * 0.28}" width="${w * 0.22}" height="6" rx="3" fill="${brand.accent}"/>
+          <rect x="${w * 0.28}" y="${h * 0.305}" width="${w * 0.38}" height="5" rx="2.5" fill="${brand.primary}" opacity="0.85"/>
+          <rect x="${w * 0.28}" y="${h * 0.33}" width="${(w * (0.2 + Math.abs(Math.sin(tt * 1.6)) * 0.22)).toFixed(1)}" height="5" rx="2.5" fill="${brand.accent}" opacity="0.72"/>
+          <circle cx="${w * 0.69}" cy="${h * 0.315}" r="11" fill="none" stroke="${brand.accent}" stroke-width="2" opacity="0.8"/>
         </g>
         <g transform="${layerTransform(0.9)}">
           <rect x="-30" y="${h * 0.74}" width="${w + 60}" height="${h * 0.3}" fill="#090C14"/>
@@ -748,22 +716,11 @@ export function renderEnvironment2DSvg(
         </g>
         <g transform="${layerTransform(0.55)}">
           ${trees}
-          <!-- Placa de madeira com selo da Marca -->
+          <!-- Placa de trilha em madeira natural com acento da Marca -->
           <rect x="${w * 0.48}" y="${h * 0.62}" width="8" height="44" fill="#6D4C3D"/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: w * 0.36,
-            y: h * 0.56,
-            width: w * 0.28,
-            height: 30,
-            rx: 6,
-            bgColor: brand.primary,
-            borderColor: brand.accent,
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'HISTÓRIA',
-          })}
+          <path d="M${(w * 0.36).toFixed(1)} ${(h * 0.56).toFixed(1)} L${(w * 0.61).toFixed(1)} ${(h * 0.56).toFixed(1)} L${(w * 0.65).toFixed(1)} ${(h * 0.56 + 15).toFixed(1)} L${(w * 0.61).toFixed(1)} ${(h * 0.56 + 30).toFixed(1)} L${(w * 0.36).toFixed(1)} ${(h * 0.56 + 30).toFixed(1)} Z" fill="${brand.primary}" stroke="${brand.accent}" stroke-width="2" stroke-linejoin="round"/>
+          <line x1="${(w * 0.4).toFixed(1)}" y1="${(h * 0.56 + 11).toFixed(1)}" x2="${(w * 0.57).toFixed(1)}" y2="${(h * 0.56 + 11).toFixed(1)}" stroke="${brand.onPrimary}" stroke-width="2.6" stroke-linecap="round" opacity="0.85"/>
+          <line x1="${(w * 0.4).toFixed(1)}" y1="${(h * 0.56 + 19).toFixed(1)}" x2="${(w * 0.53).toFixed(1)}" y2="${(h * 0.56 + 19).toFixed(1)}" stroke="${brand.accent}" stroke-width="2.4" stroke-linecap="round"/>
         </g>
         <g transform="${layerTransform(0.85)}">
           <path d="M-30 ${h * 0.74} Q${w * 0.5} ${h * 0.69} ${w + 30} ${h * 0.74} L${w + 30} ${h + 20} L-30 ${h + 20} Z" fill="#3D7C4D"/>
@@ -789,21 +746,12 @@ export function renderEnvironment2DSvg(
       bodyLayers = `
         <g transform="${layerTransform(0.25)}">
           <ellipse cx="${w * 0.5}" cy="${h * 0.42}" rx="${w * 0.44}" ry="${h * 0.22}" fill="${hexToRgba(brand.primary, 0.22)}"/>
-          <!-- Painel holográfico central com Logo -->
+          <!-- Painel holográfico central com telemetria AI na cor da Marca -->
           <rect x="${w * 0.18}" y="${h * 0.14}" width="${w * 0.64}" height="${h * 0.22}" rx="12" fill="rgba(12,18,30,0.8)" stroke="${brand.primary}" stroke-width="1.8" ${glowFilter}/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: w * 0.24,
-            y: h * 0.17,
-            width: w * 0.52,
-            height: h * 0.12,
-            rx: 8,
-            bgColor: 'rgba(10,14,24,0.85)',
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'AI ENGINE',
-          })}
+          <rect x="${w * 0.24}" y="${h * 0.17}" width="${w * 0.52}" height="${h * 0.12}" rx="8" fill="rgba(10,14,24,0.88)" stroke="${hexToRgba(brand.accent, 0.45)}" stroke-width="1.2"/>
+          <polyline points="${(w * 0.27).toFixed(1)},${(h * 0.25).toFixed(1)} ${(w * 0.37).toFixed(1)},${(h * 0.21).toFixed(1)} ${(w * 0.48).toFixed(1)},${(h * 0.24).toFixed(1)} ${(w * 0.6).toFixed(1)},${(h * 0.195).toFixed(1)} ${(w * 0.72).toFixed(1)},${(h * 0.22).toFixed(1)}" fill="none" stroke="${brand.accent}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="${(w * 0.37).toFixed(1)}" cy="${(h * 0.21).toFixed(1)}" r="3.5" fill="${brand.primary}"/>
+          <circle cx="${(w * 0.6).toFixed(1)}" cy="${(h * 0.195).toFixed(1)}" r="4" fill="${brand.accent}"/>
           <rect x="${w * 0.24}" y="${h * 0.315}" width="${(w * 0.52 * (0.4 + Math.abs(Math.sin(tt * 1.4)) * 0.6)).toFixed(1)}" height="5" rx="2.5" fill="${brand.accent}"/>
         </g>
         <g transform="${layerTransform(0.7)}">
@@ -849,21 +797,11 @@ export function renderEnvironment2DSvg(
           <polygon points="${w * 0.75},${h * 0.2} ${w * 0.58},${h * 0.74} ${w * 0.92},${h * 0.74}" fill="rgba(253,230,138,0.1)"/>
         </g>
         <g transform="${layerTransform(0.55)}">
-          <!-- Letreiro luminoso na cor e logo da Marca -->
+          <!-- Letreiro luminoso noir na cor da Marca (sem logo automática) -->
           <rect x="${w * 0.24}" y="${h * 0.24}" width="${w * 0.52}" height="${h * 0.13}" rx="8" fill="#0B0E14" stroke="${brand.primary}" stroke-width="2.4" ${glowFilter}/>
-          ${renderBrandLogoSlotSvg({
-            uid,
-            logoUrl: brand.logoUrl,
-            x: w * 0.27,
-            y: h * 0.255,
-            width: w * 0.46,
-            height: h * 0.1,
-            rx: 6,
-            bgColor: 'rgba(11,14,20,0.88)',
-            accentColor: brand.accent,
-            onAccent: brand.onPrimary,
-            fallbackText: 'NOIR DOC',
-          })}
+          <rect x="${w * 0.27}" y="${h * 0.258}" width="${w * 0.46}" height="${h * 0.094}" rx="5" fill="rgba(11,14,20,0.9)" stroke="${hexToRgba(brand.accent, 0.5)}" stroke-width="1.2"/>
+          <line x1="${w * 0.31}" y1="${h * 0.29}" x2="${w * 0.69}" y2="${h * 0.29}" stroke="${brand.accent}" stroke-width="3" stroke-linecap="round" opacity="${(0.65 + Math.abs(Math.sin(tt * 4.2)) * 0.35).toFixed(2)}"/>
+          <line x1="${w * 0.35}" y1="${h * 0.322}" x2="${w * 0.65}" y2="${h * 0.322}" stroke="${brand.primary}" stroke-width="2.2" stroke-linecap="round" opacity="0.82"/>
         </g>
         <g transform="${layerTransform(0.85)}">
           <!-- Asfalto molhado (FIEL) com reflexo da Marca -->
@@ -962,6 +900,6 @@ export function renderEnvironment2DSvg(
 export function formatCompactWorldsForPrompt(): string {
   return BUILTIN_PROCEDURAL_WORLDS.map(
     (w) =>
-      `- \`${w.id}\` [${w.renderMode || '2d-parallax'} · cam:${w.cameraMove || 'dolly-in'} · dual-color: fiel+marca+logo] — ${w.name}: ${w.description || ''}`
+      `- \`${w.id}\` [${w.renderMode || '2d-parallax'} · cam:${w.cameraMove || 'dolly-in'} · dual-color: fiel+marca] — ${w.name}: ${w.description || ''}`
   ).join('\n');
 }

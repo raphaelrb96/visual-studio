@@ -51,7 +51,11 @@ export function ActiveBrandProvider({
 }) {
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [activeBrandId, setActiveBrandId] = useState<string | undefined>(undefined);
-  const [brandThemeEnabled, setBrandThemeEnabled] = useState<boolean>(true);
+  // Regra v11.0: paleta da marca ativa SEMPRE habilitada por padrão (switch ocultado na UI)
+  const brandThemeEnabled = true;
+  const setBrandThemeEnabled = useCallback((_enabled: boolean) => {
+    // Mantido por compatibilidade de tipo; na v11.0 a paleta da marca ativa permanece sempre ativa
+  }, []);
   const [brandLogosMap, setBrandLogosMap] = useState<Record<string, string | null>>({});
 
   useEffect(() => {
@@ -186,6 +190,7 @@ export function ActiveBrandProvider({
       brandLogosMap,
       brandPalette,
       brandThemeEnabled,
+      setBrandThemeEnabled,
       selectBrand,
       effectiveBrandPalette,
     ]

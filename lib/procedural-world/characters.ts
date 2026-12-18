@@ -1,7 +1,7 @@
 /**
- * Visual Studio v9.0 — Engine 100% 2D Editorial de Personagens & Rigging Contínuo
+ * Visual Studio v11.0 — Engine 100% 2D Editorial de Personagens & Rigging Contínuo
  *
- * Arquitetura v9.0 (ZERO WebGL / ZERO Three.js / ZERO .GLB/.VRM):
+ * Arquitetura v11.0 (ZERO WebGL / ZERO Three.js / ZERO .GLB/.VRM / ZERO logomarca automática):
  * - Ilustrações vetoriais 2D de alta sofisticação (curvas Bézier contínuas, sombras suaves, follow-through em cabelo/capa/gravata,
  *   rastreamento ocular + piscar natural, solver IK de 2 ossos e 6 visemas fonéticos PT-BR para Lip-Sync real com Edge TTS).
  * - Dois enquadramentos nativos:
@@ -9,18 +9,16 @@
  *   2) 'editorial-bust': Enquadramento Busto Editorial (estilo Kurzgesagt/Vox) com rosto grande, mãos expressivas e lip-sync nítido.
  * - Suporte complementar a 'ultrarealistic-photo-rig' (PNG cutout 2.5D) e 'ultrarealistic-video-avatar' (MP4 sincronizado).
  *
- * Sistema Dual-Color v9.0:
+ * Sistema Dual-Color v11.0:
  * - CORES FIÉIS IMUTÁVEIS: tom de pele, cabelo, sobrancelhas, olhos, boca, pelagem do mascote e calças neutras NUNCA mudam com a marca.
  * - ATRIBUTOS VARIÁVEIS DA MARCA: blazer, camiseta, moletom, gravata, cachecol, capa, anel LED do headset, visor do robô e
  *   detalhes de uniforme herdam automaticamente a Marca Ativa Global (com fallback prata/cinza neutro quando sem marca).
- * - SLOT DE LOGOMARCA (`brandLogoUrl`): crachá / broche / emblema no peito com a logomarca oficial da marca ativa!
  */
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import {
   buildContinuousLimbSvg,
   followThroughWave,
   hexToRgba,
-  renderBrandLogoSlotSvg,
   resolveDualBrandTokens,
   resolveStudio2DStyleProfile,
   sanitizeSvgId,
@@ -45,6 +43,7 @@ export type CharacterRealismTier = 'flat-2d' | 'cartoon' | 'stylized-3d' | 'ultr
 export type CharacterMotionBehavior = 'static' | 'animated';
 
 export type CharacterArchetype =
+  | 'cat-mascot'
   | 'narrator-pro'
   | 'executive-host'
   | 'robot-ai-assistant'
@@ -61,6 +60,21 @@ export type CharacterArchetype =
   | 'robot-cute'
   | 'narrator-silhouette'
   | 'mascot-3d';
+
+export type CharacterProportionPreset = 'editorial' | 'chibi' | 'tall-anime' | 'plush';
+
+export interface CharacterMicroTraits {
+  /** Escala da cabeça (0.80 a 1.35) */
+  headScale?: number;
+  /** Largura dos ombros/tronco (0.80 a 1.30) */
+  shoulderWidth?: number;
+  /** Escala dos olhos (0.75 a 1.45) */
+  eyeScale?: number;
+  /** Multiplicador da espessura de traço/contorno (0.50 a 2.00) */
+  outlineWeight?: number;
+  /** Predefinição anatômica de proporção */
+  proportionPreset?: CharacterProportionPreset;
+}
 
 export type CharacterActionKind =
   | 'idle-breathe'
@@ -112,6 +126,8 @@ export interface CharacterBlueprint {
   hairColor?: string;
   accessory?: CharacterAccessory;
   expression?: CharacterExpression;
+  /** Micro-atributos numéricos e anatômicos editáveis v11.1 */
+  traits?: CharacterMicroTraits;
   /** Escopo do ativo na Biblioteca de Mídia: global da plataforma ou exclusivo da marca */
   scope?: StudioAssetScope;
   brandId?: string | null;
@@ -149,11 +165,33 @@ export interface RigPoseAngles {
 
 export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   {
+    id: 'char-cat-mascot',
+    name: 'Gato Curioso (Mascote 2D)',
+    category: 'Mascotes & Fictícios',
+    description:
+      'Gato mascote carismático com orelhas pontudas, listras, bigodes, rabo animado com follow-through e coleira na cor da marca — se transforma radicalmente nos 33 estilos.',
+    tags: ['gato', 'cat', 'mascote', '2d', 'animacao', 'estilos'],
+    archetype: 'cat-mascot',
+    renderMode: '2d-vector-rig',
+    framing: 'full-body-rig',
+    realismTier: 'cartoon',
+    motionBehavior: 'animated',
+    defaultAction: 'talk-gesture',
+    scope: 'global',
+    primaryColor: '#52525B',
+    accentColor: '#E4E4E7',
+    skinColor: '#E88A3E',
+    hairColor: '#B85A1E',
+    accessory: 'none',
+    expression: 'excited',
+    traits: { headScale: 1.06, shoulderWidth: 1, eyeScale: 1.15, outlineWeight: 1, proportionPreset: 'editorial' },
+  },
+  {
     id: 'char-narrator-pro',
     name: 'Apresentador Editorial (2D)',
     category: 'Apresentadores & Negócios',
     description:
-      'Narrador universal com pele e cabelo fiéis, blazer e gravata na cor da marca ativa, crachá com logomarca e lip-sync PT-BR.',
+      'Narrador universal com pele e cabelo fiéis, blazer e gravata na cor da marca ativa e lip-sync PT-BR com 6 visemas.',
     tags: ['narrador', 'apresentador', 'explicador', 'generico', '2d', 'editorial'],
     archetype: 'narrator-pro',
     renderMode: '2d-vector-rig',
@@ -732,7 +770,405 @@ function renderIllustratedVisemeMouth(
 }
 
 /**
- * Renderizador 2D Editorial de Alta Sofisticação para Personagens (Dual-Color + Logo + 6 Visemas + 27 Estilos).
+ * Renderiza os olhos de forma ESTRUTURAL por estilo (Pie-Cut 1930, Botão de Feltro, Anel Neon,
+ * Pixel Quadrado, Holograma, Blueprint CAD, FLIR Térmico, Matrix ASCII, Anime Expressivo, Clay 3D).
+ */
+function renderStyleEyePair(opts: {
+  cxL: number;
+  cxR: number;
+  cy: number;
+  lookX: number;
+  lookY: number;
+  eyeScaleY: number;
+  eyeScale: number;
+  geometryMode: string;
+  accentHex: string;
+  isAnimal?: boolean;
+}): string {
+  const { cxL, cxR, cy, lookX, lookY, eyeScaleY, eyeScale, geometryMode, accentHex, isAnimal } = opts;
+  const s = Math.max(0.7, Math.min(1.5, eyeScale));
+
+  const drawOne = (cx: number) => {
+    const tf = `translate(${cx.toFixed(1)}, ${cy.toFixed(1)}) scale(${s.toFixed(2)}, ${(s * eyeScaleY).toFixed(2)})`;
+
+    if (geometryMode === 'rubber-hose') {
+      // Olhos clássicos 1930 "Pie-Cut" (oval preto com fatia triangular recortada!)
+      return `<g transform="${tf}">
+        <ellipse cx="0" cy="0" rx="5.4" ry="7.6" fill="#14110E"/>
+        <polygon points="0,0 7,-4 7,3" fill="#F5EBD6"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'felt-plush') {
+      // Olhos de botão costurados com linha em X!
+      return `<g transform="${tf}">
+        <circle cx="0" cy="0" r="5.6" fill="#1F1722" stroke="#FCE7F3" stroke-width="1"/>
+        <line x1="-2.2" y1="-2.2" x2="2.2" y2="2.2" stroke="#F9A8D4" stroke-width="1.3" stroke-linecap="round"/>
+        <line x1="2.2" y1="-2.2" x2="-2.2" y2="2.2" stroke="#F9A8D4" stroke-width="1.3" stroke-linecap="round"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'neon-wireframe') {
+      // Olhos em anel neon brilhante (igual ao gato neon do vídeo de referência!)
+      return `<g transform="${tf}">
+        <circle cx="0" cy="0" r="6.2" fill="#090314" stroke="#00F0FF" stroke-width="2.2"/>
+        <circle cx="${(lookX * 0.7).toFixed(1)}" cy="${(lookY * 0.7).toFixed(1)}" r="2.6" fill="#FFE600"/>
+        <circle cx="${(lookX * 0.7 - 1.2).toFixed(1)}" cy="${(lookY * 0.7 - 1.4).toFixed(1)}" r="1.1" fill="#FFFFFF"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'hologram-mesh') {
+      return `<g transform="${tf}">
+        <circle cx="0" cy="0" r="5.8" fill="rgba(34,243,255,0.22)" stroke="#67E8F9" stroke-width="1.8"/>
+        <circle cx="${(lookX * 0.7).toFixed(1)}" cy="${(lookY * 0.7).toFixed(1)}" r="2.4" fill="#ECFEFF"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'blueprint-cad') {
+      return `<g transform="${tf}">
+        <circle cx="0" cy="0" r="5.6" fill="#0A3573" stroke="#E8F4FF" stroke-width="1.5"/>
+        <line x1="-3.5" y1="0" x2="3.5" y2="0" stroke="#93C5FD" stroke-width="0.9"/>
+        <line x1="0" y1="-3.5" x2="0" y2="3.5" stroke="#93C5FD" stroke-width="0.9"/>
+        <circle cx="${(lookX * 0.6).toFixed(1)}" cy="${(lookY * 0.6).toFixed(1)}" r="1.8" fill="#E8F4FF"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'thermal-ir') {
+      return `<g transform="${tf}">
+        <ellipse cx="0" cy="0" rx="5.2" ry="5.6" fill="#FFFFFF" opacity="0.95"/>
+        <circle cx="${(lookX * 0.6).toFixed(1)}" cy="${(lookY * 0.6).toFixed(1)}" r="2.4" fill="#FF7A00"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'matrix-ascii') {
+      return `<g transform="${tf}">
+        <rect x="-5" y="-5" width="10" height="10" fill="#010A03" stroke="#00FF41" stroke-width="1.6"/>
+        <rect x="${(lookX * 0.6 - 2.2).toFixed(1)}" y="${(lookY * 0.6 - 2.2).toFixed(1)}" width="4.4" height="4.4" fill="#86EFAC"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'sand-silhouette') {
+      return `<g transform="${tf}">
+        <ellipse cx="0" cy="0" rx="4.8" ry="5.2" fill="#FEF3C7"/>
+        <circle cx="${(lookX * 0.5).toFixed(1)}" cy="${(lookY * 0.5).toFixed(1)}" r="2.2" fill="#3B1A06"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'comic-cel') {
+      // Olhos grandes expressivos estilo Anime / Comic com brilho duplo
+      return `<g transform="${tf}">
+        <ellipse cx="0" cy="0" rx="6.6" ry="7.2" fill="#FFFFFF" stroke="#09090B" stroke-width="2.1"/>
+        <path d="M -6.8 -3.5 Q 0 -8.2 6.8 -3.5" fill="none" stroke="#09090B" stroke-width="2.6" stroke-linecap="round"/>
+        <circle cx="${lookX.toFixed(1)}" cy="${lookY.toFixed(1)}" r="3.6" fill="${isAnimal ? '#14532D' : '#18181B'}"/>
+        <circle cx="${(lookX - 1.6).toFixed(1)}" cy="${(lookY - 2).toFixed(1)}" r="1.8" fill="#FFFFFF"/>
+        <circle cx="${(lookX + 1.5).toFixed(1)}" cy="${(lookY + 1.5).toFixed(1)}" r="0.9" fill="#FFFFFF"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'clay-sculpt') {
+      // Olhos brilhantes de bolinha de massinha/esmalte 3D sem traço preto!
+      return `<g transform="${tf}">
+        <circle cx="0" cy="0" r="6.2" fill="#FFFDF8"/>
+        <circle cx="${lookX.toFixed(1)}" cy="${lookY.toFixed(1)}" r="4.1" fill="${isAnimal ? '#2D5A27' : '#1E1B18'}"/>
+        <circle cx="${(lookX - 1.5).toFixed(1)}" cy="${(lookY - 1.8).toFixed(1)}" r="1.9" fill="#FFFFFF"/>
+        <circle cx="${(lookX + 1.4).toFixed(1)}" cy="${(lookY + 1.3).toFixed(1)}" r="0.9" fill="rgba(255,255,255,0.7)"/>
+      </g>`;
+    }
+
+    if (geometryMode === 'paper-cutout') {
+      return `<g transform="${tf}">
+        <circle cx="0" cy="0" r="6" fill="#FFFDF7" stroke="rgba(92,64,36,0.22)" stroke-width="0.8"/>
+        <circle cx="${lookX.toFixed(1)}" cy="${lookY.toFixed(1)}" r="3.7" fill="${isAnimal ? '#3D7A47' : '#261C18'}"/>
+        <circle cx="${(lookX - 1.3).toFixed(1)}" cy="${(lookY - 1.5).toFixed(1)}" r="1.5" fill="#FFFFFF"/>
+      </g>`;
+    }
+
+    // Editorial / padrão / aquarela / crayon
+    return `<g transform="${tf}">
+      <ellipse cx="0" cy="0" rx="${isAnimal ? '5.6' : '5.5'}" ry="${isAnimal ? '6.1' : '5.8'}" fill="#FFFFFF" stroke="${geometryMode === 'watercolor-wash' ? '#5C402D' : 'none'}" stroke-width="1"/>
+      <circle cx="${lookX.toFixed(1)}" cy="${lookY.toFixed(1)}" r="${isAnimal ? '3.5' : '3.4'}" fill="${isAnimal ? '#2B5B35' : '#18181B'}"/>
+      <circle cx="${(lookX - 1.2).toFixed(1)}" cy="${(lookY - 1.4).toFixed(1)}" r="1.35" fill="#FFFFFF"/>
+    </g>`;
+  };
+
+  // Suprime aviso lint se accentHex não usado diretamente em todos os branches
+  void accentHex;
+  return `${drawOne(cxL)}${drawOne(cxR)}`;
+}
+
+/**
+ * Renderiza boca estilizada preservando 100% dos 6 visemas PT-BR distintos em qualquer estilo.
+ */
+function renderStyledVisemeMouth(
+  viseme: LipSyncViseme,
+  expression: CharacterExpression,
+  cx: number,
+  cy: number,
+  isRobot: boolean,
+  accentHex: string,
+  geometryMode: string
+): string {
+  if (
+    geometryMode === 'neon-wireframe' ||
+    geometryMode === 'hologram-mesh' ||
+    geometryMode === 'blueprint-cad' ||
+    geometryMode === 'matrix-ascii'
+  ) {
+    const stroke =
+      geometryMode === 'neon-wireframe'
+        ? '#00F0FF'
+        : geometryMode === 'hologram-mesh'
+          ? '#67E8F9'
+          : geometryMode === 'blueprint-cad'
+            ? '#E8F4FF'
+            : '#00FF41';
+    const fill =
+      geometryMode === 'neon-wireframe'
+        ? 'rgba(0,240,255,0.22)'
+        : geometryMode === 'hologram-mesh'
+          ? 'rgba(34,243,255,0.26)'
+          : geometryMode === 'blueprint-cad'
+            ? 'rgba(232,244,255,0.18)'
+            : 'rgba(0,255,65,0.24)';
+    switch (viseme) {
+      case 'aa':
+        return `<ellipse data-viseme="aa" cx="${cx}" cy="${cy + 2}" rx="8.5" ry="6.2" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
+      case 'ee':
+        return `<rect data-viseme="ee" x="${cx - 10}" y="${cy - 1}" width="20" height="5.5" rx="2.5" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
+      case 'ih':
+        return `<rect data-viseme="ih" x="${cx - 7.5}" y="${cy - 1}" width="15" height="3.8" rx="1.8" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`;
+      case 'oh':
+        return `<circle data-viseme="oh" cx="${cx}" cy="${cy + 2}" r="5.6" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
+      case 'ou':
+        return `<circle data-viseme="ou" cx="${cx}" cy="${cy + 1.5}" r="3.6" fill="${fill}" stroke="${stroke}" stroke-width="1.8"/>`;
+      case 'sil':
+      default:
+        return `<path data-viseme="sil" d="M ${cx - 8} ${cy} Q ${cx} ${cy + 5} ${cx + 8} ${cy}" fill="none" stroke="${stroke}" stroke-width="2" stroke-linecap="round"/>`;
+    }
+  }
+  return renderIllustratedVisemeMouth(viseme, expression, cx, cy, isRobot, accentHex);
+}
+
+/**
+ * CONSTRUTOR ESTRUTURAL A — Pixel Art / 8-Bit / Arcade / Green LCD Game Boy
+ * Constrói o personagem REALMENTE em blocos retangulares em grade pixelada (`crispEdges`)!
+ */
+function renderPixelGridCharacterSvg(opts: {
+  uid: string;
+  bp: CharacterBlueprint;
+  pose: RigPoseAngles;
+  activeViseme: LipSyncViseme;
+  framing: CharacterFraming;
+  brand: ReturnType<typeof resolveDualBrandTokens>;
+  style: ReturnType<typeof resolveStudio2DStyleProfile>;
+  t: number;
+  skinBase: string;
+  hairBase: string;
+  isCat: boolean;
+  isFox: boolean;
+  isRobot: boolean;
+  includeStageBackdrop: boolean;
+}): string {
+  const { uid, bp, pose, activeViseme, framing, brand, style, t, skinBase, hairBase, isCat, isFox, isRobot, includeStageBackdrop } = opts;
+  const isLcd = style.geometryMode === 'lcd-gameboy';
+  const cOutline = isLcd ? '#0F380F' : '#09090B';
+  const cSkin = isLcd ? '#8BAC0F' : skinBase;
+  const cSkinDark = isLcd ? '#306230' : shadeHex(skinBase, -18);
+  const cHair = isLcd ? '#0F380F' : hairBase;
+  const cOutfit = isLcd ? '#306230' : brand.primary;
+  const cAccent = isLcd ? '#9BBC0F' : brand.accent;
+  const cWhite = isLcd ? '#9BBC0F' : '#FAFAFA';
+  const cPants = isLcd ? '#0F380F' : '#1E222B';
+
+  const px = (x: number, y: number, w: number, h: number, fill: string) =>
+    `<rect x="${Math.round(x)}" y="${Math.round(y)}" width="${Math.round(w)}" height="${Math.round(h)}" fill="${fill}"/>`;
+
+  const stepBounce = Math.round(pose.rootY / 3) * 3;
+  const armLY = Math.round(138 + Math.sin(pose.leftUpperArmDeg * 0.04) * 14);
+  const armRY = Math.round(138 + Math.sin(pose.rightUpperArmDeg * 0.04) * 14);
+  const legLOff = Math.round(Math.sin(pose.leftThighDeg * 0.04) * 10);
+  const legROff = Math.round(Math.sin(pose.rightThighDeg * 0.04) * 10);
+  const tailWag = Math.round(Math.sin(t * 4) * 8);
+  const eyeH = pose.eyeBlink > 0.5 ? 2 : 8;
+
+  // Boca pixelada distinta para os 6 visemas PT-BR
+  let pxMouth = '';
+  switch (activeViseme) {
+    case 'aa':
+      pxMouth = `<g data-viseme="aa">${px(110, 98, 20, 12, cOutline)}${px(114, 100, 12, 4, cWhite)}</g>`;
+      break;
+    case 'ee':
+      pxMouth = `<g data-viseme="ee">${px(108, 100, 24, 6, cOutline)}${px(110, 102, 20, 2, cWhite)}</g>`;
+      break;
+    case 'ih':
+      pxMouth = `<g data-viseme="ih">${px(112, 100, 16, 6, cOutline)}${px(114, 102, 12, 2, cWhite)}</g>`;
+      break;
+    case 'oh':
+      pxMouth = `<g data-viseme="oh">${px(114, 98, 12, 12, cOutline)}${px(117, 101, 6, 6, cAccent)}</g>`;
+      break;
+    case 'ou':
+      pxMouth = `<g data-viseme="ou">${px(116, 100, 8, 8, cOutline)}</g>`;
+      break;
+    case 'sil':
+    default:
+      pxMouth = `<g data-viseme="sil">${px(112, 102, 16, 4, cOutline)}</g>`;
+      break;
+  }
+
+  const animalEars =
+    isCat || isFox
+      ? `${px(86, 40, 16, 20, cOutline)}${px(90, 44, 10, 14, cSkin)}${px(92, 48, 6, 8, cWhite)}
+         ${px(138, 40, 16, 20, cOutline)}${px(140, 44, 10, 14, cSkin)}${px(142, 48, 6, 8, cWhite)}`
+      : isRobot
+        ? `${px(116, 34, 8, 18, cOutline)}${px(114, 28, 12, 10, cAccent)}`
+        : `${px(84, 44, 72, 18, cHair)}${px(90, 38, 60, 10, cHair)}${px(84, 58, 10, 16, cHair)}${px(146, 58, 10, 16, cHair)}`;
+
+  const catTail =
+    isCat || isFox
+      ? `${px(150, 178, 16, 10, cOutline)}${px(152, 180, 12, 6, cSkin)}
+         ${px(162, 162 + tailWag, 12, 22, cOutline)}${px(164, 164 + tailWag, 8, 18, cSkin)}
+         ${px(168, 148 + tailWag, 12, 18, cOutline)}${px(170, 150 + tailWag, 8, 14, cWhite)}`
+      : '';
+
+  const showLegs = framing === 'full-body-rig';
+  const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
+
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="crispEdges" data-geometry-mode="${style.geometryMode}" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      ${style.buildSvgDefs(uid, brand.accent, t)}
+    </defs>
+    ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
+    ${showLegs ? px(76, 272, 88, 10, isLcd ? '#306230' : 'rgba(0,0,0,0.45)') : ''}
+    <g id="${uid}-art" transform="translate(0, ${stepBounce})" ${style.getArtGroupFilterAttr(uid)}>
+      ${catTail}
+      <!-- Pernas em blocos pixelados -->
+      ${
+        showLegs
+          ? `${px(96, 198 + legLOff, 20, 62, cOutline)}${px(100, 200 + legLOff, 12, 48, cPants)}${px(94, 250 + legLOff, 22, 12, cOutline)}
+             ${px(124, 198 + legROff, 20, 62, cOutline)}${px(128, 200 + legROff, 12, 48, cPants)}${px(124, 250 + legROff, 22, 12, cOutline)}`
+          : ''
+      }
+      <!-- Braços em blocos pixelados -->
+      ${px(68, armLY, 22, 52, cOutline)}${px(72, armLY + 4, 14, 34, isCat || isFox ? cSkin : cOutfit)}${px(72, armLY + 38, 14, 10, cSkin)}
+      ${px(150, armRY, 22, 52, cOutline)}${px(154, armRY + 4, 14, 34, isCat || isFox ? cSkin : cOutfit)}${px(154, armRY + 38, 14, 10, cSkin)}
+      <!-- Torso em bloco pixelado -->
+      ${px(86, 124, 68, 76, cOutline)}
+      ${px(90, 128, 60, 68, isCat || isFox ? cSkin : cOutfit)}
+      ${px(90, 128, 10, 68, isCat || isFox ? cSkinDark : shadeHex(cOutfit, -18))}
+      ${isCat || isFox ? `${px(104, 146, 32, 44, cWhite)}${px(90, 126, 60, 12, cOutfit)}${px(114, 134, 12, 12, cAccent)}` : `${px(108, 128, 24, 22, cWhite)}${px(116, 134, 8, 38, cAccent)}`}
+      <!-- Pescoço -->
+      ${px(110, 114, 20, 12, cSkinDark)}
+      <!-- Cabeça pixelada -->
+      ${animalEars}
+      ${px(86, 52, 68, 66, cOutline)}
+      ${px(90, 56, 60, 58, cSkin)}
+      ${px(90, 56, 8, 58, cSkinDark)}
+      ${isCat ? `${px(110, 58, 4, 12, cHair)}${px(118, 56, 4, 14, cHair)}${px(126, 58, 4, 12, cHair)}` : ''}
+      <!-- Olhos pixelados -->
+      ${px(100, 76, 12, eyeH, cWhite)}${px(104, 78, 6, Math.max(2, eyeH - 2), cOutline)}
+      ${px(128, 76, 12, eyeH, cWhite)}${px(132, 78, 6, Math.max(2, eyeH - 2), cOutline)}
+      ${isCat || isFox ? px(116, 90, 8, 6, cOutline) : ''}
+      ${pxMouth}
+      ${bp.accessory === 'glasses' ? `${px(94, 72, 24, 16, 'none')}<rect x="96" y="72" width="20" height="16" fill="none" stroke="${cOutline}" stroke-width="4"/><rect x="124" y="72" width="20" height="16" fill="none" stroke="${cOutline}" stroke-width="4"/>${px(116, 78, 8, 4, cOutline)}` : ''}
+    </g>
+    ${style.buildOverlayMarkup(uid, 240, 296, t)}
+  </svg>`;
+}
+
+/**
+ * CONSTRUTOR ESTRUTURAL B — Toy Bricks (Minifigure ABS com pino no topo, torso trapezoidal e mãos em garra C!)
+ */
+function renderToyBrickCharacterSvg(opts: {
+  uid: string;
+  bp: CharacterBlueprint;
+  pose: RigPoseAngles;
+  activeViseme: LipSyncViseme;
+  framing: CharacterFraming;
+  brand: ReturnType<typeof resolveDualBrandTokens>;
+  style: ReturnType<typeof resolveStudio2DStyleProfile>;
+  t: number;
+  skinBase: string;
+  hairBase: string;
+  isCat: boolean;
+  isFox: boolean;
+  includeStageBackdrop: boolean;
+}): string {
+  const { uid, pose, activeViseme, framing, brand, style, t, skinBase, hairBase, isCat, isFox, includeStageBackdrop } = opts;
+  const headFill = isCat || isFox ? skinBase : '#FACC15';
+  const showLegs = framing === 'full-body-rig';
+  const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
+  const lArmRot = (pose.leftUpperArmDeg * 0.5).toFixed(1);
+  const rArmRot = (pose.rightUpperArmDeg * 0.5).toFixed(1);
+
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" data-geometry-mode="toy-brick" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      ${style.buildSvgDefs(uid, brand.accent, t)}
+      <linearGradient id="${uid}-abs-head" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%" stop-color="${shadeHex(headFill, 20)}"/>
+        <stop offset="50%" stop-color="${headFill}"/>
+        <stop offset="100%" stop-color="${shadeHex(headFill, -22)}"/>
+      </linearGradient>
+      <linearGradient id="${uid}-abs-body" x1="0" y1="0" x2="1" y2="0.4">
+        <stop offset="0%" stop-color="${brand.primaryLight}"/>
+        <stop offset="55%" stop-color="${brand.primary}"/>
+        <stop offset="100%" stop-color="${brand.primaryDark}"/>
+      </linearGradient>
+    </defs>
+    ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
+    ${showLegs ? `<ellipse cx="120" cy="276" rx="44" ry="8" fill="rgba(0,0,0,0.4)"/>` : ''}
+    <g id="${uid}-art" transform="translate(${pose.rootX.toFixed(1)}, ${pose.rootY.toFixed(1)})" ${style.getSubjectShadowAttr(uid)}>
+      ${
+        showLegs
+          ? `<!-- Pernas retangulares de bloco ABS -->
+             <rect x="92" y="198" width="56" height="14" rx="3" fill="#1E293B" stroke="#0F172A" stroke-width="2.4"/>
+             <rect x="94" y="210" width="23" height="58" rx="3" fill="#1E293B" stroke="#0F172A" stroke-width="2.4"/>
+             <rect x="123" y="210" width="23" height="58" rx="3" fill="#1E293B" stroke="#0F172A" stroke-width="2.4"/>
+             <rect x="98" y="216" width="5" height="40" rx="2" fill="rgba(255,255,255,0.22)"/>
+             <rect x="127" y="216" width="5" height="40" rx="2" fill="rgba(255,255,255,0.22)"/>`
+          : ''
+      }
+      <!-- Braço esquerdo + Mão garra C -->
+      <g transform="rotate(${lArmRot} 86 138)">
+        <path d="M 88 134 L 70 144 L 64 182 L 78 184 L 84 152 Z" fill="url(#${uid}-abs-body)" stroke="#0F172A" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M 62 184 C 58 198 78 202 80 186" fill="none" stroke="${headFill}" stroke-width="6.5" stroke-linecap="round"/>
+      </g>
+      <!-- Braço direito + Mão garra C -->
+      <g transform="rotate(${rArmRot} 154 138)">
+        <path d="M 152 134 L 170 144 L 176 182 L 162 184 L 156 152 Z" fill="url(#${uid}-abs-body)" stroke="#0F172A" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M 160 186 C 162 202 182 198 178 184" fill="none" stroke="${headFill}" stroke-width="6.5" stroke-linecap="round"/>
+      </g>
+      <!-- Torso trapezoidal ABS -->
+      <polygon points="90,126 150,126 156,198 84,198" fill="url(#${uid}-abs-body)" stroke="#0F172A" stroke-width="2.6" stroke-linejoin="round"/>
+      <polygon points="96,134 104,134 100,190 92,190" fill="rgba(255,255,255,0.22)"/>
+      <polygon points="116,130 124,130 127,172 120,180 113,172" fill="${brand.accent}" stroke="#0F172A" stroke-width="1.6"/>
+      <!-- Pescoço cilíndrico -->
+      <rect x="110" y="112" width="20" height="16" fill="${shadeHex(headFill, -18)}" stroke="#0F172A" stroke-width="2"/>
+      <!-- Cabeça cilíndrica com PINO SUPERIOR ABS -->
+      <g transform="rotate(${pose.headTilt.toFixed(1)} 120 112)">
+        <rect x="106" y="42" width="28" height="12" rx="3" fill="url(#${uid}-abs-head)" stroke="#0F172A" stroke-width="2.4"/>
+        ${isCat || isFox ? `<polygon points="94,58 88,36 108,52" fill="${headFill}" stroke="#0F172A" stroke-width="2.2"/><polygon points="146,58 152,36 132,52" fill="${headFill}" stroke="#0F172A" stroke-width="2.2"/>` : `<path d="M 90 66 Q 120 42 150 66 L 150 56 Q 120 38 90 56 Z" fill="${hairBase}" stroke="#0F172A" stroke-width="2"/>`}
+        <rect x="92" y="54" width="56" height="58" rx="14" fill="url(#${uid}-abs-head)" stroke="#0F172A" stroke-width="2.6"/>
+        <!-- Reflexo plástico ABS brilhante -->
+        <rect x="98" y="60" width="8" height="44" rx="4" fill="rgba(255,255,255,0.34)"/>
+        <!-- Olhos clássicos minifigure -->
+        <circle cx="109" cy="80" r="4.4" fill="#0F172A"/>
+        <circle cx="107.6" cy="78.6" r="1.4" fill="#FFFFFF"/>
+        <circle cx="131" cy="80" r="4.4" fill="#0F172A"/>
+        <circle cx="129.6" cy="78.6" r="1.4" fill="#FFFFFF"/>
+        ${renderIllustratedVisemeMouth(activeViseme, 'happy', 120, 96, false, brand.accent)}
+      </g>
+    </g>
+    ${style.buildOverlayMarkup(uid, 240, 296, t)}
+  </svg>`;
+}
+
+/**
+ * Renderizador 2D Estrutural v11.1 para Personagens:
+ * - Substituição Semântica de Materiais em 100% das peças
+ * - Troca Real de Geometria/Anatomia (Pixel-Grid, Toy Bricks, Neon Hollow, Holograma, Blueprint CAD,
+ *   Câmera Térmica FLIR, Matrix ASCII, Papel Recortado com sombra por peça, Plastilina 3D sem contorno,
+ *   Aquarela úmida, Rubber Hose 1930, Comic/Anime Cel, Feltro Costurado, Crayon e Areia)
+ * - Micro-atributos numéricos editáveis (`traits`) + 6 Visemas PT-BR + ZERO logomarca automática.
  */
 export function renderCharacter2DSvg(
   bp: CharacterBlueprint,
@@ -741,24 +1177,27 @@ export function renderCharacter2DSvg(
   isSpeaking = false,
   targetPoint?: { x: number; y: number },
   brandPalette?: BrandColorInput | null,
-  brandLogoUrl?: string | null,
+  _brandLogoUrl?: string | null,
   activeStyle?: VisualStyleRecord | null,
-  viseme?: LipSyncViseme
+  viseme?: LipSyncViseme,
+  includeStageBackdrop = false
 ): string {
+  // Regra v11.0: personagens globais NUNCA injetam logomarca automaticamente
   const brand = resolveDualBrandTokens(
     brandPalette,
     bp.primaryColor || '#52525B',
     bp.accentColor || '#E4E4E7',
-    brandLogoUrl
+    null
   );
   const style = resolveStudio2DStyleProfile(activeStyle);
   const t = style.quantizeTime(rawT);
-  const uid = sanitizeSvgId(`chr-${bp.id}`);
+  const uid = sanitizeSvgId(`chr-${bp.id}-${style.archetype}`);
   const pose = poseAt(action, t, isSpeaking, targetPoint);
   const activeViseme = resolveActiveViseme(viseme, isSpeaking, t);
   const expression = bp.expression ?? 'happy';
   const framing = bp.framing ?? 'full-body-rig';
 
+  const isCat = bp.archetype === 'cat-mascot';
   const isRobot = bp.archetype === 'robot-ai-assistant' || bp.archetype === 'robot-cute';
   const isFox = bp.archetype === 'fox-mascot';
   const isAstronaut = bp.archetype === 'astronaut-explorer';
@@ -766,44 +1205,100 @@ export function renderCharacter2DSvg(
     bp.archetype === 'executive-host' || bp.archetype === 'creative-designer';
   const isMascot = bp.archetype === 'minimal-mascot' || bp.archetype === 'mascot-3d';
 
-  // CANAL 1 — CORES FIÉIS IMUTÁVEIS (pele, cabelo, calças neutras, pelagem, metal do robô)
-  const skinBase = bp.skinColor || (isRobot ? '#D4D6DC' : isFox ? '#DF732D' : '#E5B897');
-  const skinLight = shadeHex(skinBase, 14);
-  const skinShadow = shadeHex(skinBase, -16);
-  const hairBase = bp.hairColor || '#261D18';
-  const hairHighlight = shadeHex(hairBase, 18);
-  const pantsColor = isAstronaut ? '#D4D6DC' : isRobot ? '#4B505C' : '#23262E';
-  const shoeColor = '#14161D';
-  const outlineCol = style.inkStrokeColor;
-  const outlineW = Math.min(3.2, Math.max(0.7, style.inkStrokeWidth));
+  const skinBase = bp.skinColor || (isRobot ? '#D4D6DC' : isCat ? '#E88A3E' : isFox ? '#DF732D' : '#E5B897');
+  const hairBase = bp.hairColor || (isCat ? '#B85A1E' : '#261D18');
+
+  // CONSTRUTORES DE GEOMETRIA ALTERNATIVA TOTAL (Pixel-Grid / Game Boy LCD / Toy Bricks Minifigure)
+  if (style.geometryMode === 'pixel-grid' || style.geometryMode === 'lcd-gameboy') {
+    return renderPixelGridCharacterSvg({
+      uid,
+      bp,
+      pose,
+      activeViseme,
+      framing,
+      brand,
+      style,
+      t,
+      skinBase,
+      hairBase,
+      isCat,
+      isFox,
+      isRobot,
+      includeStageBackdrop,
+    });
+  }
+
+  if (style.geometryMode === 'toy-brick') {
+    return renderToyBrickCharacterSvg({
+      uid,
+      bp,
+      pose,
+      activeViseme,
+      framing,
+      brand,
+      style,
+      t,
+      skinBase,
+      hairBase,
+      isCat,
+      isFox,
+      includeStageBackdrop,
+    });
+  }
+
+  // Micro-atributos numéricos e proporções anatômicas editáveis (v11.1)
+  const preset = bp.traits?.proportionPreset || 'editorial';
+  const presetHead = preset === 'chibi' ? 1.18 : preset === 'plush' ? 1.12 : preset === 'tall-anime' ? 0.92 : 1;
+  const presetShoulder = preset === 'plush' ? 1.14 : preset === 'chibi' ? 0.92 : 1;
+  const headScale = Math.max(0.8, Math.min(1.35, (bp.traits?.headScale ?? 1) * presetHead * (style.geometryMode === 'clay-sculpt' ? 1.06 : 1)));
+  const shoulderScale = Math.max(0.8, Math.min(1.3, (bp.traits?.shoulderWidth ?? 1) * presetShoulder * (style.geometryMode === 'clay-sculpt' ? 1.08 : 1)));
+  const eyeScale = Math.max(0.75, Math.min(1.45, (bp.traits?.eyeScale ?? 1) * (style.geometryMode === 'comic-cel' ? 1.12 : 1)));
+  const outlineScale = Math.max(0.5, Math.min(2.0, bp.traits?.outlineWeight ?? 1));
+
+  // Resolução Semântica de Materiais (NUNCA hardcode visual ignorando o estilo!)
+  const matSkin = style.resolveMaterial('skin', skinBase, uid, brand, outlineScale);
+  const matHair = style.resolveMaterial('hair', hairBase, uid, brand, outlineScale);
+  const matOutfit = style.resolveMaterial('outfit-primary', brand.primary, uid, brand, outlineScale);
+  const matAccent = style.resolveMaterial('outfit-accent', brand.accent, uid, brand, outlineScale);
+  const matPaper = style.resolveMaterial('paper', '#FBF5EC', uid, brand, outlineScale);
+  const matMetal = style.resolveMaterial('metal', '#C8CDD6', uid, brand, outlineScale);
+  const matPants = style.resolveMaterial('structure', isAstronaut ? '#D4D6DC' : isRobot ? '#4B505C' : '#23262E', uid, brand, outlineScale);
+  const matShoe = style.resolveMaterial('ground', '#14161D', uid, brand, outlineScale);
+
+  const skinLight = shadeHex(skinBase, 16);
+  const skinShadow = shadeHex(skinBase, -18);
+  const hairHighlight = shadeHex(hairBase, 20);
+  const useSemanticSkinFill = matSkin.isWireframe || style.geometryMode === 'thermal-ir' || style.geometryMode === 'sand-silhouette' || style.geometryMode === 'rubber-hose';
+  const skinFillExpr = useSemanticSkinFill ? matSkin.fill : `url(#${uid}-skin)`;
+  const outfitFillExpr =
+    matOutfit.isWireframe || style.geometryMode === 'thermal-ir' || style.geometryMode === 'sand-silhouette' || style.geometryMode === 'rubber-hose'
+      ? matOutfit.fill
+      : `url(#${uid}-brand-grad)`;
+  const metalFillExpr =
+    matMetal.isWireframe || style.geometryMode === 'thermal-ir' || style.geometryMode === 'sand-silhouette' || style.geometryMode === 'rubber-hose'
+      ? matMetal.fill
+      : `url(#${uid}-metal)`;
+
+  const outlineCol = matOutfit.stroke;
+  const outlineW = matOutfit.strokeWidth;
+  const partShadow = style.getPartShadowAttr(uid);
   const glowAttr = style.neonGlow ? `filter="url(#${uid}-glow)"` : '';
   const artFilter = style.getArtGroupFilterAttr(uid);
-  const subjectShadow = style.getSubjectShadowAttr(uid);
+  const subjectShadow = style.perPieceDropShadow ? '' : style.getSubjectShadowAttr(uid);
   const safeFont = style.fontDisplay.replace(/"/g, "'");
-
-  let scopedSvgStyle = `#${uid}-art text { font-family: ${safeFont}, system-ui, sans-serif; }`;
-  if (style.archetype === 'comic-hq') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: #09090B; stroke-width: 2.8px; stroke-linejoin: round; }`;
-  } else if (style.archetype === 'crayon-boil') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: #9A3412; stroke-width: 2.3px; stroke-dasharray: 8 2 4 1.5; stroke-linecap: round; }`;
-  } else if (style.archetype === 'felt-wool') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: #9D174D; stroke-width: 2.1px; stroke-dasharray: 4.5 3.2; stroke-linecap: round; }`;
-  } else if (style.archetype === 'rubber-hose-1930') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: #1C1917; stroke-width: 3px; stroke-linejoin: round; }`;
-  } else if (style.archetype === 'neon-cyber') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: ${style.stylePrimary}; stroke-width: 1.7px; }`;
-  } else if (style.archetype === 'lcd-gameboy') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: #0F380F; stroke-width: 2.4px; }`;
-  } else if (style.archetype === 'pixel-retro') {
-    scopedSvgStyle += `#${uid}-art path, #${uid}-art rect, #${uid}-art polygon { stroke: ${style.inkStrokeColor}; stroke-width: 1.7px; }`;
-  }
+  const isWireStyle = matSkin.isWireframe;
+  const isClay = style.geometryMode === 'clay-sculpt';
+  const isRubber = style.geometryMode === 'rubber-hose';
+  const isComic = style.geometryMode === 'comic-cel';
+  const isWatercolor = style.geometryMode === 'watercolor-wash';
+  const isTin = style.geometryMode === 'tin-vintage';
 
   // Movimentos secundários (follow-through)
   const hairSway = followThroughWave(t, 2.4, 3.2, 0.14);
   const capeSway = followThroughWave(t, 3.0, 8.5, 0.16);
   const tieSway = followThroughWave(t, 2.8, 3.4, 0.12);
+  const tailSway = followThroughWave(t, 2.6, 14, 0.18);
 
-  // Rastreamento ocular suave
   const lookX = targetPoint
     ? Math.max(-2.6, Math.min(2.6, (targetPoint.x / 60) * 2.4))
     : Math.sin(t * 0.9) * 1.4;
@@ -811,7 +1306,9 @@ export function renderCharacter2DSvg(
     ? Math.max(-1.8, Math.min(1.8, (targetPoint.y / 60) * 1.6))
     : Math.cos(t * 0.7) * 0.6;
 
-  // Pernas contínuas em Bézier (apenas para full-body-rig)
+  // Pernas contínuas em Bézier com materiais semânticos + luvas/sapatos por estilo
+  const legStrokeW = isClay ? 18 : isRubber ? 13 : 16;
+  const legColor = isCat || isFox ? matSkin.fill : matPants.fill;
   const leftLeg = buildContinuousLimbSvg({
     sx: 108,
     sy: 194,
@@ -819,12 +1316,12 @@ export function renderCharacter2DSvg(
     lowerLen: 36,
     upperDeg: pose.leftThighDeg,
     lowerDeg: pose.leftShinDeg,
-    strokeWidth: 16,
-    upperColor: pantsColor,
-    lowerColor: shadeHex(pantsColor, -6),
-    cuffColor: shoeColor,
+    strokeWidth: legStrokeW,
+    upperColor: legColor,
+    lowerColor: isWireStyle ? legColor : shadeHex(isCat || isFox ? skinBase : '#23262E', -8),
+    cuffColor: isCat || isFox ? matPaper.fill : isRubber ? '#181410' : matShoe.fill,
     outlineColor: outlineCol,
-    outlineWidth: outlineW * 0.7,
+    outlineWidth: style.zeroInkOutline ? 0 : outlineW * 0.75,
   });
   const rightLeg = buildContinuousLimbSvg({
     sx: 132,
@@ -833,17 +1330,18 @@ export function renderCharacter2DSvg(
     lowerLen: 36,
     upperDeg: pose.rightThighDeg,
     lowerDeg: pose.rightShinDeg,
-    strokeWidth: 16,
-    upperColor: pantsColor,
-    lowerColor: shadeHex(pantsColor, -6),
-    cuffColor: shoeColor,
+    strokeWidth: legStrokeW,
+    upperColor: legColor,
+    lowerColor: isWireStyle ? legColor : shadeHex(isCat || isFox ? skinBase : '#23262E', -8),
+    cuffColor: isCat || isFox ? matPaper.fill : isRubber ? '#181410' : matShoe.fill,
     outlineColor: outlineCol,
-    outlineWidth: outlineW * 0.7,
+    outlineWidth: style.zeroInkOutline ? 0 : outlineW * 0.75,
   });
 
-  // Braços contínuos em Bézier (cor da roupa = marca ativa; mãos = pele fiel!)
-  const sleeveColor = isAstronaut ? '#E5E7EB' : isFox ? skinBase : brand.primary;
-  const sleeveLower = isAstronaut ? '#D4D6DC' : isFox ? skinShadow : brand.primaryDark;
+  // Braços contínuos em Bézier (em Rubber Hose 1930 ganham luvas brancas clássicas!)
+  const armBaseCol = isAstronaut ? matPaper.fill : isCat || isFox ? matSkin.fill : matOutfit.fill;
+  const armHandCol = isRubber ? '#FFFBF0' : isRobot ? matAccent.fill : isCat || isFox ? matPaper.fill : matSkin.fill;
+  const armStrokeW = isClay ? 15.5 : isRubber ? 11.5 : 13.5;
   const leftArm = buildContinuousLimbSvg({
     sx: 90,
     sy: 136,
@@ -851,12 +1349,12 @@ export function renderCharacter2DSvg(
     lowerLen: 26,
     upperDeg: pose.leftUpperArmDeg,
     lowerDeg: pose.leftForearmDeg,
-    strokeWidth: 13.5,
-    upperColor: sleeveColor,
-    lowerColor: sleeveLower,
-    cuffColor: isRobot ? brand.accent : skinBase,
+    strokeWidth: armStrokeW,
+    upperColor: armBaseCol,
+    lowerColor: armBaseCol,
+    cuffColor: armHandCol,
     outlineColor: outlineCol,
-    outlineWidth: outlineW * 0.65,
+    outlineWidth: style.zeroInkOutline ? 0 : outlineW * 0.7,
   });
   const rightArm = buildContinuousLimbSvg({
     sx: 150,
@@ -865,93 +1363,115 @@ export function renderCharacter2DSvg(
     lowerLen: 26,
     upperDeg: pose.rightUpperArmDeg,
     lowerDeg: pose.rightForearmDeg,
-    strokeWidth: 13.5,
-    upperColor: sleeveColor,
-    lowerColor: sleeveLower,
-    cuffColor: isRobot ? brand.accent : skinBase,
+    strokeWidth: armStrokeW,
+    upperColor: armBaseCol,
+    lowerColor: armBaseCol,
+    cuffColor: armHandCol,
     outlineColor: outlineCol,
-    outlineWidth: outlineW * 0.65,
+    outlineWidth: style.zeroInkOutline ? 0 : outlineW * 0.7,
   });
 
-  // Capa traseira animada (se acessório === 'cape')
-  const capeSvg =
-    bp.accessory === 'cape'
-      ? `<path d="M 88 128 C 72 164 ${(62 + capeSway).toFixed(1)} 214 ${(74 + capeSway * 1.2).toFixed(1)} 240 L ${(166 + capeSway * 0.8).toFixed(1)} 240 C ${(178 + capeSway * 0.6).toFixed(1)} 210 168 164 152 128 Z" fill="url(#${uid}-accent-grad)" stroke="${outlineCol}" stroke-width="${outlineW * 0.8}" opacity="0.92"/>`
+  // Rabo animado para Gato e Raposa (com follow-through real!)
+  const tailSvg =
+    isCat || isFox
+      ? `<g ${partShadow}>
+           <path d="M 142 184 C 166 184 ${(178 + tailSway * 0.5).toFixed(1)} 154 ${(174 + tailSway).toFixed(1)} 124 C ${(172 + tailSway).toFixed(1)} 112 ${(182 + tailSway).toFixed(1)} 104 ${(188 + tailSway).toFixed(1)} 112" fill="none" stroke="${matSkin.stroke !== 'none' ? matSkin.stroke : matSkin.shadow}" stroke-width="${(isClay ? 15 : 14).toFixed(1)}" stroke-linecap="round"/>
+           <path d="M 142 184 C 166 184 ${(178 + tailSway * 0.5).toFixed(1)} 154 ${(174 + tailSway).toFixed(1)} 124 C ${(172 + tailSway).toFixed(1)} 112 ${(182 + tailSway).toFixed(1)} 104 ${(188 + tailSway).toFixed(1)} 112" fill="none" stroke="${matSkin.isWireframe ? matSkin.fill : skinBase}" stroke-width="10.5" stroke-linecap="round"/>
+           ${isWireStyle ? `<path d="M 142 184 C 166 184 ${(178 + tailSway * 0.5).toFixed(1)} 154 ${(174 + tailSway).toFixed(1)} 124" fill="none" stroke="${matSkin.stroke}" stroke-width="2" stroke-linecap="round"/>` : ''}
+         </g>`
       : '';
 
-  // Cabelo traseiro longo (apresentadora / diretora criativa)
-  const backHairSvg = isFemaleHair
-    ? `<path d="M 86 78 C 76 106 ${(78 + hairSway).toFixed(1)} 132 ${(86 + hairSway).toFixed(1)} 148 L ${(154 + hairSway * 0.8).toFixed(1)} 148 C ${(162 + hairSway * 0.8).toFixed(1)} 132 164 106 154 78 Z" fill="${hairBase}" stroke="${outlineCol}" stroke-width="${outlineW * 0.7}"/>`
+  // Chave de corda giratória nas costas no estilo Tin Toy!
+  const tinWindKey = isTin
+    ? `<g transform="translate(154, 154) rotate(${((t * 90) % 360).toFixed(1)})">
+         <rect x="0" y="-3" width="16" height="6" rx="2" fill="#D97706" stroke="#451A03" stroke-width="1.5"/>
+         <circle cx="20" cy="-7" r="6" fill="none" stroke="#D97706" stroke-width="3"/>
+         <circle cx="20" cy="7" r="6" fill="none" stroke="#D97706" stroke-width="3"/>
+       </g>`
     : '';
 
-  // Crachá / Emblema oficial da logomarca no peito
-  const chestLogo = renderBrandLogoSlotSvg({
-    uid,
-    logoUrl: brand.logoUrl,
-    x: isRobot || isAstronaut || isMascot ? 105 : 126,
-    y: isRobot || isAstronaut || isMascot ? 148 : 144,
-    width: isRobot || isAstronaut || isMascot ? 30 : 21,
-    height: isRobot || isAstronaut || isMascot ? 18 : 14,
-    rx: 4,
-    bgColor: 'rgba(12,14,20,0.86)',
-    borderColor: brand.accent,
-    accentColor: brand.accent,
-    onAccent: brand.onAccent,
-    fallbackText: 'PRO',
-  });
+  // Capa traseira animada
+  const capeSvg =
+    bp.accessory === 'cape'
+      ? `<path ${partShadow} d="M 88 128 C 72 164 ${(62 + capeSway).toFixed(1)} 214 ${(74 + capeSway * 1.2).toFixed(1)} 240 L ${(166 + capeSway * 0.8).toFixed(1)} 240 C ${(178 + capeSway * 0.6).toFixed(1)} 210 168 164 152 128 Z" ${matAccent.attrs} opacity="0.92"/>`
+      : '';
 
-  // Torso customizado por arquétipo (Cores da Marca nas roupas + Detalhes fiéis)
+  // Cabelo traseiro longo
+  const backHairSvg = isFemaleHair
+    ? `<path ${partShadow} d="M 86 78 C 76 106 ${(78 + hairSway).toFixed(1)} 132 ${(86 + hairSway).toFixed(1)} 148 L ${(154 + hairSway * 0.8).toFixed(1)} 148 C ${(162 + hairSway * 0.8).toFixed(1)} 132 164 106 154 78 Z" ${matHair.attrs}/>`
+    : '';
+
+  // Detalhes volumétricos extras para Claymation / Comic Cel / Tin Toy no torso
+  const torsoExtraFx = isClay
+    ? `<ellipse cx="104" cy="144" rx="10" ry="18" fill="rgba(255,255,255,0.22)" transform="rotate(-12 104 144)"/>`
+    : isComic
+      ? `<path d="M 134 128 L 152 132 L 148 196 L 128 198 Z" fill="rgba(0,0,0,0.26)"/>`
+      : isTin
+        ? `<circle cx="96" cy="136" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="144" cy="136" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="96" cy="188" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="144" cy="188" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/>`
+        : '';
+
+  // Torso estrutural semântico (ZERO logomarca automática)
   let torsoSvg = '';
   if (isRobot) {
+    const corePulse = (0.55 + Math.abs(Math.sin(t * 3.4)) * 0.45).toFixed(2);
     torsoSvg = `
-      <rect x="88" y="124" width="64" height="72" rx="18" fill="url(#${uid}-metal)" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <rect x="96" y="132" width="48" height="44" rx="10" fill="#131620" stroke="${brand.primary}" stroke-width="2"/>
-      <rect x="98" y="182" width="44" height="8" rx="4" fill="${brand.primary}"/>
-      ${chestLogo}
+      <g ${partShadow}>
+        <rect x="88" y="124" width="64" height="72" rx="18" fill="${metalFillExpr}" fill-opacity="${matMetal.fillOpacity}" stroke="${matMetal.stroke}" stroke-width="${matMetal.strokeWidth}" stroke-dasharray="${matMetal.strokeDasharray}"/>
+        <rect x="96" y="132" width="48" height="44" rx="10" fill="${isWireStyle ? matSkin.fill : '#131620'}" stroke="${matOutfit.stroke !== 'none' ? matOutfit.stroke : brand.primary}" stroke-width="2"/>
+        <circle cx="120" cy="154" r="9" fill="none" stroke="${matAccent.stroke !== 'none' ? matAccent.stroke : brand.accent}" stroke-width="2.2" opacity="${corePulse}" ${glowAttr}/>
+        <circle cx="120" cy="154" r="4" fill="${matAccent.fill}" opacity="${corePulse}"/>
+        <rect x="104" y="167" width="32" height="3.5" rx="1.75" fill="${matOutfit.fill}" opacity="0.85"/>
+        <rect x="98" y="182" width="44" height="8" rx="4" ${matOutfit.attrs}/>
+        ${torsoExtraFx}
+      </g>
     `;
   } else if (isAstronaut) {
     torsoSvg = `
-      <!-- Mochila vital -->
-      <rect x="78" y="124" width="84" height="62" rx="14" fill="#A1A1AA" stroke="${outlineCol}" stroke-width="${outlineW * 0.7}"/>
-      <!-- Traje branco fiel -->
-      <rect x="88" y="124" width="64" height="74" rx="18" fill="#F1F3F6" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <!-- Faixas e cinto na cor da marca -->
-      <rect x="88" y="176" width="64" height="12" rx="4" fill="${brand.primary}"/>
-      <rect x="112" y="174" width="16" height="16" rx="4" fill="${brand.accent}"/>
-      <line x1="94" y1="134" x2="146" y2="134" stroke="${brand.primary}" stroke-width="4" stroke-linecap="round"/>
-      ${chestLogo}
+      <g ${partShadow}>
+        <rect x="78" y="124" width="84" height="62" rx="14" ${matPants.attrs}/>
+        <rect x="88" y="124" width="64" height="74" rx="18" ${matPaper.attrs}/>
+        <rect x="104" y="144" width="32" height="20" rx="5" fill="${isWireStyle ? matSkin.fill : '#18181B'}" stroke="${matOutfit.stroke !== 'none' ? matOutfit.stroke : brand.primary}" stroke-width="1.5"/>
+        <circle cx="112" cy="154" r="3" fill="${matAccent.fill}"/>
+        <rect x="119" y="150" width="12" height="3" rx="1.5" fill="${matOutfit.fill}"/>
+        <rect x="88" y="176" width="64" height="12" rx="4" ${matOutfit.attrs}/>
+        <rect x="112" y="174" width="16" height="16" rx="4" ${matAccent.attrs}/>
+        ${torsoExtraFx}
+      </g>
     `;
-  } else if (isFox) {
+  } else if (isCat || isFox) {
     torsoSvg = `
-      <!-- Corpo raposa pelagem fiel + cachecol na cor da marca -->
-      <path d="M 92 128 C 90 156 90 182 96 196 L 144 196 C 150 182 150 156 148 128 Z" fill="${skinBase}" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <ellipse cx="120" cy="166" rx="18" ry="26" fill="#FBF5EC"/>
-      <!-- Cachecol da marca com ponta animada -->
-      <rect x="88" y="122" width="64" height="16" rx="8" fill="url(#${uid}-brand-grad)" stroke="${outlineCol}" stroke-width="${outlineW * 0.7}"/>
-      <path d="M 132 134 L ${(146 + tieSway).toFixed(1)} 172 L ${(132 + tieSway).toFixed(1)} 176 L 122 136 Z" fill="${brand.accent}"/>
-      ${chestLogo}
+      <g ${partShadow}>
+        <path d="M 90 128 C 86 156 88 184 96 198 L 144 198 C 152 184 154 156 150 128 Z" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${!isWireStyle && style.geometryMode !== 'thermal-ir' ? `<ellipse cx="120" cy="166" rx="19" ry="26" fill="${matPaper.fill}" opacity="${isWatercolor ? '0.78' : '0.95'}"/>` : ''}
+        ${isCat && !isWireStyle ? `<path d="M 92 152 Q 100 155 104 152 M 148 152 Q 140 155 136 152 M 91 168 Q 99 171 103 168 M 149 168 Q 141 171 137 168" fill="none" stroke="${matHair.fill}" stroke-width="3.2" stroke-linecap="round" opacity="0.78"/>` : ''}
+        <!-- Coleira / Cachecol na cor da marca -->
+        <rect x="88" y="122" width="64" height="14" rx="7" fill="${outfitFillExpr}" stroke="${matOutfit.stroke}" stroke-width="${matOutfit.strokeWidth}" ${partShadow}/>
+        ${
+          isCat
+            ? `<circle cx="120" cy="138" r="6" ${matAccent.attrs} ${glowAttr}/>`
+            : `<path d="M 132 134 L ${(146 + tieSway).toFixed(1)} 172 L ${(132 + tieSway).toFixed(1)} 176 L 122 136 Z" ${matAccent.attrs}/>`
+        }
+        ${torsoExtraFx}
+      </g>
     `;
   } else {
-    // Humanos editoriais & mascote (roupa na cor da marca + camisa interna limpa)
     torsoSvg = `
-      <path d="M 88 130 Q 120 120 152 130 L 148 196 Q 120 202 92 196 Z" fill="url(#${uid}-brand-grad)" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <!-- Camisa / gola interna -->
-      <polygon points="107,125 133,125 120,162" fill="#F8FAFC"/>
-      ${
-        bp.archetype === 'narrator-pro' || bp.archetype === 'detective-noir'
-          ? `<!-- Gravata animada com follow-through na cor de destaque -->
-             <polygon points="117,132 123,132 ${(125 + tieSway * 0.5).toFixed(1)},168 ${(120 + tieSway * 0.6).toFixed(1)},176 ${(115 + tieSway * 0.5).toFixed(1)},168" fill="${brand.accent}"/>`
-          : `<!-- Lapela/zíper clean -->
-             <line x1="120" y1="142" x2="120" y2="194" stroke="${hexToRgba(brand.onPrimary, 0.25)}" stroke-width="2"/>`
-      }
-      <!-- Lapelas do blazer -->
-      <path d="M 106 125 L 118 158 L 100 148 Z" fill="${brand.primaryDark}" opacity="0.72"/>
-      <path d="M 134 125 L 122 158 L 140 148 Z" fill="${brand.primaryDark}" opacity="0.72"/>
-      ${chestLogo}
+      <g ${partShadow}>
+        <path d="M 88 130 Q 120 120 152 130 L 148 196 Q 120 202 92 196 Z" fill="${outfitFillExpr}" fill-opacity="${matOutfit.fillOpacity}" stroke="${matOutfit.stroke}" stroke-width="${matOutfit.strokeWidth}" stroke-dasharray="${matOutfit.strokeDasharray}"/>
+        <polygon points="107,125 133,125 120,162" ${matPaper.attrs}/>
+        ${
+          bp.archetype === 'narrator-pro' || bp.archetype === 'detective-noir'
+            ? `<polygon points="117,132 123,132 ${(125 + tieSway * 0.5).toFixed(1)},168 ${(120 + tieSway * 0.6).toFixed(1)},176 ${(115 + tieSway * 0.5).toFixed(1)},168" ${matAccent.attrs}/>`
+            : `<line x1="120" y1="142" x2="120" y2="194" stroke="${matAccent.stroke !== 'none' ? matAccent.stroke : hexToRgba(brand.onPrimary, 0.3)}" stroke-width="2"/>`
+        }
+        ${!isWireStyle ? `<path d="M 106 125 L 118 158 L 100 148 Z" fill="${matOutfit.shadow}" opacity="0.65"/><path d="M 134 125 L 122 158 L 140 148 Z" fill="${matOutfit.shadow}" opacity="0.65"/>` : ''}
+        <rect x="131" y="156" width="11" height="3.2" rx="1.6" fill="${matAccent.fill}" opacity="0.9"/>
+        ${torsoExtraFx}
+      </g>
     `;
   }
 
-  // Cabeça + Rosto Expressivo + 6 Visemas PT-BR
+  // Cabeça + Rosto Estrutural + 6 Visemas PT-BR
   const eyeScaleY = Math.max(0.1, 1 - pose.eyeBlink * 0.92);
   const browTilt =
     expression === 'serious' ? 5 : expression === 'surprised' || expression === 'excited' ? -4 : 0;
@@ -959,95 +1479,98 @@ export function renderCharacter2DSvg(
   let headInnerSvg = '';
   if (isRobot) {
     headInnerSvg = `
-      <!-- Antena com pulso na cor da marca -->
-      <line x1="120" y1="42" x2="120" y2="54" stroke="${brand.primary}" stroke-width="4" stroke-linecap="round"/>
-      <circle cx="120" cy="38" r="6" fill="${brand.accent}" ${glowAttr}/>
-      <!-- Cabeça metálica fiel -->
-      <rect x="86" y="54" width="68" height="58" rx="20" fill="url(#${uid}-metal)" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <!-- Orelhas robóticas na cor da marca -->
-      <rect x="78" y="72" width="9" height="22" rx="4" fill="${brand.primary}"/>
-      <rect x="153" y="72" width="9" height="22" rx="4" fill="${brand.primary}"/>
-      <!-- Visor LED escuro -->
-      <rect x="94" y="64" width="52" height="38" rx="12" fill="#0C101A" stroke="${brand.primary}" stroke-width="1.8"/>
-      <!-- Olhos holográficos -->
-      <g transform="translate(${(109 + lookX).toFixed(1)}, ${(79 + lookY).toFixed(1)}) scale(1, ${eyeScaleY.toFixed(2)})">
-        <ellipse cx="0" cy="0" rx="5.2" ry="6" fill="${brand.accent}" ${glowAttr}/>
-        <circle cx="-1.5" cy="-2" r="1.6" fill="#FFFFFF"/>
+      <g ${partShadow}>
+        <line x1="120" y1="42" x2="120" y2="54" stroke="${matOutfit.stroke !== 'none' ? matOutfit.stroke : brand.primary}" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="120" cy="38" r="6" ${matAccent.attrs} ${glowAttr}/>
+        <rect x="86" y="54" width="68" height="58" rx="20" fill="${metalFillExpr}" fill-opacity="${matMetal.fillOpacity}" stroke="${matMetal.stroke}" stroke-width="${matMetal.strokeWidth}" stroke-dasharray="${matMetal.strokeDasharray}"/>
+        <rect x="78" y="72" width="9" height="22" rx="4" ${matOutfit.attrs}/>
+        <rect x="153" y="72" width="9" height="22" rx="4" ${matOutfit.attrs}/>
+        <rect x="94" y="64" width="52" height="38" rx="12" fill="${isWireStyle ? matSkin.fill : '#0C101A'}" stroke="${matOutfit.stroke !== 'none' ? matOutfit.stroke : brand.primary}" stroke-width="1.8"/>
+        ${renderStyleEyePair({ cxL: 109, cxR: 131, cy: 79, lookX, lookY, eyeScaleY, eyeScale, geometryMode: style.geometryMode, accentHex: brand.accent })}
+        ${renderStyledVisemeMouth(activeViseme, expression, 120, 93, true, brand.accent, style.geometryMode)}
       </g>
-      <g transform="translate(${(131 + lookX).toFixed(1)}, ${(79 + lookY).toFixed(1)}) scale(1, ${eyeScaleY.toFixed(2)})">
-        <ellipse cx="0" cy="0" rx="5.2" ry="6" fill="${brand.accent}" ${glowAttr}/>
-        <circle cx="-1.5" cy="-2" r="1.6" fill="#FFFFFF"/>
-      </g>
-      ${renderIllustratedVisemeMouth(activeViseme, expression, 120, 93, true, brand.accent)}
     `;
-  } else if (isFox) {
+  } else if (isCat || isFox) {
+    const whiskerCol = isWireStyle ? matAccent.stroke : isClay ? '#FFF8EB' : '#1E1B18';
+    const whiskerSway = (Math.sin(t * 3.8) * 1.6).toFixed(1);
+    const noseFill = isWireStyle ? matAccent.stroke : isCat ? '#E06C75' : '#18181B';
     headInnerSvg = `
-      <!-- Orelhas pontudas fiéis -->
-      <polygon points="88,68 78,34 108,54" fill="${skinBase}" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <polygon points="89,61 84,42 102,54" fill="#FBF5EC"/>
-      <polygon points="152,68 162,34 132,54" fill="${skinBase}" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <polygon points="151,61 156,42 138,54" fill="#FBF5EC"/>
-      <!-- Cabeça raposa natural -->
-      <ellipse cx="120" cy="84" rx="33" ry="30" fill="${skinBase}" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <!-- Bochechas creme fiéis -->
-      <path d="M 88 86 Q 104 78 120 96 Q 136 78 152 86 Q 146 112 120 114 Q 94 112 88 86 Z" fill="#FBF5EC"/>
-      <!-- Olhos expressivos -->
-      <g transform="translate(${(107 + lookX).toFixed(1)}, ${(80 + lookY).toFixed(1)}) scale(1, ${eyeScaleY.toFixed(2)})">
-        <circle cx="0" cy="0" r="4.8" fill="#18181B"/>
-        <circle cx="-1.4" cy="-1.6" r="1.7" fill="#FFFFFF"/>
+      <!-- Orelhas pontudas com camada separada -->
+      <g ${partShadow}>
+        <polygon points="88,68 78,30 110,54" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${!isWireStyle ? `<polygon points="90,61 84,40 104,54" fill="${isCat ? '#F8C5B8' : matPaper.fill}"/>` : ''}
+        <polygon points="152,68 162,30 130,54" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${!isWireStyle ? `<polygon points="150,61 156,40 136,54" fill="${isCat ? '#F8C5B8' : matPaper.fill}"/>` : ''}
       </g>
-      <g transform="translate(${(133 + lookX).toFixed(1)}, ${(80 + lookY).toFixed(1)}) scale(1, ${eyeScaleY.toFixed(2)})">
-        <circle cx="0" cy="0" r="4.8" fill="#18181B"/>
-        <circle cx="-1.4" cy="-1.6" r="1.7" fill="#FFFFFF"/>
+      <!-- Cabeça felina/raposa com volume e material semântico -->
+      <g ${partShadow}>
+        <ellipse cx="120" cy="84" rx="${isClay ? '36' : '34'}" ry="${isClay ? '32' : '30'}" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${isClay ? `<ellipse cx="106" cy="68" rx="11" ry="6" fill="rgba(255,255,255,0.28)" transform="rotate(-18 106 68)"/>` : ''}
+        ${isComic ? `<path d="M 134 57 A 34 30 0 0 1 134 111 A 26 30 0 0 0 134 57 Z" fill="rgba(0,0,0,0.2)"/>` : ''}
+        ${!isWireStyle && style.geometryMode !== 'thermal-ir' ? `<path d="M 90 88 Q 105 80 120 94 Q 135 80 150 88 Q 144 112 120 113 Q 96 112 90 88 Z" fill="${matPaper.fill}" opacity="${isWatercolor ? '0.76' : '0.96'}"/>` : ''}
+        <!-- Listras de gato na testa -->
+        ${
+          isCat
+            ? `<g stroke="${isWireStyle ? matSkin.stroke : matHair.fill}" stroke-width="3" stroke-linecap="round" opacity="0.88">
+                 <line x1="112" y1="56" x2="114" y2="65"/>
+                 <line x1="120" y1="54" x2="120" y2="66"/>
+                 <line x1="128" y1="56" x2="126" y2="65"/>
+               </g>`
+            : ''
+        }
+        <!-- Olhos estilizados estruturalmente -->
+        ${renderStyleEyePair({ cxL: 106, cxR: 134, cy: 80, lookX, lookY, eyeScaleY, eyeScale, geometryMode: style.geometryMode, accentHex: brand.accent, isAnimal: true })}
+        <!-- Bigodes animados (gato) -->
+        ${
+          isCat
+            ? `<g stroke="${whiskerCol}" stroke-width="${isWireStyle ? '1.8' : '1.5'}" stroke-linecap="round" opacity="0.9">
+                 <line x1="94" y1="90" x2="72" y2="${(86 + Number(whiskerSway)).toFixed(1)}"/>
+                 <line x1="94" y1="94" x2="70" y2="95"/>
+                 <line x1="95" y1="98" x2="74" y2="${(103 - Number(whiskerSway)).toFixed(1)}"/>
+                 <line x1="146" y1="90" x2="168" y2="${(86 + Number(whiskerSway)).toFixed(1)}"/>
+                 <line x1="146" y1="94" x2="170" y2="95"/>
+                 <line x1="145" y1="98" x2="166" y2="${(103 - Number(whiskerSway)).toFixed(1)}"/>
+               </g>`
+            : ''
+        }
+        <!-- Focinho -->
+        <polygon points="116,89 124,89 120,94" fill="${noseFill}"/>
+        ${renderStyledVisemeMouth(activeViseme, expression, 120, 102, false, brand.accent, style.geometryMode)}
       </g>
-      <!-- Focinho -->
-      <ellipse cx="120" cy="91" rx="4.5" ry="3.2" fill="#18181B"/>
-      ${renderIllustratedVisemeMouth(activeViseme, expression, 120, 101, false, brand.accent)}
     `;
   } else {
-    // Cabeça humana editorial (pele e cabelo 100% fiéis)
     headInnerSvg = `
-      <!-- Orelhas fiéis -->
-      <circle cx="88" cy="86" r="7" fill="${skinShadow}"/>
-      <circle cx="152" cy="86" r="7" fill="${skinShadow}"/>
-      <!-- Cabeça com sombreamento suave 3 camadas -->
-      <rect x="90" y="50" width="60" height="68" rx="28" fill="url(#${uid}-skin)" stroke="${outlineCol}" stroke-width="${outlineW}"/>
-      <!-- Rubor sutil nas bochechas -->
-      <ellipse cx="101" cy="94" rx="5.5" ry="3" fill="#E87A7A" opacity="0.22"/>
-      <ellipse cx="139" cy="94" rx="5.5" ry="3" fill="#E87A7A" opacity="0.22"/>
-      <!-- Nariz editorial suave -->
-      <path d="M 120 82 L 118 91 Q 120 93 122 91" fill="none" stroke="${skinShadow}" stroke-width="1.8" stroke-linecap="round"/>
-      <!-- Sobrancelhas fiéis -->
-      <path d="M 100 ${(73 + browTilt * 0.4).toFixed(1)} Q 108 ${(70 - browTilt * 0.3).toFixed(1)} 115 ${(73 + browTilt * 0.3).toFixed(1)}" fill="none" stroke="${hairBase}" stroke-width="2.6" stroke-linecap="round"/>
-      <path d="M 125 ${(73 + browTilt * 0.3).toFixed(1)} Q 132 ${(70 - browTilt * 0.3).toFixed(1)} 140 ${(73 + browTilt * 0.4).toFixed(1)}" fill="none" stroke="${hairBase}" stroke-width="2.6" stroke-linecap="round"/>
-      <!-- Olhos com brilho + pupil tracking -->
-      <g transform="translate(108, 82) scale(1, ${eyeScaleY.toFixed(2)})">
-        <ellipse cx="0" cy="0" rx="5.5" ry="5.8" fill="#FFFFFF"/>
-        <circle cx="${lookX.toFixed(1)}" cy="${lookY.toFixed(1)}" r="3.4" fill="#18181B"/>
-        <circle cx="${(lookX - 1.2).toFixed(1)}" cy="${(lookY - 1.4).toFixed(1)}" r="1.3" fill="#FFFFFF"/>
+      <!-- Orelhas -->
+      <circle cx="88" cy="86" r="7" fill="${matSkin.shadow}" stroke="${matSkin.stroke}" stroke-width="${style.zeroInkOutline ? 0 : matSkin.strokeWidth * 0.7}"/>
+      <circle cx="152" cy="86" r="7" fill="${matSkin.shadow}" stroke="${matSkin.stroke}" stroke-width="${style.zeroInkOutline ? 0 : matSkin.strokeWidth * 0.7}"/>
+      <!-- Cabeça humana com material semântico e volume do estilo -->
+      <g ${partShadow}>
+        <rect x="90" y="50" width="60" height="68" rx="${isClay ? '30' : '28'}" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${isClay ? `<ellipse cx="106" cy="66" rx="10" ry="6" fill="rgba(255,255,255,0.28)" transform="rotate(-16 106 66)"/>` : ''}
+        ${isComic ? `<path d="M 136 53 C 146 62 150 76 150 92 C 150 108 140 118 128 118 C 138 106 140 72 136 53 Z" fill="rgba(0,0,0,0.18)"/>` : ''}
+        ${!isWireStyle && style.geometryMode !== 'thermal-ir' ? `<ellipse cx="101" cy="94" rx="5.5" ry="3" fill="#E87A7A" opacity="0.22"/><ellipse cx="139" cy="94" rx="5.5" ry="3" fill="#E87A7A" opacity="0.22"/>` : ''}
+        <path d="M 120 82 L 118 91 Q 120 93 122 91" fill="none" stroke="${isWireStyle ? matSkin.stroke : skinShadow}" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M 100 ${(73 + browTilt * 0.4).toFixed(1)} Q 108 ${(70 - browTilt * 0.3).toFixed(1)} 115 ${(73 + browTilt * 0.3).toFixed(1)}" fill="none" stroke="${isWireStyle ? matHair.stroke : matHair.fill}" stroke-width="2.6" stroke-linecap="round"/>
+        <path d="M 125 ${(73 + browTilt * 0.3).toFixed(1)} Q 132 ${(70 - browTilt * 0.3).toFixed(1)} 140 ${(73 + browTilt * 0.4).toFixed(1)}" fill="none" stroke="${isWireStyle ? matHair.stroke : matHair.fill}" stroke-width="2.6" stroke-linecap="round"/>
+        ${renderStyleEyePair({ cxL: 108, cxR: 132, cy: 82, lookX, lookY, eyeScaleY, eyeScale, geometryMode: style.geometryMode, accentHex: brand.accent })}
+        ${renderStyledVisemeMouth(activeViseme, expression, 120, 102, false, brand.accent, style.geometryMode)}
       </g>
-      <g transform="translate(132, 82) scale(1, ${eyeScaleY.toFixed(1)})">
-        <ellipse cx="0" cy="0" rx="5.5" ry="5.8" fill="#FFFFFF"/>
-        <circle cx="${lookX.toFixed(1)}" cy="${lookY.toFixed(1)}" r="3.4" fill="#18181B"/>
-        <circle cx="${(lookX - 1.2).toFixed(1)}" cy="${(lookY - 1.4).toFixed(1)}" r="1.3" fill="#FFFFFF"/>
+      <!-- Cabelo frontal / Capacete em camada separada -->
+      <g ${partShadow}>
+        ${
+          isAstronaut
+            ? `<circle cx="120" cy="84" r="39" fill="rgba(220,235,255,0.12)" stroke="${matAccent.stroke !== 'none' ? matAccent.stroke : brand.accent}" stroke-width="3.2"/>
+               <path d="M 94 64 Q 108 50 128 54" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="3.5" stroke-linecap="round"/>`
+            : isMascot
+              ? `<path d="M 92 66 Q 120 44 148 66" fill="none" stroke="${matAccent.fill}" stroke-width="5" stroke-linecap="round"/>`
+              : `<path d="M 88 76 C 86 48 106 42 122 43 C 142 44 154 54 152 76 C 146 64 134 58 118 60 C 102 62 94 68 88 76 Z" ${matHair.attrs}/>
+                 ${!isWireStyle ? `<path d="M 102 52 Q 118 46 134 52" fill="none" stroke="${hairHighlight}" stroke-width="2.4" stroke-linecap="round" opacity="0.5"/>` : ''}`
+        }
       </g>
-      <!-- Boca 6 Visemas PT-BR -->
-      ${renderIllustratedVisemeMouth(activeViseme, expression, 120, 102, false, brand.accent)}
-      <!-- Cabelo frontal fiel com brilho -->
-      ${
-        isAstronaut
-          ? `<!-- Capacete espacial translúcido -->
-             <circle cx="120" cy="84" r="39" fill="rgba(220,235,255,0.12)" stroke="${brand.accent}" stroke-width="3.2"/>
-             <path d="M 94 64 Q 108 50 128 54" fill="none" stroke="rgba(255,255,255,0.6)" stroke-width="3.5" stroke-linecap="round"/>`
-          : isMascot
-            ? `<path d="M 92 66 Q 120 44 148 66" fill="none" stroke="${brand.accent}" stroke-width="5" stroke-linecap="round"/>`
-            : `<path d="M 88 76 C 86 48 106 42 122 43 C 142 44 154 54 152 76 C 146 64 134 58 118 60 C 102 62 94 68 88 76 Z" fill="${hairBase}" stroke="${outlineCol}" stroke-width="${outlineW * 0.6}"/>
-               <path d="M 102 52 Q 118 46 134 52" fill="none" stroke="${hairHighlight}" stroke-width="2.5" stroke-linecap="round" opacity="0.55"/>`
-      }
-      <!-- Acessórios (herdam cor de destaque da marca onde apropriado) -->
+      <!-- Acessórios -->
       ${
         bp.accessory === 'glasses'
-          ? `<g stroke="#18181B" stroke-width="2.2" fill="rgba(255,255,255,0.14)">
+          ? `<g stroke="${isWireStyle ? matAccent.stroke : '#18181B'}" stroke-width="2.2" fill="rgba(255,255,255,0.12)">
                <rect x="97" y="75" width="20" height="14" rx="5"/>
                <rect x="123" y="75" width="20" height="14" rx="5"/>
                <line x1="117" y1="82" x2="123" y2="82"/>
@@ -1056,55 +1579,72 @@ export function renderCharacter2DSvg(
       }
       ${
         bp.accessory === 'headphones'
-          ? `<g>
-               <path d="M 84 82 C 84 44 156 44 156 82" fill="none" stroke="${brand.primary}" stroke-width="5.5" stroke-linecap="round"/>
-               <rect x="78" y="74" width="11" height="24" rx="5.5" fill="#18181B" stroke="${brand.accent}" stroke-width="2"/>
-               <rect x="151" y="74" width="11" height="24" rx="5.5" fill="#18181B" stroke="${brand.accent}" stroke-width="2"/>
+          ? `<g ${partShadow}>
+               <path d="M 84 82 C 84 44 156 44 156 82" fill="none" stroke="${matOutfit.fill}" stroke-width="5.5" stroke-linecap="round"/>
+               <rect x="78" y="74" width="11" height="24" rx="5.5" fill="${isWireStyle ? matSkin.fill : '#18181B'}" stroke="${matAccent.stroke !== 'none' ? matAccent.stroke : brand.accent}" stroke-width="2"/>
+               <rect x="151" y="74" width="11" height="24" rx="5.5" fill="${isWireStyle ? matSkin.fill : '#18181B'}" stroke="${matAccent.stroke !== 'none' ? matAccent.stroke : brand.accent}" stroke-width="2"/>
              </g>`
           : ''
       }
       ${
         bp.accessory === 'hat'
-          ? `<g>
-               <ellipse cx="120" cy="54" rx="44" ry="8" fill="#1F222A" stroke="${outlineCol}" stroke-width="1.2"/>
-               <path d="M 94 54 L 100 32 Q 120 28 140 32 L 146 54 Z" fill="#272A34" stroke="${outlineCol}" stroke-width="1.2"/>
-               <rect x="96" y="47" width="48" height="6" rx="2" fill="${brand.primary}"/>
+          ? `<g ${partShadow}>
+               <ellipse cx="120" cy="54" rx="44" ry="8" ${matPants.attrs}/>
+               <path d="M 94 54 L 100 32 Q 120 28 140 32 L 146 54 Z" ${matPants.attrs}/>
+               <rect x="96" y="47" width="48" height="6" rx="2" ${matOutfit.attrs}/>
              </g>`
           : ''
       }
       ${
         bp.accessory === 'microphone'
           ? `<g>
-               <path d="M 152 88 Q 146 106 130 105" fill="none" stroke="#27272A" stroke-width="2.2" stroke-linecap="round"/>
-               <circle cx="128" cy="105" r="3.4" fill="${brand.accent}"/>
+               <path d="M 152 88 Q 146 106 130 105" fill="none" stroke="${isWireStyle ? matAccent.stroke : '#27272A'}" stroke-width="2.2" stroke-linecap="round"/>
+               <circle cx="128" cy="105" r="3.4" fill="${matAccent.fill}"/>
              </g>`
           : ''
       }
     `;
   }
 
-  // Enquadramento Busto Editorial vs Corpo Inteiro
+  // Adornos estruturais dedicados sobre o personagem (Blueprint cotas / Holograma retícula / Neon reflexo chão)
+  let styleCharacterHud = '';
+  if (style.geometryMode === 'blueprint-cad') {
+    styleCharacterHud = `
+      <line x1="120" y1="32" x2="120" y2="274" stroke="#93C5FD" stroke-width="0.9" stroke-dasharray="4 4" opacity="0.6"/>
+      <line x1="186" y1="50" x2="186" y2="266" stroke="#E8F4FF" stroke-width="1" opacity="0.75"/>
+      <line x1="181" y1="50" x2="191" y2="50" stroke="#E8F4FF" stroke-width="1"/>
+      <line x1="181" y1="266" x2="191" y2="266" stroke="#E8F4FF" stroke-width="1"/>
+      <text x="190" y="160" font-family="monospace" font-size="8" fill="#E8F4FF" opacity="0.88">1.78m</text>
+    `;
+  } else if (style.geometryMode === 'hologram-mesh') {
+    styleCharacterHud = `
+      <ellipse cx="120" cy="272" rx="54" ry="9" fill="rgba(34,243,255,0.22)" stroke="#22F3FF" stroke-width="1.6"/>
+      <circle cx="176" cy="74" r="10" fill="none" stroke="#67E8F9" stroke-width="1.1" stroke-dasharray="4 3" opacity="0.8"/>
+      <line x1="166" y1="74" x2="152" y2="80" stroke="#22F3FF" stroke-width="1" opacity="0.75"/>
+    `;
+  }
+
   const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
   const showLegs = framing === 'full-body-rig';
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" data-geometry-mode="${style.geometryMode}" xmlns="http://www.w3.org/2000/svg">
     <defs>
-      <style>${scopedSvgStyle}</style>
+      <style>#${uid}-art text { font-family: ${safeFont}, system-ui, sans-serif; }</style>
       ${style.buildSvgDefs(uid, brand.accent, t)}
-      <linearGradient id="${uid}-brand-grad" x1="0" y1="0" x2="1" y2="1">
+      <radialGradient id="${uid}-brand-grad" cx="35%" cy="28%" r="72%">
         <stop offset="0%" stop-color="${brand.primaryLight}"/>
-        <stop offset="${style.hardCelShading ? '52%' : '100%'}" stop-color="${brand.primary}"/>
-        <stop offset="${style.hardCelShading ? '53%' : '100%'}" stop-color="${brand.primaryDark}"/>
-      </linearGradient>
+        <stop offset="${style.hardCelShading ? '54%' : '62%'}" stop-color="${brand.primary}"/>
+        <stop offset="${style.hardCelShading ? '55%' : '100%'}" stop-color="${brand.primaryDark}"/>
+      </radialGradient>
       <linearGradient id="${uid}-accent-grad" x1="0" y1="0" x2="0.8" y2="1">
         <stop offset="0%" stop-color="${brand.accent}"/>
         <stop offset="100%" stop-color="${brand.primary}"/>
       </linearGradient>
-      <linearGradient id="${uid}-skin" x1="0" y1="0" x2="0.8" y2="1">
+      <radialGradient id="${uid}-skin" cx="38%" cy="30%" r="70%">
         <stop offset="0%" stop-color="${skinLight}"/>
-        <stop offset="${style.hardCelShading ? '58%' : '100%'}" stop-color="${skinBase}"/>
+        <stop offset="${style.hardCelShading ? '58%' : '66%'}" stop-color="${skinBase}"/>
         <stop offset="${style.hardCelShading ? '59%' : '100%'}" stop-color="${skinShadow}"/>
-      </linearGradient>
+      </radialGradient>
       <linearGradient id="${uid}-metal" x1="0" y1="0" x2="0.8" y2="1">
         <stop offset="0%" stop-color="#E4E6EC"/>
         <stop offset="55%" stop-color="#9CA1AE"/>
@@ -1112,28 +1652,34 @@ export function renderCharacter2DSvg(
       </linearGradient>
     </defs>
 
+    ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
+
     <!-- Sombra de contato no chão (full-body) -->
-    ${showLegs ? `<ellipse cx="120" cy="276" rx="${(44 - Math.abs(pose.rootY) * 0.45).toFixed(1)}" ry="8.5" fill="rgba(0,0,0,0.42)"/>` : ''}
+    ${showLegs && !isWireStyle ? `<ellipse cx="120" cy="276" rx="${(44 - Math.abs(pose.rootY) * 0.45).toFixed(1)}" ry="8.5" fill="${style.geometryMode === 'paper-cutout' ? 'rgba(62,39,18,0.28)' : 'rgba(0,0,0,0.4)'}"/>` : ''}
 
     <g id="${uid}-art" ${artFilter}>
       <g transform="translate(${pose.rootX.toFixed(1)}, ${pose.rootY.toFixed(1)})" ${subjectShadow}>
         ${capeSvg}
-        ${showLegs ? `${leftLeg.markup}${rightLeg.markup}` : ''}
+        ${tailSvg}
+        ${tinWindKey}
+        ${showLegs ? `<g ${partShadow}>${leftLeg.markup}${rightLeg.markup}</g>` : ''}
 
         <g transform="rotate(${pose.torsoTilt.toFixed(1)} 120 186)">
           ${backHairSvg}
-          ${leftArm.markup}
-          ${torsoSvg}
-          <!-- Pescoço fiel -->
-          <rect x="112" y="110" width="16" height="20" rx="6" fill="${skinShadow}"/>
-          ${rightArm.markup}
+          <g transform="translate(120, 160) scale(${shoulderScale.toFixed(3)}, 1) translate(-120, -160)">
+            <g ${partShadow}>${leftArm.markup}</g>
+            ${torsoSvg}
+            <rect x="112" y="110" width="16" height="20" rx="6" fill="${matSkin.shadow}" stroke="${matSkin.stroke}" stroke-width="${style.zeroInkOutline ? 0 : matSkin.strokeWidth * 0.6}"/>
+            <g ${partShadow}>${rightArm.markup}</g>
+          </g>
 
-          <!-- Cabeça articulada com follow-through -->
-          <g transform="rotate(${pose.headTilt.toFixed(1)} 120 116)">
+          <!-- Cabeça articulada com escala editável e follow-through -->
+          <g transform="rotate(${pose.headTilt.toFixed(1)} 120 116) translate(120, 96) scale(${headScale.toFixed(3)}) translate(-120, -96)">
             ${headInnerSvg}
           </g>
         </g>
       </g>
+      ${styleCharacterHud}
     </g>
 
     ${style.buildOverlayMarkup(uid, 240, 296, t)}

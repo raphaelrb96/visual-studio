@@ -126,6 +126,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const category = searchParams.get('category')?.toLowerCase().trim() || '';
+    const brandIdFilter = searchParams.get('brandId')?.trim() || '';
 
     const [snap, audioSnap] = await Promise.all([
       adminDb.collection('effects').get(),
@@ -140,6 +141,9 @@ export async function GET(req: NextRequest) {
 
     for (const d of snap.docs) {
       const data = d.data() as Record<string, unknown>;
+      if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
+        continue;
+      }
       const fallback = builtinMap.get(d.id);
       mergedMap.set(d.id, {
         ...(fallback ? (fallback as unknown as Record<string, unknown>) : {}),

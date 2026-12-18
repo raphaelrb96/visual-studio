@@ -113,11 +113,64 @@ function buildStyleRecord(s: StyleSeed): VisualStyleRecord {
   const letterSpacing = s.letterSpacing || '-0.02em';
   const textShadow = s.textShadow || 'none';
 
-  // Zero-Deformation v4.2 Skin Override:
-  // Uses semantic CSS custom properties (--st-*) + strictly opt-in .fx-* classes.
+  // Zero-Deformation v11.1 Deep Structural Skin Override:
+  // Uses semantic CSS custom properties (--st-*) + strictly opt-in .fx-* classes + material/geometry/SVG rules.
   // NEVER smashes flex/grid wrappers, icon dimensions, or aspect-ratio media containers!
   const safeBorderW = Math.max(1, Math.min(3, s.borderWidthPx));
   const safeRadius = Math.max(0, Math.min(26, s.radiusPx));
+
+  // Regras estruturais profundas por estilo (aplicadas também a Efeitos Visuais em #fx-root)
+  let structuralExtraCss = '';
+  if (s.id === 'neon-line') {
+    structuralExtraCss = `
+#fx-root .fx-card,#fx-root .fx-card-alt{background:rgba(10,4,24,0.86)!important;box-shadow:0 0 18px rgba(236,72,153,0.45),inset 0 0 14px rgba(34,211,238,0.22)!important;border-color:#F472B6!important;}
+#fx-root .fx-title{text-shadow:0 0 10px #22D3EE,0 0 24px #EC4899!important;}
+#fx-root svg path,#fx-root svg rect,#fx-root svg circle,#fx-root svg polygon{stroke:#22D3EE!important;filter:drop-shadow(0 0 4px #EC4899);}
+`;
+  } else if (s.id === 'hologram-scifi') {
+    structuralExtraCss = `
+#fx-root .fx-card,#fx-root .fx-card-alt{background:rgba(4,28,44,0.68)!important;backdrop-filter:blur(6px);border:1.5px solid #22F3FF!important;box-shadow:0 0 22px rgba(34,243,255,0.34),inset 0 0 18px rgba(34,243,255,0.16)!important;}
+#fx-root .fx-title{text-shadow:0 0 14px rgba(34,243,255,0.85)!important;text-transform:uppercase;}
+#fx-root svg path,#fx-root svg rect,#fx-root svg circle{stroke:#22F3FF!important;fill-opacity:0.24;}
+`;
+  } else if (s.id === 'blueprint-cad') {
+    structuralExtraCss = `
+#fx-root .fx-card,#fx-root .fx-card-alt{background:rgba(13,59,126,0.84)!important;border:1.5px dashed #E8F4FF!important;border-radius:4px!important;box-shadow:none!important;}
+#fx-root .fx-title{letter-spacing:0.06em!important;text-transform:uppercase;}
+#fx-root svg path,#fx-root svg rect,#fx-root svg circle,#fx-root svg polygon{fill:rgba(24,84,170,0.45)!important;stroke:#E8F4FF!important;stroke-width:1.6px!important;}
+`;
+  } else if (s.id === 'thermal-camera') {
+    structuralExtraCss = `
+#fx-root .fx-card{background:linear-gradient(145deg,#3A0A68,#160434)!important;border:1.5px solid #FF8C00!important;box-shadow:0 0 24px rgba(255,140,0,0.35)!important;}
+#fx-root .fx-pill,#fx-root .fx-cta{background:linear-gradient(90deg,#FFF799,#FF7A00,#E11D74)!important;color:#140326!important;border-color:#FFF799!important;}
+#fx-root .fx-title{color:#FFF799!important;text-shadow:0 0 16px rgba(255,122,0,0.75)!important;}
+`;
+  } else if (s.id === 'matrix-terminal') {
+    structuralExtraCss = `
+#fx-root .fx-card,#fx-root .fx-card-alt{background:rgba(2,14,6,0.9)!important;border:1.5px solid #00FF41!important;border-radius:3px!important;box-shadow:0 0 18px rgba(0,255,65,0.28)!important;}
+#fx-root .fx-title{color:#00FF41!important;text-shadow:0 0 12px rgba(0,255,65,0.75)!important;}
+#fx-root svg path,#fx-root svg rect,#fx-root svg circle{fill:rgba(0,255,65,0.16)!important;stroke:#00FF41!important;}
+`;
+  } else if (s.id === 'paper-cutout') {
+    structuralExtraCss = `
+#fx-root .fx-card{border:none!important;box-shadow:0 6px 0 rgba(120,86,52,0.24),0 14px 24px rgba(68,42,18,0.28),inset 0 2px 0 rgba(255,255,255,0.65)!important;}
+#fx-root .fx-pill,#fx-root .fx-cta{border:none!important;box-shadow:0 4px 0 rgba(92,58,28,0.32),0 8px 14px rgba(0,0,0,0.2)!important;}
+`;
+  } else if (s.id === 'claymation') {
+    structuralExtraCss = `
+#fx-root .fx-card{border:none!important;border-radius:26px!important;box-shadow:inset 4px 5px 10px rgba(255,255,255,0.45),inset -5px -6px 12px rgba(92,48,14,0.26),0 14px 26px rgba(40,20,6,0.36)!important;}
+#fx-root .fx-pill,#fx-root .fx-cta{border:none!important;box-shadow:inset 2px 3px 6px rgba(255,255,255,0.45),0 6px 14px rgba(0,0,0,0.28)!important;}
+`;
+  } else if (s.id === 'watercolor-art') {
+    structuralExtraCss = `
+#fx-root .fx-card{border:1.5px solid rgba(92,64,42,0.42)!important;box-shadow:0 10px 28px rgba(120,90,62,0.18)!important;}
+`;
+  } else if (s.id === 'pixel-art' || s.id === '8bit-console' || s.id === 'arcade-tutorial' || s.id === 'green-lcd-handheld') {
+    structuralExtraCss = `
+#fx-root .fx-card,#fx-root .fx-card-alt,#fx-root .fx-pill,#fx-root .fx-cta{border-radius:2px!important;image-rendering:pixelated;}
+`;
+  }
+
   const cssSkinOverride = `
 :root{
   --st-bg:${s.canvasBg};
@@ -221,6 +274,7 @@ function buildStyleRecord(s: StyleSeed): VisualStyleRecord {
   z-index:99;
   ${s.overlayCss || `background:radial-gradient(circle,transparent 58%,rgba(0,0,0,${s.vignetteStrength}));`}
 }
+${structuralExtraCss}
 `.trim();
 
   // Immersive Art-Direction Poster Preview showing real UI + illustration in this style
@@ -1390,6 +1444,252 @@ const STYLE_SEEDS: StyleSeed[] = [
     badgeText: 'LCD 1989',
     sampleMetric: '4-SHADE',
     artSvg: `<svg viewBox="0 0 120 120" shape-rendering="crispEdges"><rect x="18" y="18" width="84" height="84" fill="#8BAC0F" stroke="#0F380F" stroke-width="4"/><rect x="34" y="34" width="52" height="28" fill="#306230"/><rect x="44" y="42" width="10" height="10" fill="#9BBC0F"/><rect x="66" y="42" width="10" height="10" fill="#9BBC0F"/><rect x="34" y="74" width="22" height="8" fill="#0F380F"/><rect x="74" y="74" width="12" height="12" fill="#0F380F"/></svg>`,
+  },
+
+  // === 6 ESTILOS ESTRUTURAIS v11.1 (INSPIRADOS NO VÍDEO DE REFERÊNCIA) ===
+  {
+    id: 'hologram-scifi',
+    name: 'Holograma Sci-Fi',
+    family: '3D & Cinema',
+    tagline: 'Projeção holográfica ciano translúcida com malha wireframe e HUD',
+    description: 'Transforma personagens, ambientes e objetos em projeções holográficas ciano translúcidas com malha vetorial, scanlines, cone emissor na base e telemetria HUD.',
+    whenToUse: 'Vídeos de IA, tecnologia futurista, demonstrações de software e apresentações high-tech.',
+    tags: ['hologram', 'scifi', 'cyan', 'wireframe', 'hud', 'futuristic'],
+    canvasBg: 'radial-gradient(circle at 50% 72%, #06384E 0%, #031521 56%, #01080F 100%)',
+    surfaceBg: 'rgba(4, 28, 44, 0.72)',
+    surfaceText: '#CFFAFE',
+    surfaceAlt: 'rgba(8, 52, 76, 0.75)',
+    primary: '#22F3FF',
+    onPrimary: '#021520',
+    secondary: '#0EA5E9',
+    accent: '#67E8F9',
+    textPrimary: '#ECFEFF',
+    textMuted: '#67E8F9',
+    borderColor: '#22F3FF',
+    borderWidthPx: 1.5,
+    radiusPx: 10,
+    shadowStyle: '0 0 26px rgba(34,243,255,0.38)',
+    fontDisplay: "'JetBrains Mono'",
+    letterSpacing: '0.06em',
+    textShadow: '0 0 16px rgba(34,243,255,0.75)',
+    material: 'hologram-cyan',
+    textureOverlay: 'holo-scanlines',
+    cssFilter: 'contrast(1.1) saturate(1.2)',
+    vignetteStrength: 0.34,
+    grainOpacity: 0.05,
+    motionFeel: 'snappy-pop',
+    imagePromptPrefix: 'glowing cyan sci-fi holographic projection, translucent wireframe mesh body, horizontal scanlines, bottom hologram light emitter cone, futuristic HUD brackets on dark void',
+    imagePromptNegative: 'opaque solid paint, pastel daylight, watercolor, wood',
+    lightingDirective: 'Volumetric cyan hologram self-illumination from bottom projector',
+    colorGradingLut: 'hologram-cyan-hud',
+    googleFontsUrl: FONT_MONO,
+    overlayCss: 'background-image:repeating-linear-gradient(0deg,rgba(34,243,255,0.09) 0 1px,transparent 1px 4px);',
+    badgeText: 'HOLOGRAMA',
+    sampleMetric: 'HUD 3D',
+    artSvg: `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="96" rx="34" ry="8" fill="none" stroke="#22F3FF" stroke-width="2"/><polygon points="28,94 60,24 92,94" fill="rgba(34,243,255,0.12)" stroke="#22F3FF" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="60" cy="54" r="18" fill="rgba(34,243,255,0.18)" stroke="#67E8F9" stroke-width="2"/></svg>`,
+  },
+  {
+    id: 'paper-cutout',
+    name: 'Papel Recortado',
+    family: 'Artesanal & Tátil',
+    tagline: 'Camadas físicas de papel cartão artesanal com sombras projetadas reais',
+    description: 'Cada parte do personagem, cenário e objeto vira uma camada recortada de papel cartão fosco com fibra sutil e sombra física projetada sobre o plano de trás — zero contorno preto.',
+    whenToUse: 'Explicadores criativos, histórias artesanais, marcas humanas e vídeos educativos com charme tátil.',
+    tags: ['paper', 'cutout', 'craft', 'papercraft', 'shadow', 'layered'],
+    canvasBg: 'linear-gradient(180deg, #EFE5D3 0%, #DFD0B8 100%)',
+    surfaceBg: '#FAF4E8',
+    surfaceText: '#2C221B',
+    surfaceAlt: '#EFE4D0',
+    primary: '#D97736',
+    onPrimary: '#FFFDF8',
+    secondary: '#4B8B7C',
+    accent: '#E05D44',
+    textPrimary: '#2C221B',
+    textMuted: '#786655',
+    borderColor: '#C8B69E',
+    borderWidthPx: 1,
+    radiusPx: 12,
+    shadowStyle: '0 6px 0 rgba(120,86,52,0.22), 0 14px 24px rgba(68,42,18,0.24)',
+    fontDisplay: "'Fredoka'",
+    fontBody: "'Plus Jakarta Sans'",
+    material: 'paper-cutout',
+    textureOverlay: 'craft-paper',
+    cssFilter: 'contrast(1.03) saturate(1.06)',
+    vignetteStrength: 0.14,
+    grainOpacity: 0.18,
+    motionFeel: 'stop-motion-12fps',
+    imagePromptPrefix: 'layered paper cutout diorama craft art, tactile matte cardstock paper pieces stacked in depth with realistic physical cast drop shadows between every layer, warm studio light, no black ink outlines',
+    imagePromptNegative: 'neon glow, black vector outline, metallic chrome, wireframe',
+    lightingDirective: 'Warm angled craft-table spotlight creating crisp multi-layer paper shadows',
+    colorGradingLut: 'warm-papercraft',
+    googleFontsUrl: FONT_PLAYFUL,
+    overlayCss: 'background:radial-gradient(circle,transparent 62%,rgba(92,64,36,0.16));',
+    badgeText: 'PAPEL 3D',
+    sampleMetric: 'CRAFT',
+    artSvg: `<svg viewBox="0 0 120 120"><rect x="20" y="22" width="80" height="76" rx="12" fill="#E8D8BE"/><circle cx="60" cy="56" r="26" fill="#D97736"/><circle cx="72" cy="72" r="16" fill="#4B8B7C"/></svg>`,
+  },
+  {
+    id: 'blueprint-cad',
+    name: 'Plano Azul (Blueprint)',
+    family: 'Ilustração & Anime',
+    tagline: 'Planta arquitetônica cianótipo com traço técnico branco, grade e cotas',
+    description: 'Transforma toda a cena em desenho técnico de engenharia em papel azul cianótipo, grade milimetrada, linhas brancas puras, eixos tracejados e setas de dimensão.',
+    whenToUse: 'Arquitetura de sistemas, engenharia, tutoriais técnicos, SaaS B2B e bastidores de projetos.',
+    tags: ['blueprint', 'cad', 'engineering', 'technical', 'architecture', 'grid'],
+    canvasBg: 'linear-gradient(160deg, #0D448E 0%, #092E63 100%)',
+    surfaceBg: 'rgba(13, 59, 126, 0.86)',
+    surfaceText: '#F0F8FF',
+    surfaceAlt: 'rgba(19, 78, 158, 0.72)',
+    primary: '#E8F4FF',
+    onPrimary: '#082A5C',
+    secondary: '#60A5FA',
+    accent: '#93C5FD',
+    textPrimary: '#F0F8FF',
+    textMuted: '#BFDBFE',
+    borderColor: '#E8F4FF',
+    borderWidthPx: 1.5,
+    borderStyle: 'dashed',
+    radiusPx: 4,
+    shadowStyle: 'none',
+    fontDisplay: "'JetBrains Mono'",
+    letterSpacing: '0.06em',
+    material: 'blueprint-cad',
+    textureOverlay: 'blueprint-grid',
+    cssFilter: 'contrast(1.06)',
+    vignetteStrength: 0.22,
+    grainOpacity: 0.08,
+    motionFeel: 'smooth-cinema',
+    imagePromptPrefix: 'authentic architectural cyanotype blueprint technical CAD drawing on deep Prussian blue paper with fine white millimeter grid, pure crisp white drafting lines, dashed hidden geometry, dimension arrows and FIG labels',
+    imagePromptNegative: 'full color photo, warm skin tones, watercolor, 3d glossy',
+    lightingDirective: 'Flat uniform architectural blueprint drafting illumination',
+    colorGradingLut: 'cyanotype-blueprint',
+    googleFontsUrl: FONT_MONO,
+    overlayCss: 'background-image:linear-gradient(rgba(232,244,255,0.14) 1px,transparent 1px),linear-gradient(90deg,rgba(232,244,255,0.14) 1px,transparent 1px);background-size:18px 18px;',
+    badgeText: 'FIG. 01',
+    sampleMetric: 'CAD 1:10',
+    artSvg: `<svg viewBox="0 0 120 120"><rect x="16" y="16" width="88" height="88" fill="none" stroke="#E8F4FF" stroke-width="1.5" stroke-dasharray="5 3"/><circle cx="60" cy="60" r="24" fill="rgba(96,165,250,0.2)" stroke="#E8F4FF" stroke-width="2"/><line x1="20" y1="60" x2="100" y2="60" stroke="#93C5FD" stroke-width="1" stroke-dasharray="3 3"/></svg>`,
+  },
+  {
+    id: 'thermal-camera',
+    name: 'Câmera Térmica IR',
+    family: '3D & Cinema',
+    tagline: 'Visão infravermelha FLIR: calor amarelo-laranja sobre sala violeta fria',
+    description: 'Reinterpreta cada camada por temperatura real: personagens e focos de energia irradiam calor amarelo-laranja-branco sobre ambientes em violeta e índigo frio com escala FLIR.',
+    whenToUse: 'Hooks de impacto viral, análises de atenção/energia, mistério, ciência e tech.',
+    tags: ['thermal', 'infrared', 'flir', 'heatmap', 'vision', 'viral'],
+    canvasBg: 'linear-gradient(180deg, #160434 0%, #31085B 58%, #100226 100%)',
+    surfaceBg: 'rgba(34, 6, 72, 0.88)',
+    surfaceText: '#FFF799',
+    surfaceAlt: 'rgba(68, 12, 118, 0.82)',
+    primary: '#FF8C00',
+    onPrimary: '#160434',
+    secondary: '#D91E73',
+    accent: '#FFF799',
+    textPrimary: '#FFFBEB',
+    textMuted: '#F9A8D4',
+    borderColor: '#FF8C00',
+    borderWidthPx: 1.5,
+    radiusPx: 8,
+    shadowStyle: '0 0 24px rgba(255,140,0,0.34)',
+    fontDisplay: "'JetBrains Mono'",
+    letterSpacing: '0.05em',
+    textShadow: '0 0 14px rgba(255,140,0,0.7)',
+    material: 'thermal-flir',
+    textureOverlay: 'thermal-hud',
+    cssFilter: 'contrast(1.14) saturate(1.3)',
+    vignetteStrength: 0.32,
+    grainOpacity: 0.08,
+    motionFeel: 'smooth-cinema',
+    imagePromptPrefix: 'FLIR thermal infrared camera heatmap vision, living subjects glowing incandescent white yellow orange red heat signature, cold room furniture in deep indigo violet purple, right-side thermal temperature scale bar and REC HUD',
+    imagePromptNegative: 'natural skin tone, daylight green grass, white paper',
+    lightingDirective: 'Infrared thermal emissivity heatmap gradient',
+    colorGradingLut: 'flir-ironbow-ir',
+    googleFontsUrl: FONT_MONO,
+    overlayCss: 'background:radial-gradient(circle,transparent 56%,rgba(16,2,38,0.52));',
+    badgeText: 'FLIR IR',
+    sampleMetric: '38.4°C',
+    artSvg: `<svg viewBox="0 0 120 120"><defs><radialGradient id="thg"><stop offset="0%" stop-color="#FFF799"/><stop offset="55%" stop-color="#FF7A00"/><stop offset="100%" stop-color="#6B0F7A"/></radialGradient></defs><rect width="120" height="120" rx="16" fill="#1C063D"/><circle cx="60" cy="60" r="34" fill="url(#thg)"/></svg>`,
+  },
+  {
+    id: 'matrix-terminal',
+    name: 'Matrix / Terminal ASCII',
+    family: 'Games & Retrô',
+    tagline: 'Código verde fósforo CRT, chuva digital e preenchimento em matriz ASCII',
+    description: 'Reconstrói toda a cena em monitor CRT preto absoluto com chuva de código verde, preenchimento de pontos/matriz fósforo #00FF41 e contornos luminosos de terminal.',
+    whenToUse: 'Programação, IA, cibersegurança, hacks de produtividade e narrativas cyberpunk hacker.',
+    tags: ['matrix', 'ascii', 'terminal', 'hacker', 'crt', 'green', 'code'],
+    canvasBg: 'radial-gradient(circle at 50% 45%, #05220C 0%, #020A04 74%, #000000 100%)',
+    surfaceBg: 'rgba(2, 16, 6, 0.92)',
+    surfaceText: '#00FF41',
+    surfaceAlt: 'rgba(4, 34, 12, 0.85)',
+    primary: '#00FF41',
+    onPrimary: '#011205',
+    secondary: '#15803D',
+    accent: '#86EFAC',
+    textPrimary: '#DCFCE7',
+    textMuted: '#4ADE80',
+    borderColor: '#00FF41',
+    borderWidthPx: 1.5,
+    radiusPx: 4,
+    shadowStyle: '0 0 22px rgba(0,255,65,0.34)',
+    fontDisplay: "'JetBrains Mono'",
+    letterSpacing: '0.04em',
+    textShadow: '0 0 12px rgba(0,255,65,0.75)',
+    material: 'matrix-ascii',
+    textureOverlay: 'crt-matrix',
+    cssFilter: 'contrast(1.14)',
+    vignetteStrength: 0.42,
+    grainOpacity: 0.08,
+    motionFeel: 'stepped-8bit',
+    imagePromptPrefix: 'green phosphor CRT Matrix ASCII terminal art on pitch black screen, characters and objects constructed from glowing #00FF41 dot-matrix ASCII characters and neon green outlines with vertical falling digital code rain',
+    imagePromptNegative: 'pastel pink, daylight sky, realistic clay, warm sepia',
+    lightingDirective: 'Monochrome phosphor #00FF41 CRT self-glow on pure black',
+    colorGradingLut: 'matrix-phosphor-green',
+    googleFontsUrl: FONT_MONO,
+    overlayCss: 'background-image:repeating-linear-gradient(0deg,rgba(0,255,65,0.08) 0 1px,transparent 1px 3px);',
+    badgeText: 'MATRIX',
+    sampleMetric: '01_SYS',
+    artSvg: `<svg viewBox="0 0 120 120"><rect width="120" height="120" rx="14" fill="#020A04"/><rect x="24" y="24" width="72" height="72" fill="rgba(0,255,65,0.12)" stroke="#00FF41" stroke-width="2"/><text x="60" y="66" text-anchor="middle" fill="#00FF41" font-family="monospace" font-size="22" font-weight="900">01</text></svg>`,
+  },
+  {
+    id: 'watercolor-art',
+    name: 'Aquarela Artesanal',
+    family: 'Artesanal & Tátil',
+    tagline: 'Manchas translúcidas úmidas em papel algodão + traço fino de caneta',
+    description: 'Pinta personagens, objetos e cenários com aguadas translúcidas de pigmento com borda orgânica úmida sobre papel creme de algodão e contorno delicado à caneta tinteiro.',
+    whenToUse: 'Histórias poéticas, documentários sensíveis, educação infantil, livros e marcas autorais.',
+    tags: ['watercolor', 'acuarela', 'aquarela', 'paper', 'ink', 'artisanal'],
+    canvasBg: 'linear-gradient(180deg, #FAF5EA 0%, #EFE6D5 100%)',
+    surfaceBg: 'rgba(253, 249, 240, 0.92)',
+    surfaceText: '#3A2E26',
+    surfaceAlt: '#F2E8D5',
+    primary: '#D97B48',
+    onPrimary: '#FFFDF8',
+    secondary: '#5B9AA0',
+    accent: '#C95A49',
+    textPrimary: '#3A2E26',
+    textMuted: '#7C6D60',
+    borderColor: '#A8947C',
+    borderWidthPx: 1.5,
+    radiusPx: 14,
+    shadowStyle: '0 10px 26px rgba(108,82,56,0.16)',
+    fontDisplay: "'Fraunces'",
+    fontBody: "'Patrick Hand'",
+    material: 'watercolor-wash',
+    textureOverlay: 'cotton-paper',
+    cssFilter: 'contrast(1.02) saturate(1.08)',
+    vignetteStrength: 0.12,
+    grainOpacity: 0.2,
+    motionFeel: 'organic-boil',
+    imagePromptPrefix: 'hand-painted artisanal watercolor illustration on textured cold-press cream cotton paper, translucent wet-edge bleeding pigment washes with delicate loose sepia fountain-pen ink outlines',
+    imagePromptNegative: 'cyberpunk neon, digital vector flat, harsh black comic borders',
+    lightingDirective: 'Soft diffused natural daylight over warm cold-press watercolor paper',
+    colorGradingLut: 'warm-watercolor-cotton',
+    googleFontsUrl: FONT_SERIF,
+    overlayCss: 'background:radial-gradient(circle,transparent 62%,rgba(128,98,68,0.14));',
+    badgeText: 'AQUARELA',
+    sampleMetric: 'INK+WASH',
+    artSvg: `<svg viewBox="0 0 120 120"><rect width="120" height="120" rx="16" fill="#FAF5EA"/><circle cx="52" cy="58" r="28" fill="#5B9AA0" opacity="0.48"/><circle cx="72" cy="64" r="24" fill="#D97B48" opacity="0.58"/><circle cx="62" cy="58" r="26" fill="none" stroke="#5C4432" stroke-width="1.4"/></svg>`,
   },
 ];
 

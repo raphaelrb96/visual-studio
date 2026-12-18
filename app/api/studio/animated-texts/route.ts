@@ -12,8 +12,9 @@ export const dynamic = 'force-dynamic';
  * GET /api/studio/animated-texts
  * Retorna o catálogo unificado (Firestore `animated_texts` + built-ins) e os 10 temas de legenda.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const brandIdFilter = new URL(req.url).searchParams.get('brandId')?.trim() || '';
     const snap = await adminDb.collection('animated_texts').get();
     const byId = new Map<string, AnimatedTextPresetRecord>();
 
@@ -21,7 +22,10 @@ export async function GET() {
       byId.set(preset.id, preset);
     }
     snap.docs.forEach((docSnap) => {
-      const data = docSnap.data() as Partial<AnimatedTextPresetRecord>;
+      const data = docSnap.data() as Partial<AnimatedTextPresetRecord> & { scope?: string; brandId?: string | null };
+      if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
+        return;
+      }
       if (data && data.layer) {
         byId.set(docSnap.id, {
           ...(data as AnimatedTextPresetRecord),

@@ -211,7 +211,62 @@ export default function AnimatedTextRuntime({
     letterSpacing: styleProfile.isStyled ? styleProfile.letterSpacing : undefined,
   };
 
-  // Sobreposição ultra-granulada v10.0 quando um dos 27 Temas & Estilos está selecionado
+  // Sobreposição estrutural v11.1 quando um dos 33 Temas & Estilos está selecionado
+  const extraArchetypeStyle: React.CSSProperties = !styleProfile.isStyled
+    ? {}
+    : styleProfile.archetype === 'neon-cyber'
+      ? {
+          background: 'rgba(10, 4, 24, 0.88)',
+          border: '2px solid #FF2A9D',
+          boxShadow: '0 0 18px rgba(255,42,157,0.52), inset 0 0 12px rgba(0,240,255,0.22)',
+          textShadow: '0 0 10px #00F0FF, 0 0 22px #FF2A9D',
+        }
+      : styleProfile.archetype === 'hologram-scifi'
+        ? {
+            background: 'rgba(4, 28, 44, 0.72)',
+            border: '1.5px solid #22F3FF',
+            boxShadow: '0 0 22px rgba(34,243,255,0.42), inset 0 0 16px rgba(34,243,255,0.18)',
+            textShadow: '0 0 12px rgba(34,243,255,0.85)',
+          }
+        : styleProfile.archetype === 'blueprint-cad'
+          ? {
+              background: 'rgba(11, 59, 130, 0.88)',
+              border: '1.5px dashed #E8F4FF',
+              borderRadius: '4px',
+              boxShadow: 'none',
+            }
+          : styleProfile.archetype === 'thermal-ir'
+            ? {
+                background: 'linear-gradient(135deg, #3A0A68, #170436)',
+                border: '1.5px solid #FF8C00',
+                boxShadow: '0 0 22px rgba(255,140,0,0.42)',
+                color: '#FFF799',
+                textShadow: '0 0 14px rgba(255,122,0,0.75)',
+              }
+            : styleProfile.archetype === 'matrix-ascii'
+              ? {
+                  background: 'rgba(2, 14, 6, 0.92)',
+                  border: '1.5px solid #00FF41',
+                  borderRadius: '3px',
+                  color: '#00FF41',
+                  boxShadow: '0 0 18px rgba(0,255,65,0.34)',
+                  textShadow: '0 0 10px rgba(0,255,65,0.75)',
+                }
+              : styleProfile.archetype === 'paper-cutout'
+                ? {
+                    border: 'none',
+                    boxShadow:
+                      '0 5px 0 rgba(120,86,52,0.24), 0 14px 24px rgba(68,42,18,0.28), inset 0 1.5px 0 rgba(255,255,255,0.7)',
+                  }
+                : styleProfile.archetype === 'clay-sculpt'
+                  ? {
+                      border: 'none',
+                      borderRadius: '24px',
+                      boxShadow:
+                        'inset 4px 5px 10px rgba(255,255,255,0.42), inset -4px -5px 10px rgba(80,40,10,0.26), 0 14px 26px rgba(36,18,6,0.36)',
+                    }
+                  : {};
+
   const styleContainerOverride: React.CSSProperties = styleProfile.isStyled
     ? {
         fontFamily:
@@ -229,6 +284,7 @@ export default function AnimatedTextRuntime({
           : {
               color: styleProfile.textPrimary,
             }),
+        ...extraArchetypeStyle,
       }
     : {};
 
@@ -516,8 +572,12 @@ export default function AnimatedTextRuntime({
       ? styleProfile.cssFilter
       : undefined;
 
+  const stageBackdropSvg = styleProfile.isStyled
+    ? `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid, resolvedAccent, activeTime)}</defs>${styleProfile.buildStageBackdropMarkup(stageUid, 360, 640, activeTime)}</svg>`
+    : '';
+
   const stageOverlaySvg = styleProfile.isStyled
-    ? `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid, resolvedAccent, activeTime)}</defs>${styleProfile.buildOverlayMarkup(stageUid, 360, 640, activeTime)}</svg>`
+    ? `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid + '-ov', resolvedAccent, activeTime)}</defs>${styleProfile.buildOverlayMarkup(stageUid + '-ov', 360, 640, activeTime)}</svg>`
     : '';
 
   return (
@@ -538,6 +598,12 @@ export default function AnimatedTextRuntime({
               'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
             backgroundSize: '20px 20px',
           }}
+        />
+      )}
+      {stageBackdropSvg && (
+        <div
+          className="absolute inset-0 pointer-events-none z-0 [&>svg]:w-full [&>svg]:h-full"
+          dangerouslySetInnerHTML={{ __html: stageBackdropSvg }}
         />
       )}
       {stageOverlaySvg && (

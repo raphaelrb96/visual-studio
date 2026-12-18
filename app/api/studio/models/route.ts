@@ -6,6 +6,7 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const modelId = searchParams.get('id')?.trim();
+    const brandIdFilter = searchParams.get('brandId')?.trim() || '';
 
     const builtinMap = new Map<string, VideoModelRecord>(
       BUILTIN_VIDEO_MODELS.map((m) => [m.id, m])
@@ -28,7 +29,10 @@ export async function GET(req: NextRequest) {
     const merged = new Map<string, VideoModelRecord>();
     for (const m of BUILTIN_VIDEO_MODELS) merged.set(m.id, m);
     for (const d of snap.docs) {
-      const data = d.data() as Partial<VideoModelRecord>;
+      const data = d.data() as Partial<VideoModelRecord> & { scope?: string; brandId?: string | null };
+      if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
+        continue;
+      }
       merged.set(d.id, { ...(builtinMap.get(d.id) || ({} as VideoModelRecord)), ...data, id: d.id } as VideoModelRecord);
     }
 

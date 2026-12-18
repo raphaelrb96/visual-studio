@@ -24,6 +24,7 @@ import {
   type CharacterBlueprint,
   type CharacterExpression,
   type CharacterFraming,
+  type CharacterProportionPreset,
   type CharacterRenderMode,
   type LipSyncViseme,
 } from '@/lib/procedural-world/characters';
@@ -31,6 +32,10 @@ import { resolveActiveSpeechAt, type SyncedWordTiming } from '@/lib/tts-viseme-s
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import ProceduralCharacterRuntime from '@/components/studio/runtimes/ProceduralCharacterRuntime';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
+import PreviewSuperTimeline, {
+  buildCharacterPreviewTimeline,
+  usePreviewPlaybackClock,
+} from '@/components/studio/timeline/PreviewSuperTimeline';
 
 const ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
   { id: 'talk-gesture', label: 'Falando (Lip-Sync)' },
@@ -47,7 +52,7 @@ const ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
 
 export default function CharactersPage() {
   const { user } = useAuth();
-  const { activeBrand, effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
+  const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [characters, setCharacters] = useState<CharacterBlueprint[]>(BUILTIN_PROCEDURAL_CHARACTERS);
   const [loading, setLoading] = useState(true);
@@ -71,6 +76,20 @@ export default function CharactersPage() {
   const selectedStyle = useMemo(
     () => styles.find((s) => s.id === selectedStyleId) || null,
     [styles, selectedStyleId]
+  );
+
+  const charClock = usePreviewPlaybackClock(6, activeChar?.id || null, true);
+  const charTimelineProject = useMemo(
+    () =>
+      activeChar
+        ? buildCharacterPreviewTimeline(
+            activeChar,
+            previewAction,
+            ttsSpeaking || simulateSpeech,
+            6
+          )
+        : null,
+    [activeChar, previewAction, ttsSpeaking, simulateSpeech]
   );
 
   // IA Modal
@@ -139,6 +158,7 @@ export default function CharactersPage() {
         }
         const v = resolveActiveSpeechAt(words, ttsAudioRef.current.currentTime).viseme;
         setLiveViseme(v);
+        charClock.setCurrentTimeSec(ttsAudioRef.current.currentTime % 6);
         ttsRafRef.current = requestAnimationFrame(pump);
       };
 
@@ -244,20 +264,20 @@ export default function CharactersPage() {
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <UserRound className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Personagens 2D Editoriais • Pele & Cabelo Fiéis + Roupas/Logo da Marca + 6 Visemas PT-BR</span>
+            <span>Personagens 2D Editoriais • Pele & Cabelo Fiéis + Roupas na Paleta da Marca + 6 Visemas PT-BR</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
             Personagens & Avatares 2D
           </h1>
           <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
-            Elenco universal em ilustração vetorial 2D contínua (Busto Editorial ou Corpo Inteiro): pele, cabelo e olhos nunca distorcem, enquanto roupas, gravatas, capas, headsets e o crachá com logomarca vestem automaticamente a marca ativa.
+            Elenco universal em ilustração vetorial 2D contínua (Busto Editorial ou Corpo Inteiro): pele, cabelo e olhos nunca distorcem, enquanto roupas, gravatas, capas e headsets vestem automaticamente a paleta da marca ativa.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
           <button
             type="button"
             onClick={() => setShowAiModal(true)}
@@ -283,7 +303,7 @@ export default function CharactersPage() {
         selectedStyleId={selectedStyleId}
         onChangeStyleId={setSelectedStyleId}
         inheritsBrandPalette={true}
-        hybridLabel="Pele/cabelo fiéis + Uniforme e Logo da marca"
+        hybridLabel="Pele/cabelo fiéis + Uniforme na paleta da marca"
         stylesList={styles}
         onStylesLoaded={setStyles}
       />
@@ -354,7 +374,6 @@ export default function CharactersPage() {
                   isSpeaking={ch.defaultAction === 'talk-gesture'}
                   activeStyle={selectedStyle}
                   brandPalette={effectiveBrandPalette}
-                  brandLogoUrl={brandLogoUrl}
                   mode="loop"
                   standaloneStage
                 />
@@ -420,8 +439,8 @@ export default function CharactersPage() {
                     viseme={liveViseme}
                     activeStyle={selectedStyle}
                     brandPalette={effectiveBrandPalette}
-                    brandLogoUrl={brandLogoUrl}
-                    mode="loop"
+                    mode="controlled"
+                    currentTimeSec={charClock.currentTimeSec}
                     standaloneStage
                   />
                   {liveViseme && (
@@ -570,6 +589,139 @@ export default function CharactersPage() {
                   </div>
                 </div>
 
+                {/* Micro-Atributos Numéricos & Anatômicos (v11.1) */}
+                <div className="p-3 rounded-xl bg-zinc-950/90 border border-zinc-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10.5px] font-black uppercase tracking-wider text-gold-300">
+                      Micro-Atributos Anatômicos (Numéricos)
+                    </span>
+                    <select
+                      value={activeChar.traits?.proportionPreset || 'editorial'}
+                      onChange={(e) =>
+                        setActiveChar({
+                          ...activeChar,
+                          traits: {
+                            ...(activeChar.traits || {}),
+                            proportionPreset: e.target.value as CharacterProportionPreset,
+                          },
+                        })
+                      }
+                      className="px-2 py-1 rounded-lg bg-zinc-900 border border-zinc-700 text-[10.5px] font-bold text-white"
+                    >
+                      <option value="editorial">Proporção Editorial</option>
+                      <option value="chibi">Chibi / Cabeção</option>
+                      <option value="tall-anime">Alto / Anime</option>
+                      <option value="plush">Plush / Fofinho</option>
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <label className="space-y-1">
+                      <div className="flex justify-between text-[10.5px]">
+                        <span className="text-zinc-400">Escala da Cabeça</span>
+                        <span className="font-mono text-zinc-200">
+                          {Math.round((activeChar.traits?.headScale ?? 1) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.35}
+                        step={0.02}
+                        value={activeChar.traits?.headScale ?? 1}
+                        onChange={(e) =>
+                          setActiveChar({
+                            ...activeChar,
+                            traits: {
+                              ...(activeChar.traits || {}),
+                              headScale: parseFloat(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full accent-gold-400"
+                      />
+                    </label>
+
+                    <label className="space-y-1">
+                      <div className="flex justify-between text-[10.5px]">
+                        <span className="text-zinc-400">Largura dos Ombros</span>
+                        <span className="font-mono text-zinc-200">
+                          {Math.round((activeChar.traits?.shoulderWidth ?? 1) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.8}
+                        max={1.3}
+                        step={0.02}
+                        value={activeChar.traits?.shoulderWidth ?? 1}
+                        onChange={(e) =>
+                          setActiveChar({
+                            ...activeChar,
+                            traits: {
+                              ...(activeChar.traits || {}),
+                              shoulderWidth: parseFloat(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full accent-gold-400"
+                      />
+                    </label>
+
+                    <label className="space-y-1">
+                      <div className="flex justify-between text-[10.5px]">
+                        <span className="text-zinc-400">Tamanho dos Olhos</span>
+                        <span className="font-mono text-zinc-200">
+                          {Math.round((activeChar.traits?.eyeScale ?? 1) * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.75}
+                        max={1.45}
+                        step={0.05}
+                        value={activeChar.traits?.eyeScale ?? 1}
+                        onChange={(e) =>
+                          setActiveChar({
+                            ...activeChar,
+                            traits: {
+                              ...(activeChar.traits || {}),
+                              eyeScale: parseFloat(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full accent-gold-400"
+                      />
+                    </label>
+
+                    <label className="space-y-1">
+                      <div className="flex justify-between text-[10.5px]">
+                        <span className="text-zinc-400">Espessura do Contorno</span>
+                        <span className="font-mono text-zinc-200">
+                          {(activeChar.traits?.outlineWeight ?? 1).toFixed(2)}x
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min={0.5}
+                        max={2.0}
+                        step={0.05}
+                        value={activeChar.traits?.outlineWeight ?? 1}
+                        onChange={(e) =>
+                          setActiveChar({
+                            ...activeChar,
+                            traits: {
+                              ...(activeChar.traits || {}),
+                              outlineWeight: parseFloat(e.target.value),
+                            },
+                          })
+                        }
+                        className="w-full accent-gold-400"
+                      />
+                    </label>
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-zinc-400 font-semibold block mb-1">Modalidade</label>
@@ -674,6 +826,23 @@ export default function CharactersPage() {
                 </div>
               </div>
             </div>
+
+            {/* Super Timeline Padronizada (Modo Visualização) acoplada abaixo da prévia */}
+            {charTimelineProject && (
+              <PreviewSuperTimeline
+                project={charTimelineProject}
+                currentTimeSec={charClock.currentTimeSec}
+                isPlaying={ttsSpeaking || charClock.isPlaying}
+                defaultZoomPxPerSec={110}
+                heightClassName="h-[220px]"
+                subtitle={`${activeChar.name} · Ação ${previewAction} · 6 Visemas PT-BR`}
+                onSeek={(t) => {
+                  charClock.setIsPlaying(false);
+                  charClock.seek(t);
+                }}
+                onTogglePlay={charClock.togglePlay}
+              />
+            )}
           </div>
         </div>
       )}

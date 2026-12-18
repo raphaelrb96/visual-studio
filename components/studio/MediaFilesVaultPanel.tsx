@@ -668,7 +668,7 @@ export default function MediaFilesVaultPanel() {
     <div className="space-y-5">
       {/* Header do Cofre de Arquivos — Sem seletor de marca duplicado (controlado no topo) */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <h2 className="text-xl md:text-2xl font-black text-white flex items-center gap-2.5">
             <FolderOpen className="w-5 h-5 text-gold-400" />
             Arquivos & Cofre de Mídia
@@ -680,7 +680,7 @@ export default function MediaFilesVaultPanel() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
           {/* Toggle Escopo: Da Marca Ativa vs Plataforma (Globais) */}
           <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1 text-xs font-bold">
             <button

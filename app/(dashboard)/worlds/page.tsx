@@ -17,6 +17,10 @@ import {
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import ProceduralWorldRuntime from '@/components/studio/runtimes/ProceduralWorldRuntime';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
+import PreviewSuperTimeline, {
+  buildWorldPreviewTimeline,
+  usePreviewPlaybackClock,
+} from '@/components/studio/timeline/PreviewSuperTimeline';
 
 const PRESET_OPTIONS: Array<{ id: EnvironmentPresetId; label: string }> = [
   { id: 'studio-editorial', label: 'Estúdio Editorial + Telão' },
@@ -33,7 +37,7 @@ const PRESET_OPTIONS: Array<{ id: EnvironmentPresetId; label: string }> = [
 
 export default function WorldsPage() {
   const { user } = useAuth();
-  const { activeBrand, effectiveBrandPalette, brandLogoUrl } = useActiveBrand();
+  const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [uploadingAsset, setUploadingAsset] = useState(false);
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
@@ -134,6 +138,12 @@ export default function WorldsPage() {
     [styles, selectedStyleId]
   );
 
+  const worldClock = usePreviewPlaybackClock(8, activeWorld?.id || null, true);
+  const worldTimelineProject = useMemo(
+    () => (activeWorld ? buildWorldPreviewTimeline(activeWorld, 8) : null),
+    [activeWorld]
+  );
+
   const categories = useMemo(
     () => ['Todos', ...Array.from(new Set(worlds.map((w) => w.category || 'Ambiente 2D')))],
     [worlds]
@@ -160,20 +170,20 @@ export default function WorldsPage() {
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <Globe className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Ambientes 2D Paralaxe • Dual-Color (Natureza Fiel + Telões/LEDs e Logo da Marca)</span>
+            <span>Ambientes 2D Paralaxe • Dual-Color (Natureza Fiel + Telões e LEDs da Marca)</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
             Ambientes & Cenários 2D
           </h1>
           <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
-            Cenários genéricos universais com múltiplas camadas de paralaxe em 60 FPS: céu, árvores e arquitetura preservam cores naturais, enquanto telões, LEDs e placas vestem automaticamente a paleta e a logomarca da marca selecionada no cabeçalho.
+            Cenários genéricos universais com múltiplas camadas de paralaxe em 60 FPS: céu, árvores e arquitetura preservam cores naturais, enquanto telões, LEDs e acentos vestem automaticamente a paleta da marca selecionada no cabeçalho.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
           <div className="inline-flex items-center rounded-xl bg-zinc-900 border border-zinc-800 p-1">
             {(['9:16', '16:9', '1:1'] as WorldAspectRatio[]).map((ar) => (
               <button
@@ -213,7 +223,7 @@ export default function WorldsPage() {
         selectedStyleId={selectedStyleId}
         onChangeStyleId={setSelectedStyleId}
         inheritsBrandPalette={true}
-        hybridLabel="Natureza fiel + Telões/LEDs e Logo da marca"
+        hybridLabel="Natureza fiel + Telões e LEDs na paleta da marca"
         stylesList={styles}
         onStylesLoaded={setStyles}
       />
@@ -295,7 +305,6 @@ export default function WorldsPage() {
                     aspectRatio={aspectRatio}
                     activeStyle={selectedStyle}
                     brandPalette={effectiveBrandPalette}
-                    brandLogoUrl={brandLogoUrl}
                   />
                   <div className="absolute top-2.5 left-2.5 flex flex-wrap gap-1.5 z-10">
                     <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-200 backdrop-blur">
@@ -353,11 +362,12 @@ export default function WorldsPage() {
               <div className="aspect-[9/14] rounded-2xl overflow-hidden border border-zinc-800 bg-black">
                 <ProceduralWorldRuntime
                   blueprint={activeWorld}
-                  mode="loop"
+                  mode="controlled"
+                  currentTimeSec={worldClock.currentTimeSec}
+                  durationSec={8}
                   aspectRatio="9:16"
                   activeStyle={selectedStyle}
                   brandPalette={effectiveBrandPalette}
-                  brandLogoUrl={brandLogoUrl}
                 />
               </div>
 
@@ -527,7 +537,7 @@ export default function WorldsPage() {
 
                 <div className="p-3 rounded-xl border border-zinc-800 bg-zinc-900/40 text-[11px] text-zinc-300">
                   <strong className="text-white block mb-0.5">Dual-Color Automático Ativo</strong>
-                  Céu, montanhas, vegetação e arquitetura preservam cores naturais. Telões, LEDs e placas de destaque acompanham a marca selecionada no cabeçalho — incluindo sua logomarca oficial!
+                  Céu, montanhas, vegetação e arquitetura preservam cores naturais. Telões, LEDs e placas de destaque acompanham a paleta da marca selecionada no cabeçalho (sem logomarca automática em ativos globais).
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2">
@@ -550,6 +560,23 @@ export default function WorldsPage() {
                 </div>
               </div>
             </div>
+
+            {/* Super Timeline Padronizada (Modo Visualização) acoplada abaixo da prévia */}
+            {worldTimelineProject && (
+              <PreviewSuperTimeline
+                project={worldTimelineProject}
+                currentTimeSec={worldClock.currentTimeSec}
+                isPlaying={worldClock.isPlaying}
+                defaultZoomPxPerSec={90}
+                heightClassName="h-[215px]"
+                subtitle={`${activeWorld.preset} · Câmera ${activeWorld.cameraMove || 'dolly-in'} · Partículas ${activeWorld.particleKind || 'dust'}`}
+                onSeek={(t) => {
+                  worldClock.setIsPlaying(false);
+                  worldClock.seek(t);
+                }}
+                onTogglePlay={worldClock.togglePlay}
+              />
+            )}
           </div>
         </div>
       )}

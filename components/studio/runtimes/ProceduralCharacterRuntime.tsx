@@ -8,7 +8,6 @@ import {
   type LipSyncViseme,
 } from '@/lib/procedural-world/characters';
 import {
-  resolveDualBrandTokens,
   resolveStudio2DStyleProfile,
   useStyleGoogleFont,
   type BrandColorInput,
@@ -27,13 +26,11 @@ interface ProceduralCharacterRuntimeProps {
   /** Tema & Estilo Visual (27 Estilos -> acabamento 2D editorial/cel-ink/paper/neon/retro) */
   activeStyle?: VisualStyleRecord | null;
   /**
-   * Paleta da Marca Ativa Global (Dual-Color v9.0):
+   * Paleta da Marca Ativa Global (Dual-Color v11.0):
    * - Pele, cabelo, olhos e boca mantêm suas cores naturais fiéis.
-   * - Roupas, gravata, capa, headset e crachá adaptam-se automaticamente à marca.
+   * - Roupas, gravata, capa, headset e detalhes de uniforme adaptam-se automaticamente à marca (sem logo automática).
    */
   brandPalette?: BrandColorInput | null;
-  /** Logomarca oficial da Marca Ativa Global (crachá / emblema no peito) */
-  brandLogoUrl?: string | null;
   mode: 'loop' | 'controlled';
   currentTimeSec?: number;
   standaloneStage?: boolean;
@@ -48,7 +45,6 @@ export default function ProceduralCharacterRuntime({
   targetPoint,
   activeStyle = null,
   brandPalette = null,
-  brandLogoUrl = null,
   mode,
   currentTimeSec = 0,
   standaloneStage = false,
@@ -67,16 +63,6 @@ export default function ProceduralCharacterRuntime({
 
   const styleProfile = useMemo(() => resolveStudio2DStyleProfile(activeStyle), [activeStyle]);
   useStyleGoogleFont(activeStyle);
-  const brandTokens = useMemo(
-    () =>
-      resolveDualBrandTokens(
-        brandPalette,
-        blueprint.primaryColor,
-        blueprint.accentColor,
-        brandLogoUrl
-      ),
-    [brandPalette, blueprint.primaryColor, blueprint.accentColor, brandLogoUrl]
-  );
 
   useEffect(() => {
     if (mode === 'controlled') {
@@ -147,9 +133,10 @@ export default function ProceduralCharacterRuntime({
       effectiveSpeaking,
       targetPoint,
       brandPalette,
-      brandLogoUrl,
+      null,
       activeStyle,
-      viseme
+      viseme,
+      standaloneStage
     );
   }, [
     renderMode,
@@ -159,9 +146,9 @@ export default function ProceduralCharacterRuntime({
     effectiveSpeaking,
     targetPoint,
     brandPalette,
-    brandLogoUrl,
     activeStyle,
     viseme,
+    standaloneStage,
   ]);
 
   const photoRigStyle = useMemo<React.CSSProperties>(() => {
@@ -208,25 +195,14 @@ export default function ProceduralCharacterRuntime({
           alt={blueprint.name}
           className="max-w-full max-h-full object-contain drop-shadow-[0_18px_32px_rgba(0,0,0,0.75)]"
         />
-        {brandTokens.logoUrl && (
-          <div
-            className="absolute bottom-3 right-3 w-8 h-8 rounded-lg p-1 border shadow-lg flex items-center justify-center"
-            style={{
-              background: 'rgba(12,14,20,0.9)',
-              borderColor: brandTokens.accent,
-            }}
-          >
-            <img src={brandTokens.logoUrl} alt="Logo" className="w-full h-full object-contain" />
-          </div>
-        )}
       </div>
     ) : (
       <div
-        className="w-full h-full flex flex-col items-center justify-center p-2"
+        className={`w-full h-full flex flex-col items-center justify-center ${standaloneStage ? 'p-0' : 'p-2'}`}
         style={filterWrapStyle}
       >
         <div
-          className="w-full h-[90%] flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
+          className={`w-full ${standaloneStage ? 'h-full' : 'h-[90%]'} flex items-center justify-center [&>svg]:w-full [&>svg]:h-full`}
           dangerouslySetInnerHTML={{ __html: svg2dMarkup }}
         />
         {(renderMode === 'ultrarealistic-photo-rig' ||
