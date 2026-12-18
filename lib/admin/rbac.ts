@@ -115,3 +115,11 @@ export async function requireAdminFromCookies(
     return null;
   }
 }
+
+export async function requireSuperAdmin(request: Request): Promise<AdminSession> {
+  return requireAdmin(request, ['superadmin']);
+}
+
+export async function requireSuperAdminFromCookies(): Promise<AdminSession | null> {
+  return requireAdminFromCookies(['superadmin']);
+}

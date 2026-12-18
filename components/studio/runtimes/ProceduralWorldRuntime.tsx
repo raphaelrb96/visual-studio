@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import * as THREE from 'three';
 import {
   buildEnvironment3DScene,
   getWorldViewBox,
@@ -12,10 +11,9 @@ import {
 } from '@/lib/procedural-world/environments';
 import {
   applyStyleProfileToObject3D,
-  configureCinematicRenderer,
   resolveThreeStyleProfile,
-  setupStudioEnvironment,
 } from '@/lib/procedural-world/pbr-engine';
+import { getSharedWebGLPool } from '@/lib/procedural-world/shared-webgl-pool';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 interface ProceduralWorldRuntimeProps {
@@ -39,13 +37,13 @@ export default function ProceduralWorldRuntime({
   className = '',
 }: ProceduralWorldRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const webglHostRef = useRef<HTMLDivElement | null>(null);
+  const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [inView, setInView] = useState(mode === 'controlled');
   const [loopTime, setLoopTime] = useState(0);
 
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneBundleRef = useRef<ReturnType<typeof buildEnvironment3DScene> | null>(null);
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 320, h: 320 });
 
   const renderMode =
     blueprint.renderMode ?? (blueprint.mode === '3d' ? '3d-procedural' : '2d-parallax');
@@ -82,9 +80,13 @@ export default function ProceduralWorldRuntime({
     if (mode !== 'loop' || !inView || isStatic) return;
     let rafId = 0;
     let startTs = 0;
+    let lastTick = 0;
     const tick = (now: number) => {
       if (!startTs) startTs = now;
-      setLoopTime((now - startTs) / 1000);
+      if (now - lastTick >= 32) {
+        lastTick = now;
+        setLoopTime((now - startTs) / 1000);
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -93,14 +95,32 @@ export default function ProceduralWorldRuntime({
 
   const activeTime = isStatic ? 0 : mode === 'controlled' ? currentTimeSec : loopTime;
 
-  // Setup WebGL Cinematográfico PBR + HDRI 360° Real da Poly Haven + Sombras + Shader do Estilo
+  const paintNow = () => {
+    const canvas = canvas2dRef.current;
+    const bundle = sceneBundleRef.current;
+    if (!canvas || !bundle) return;
+    const { w, h } = sizeRef.current;
+    getSharedWebGLPool().renderToCanvas2D(bundle.scene, bundle.camera, canvas, {
+      width: w,
+      height: h,
+      exposure: styleProfile.exposure,
+      pixelRatioCap: styleProfile.pixelRatioCap,
+      transparentBg: false,
+      clearColor: blueprint.bgColor || '#09090B',
+    });
+  };
+
+  // Setup Cena 3D usando Pool Único WebGL v8.0 + HDRI 360° em Cache Persistente
   useEffect(() => {
     if (!isThree || !inView) return;
-    const host = webglHostRef.current;
-    if (!host) return;
+    const canvas = canvas2dRef.current;
+    const host = containerRef.current;
+    if (!canvas || !host) return;
 
-    const width = Math.max(180, host.clientWidth || 320);
-    const height = Math.max(180, host.clientHeight || 320);
+    const pool = getSharedWebGLPool();
+    const width = Math.max(160, host.clientWidth || 320);
+    const height = Math.max(160, host.clientHeight || 320);
+    sizeRef.current = { w: width, h: height };
 
     const bundle = buildEnvironment3DScene(blueprint, aspectRatio);
     bundle.camera.aspect = width / height;
@@ -108,53 +128,36 @@ export default function ProceduralWorldRuntime({
     applyStyleProfileToObject3D(bundle.worldGroup, styleProfile);
     sceneBundleRef.current = bundle;
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    configureCinematicRenderer(renderer, styleProfile.exposure, styleProfile.pixelRatioCap);
-    renderer.setSize(width, height, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    host.innerHTML = '';
-    host.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
-
-    const disposeEnv = setupStudioEnvironment(renderer, bundle.scene, {
+    const detachEnv = pool.attachSharedEnvironment(bundle.scene, {
       hdriUrl: blueprint.hdriUrl,
       asBackground: Boolean(blueprint.hdriUrl),
       backgroundBlurriness: blueprint.hdriBackgroundBlur ?? 0.07,
       backgroundIntensity: 0.85,
       environmentIntensity: 1.05,
-      onLoaded: () => {
-        if (rendererRef.current && sceneBundleRef.current) {
-          rendererRef.current.render(
-            sceneBundleRef.current.scene,
-            sceneBundleRef.current.camera
-          );
-        }
-      },
+      onLoaded: () => paintNow(),
     });
 
     bundle.updateAt(0, durationSec);
-    renderer.render(bundle.scene, bundle.camera);
+    paintNow();
 
     const onResize = () => {
-      if (!host || !rendererRef.current || !sceneBundleRef.current) return;
+      if (!host || !sceneBundleRef.current) return;
       const w = Math.max(140, host.clientWidth || 320);
       const h = Math.max(140, host.clientHeight || 320);
+      sizeRef.current = { w, h };
       sceneBundleRef.current.camera.aspect = w / h;
       sceneBundleRef.current.camera.updateProjectionMatrix();
-      rendererRef.current.setSize(w, h, false);
+      paintNow();
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(host);
 
     return () => {
       ro?.disconnect();
-      disposeEnv();
-      renderer.dispose();
-      rendererRef.current = null;
+      detachEnv();
       sceneBundleRef.current = null;
-      host.innerHTML = '';
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isThree,
     inView,
@@ -178,12 +181,12 @@ export default function ProceduralWorldRuntime({
 
   useEffect(() => {
     if (!isThree || !inView) return;
-    const renderer = rendererRef.current;
     const bundle = sceneBundleRef.current;
-    if (!renderer || !bundle) return;
+    if (!bundle) return;
     bundle.updateAt(activeTime, durationSec);
-    renderer.render(bundle.scene, bundle.camera);
-  }, [isThree, inView, activeTime, durationSec]);
+    paintNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isThree, inView, activeTime, durationSec, styleProfile]);
 
   useEffect(() => {
     if (renderMode !== 'ultrarealistic-video-bg' || !blueprint.videoUrl) return;
@@ -267,7 +270,7 @@ export default function ProceduralWorldRuntime({
       className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}
     >
       {isThree ? (
-        <div ref={webglHostRef} className="w-full h-full" />
+        <canvas ref={canvas2dRef} className="w-full h-full block" />
       ) : renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl ? (
         <>
           <video

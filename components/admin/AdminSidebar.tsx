@@ -33,7 +33,7 @@ const NAV_ITEMS = [
   { href: '/admin/ledger', label: 'Data Ledger', icon: BookOpen, prefix: '/admin/ledger' },
   { href: '/admin/users', label: 'Usuários & Planos', icon: Users, prefix: '/admin/users' },
   { href: '/admin/jobs', label: 'Jobs & Workers', icon: Activity, prefix: '/admin/jobs' },
-  { href: '/admin/catalog', label: 'Catálogo v4.0', icon: Layers, prefix: '/admin/catalog' },
+  { href: '/admin/catalog/effects', label: 'Catálogo v8.0', icon: Layers, prefix: '/admin/catalog' },
   { href: '/admin/flags', label: 'Feature Flags', icon: Flag, prefix: '/admin/flags' },
 ];
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { RefreshCw, ArrowRight } from 'lucide-react';
 import { AiModuleNav } from '@/components/admin/ia/AiModuleNav';
+import { AiAnalyticsCharts } from '@/components/admin/ia/AiAnalyticsCharts';
 import { getBrlCostRange } from '@/lib/ai-telemetry/pricing';
 import type { AiAnalyticsResult } from '@/lib/ai-telemetry/queries';
 
@@ -102,6 +103,8 @@ export default function AiAnalyticsPage() {
           <p className="text-[11px] text-zinc-500 mt-1">{data?.avgLatencyMs || 0} ms média</p>
         </div>
       </div>
+
+      <AiAnalyticsCharts data={data} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">

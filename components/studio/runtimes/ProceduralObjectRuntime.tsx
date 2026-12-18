@@ -10,11 +10,11 @@ import {
 } from '@/lib/procedural-world/objects';
 import {
   applyStyleProfileToObject3D,
-  configureCinematicRenderer,
   createStudioShadowFloor,
   resolveThreeStyleProfile,
-  setupStudioEnvironment,
 } from '@/lib/procedural-world/pbr-engine';
+import { getSharedWebGLPool } from '@/lib/procedural-world/shared-webgl-pool';
+import { loadCachedGltfWithLoader } from '@/lib/procedural-world/asset-cache';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 
 interface ProceduralObjectRuntimeProps {
@@ -39,15 +39,15 @@ export default function ProceduralObjectRuntime({
   className = '',
 }: ProceduralObjectRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const webglHostRef = useRef<HTMLDivElement | null>(null);
+  const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const [inView, setInView] = useState(mode === 'controlled');
   const [loopTime, setLoopTime] = useState(0);
 
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const instanceRef = useRef<ProceduralObject3DInstance | null>(null);
   const gltfGroupRef = useRef<THREE.Group | null>(null);
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 240, h: 240 });
 
   const renderMode = blueprint.renderMode ?? '2d-vector';
   const isWebGl = renderMode === '3d-procedural' || renderMode === '3d-model-gltf';
@@ -91,9 +91,14 @@ export default function ProceduralObjectRuntime({
     if (mode !== 'loop' || !inView || isStatic) return;
     let rafId = 0;
     let startTs = 0;
+    let lastTick = 0;
     const tick = (now: number) => {
       if (!startTs) startTs = now;
-      setLoopTime((now - startTs) / 1000);
+      // 30fps suave nos cards de catálogo para zero travamento
+      if (now - lastTick >= 32) {
+        lastTick = now;
+        setLoopTime((now - startTs) / 1000);
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -102,14 +107,32 @@ export default function ProceduralObjectRuntime({
 
   const activeTime = isStatic ? 0 : mode === 'controlled' ? currentTimeSec : loopTime;
 
-  // Setup WebGL Cinematográfico PBR + HDRI + Sombras + GLTF/Poly Haven
+  const paintNow = () => {
+    const canvas = canvas2dRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    if (!canvas || !scene || !camera) return;
+    const { w, h } = sizeRef.current;
+    getSharedWebGLPool().renderToCanvas2D(scene, camera, canvas, {
+      width: w,
+      height: h,
+      exposure: styleProfile.exposure,
+      pixelRatioCap: styleProfile.pixelRatioCap,
+      transparentBg: true,
+    });
+  };
+
+  // Setup Cena Three.js usando Pool Único WebGL v8.0 (0 novos contextos GPU por card!)
   useEffect(() => {
     if (!isWebGl || !inView) return;
-    const host = webglHostRef.current;
-    if (!host) return;
+    const canvas = canvas2dRef.current;
+    const host = containerRef.current;
+    if (!canvas || !host) return;
 
-    const width = Math.max(160, host.clientWidth || 240);
-    const height = Math.max(160, host.clientHeight || 240);
+    const pool = getSharedWebGLPool();
+    const width = Math.max(140, host.clientWidth || 240);
+    const height = Math.max(140, host.clientHeight || 240);
+    sizeRef.current = { w: width, h: height };
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -119,25 +142,12 @@ export default function ProceduralObjectRuntime({
     camera.lookAt(0, 0.05, 0);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    configureCinematicRenderer(renderer, styleProfile.exposure, styleProfile.pixelRatioCap);
-    renderer.setSize(width, height, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    host.innerHTML = '';
-    host.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
-
-    // IBL instantâneo (RoomEnvironment) + HDRI Poly Haven assíncrono
-    const disposeEnv = setupStudioEnvironment(renderer, scene, {
+    // IBL compartilhado (RoomEnvironment instantâneo + HDRI Poly Haven em cache único)
+    const detachEnv = pool.attachSharedEnvironment(scene, {
       hdriUrl: effectiveBlueprint.hdriUrl,
       asBackground: false,
       environmentIntensity: 1.15,
-      onLoaded: () => {
-        if (rendererRef.current && sceneRef.current && cameraRef.current) {
-          rendererRef.current.render(sceneRef.current, cameraRef.current);
-        }
-      },
+      onLoaded: () => paintNow(),
     });
 
     // Iluminação 3 pontos com sombra macia real
@@ -153,7 +163,6 @@ export default function ProceduralObjectRuntime({
     rim.position.set(-3.5, 3.5, -4.5);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x18181b, 0.55), key, rim);
 
-    // Chão invisível receptor de sombra suave
     const shadowFloor = createStudioShadowFloor(-1.12, 5);
     scene.add(shadowFloor);
 
@@ -165,14 +174,19 @@ export default function ProceduralObjectRuntime({
 
     let cancelled = false;
     if (renderMode === '3d-model-gltf' && effectiveBlueprint.model3dUrl) {
+      pool.beginPendingAsset();
       import('three/examples/jsm/loaders/GLTFLoader.js')
         .then(({ GLTFLoader }) => {
-          if (cancelled) return;
+          if (cancelled) {
+            pool.endPendingAsset();
+            return;
+          }
           const loader = new GLTFLoader();
-          loader.setCrossOrigin('anonymous');
-          loader.load(
+          return loadCachedGltfWithLoader(
+            loader,
             effectiveBlueprint.model3dUrl!,
             (gltf) => {
+              pool.endPendingAsset();
               if (cancelled) return;
               scene.remove(inst.group);
               const box = new THREE.Box3().setFromObject(gltf.scene);
@@ -192,27 +206,29 @@ export default function ProceduralObjectRuntime({
               wrapper.add(gltf.scene);
               scene.add(wrapper);
               gltfGroupRef.current = wrapper;
-              renderer.render(scene, camera);
+              paintNow();
             },
-            undefined,
             () => {
-              // Mantém fallback procedural PBR de alta qualidade
+              pool.endPendingAsset();
             }
           );
         })
-        .catch(() => {});
+        .catch(() => {
+          pool.endPendingAsset();
+        });
     }
 
     inst.updateAt(0);
-    renderer.render(scene, camera);
+    paintNow();
 
     const onResize = () => {
-      if (!host || !rendererRef.current || !cameraRef.current) return;
+      if (!host || !cameraRef.current) return;
       const w = Math.max(120, host.clientWidth || 240);
       const h = Math.max(120, host.clientHeight || 240);
+      sizeRef.current = { w, h };
       cameraRef.current.aspect = w / h;
       cameraRef.current.updateProjectionMatrix();
-      rendererRef.current.setSize(w, h, false);
+      paintNow();
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(host);
@@ -220,15 +236,13 @@ export default function ProceduralObjectRuntime({
     return () => {
       cancelled = true;
       ro?.disconnect();
-      disposeEnv();
-      renderer.dispose();
-      rendererRef.current = null;
+      detachEnv();
       sceneRef.current = null;
       cameraRef.current = null;
       instanceRef.current = null;
       gltfGroupRef.current = null;
-      host.innerHTML = '';
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isWebGl,
     inView,
@@ -254,10 +268,7 @@ export default function ProceduralObjectRuntime({
   // Atualiza pose 3D no instante activeTime
   useEffect(() => {
     if (!isWebGl || !inView) return;
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return;
+    if (!sceneRef.current || !cameraRef.current) return;
 
     if (gltfGroupRef.current) {
       if (!isStatic) {
@@ -285,8 +296,9 @@ export default function ProceduralObjectRuntime({
     } else if (instanceRef.current) {
       instanceRef.current.updateAt(activeTime);
     }
-    renderer.render(scene, camera);
-  }, [isWebGl, inView, isStatic, activeTime, effectiveBlueprint.motionPreset]);
+    paintNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isWebGl, inView, isStatic, activeTime, effectiveBlueprint.motionPreset, styleProfile]);
 
   const motionStyle = useMemo<React.CSSProperties>(() => {
     const scale = effectiveBlueprint.scale ?? 1;
@@ -332,7 +344,7 @@ export default function ProceduralObjectRuntime({
       : undefined;
 
   const innerContent = isWebGl ? (
-    <div ref={webglHostRef} className="w-full h-full" style={cssFilterStyle} />
+    <canvas ref={canvas2dRef} className="w-full h-full block" style={cssFilterStyle} />
   ) : renderMode === 'ultrarealistic-cutout' && effectiveBlueprint.mediaUrl ? (
     <div className="w-full h-full flex items-center justify-center p-4" style={{ ...motionStyle, ...cssFilterStyle }}>
       <img

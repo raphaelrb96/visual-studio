@@ -16,8 +16,11 @@ import {
   Image as ImageIcon,
   Save,
   Check,
+  Upload,
+  Loader2,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import { uploadBrandLogoFile } from '@/lib/client-asset-upload';
 import {
   createUserBrand,
   deleteUserBrand,
@@ -43,6 +46,9 @@ export default function BrandsPage() {
   const [editingLogoUrl, setEditingLogoUrl] = useState('');
   const [savingLogo, setSavingLogo] = useState(false);
   const [savedLogoOk, setSavedLogoOk] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [extractedPalette, setExtractedPalette] = useState<string[]>([]);
+  const [logoUploadError, setLogoUploadError] = useState('');
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -70,6 +76,60 @@ export default function BrandsPage() {
       });
       setSavedLogoOk(true);
       setTimeout(() => setSavedLogoOk(false), 2000);
+    } finally {
+      setSavingLogo(false);
+    }
+  };
+
+  const handleUploadBrandLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !user?.uid || !brand) return;
+    setUploadingLogo(true);
+    setLogoUploadError('');
+    try {
+      const { downloadUrl, extractedColors } = await uploadBrandLogoFile(user.uid, brand.id, file);
+      setEditingLogoUrl(downloadUrl);
+      setExtractedPalette(extractedColors);
+      await updateUserBrand(user.uid, brand.id, { logoUrl: downloadUrl });
+      setSavedLogoOk(true);
+      setTimeout(() => setSavedLogoOk(false), 2500);
+    } catch (err) {
+      setLogoUploadError(err instanceof Error ? err.message : 'Erro ao enviar logomarca.');
+    } finally {
+      setUploadingLogo(false);
+    }
+  };
+
+  const handleApplyExtractedPalette = async () => {
+    if (!user?.uid || !brand || extractedPalette.length === 0) return;
+    setSavingLogo(true);
+    try {
+      const primary = extractedPalette[0];
+      const accent = extractedPalette[1] || primary;
+      const secondary = extractedPalette[2] || accent;
+      await updateUserBrand(user.uid, brand.id, {
+        accentColor: primary,
+        primaryColor: primary,
+        secondaryColor: secondary,
+        palette: {
+          ...(brand.palette || {}),
+          primary,
+          accent,
+          secondary,
+        },
+        colors: {
+          semantic: brand.colors?.semantic || [],
+          surfaces: brand.colors?.surfaces || [],
+          brand: extractedPalette.map((hex, i) => ({
+            label: i === 0 ? 'Primária (Logo)' : i === 1 ? 'Destaque (Logo)' : 'Apoio (Logo)',
+            hex,
+          })),
+        },
+      });
+      setExtractedPalette([]);
+      setSavedLogoOk(true);
+      setTimeout(() => setSavedLogoOk(false), 2500);
     } finally {
       setSavingLogo(false);
     }
@@ -376,9 +436,24 @@ export default function BrandsPage() {
                         type="text"
                         value={editingLogoUrl}
                         onChange={(e) => setEditingLogoUrl(e.target.value)}
-                        placeholder="https://... ou URL do Storage da sua logo oficial (.png / .svg)"
+                        placeholder="https://... ou envie PNG/SVG direto do computador"
                         className="flex-1 px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
                       />
+                      <label className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold cursor-pointer">
+                        {uploadingLogo ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>{uploadingLogo ? 'Enviando...' : 'Enviar Logo'}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/svg+xml,image/webp,image/jpeg"
+                          onChange={handleUploadBrandLogo}
+                          disabled={uploadingLogo}
+                          className="hidden"
+                        />
+                      </label>
                       <button
                         type="button"
                         onClick={handleSaveLogo}
@@ -389,6 +464,39 @@ export default function BrandsPage() {
                         <span>{savedLogoOk ? 'Logo Salva!' : savingLogo ? 'Salvando...' : 'Salvar Logo'}</span>
                       </button>
                     </div>
+                    {logoUploadError && (
+                      <p className="text-[11px] text-red-400">{logoUploadError}</p>
+                    )}
+                    {extractedPalette.length > 0 && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-zinc-900/90 border border-zinc-700">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-bold text-zinc-200">
+                            Cores detectadas na logo:
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {extractedPalette.map((hex) => (
+                              <span
+                                key={hex}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-700 text-[10px] font-mono text-zinc-200"
+                              >
+                                <span
+                                  className="w-2.5 h-2.5 rounded-full border border-white/20"
+                                  style={{ backgroundColor: hex }}
+                                />
+                                {hex}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleApplyExtractedPalette}
+                          className="px-3 py-1 rounded-lg bg-zinc-100 hover:bg-white text-zinc-950 text-[11px] font-bold"
+                        >
+                          Aplicar Paleta na Marca
+                        </button>
+                      </div>
+                    )}
                     {((brand.essentialAssets || []).concat(brand.favoriteAssets || [])).filter(
                       (a) => a.fileType === 'image' && Boolean(a.url)
                     ).length > 0 && (

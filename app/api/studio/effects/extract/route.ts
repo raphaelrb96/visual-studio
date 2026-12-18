@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
+import { resolveGeminiApiKey } from '@/lib/admin/ai-integrations';
+import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 
 export async function POST(req: NextRequest) {
+  const startedAt = Date.now();
   try {
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = await resolveGeminiApiKey();
     if (!apiKey) {
       return NextResponse.json(
         { error: 'GEMINI_API_KEY não configurada no servidor.' },
@@ -48,6 +51,7 @@ Retorne APENAS um JSON válido com a estrutura:
 }`;
 
     const result = await model.generateContent(prompt);
+    const usage = result.response.usageMetadata;
     const parsed = JSON.parse(result.response.text().trim()) as {
       style?: Record<string, unknown>;
       effects?: Array<Record<string, unknown>>;
@@ -90,6 +94,23 @@ Retorne APENAS um JSON válido com a estrutura:
     }
 
     await batch.commit();
+
+    await recordAiUsage({
+      provider: 'gemini',
+      model: 'gemini-2.5-flash',
+      category: 'video',
+      feature: 'effects/extract',
+      mode: 'standard',
+      status: 'success',
+      latencyMs: Date.now() - startedAt,
+      tokens: {
+        input: usage?.promptTokenCount || 0,
+        output: usage?.candidatesTokenCount || 0,
+        total: usage?.totalTokenCount || 0,
+      },
+      inputSummary: `ref=${referenceUrl || 'prompt'}`,
+      outputSummary: `style=${String(parsed.style?.id || '')} effects=${savedEffects}`,
+    });
 
     return NextResponse.json({
       ok: true,

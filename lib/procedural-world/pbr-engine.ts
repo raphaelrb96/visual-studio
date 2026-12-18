@@ -47,6 +47,66 @@ const pbrMapCache = new Map<
   { map: THREE.CanvasTexture; bumpMap: THREE.CanvasTexture; roughnessMap: THREE.CanvasTexture }
 >();
 
+const remoteTextureCache = new Map<string, THREE.Texture>();
+
+/**
+ * Texturas PBR fotográficas reais 1K da Poly Haven (CC0, CORS *, 0 API key)
+ * usadas como upgrade assíncrono automático sobre os mapas procedurais instantâneos.
+ */
+export const POLY_HAVEN_PBR_TEXTURES: Partial<
+  Record<ProceduralPbrPreset, { diff: string; nor: string; rough: string }>
+> = {
+  'asphalt-wet': {
+    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_diff_1k.jpg',
+    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_nor_gl_1k.jpg',
+    rough: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/asphalt_02/asphalt_02_rough_1k.jpg',
+  },
+  'sand-dunes': {
+    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_diff_1k.jpg',
+    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_nor_gl_1k.jpg',
+    rough: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_rough_1k.jpg',
+  },
+  'rock-mountain': {
+    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_diff_1k.jpg',
+    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_nor_gl_1k.jpg',
+    rough: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/coast_sand_rocks_02/coast_sand_rocks_02_rough_1k.jpg',
+  },
+  concrete: {
+    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_diff_1k.jpg',
+    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_nor_gl_1k.jpg',
+    rough: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_floor_worn_001/concrete_floor_worn_001_rough_1k.jpg',
+  },
+  'wood-studio': {
+    diff: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plywood/plywood_diff_1k.jpg',
+    nor: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plywood/plywood_nor_gl_1k.jpg',
+    rough: 'https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/plywood/plywood_rough_1k.jpg',
+  },
+};
+
+function loadCachedRemoteTexture(
+  url: string,
+  repeat: number,
+  isColor: boolean,
+  onReady?: () => void
+): THREE.Texture {
+  const key = `${url}:${repeat}:${isColor ? 'c' : 'd'}`;
+  const hit = remoteTextureCache.get(key);
+  if (hit) return hit;
+
+  const loader = new THREE.TextureLoader();
+  loader.setCrossOrigin('anonymous');
+  const tex = loader.load(url, () => {
+    tex.needsUpdate = true;
+    onReady?.();
+  });
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeat, repeat);
+  if (isColor) tex.colorSpace = THREE.SRGBColorSpace;
+  remoteTextureCache.set(key, tex);
+  return tex;
+}
+
 let cachedToonGradient: THREE.DataTexture | null = null;
 const hdriRawCache = new Map<string, Promise<THREE.DataTexture>>();
 
@@ -324,7 +384,7 @@ export function createStudioPhysicalMaterial(opts: {
       ? createProceduralPbrMaps(opts.preset, opts.color, opts.repeat ?? 2)
       : null;
 
-  return new THREE.MeshPhysicalMaterial({
+  const mat = new THREE.MeshPhysicalMaterial({
     color: maps ? '#ffffff' : new THREE.Color(opts.color),
     map: maps?.map ?? null,
     bumpMap: maps?.bumpMap ?? null,
@@ -337,6 +397,28 @@ export function createStudioPhysicalMaterial(opts: {
     wireframe: Boolean(opts.wireframe),
     flatShading: Boolean(opts.flatShading),
   });
+
+  // Etapa 18 (v8.0): Upgrade automático para texturas PBR fotográficas 1K da Poly Haven (CC0)
+  const polyMaps = POLY_HAVEN_PBR_TEXTURES[opts.preset];
+  if (polyMaps && typeof window !== 'undefined' && !opts.wireframe) {
+    const rep = opts.repeat ?? 2;
+    const diffTex = loadCachedRemoteTexture(polyMaps.diff, rep, true, () => {
+      mat.map = diffTex;
+      mat.color = new THREE.Color(opts.color).lerp(new THREE.Color('#ffffff'), 0.65);
+      mat.needsUpdate = true;
+    });
+    const norTex = loadCachedRemoteTexture(polyMaps.nor, rep, false, () => {
+      mat.normalMap = norTex;
+      mat.normalScale = new THREE.Vector2(0.75, 0.75);
+      mat.needsUpdate = true;
+    });
+    const roughTex = loadCachedRemoteTexture(polyMaps.rough, rep, false, () => {
+      mat.roughnessMap = roughTex;
+      mat.needsUpdate = true;
+    });
+  }
+
+  return mat;
 }
 
 function getToonGradientTexture(): THREE.DataTexture {
@@ -396,8 +478,11 @@ export function resolveThreeStyleProfile(style?: VisualStyleRecord | null): Thre
     return {
       styleId: style.id,
       shaderMode: 'wireframe-neon',
-      cssFilter: baseFilter !== 'none' ? baseFilter : 'contrast(1.15) saturate(1.2)',
-      exposure: 1.22,
+      cssFilter:
+        baseFilter !== 'none'
+          ? `${baseFilter} drop-shadow(0 0 10px ${style.tokens?.accent || '#38BDF8'})`
+          : 'contrast(1.18) saturate(1.25) drop-shadow(0 0 10px rgba(228,228,231,0.45))',
+      exposure: 1.24,
       roughnessBoost: -0.15,
       metalnessScale: 1.25,
       pixelRatioCap: 2,
@@ -476,10 +561,11 @@ export function applyStyleProfileToObject3D(
 ) {
   let meshIdx = 0;
   const toonGrad = profile.shaderMode === 'toon-cel' ? getToonGradientTexture() : null;
+  const toDecorate: THREE.Mesh[] = [];
 
   root.traverse((obj) => {
     const mesh = obj as THREE.Mesh;
-    if (!mesh.isMesh) return;
+    if (!mesh.isMesh || mesh.userData?.__vtOutline || mesh.userData?.__vtEdgeGlow) return;
 
     if (opts.castShadow !== false) mesh.castShadow = true;
     if (opts.receiveShadow !== false) mesh.receiveShadow = true;
@@ -511,7 +597,7 @@ export function applyStyleProfileToObject3D(
 
       if (profile.shaderMode === 'wireframe-neon' && 'emissive' in std) {
         std.emissive = new THREE.Color(profile.accentHex || '#E4E4E7');
-        std.emissiveIntensity = 0.24;
+        std.emissiveIntensity = 0.28;
         if ('roughness' in std) std.roughness = 0.22;
       }
 
@@ -519,8 +605,53 @@ export function applyStyleProfileToObject3D(
     });
 
     mesh.material = Array.isArray(mesh.material) ? updated : updated[0];
+    if (
+      (profile.shaderMode === 'toon-cel' || profile.shaderMode === 'wireframe-neon') &&
+      mesh.geometry &&
+      !(mesh as THREE.SkinnedMesh).isSkinnedMesh &&
+      !(mesh.material instanceof THREE.ShadowMaterial) &&
+      mesh.geometry.type !== 'PlaneGeometry'
+    ) {
+      toDecorate.push(mesh);
+    }
     meshIdx++;
   });
+
+  // Etapa 18 (v8.0): Inverted-Hull Ink Outline (Toon/Anime/HQ) e Neon Wireframe Edge Pass
+  for (const mesh of toDecorate) {
+    if (profile.shaderMode === 'toon-cel') {
+      const hasOutline = mesh.children.some((c) => c.userData?.__vtOutline);
+      if (!hasOutline) {
+        const outlineMat = new THREE.MeshBasicMaterial({
+          color: '#101014',
+          side: THREE.BackSide,
+        });
+        const outline = new THREE.Mesh(mesh.geometry, outlineMat);
+        outline.scale.setScalar(1.035);
+        outline.userData.__vtOutline = true;
+        outline.castShadow = false;
+        outline.receiveShadow = false;
+        mesh.add(outline);
+      }
+    } else if (profile.shaderMode === 'wireframe-neon') {
+      const hasEdge = mesh.children.some((c) => c.userData?.__vtEdgeGlow);
+      if (!hasEdge && (mesh.geometry.attributes?.position?.count || 0) < 4000) {
+        try {
+          const edges = new THREE.EdgesGeometry(mesh.geometry, 24);
+          const lineMat = new THREE.LineBasicMaterial({
+            color: profile.accentHex || '#E4E4E7',
+            transparent: true,
+            opacity: 0.55,
+          });
+          const lines = new THREE.LineSegments(edges, lineMat);
+          lines.userData.__vtEdgeGlow = true;
+          mesh.add(lines);
+        } catch {
+          // geometria sem suporte a EdgesGeometry
+        }
+      }
+    }
+  }
 }
 
 /**

@@ -23,6 +23,10 @@ import { addDoc, collection, doc, getDoc, serverTimestamp } from 'firebase/fires
 import { db } from '@/app/lib/firebase';
 import { useAuth } from '@/app/lib/AuthContext';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import {
+  ARCHIVED_PROCEDURAL_EFFECT_IDS,
+  SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS,
+} from '@/lib/feature-flags';
 import { resolveBrandLogoUrl, resolveBrandPalette } from '@/lib/brands-db';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
@@ -799,7 +803,7 @@ function VideoEditorInner() {
               }`}
             >
               <Sparkles className="w-3 h-3" />
-              <span>Narrativa</span>
+              <span>{SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS ? 'Narrativa' : 'Textos'}</span>
             </button>
           </div>
 
@@ -824,7 +828,10 @@ function VideoEditorInner() {
 
             {leftTab === 'effects' && (
               <div className="h-full overflow-y-auto p-2.5 space-y-2">
-                {effects.map((fx) => (
+                {(SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+                  ? effects
+                  : effects.filter((fx) => !ARCHIVED_PROCEDURAL_EFFECT_IDS.has(fx.id))
+                ).map((fx) => (
                   <div
                     key={fx.id}
                     className="p-2.5 rounded-xl bg-[#050505] border border-zinc-800 hover:border-gold-500/40 flex items-center justify-between gap-2"
@@ -849,32 +856,34 @@ function VideoEditorInner() {
 
             {leftTab === 'narrative' && (
               <div className="h-full flex flex-col min-h-0">
-                <div className="grid grid-cols-4 gap-1 p-2 border-b border-zinc-800 bg-[#070709] text-[10px] font-bold">
-                  {(
-                    [
-                      ['text', 'Textos'],
-                      ['world', 'Mundos'],
-                      ['character', 'Elenco'],
-                      ['object', 'Objetos'],
-                    ] as const
-                  ).map(([k, lbl]) => (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => setNarrativeSubTab(k)}
-                      className={`py-1.5 rounded-lg transition ${
-                        narrativeSubTab === k
-                          ? 'bg-zinc-200 text-zinc-950'
-                          : 'bg-zinc-900 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
+                {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && (
+                  <div className="grid grid-cols-4 gap-1 p-2 border-b border-zinc-800 bg-[#070709] text-[10px] font-bold">
+                    {(
+                      [
+                        ['text', 'Textos'],
+                        ['world', 'Mundos'],
+                        ['character', 'Elenco'],
+                        ['object', 'Objetos'],
+                      ] as const
+                    ).map(([k, lbl]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => setNarrativeSubTab(k)}
+                        className={`py-1.5 rounded-lg transition ${
+                          narrativeSubTab === k
+                            ? 'bg-zinc-200 text-zinc-950'
+                            : 'bg-zinc-900 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {lbl}
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 <div className="flex-1 overflow-y-auto p-2.5 space-y-2">
-                  {narrativeSubTab === 'text' &&
+                  {(!SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS || narrativeSubTab === 'text') &&
                     BUILTIN_ANIMATED_TEXT_PRESETS.map((p) => (
                       <div
                         key={p.id}
@@ -918,7 +927,7 @@ function VideoEditorInner() {
                       </div>
                     ))}
 
-                  {narrativeSubTab === 'world' &&
+                  {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && narrativeSubTab === 'world' &&
                     BUILTIN_PROCEDURAL_WORLDS.map((w) => (
                       <div
                         key={w.id}
@@ -953,7 +962,7 @@ function VideoEditorInner() {
                       </div>
                     ))}
 
-                  {narrativeSubTab === 'character' &&
+                  {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && narrativeSubTab === 'character' &&
                     BUILTIN_PROCEDURAL_CHARACTERS.map((ch) => (
                       <div
                         key={ch.id}
@@ -991,7 +1000,7 @@ function VideoEditorInner() {
                       </div>
                     ))}
 
-                  {narrativeSubTab === 'object' &&
+                  {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && narrativeSubTab === 'object' &&
                     BUILTIN_PROCEDURAL_OBJECTS.map((obj) => (
                       <div
                         key={obj.id}
@@ -1082,7 +1091,7 @@ function VideoEditorInner() {
               </div>
             )}
 
-            {/* L2: Objetos 2D / 3D / Poly Haven / Cutout (COM estilo + paleta da marca) */}
+            {/* L2: Objetos 2D / 3D / Poly Haven / Cutout (COM estilo + paleta da marca + Keyframes) */}
             {activeObjectClips.map((clip) => {
               const pId = String(clip.variables?.propId || clip.propId || 'obj-cinema-camera');
               const baseO = getProceduralObjectById(pId);
@@ -1091,9 +1100,15 @@ function VideoEditorInner() {
                 ...baseO,
                 motionPreset: String(clip.variables?.motionPreset || baseO.motionPreset || 'float') as ObjectMotionPreset,
               };
-              const x = Number(clip.variables?.posX ?? 72);
-              const y = Number(clip.variables?.posY ?? 34);
-              const s = Number(clip.variables?.scale ?? 0.72);
+              const localT = Math.max(0, currentTime - clip.startSec);
+              const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
+              const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
+              const x0 = Number(clip.variables?.posX ?? 72);
+              const y0 = Number(clip.variables?.posY ?? 34);
+              const s0 = Number(clip.variables?.scale ?? 0.72);
+              const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
+              const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
+              const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
               return (
                 <div
                   key={clip.id}
@@ -1111,13 +1126,13 @@ function VideoEditorInner() {
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
                     mode="controlled"
-                    currentTimeSec={Math.max(0, currentTime - clip.startSec)}
+                    currentTimeSec={localT}
                   />
                 </div>
               );
             })}
 
-            {/* L3: Personagens Rigados GLB / VRM / 2D / 3D (SEM tint da marca — cores próprias preservadas) */}
+            {/* L3: Personagens Rigados GLB / VRM / 2D / 3D (SEM tint da marca + Keyframes) */}
             {activeCharacterClips.map((clip) => {
               const cId = String(clip.variables?.characterId || clip.characterId || 'char-narrator-pro');
               const baseC = getProceduralCharacterById(cId);
@@ -1126,9 +1141,15 @@ function VideoEditorInner() {
                 ...baseC,
                 expression: String(clip.variables?.expression || baseC.expression || 'happy') as CharacterExpression,
               };
-              const x = Number(clip.variables?.posX ?? 50);
-              const y = Number(clip.variables?.posY ?? 56);
-              const s = Number(clip.variables?.scale ?? 1);
+              const localT = Math.max(0, currentTime - clip.startSec);
+              const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
+              const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
+              const x0 = Number(clip.variables?.posX ?? 50);
+              const y0 = Number(clip.variables?.posY ?? 56);
+              const s0 = Number(clip.variables?.scale ?? 1);
+              const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
+              const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
+              const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
               return (
                 <div
                   key={clip.id}
@@ -1147,7 +1168,7 @@ function VideoEditorInner() {
                     isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
                     activeStyle={activeStyle}
                     mode="controlled"
-                    currentTimeSec={Math.max(0, currentTime - clip.startSec)}
+                    currentTimeSec={localT}
                   />
                 </div>
               );
@@ -1202,7 +1223,9 @@ function VideoEditorInner() {
 
             {!activeEffectDef && !activeWorldClip && activeCharacterClips.length === 0 && activeObjectClips.length === 0 && activeTextClips.length === 0 && (
               <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500 text-center px-6">
-                Selecione ou adicione uma cena, mundo, personagem, objeto ou texto animado na timeline
+                {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+                  ? 'Selecione ou adicione uma cena, mundo, personagem, objeto ou texto animado na timeline'
+                  : 'Selecione ou adicione uma cena, efeito visual ou texto animado na timeline'}
               </div>
             )}
           </div>
@@ -1310,6 +1333,44 @@ function VideoEditorInner() {
                       className="w-4 h-4 accent-gold-500"
                     />
                   </label>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const res = await fetch('/api/studio/render-manifest', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            title: project.title,
+                            modelId: modelIdParam,
+                            styleId,
+                            aspectRatio: format,
+                            fps,
+                            brandPalette: editorBrandPalette,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data?.ok && data.manifest) {
+                          const blob = new Blob([JSON.stringify(data.manifest, null, 2)], {
+                            type: 'application/json',
+                          });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `${project.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_manifest_v8.json`;
+                          a.click();
+                          URL.revokeObjectURL(url);
+                          pushLog('Render v8.0', 'Manifesto determinístico v8.0 baixado (.json). Use render-engine/v8_deterministic_renderer.js para gerar o MP4.', 'success');
+                        }
+                      } catch {
+                        pushLog('Render v8.0', 'Falha ao exportar manifesto determinístico.', 'error');
+                      }
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200"
+                  >
+                    Baixar Manifesto Offline v8.0 (.JSON)
+                  </button>
                 </div>
 
                 {activeJobId && (

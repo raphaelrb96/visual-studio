@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { UserRound, Check, Loader2, Wand2, X, Save, Sparkles, Mic, Box } from 'lucide-react';
+import { UserRound, Check, Loader2, Wand2, X, Save, Sparkles, Mic, Box, Upload } from 'lucide-react';
+import { useAuth } from '@/app/lib/AuthContext';
+import { uploadStudio3DAssetFile } from '@/lib/client-asset-upload';
 import {
   BUILTIN_PROCEDURAL_CHARACTERS,
   VERIFIED_GLB_CHARACTER_PRESETS,
@@ -30,6 +32,8 @@ const ACTIONS: Array<{ id: CharacterActionKind; label: string }> = [
 ];
 
 export default function CharactersPage() {
+  const { user } = useAuth();
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [characters, setCharacters] = useState<CharacterBlueprint[]>(BUILTIN_PROCEDURAL_CHARACTERS);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -512,34 +516,68 @@ export default function CharactersPage() {
                   </label>
                 </div>
 
-                <label className="block text-xs text-zinc-400">
-                  URL de Avatar 3D (.glb/.gltf/.vrm), Foto Cutout Ultra-Realista (.png) ou Vídeo Avatar (.mp4)
-                  <input
-                    type="text"
-                    value={
-                      activeChar.renderMode === '3d-avatar-gltf' ||
-                      activeChar.renderMode === '3d-vrm-avatar'
-                        ? activeChar.model3dUrl || ''
-                        : activeChar.renderMode === 'ultrarealistic-video-avatar'
-                          ? activeChar.videoUrl || ''
-                          : activeChar.mediaUrl || ''
-                    }
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setActiveChar({
-                        ...activeChar,
-                        ...(activeChar.renderMode === '3d-avatar-gltf' ||
+                <div className="space-y-1.5">
+                  <span className="block text-xs text-zinc-400">
+                    URL ou Upload Privado de Avatar 3D (.glb/.vrm), Foto Cutout (.png) ou Vídeo (.mp4)
+                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={
+                        activeChar.renderMode === '3d-avatar-gltf' ||
                         activeChar.renderMode === '3d-vrm-avatar'
-                          ? { model3dUrl: v }
+                          ? activeChar.model3dUrl || ''
                           : activeChar.renderMode === 'ultrarealistic-video-avatar'
-                            ? { videoUrl: v }
-                            : { mediaUrl: v }),
-                      });
-                    }}
-                    placeholder="https://... (.glb, .vrm, .png ou .mp4)"
-                    className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-                  />
-                </label>
+                            ? activeChar.videoUrl || ''
+                            : activeChar.mediaUrl || ''
+                      }
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setActiveChar({
+                          ...activeChar,
+                          ...(activeChar.renderMode === '3d-avatar-gltf' ||
+                          activeChar.renderMode === '3d-vrm-avatar'
+                            ? { model3dUrl: v }
+                            : activeChar.renderMode === 'ultrarealistic-video-avatar'
+                              ? { videoUrl: v }
+                              : { mediaUrl: v }),
+                        });
+                      }}
+                      placeholder="https://... (.glb, .vrm, .png ou .mp4)"
+                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer shrink-0">
+                      {uploadingAvatar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>{uploadingAvatar ? 'Enviando...' : 'Enviar .GLB/.VRM'}</span>
+                      <input
+                        type="file"
+                        accept=".glb,.gltf,.vrm,.png,.webp,.jpg,.jpeg,.mp4"
+                        disabled={uploadingAvatar || !user?.uid}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file || !user?.uid) return;
+                          setUploadingAvatar(true);
+                          try {
+                            const res = await uploadStudio3DAssetFile(user.uid, 'characters', file);
+                            if (res.ext === 'vrm') {
+                              setActiveChar({ ...activeChar, renderMode: '3d-vrm-avatar', model3dUrl: res.downloadUrl });
+                            } else if (res.ext === 'glb' || res.ext === 'gltf') {
+                              setActiveChar({ ...activeChar, renderMode: '3d-avatar-gltf', model3dUrl: res.downloadUrl });
+                            } else if (res.ext === 'mp4') {
+                              setActiveChar({ ...activeChar, renderMode: 'ultrarealistic-video-avatar', videoUrl: res.downloadUrl });
+                            } else {
+                              setActiveChar({ ...activeChar, renderMode: 'ultrarealistic-photo-rig', mediaUrl: res.downloadUrl });
+                            }
+                          } finally {
+                            setUploadingAvatar(false);
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
 
                 <div className="pt-2 flex justify-end">
                   <button

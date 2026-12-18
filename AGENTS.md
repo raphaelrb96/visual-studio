@@ -1,47 +1,53 @@
 ---
-description: Arquitetura Oficial v7.0 Desacoplada (Marca Global com Logomarca x 27 Estilos x 50+ Efeitos x Textos Animados x Mundos 2D/3D/HDRI x Objetos PBR/GLB x Personagens Rigados GLB/VRM/2D x Modelos de Vídeo v2) e guardrails de mídia no Windows.
+description: Arquitetura Oficial v8.0 Desacoplada (Marca Global com Upload Logo/Auto-Paleta x 27 Estilos x 50 Efeitos x Textos Animados + Edge TTS WordBoundary x Mundos HDRI 360° + PBR Real CC0 x Objetos Poly Haven x Personagens GLB/VRM + Visemas x Shared WebGL Pool x Renderizador Determinístico v8 x Guia de Instruções /guide).
 ---
 
-# Visual Studio — Arquitetura Oficial v7.0
+# Visual Studio — Arquitetura Oficial v8.0
 
 ## 1. Ecossistema em Camadas 100% Desacopladas
-O antigo conceito de "estilo extraído de vídeo-matriz" foi **definitivamente extinto**. Toda produção audiovisual — vídeos curtos, histórias, desenhos animados, documentários, curtas e longa-metragens — combina camadas independentes sincronizadas sob um **Clock Mestre Único (`t`)**:
+> **NOTA DE ARQUIVAMENTO UI (`lib/feature-flags.ts` · `SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS = false`)**: Os módulos de **Mundos/Ambientes (`/worlds`)**, **Objetos 2D/3D (`/objects`)** e **Personagens (`/characters`)** foram **ocultados da interface** (sidebar, `/create`, `/templates`, `/video-editor`, `/effects`, `/guide`), mantendo **100% da arquitetura, rotas, motores Three.js/PBR/GLB/VRM, APIs e coleções Firestore intactos e arquivados** para reativação futura em 1 linha.
 
-1. **Efeitos Visuais (`/effects` · Firestore `effects` · 50+ ativos)**:
+Toda produção audiovisual ativa combina camadas independentes sincronizadas sob um **Clock Mestre Único (`t`)**:
+
+1. **Efeitos Visuais (`/effects` · Firestore `effects` · 50 ativos)**:
    - Componentes atômicos de movimento, layout e som sincronizado em palco virtual fixo **`360×640` (9:16)** (escala exata `3x` para `1080×1920`).
    - Clock Mestre Único (`FX_READY` + `FX_SEEK` → `tl.time(t)`) com decodificação Web Audio API e corte de silêncio inicial (`< 1ms`).
 
 2. **Textos Animados & Legendas (`/animated-texts` · Firestore `animated_texts` · 14 presets + 10 temas)**:
-   - Camada de primeira classe `AnimatedTextLayer` suportando 7 tipos: `caption`, `headline`, `description`, `text`, `topic`, `code-block`, `checklist-block`.
-   - Posição livre no quadro, janela `startSec`/`endSec`, animações (`enterFx`, `emphasisFx`, `exitFx`) e sincronização (`speech-word`, `speech-phrase`, `sfx-cue`, `fixed`).
+   - Camada `AnimatedTextLayer` suportando 7 tipos: `caption`, `headline`, `description`, `text`, `topic`, `code-block`, `checklist-block`.
+   - Sincronia real palavra-a-palavra via **`/api/studio/tts-sync`** (`edge-tts-universal` `WordBoundary` + `lib/tts-viseme-sync.ts`).
 
-3. **Mundos & Ambientes (`/worlds` · Firestore `procedural_worlds`)**:
-   - Multi-modal: `2d-parallax` (camadas + partículas), `3d-procedural` (Three.js PBR + HDRI 360° CC0 da Poly Haven + terreno heightmap + `FogExp2` + sombras macias), `ultrarealistic-photo-2.5d`, `ultrarealistic-video-bg` e `fictional-stylized`.
+3. **Mundos & Ambientes (`/worlds` · Firestore `procedural_worlds` · 12 presets)**:
+   - Multi-modal: `2d-parallax`, `3d-procedural` (Three.js PBR + HDRI 360° Poly Haven CC0 + texturas PBR 1K reais + `FogExp2` + sombras macias), `ultrarealistic-photo-2.5d`, `ultrarealistic-video-bg` e `fictional-stylized`.
+   - Upload privado de `.hdr`, fotos 2.5D e vídeos `.mp4` + explorador ao vivo de 1.004 HDRIs Poly Haven CC0.
 
-4. **Objetos & Primitivas (`/objects` · Firestore `procedural_objects`)**:
-   - Multi-modal: `2d-vector` (SVG editorial animado), `3d-procedural` (malhas Three.js PBR com texturas procedurais/CC0 + HDRI + sombras), `3d-model-gltf` (modelos `.glb`/`.gltf` reais da Poly Haven CC0) e `ultrarealistic-cutout` (PNG recortado 2.5D); suporta `simple | complex` e `static | animated`.
+4. **Objetos & Primitivas (`/objects` · Firestore `procedural_objects` · 19 ativos)**:
+   - Multi-modal: `2d-vector`, `3d-procedural` (PBR), `3d-model-gltf` (7 modelos reais Poly Haven/Khronos CC0 + buscador de 522 modelos) e `ultrarealistic-cutout` + upload privado `.glb`/`.png`.
 
-5. **Personagens & Rigging (`/characters` · Firestore `procedural_characters`)**:
-   - Multi-modal: `2d-vector-rig` (14 juntas hierárquicas + solver IK 2 ossos + piscar + lip-sync), `3d-procedural-rig` (Three.js PBR articulado), `3d-avatar-gltf` (`.glb` rigados CC0 como `RobotExpressive.glb`, Quaternius/Kenney com `AnimationMixer`), `3d-vrm-avatar` (`@pixiv/three-vrm` com Spring Bones + lip-sync nativo), `ultrarealistic-photo-rig` e `ultrarealistic-video-avatar`.
+5. **Personagens & Rigging (`/characters` · Firestore `procedural_characters` · 15 ativos)**:
+   - Multi-modal: `3d-avatar-gltf` (6 modelos 3D rigados reais com `AnimationMixer` e mapeamento `matchGltfClipForAction`), `3d-vrm-avatar` (`@pixiv/three-vrm` com Spring Bones + visemas fonéticos PT-BR `aa`/`ee`/`ih`/`oh`/`ou`), `3d-procedural-rig` PBR, `2d-vector-rig` editorial 14 juntas + IK 2 ossos, `ultrarealistic-photo-rig`, `ultrarealistic-video-avatar` + upload privado `.glb`/`.vrm`.
 
 6. **Temas & Estilos Visuais (`/styles` · Firestore `styles` · 27 estilos v4.0)**:
-   - Design System visual que reveste efeitos, textos, objetos (e adapta shaders/acabamento de mundos e personagens: PBR Realista, Toon/Anime, Claymation fosco, Comic Book, Neon/Cyber) sem deformar layout nem áudio.
+   - Reveste efeitos, textos, objetos, mundos e personagens traduzindo automaticamente para shaders 3D (`pbr-realistic`, `toon-cel` com Inverted-Hull Ink Outline, `clay-matte`, `wireframe-neon` com `EdgesGeometry`, `retro-pixel`).
 
-7. **Modelos de Vídeo (`/templates` · Firestore `video_models` · v2.0)**:
-   - Compostos que unificam `defaultStyleId`, `defaultCaptionThemeId`, `aspectRatio`, `narrativeFormat`, `cast[]`, `worlds[]`, `props[]` e `scenes[]` no `SceneMasterCompositor`.
+7. **Modelos de Vídeo (`/templates` · Firestore `video_models` · 10 modelos v2.0)** & **Editor NLE (`/video-editor`)**:
+   - Compostos unificados no `SceneMasterCompositor` com keyframes suaves (`posX/Y/scale → endPosX/Y/endScale`), waveform de áudio visual e exportação de manifesto determinístico v8.0.
    - **Regra Universal de Prévia de Modelos**: toda prévia demonstrativa utiliza obrigatoriamente o tema **"Geração de Vídeos com IA"**.
 
-8. **Marca Ativa Global (`users/{uid}/brands` · `ActiveBrandContext`)**:
-   - Seletor global no cabeçalho exibe a **logomarca oficial da marca (`logoUrl`)** + swatches da paleta.
+8. **Marca Ativa Global (`/brands` · `ActiveBrandContext`)**:
+   - Seletor global no cabeçalho com **logomarca oficial**, upload direto para Firebase Storage + extração automática das 3 cores dominantes da logo.
+
+9. **Guia de Instruções Interativo (`/guide`)**:
+   - Documentação prática em linguagem super simples dentro da plataforma ensinando todos os conceitos e o passo a passo de uso.
 
 ---
 
-## 2. Matriz Oficial de Herança de Paleta da Marca Global & Estilos (v7.0)
+## 2. Matriz Oficial de Herança de Paleta da Marca Global & Estilos (v8.0)
 
 | Camada / Catálogo | Herda Paleta da Marca Ativa (Global)? | Aceita Seletor de 27 Estilos? | Regra |
 | :--- | :---: | :---: | :--- |
 | **Textos Animados (`/animated-texts`)** | **SIM** | **SIM** | Aplica `--st-primary` / `--st-accent` da marca com contraste WCAG. |
-| **Efeitos Visuais (`/effects`)** | **SIM** | **SIM** | Todos os 50+ efeitos herdam a marca ativa ao vivo. |
+| **Efeitos Visuais (`/effects`)** | **SIM** | **SIM** | Todos os 50 efeitos herdam a marca ativa ao vivo. |
 | **Objetos 2D & 3D (`/objects`)** | **SIM** | **SIM** | Objetos gráficos/procedurais adotam a paleta da marca (cutouts fotográficos preservam foto). |
 | **Temas & Estilos (`/styles`)** | **SIM** | — | Pôsteres e testes mostram os 27 estilos com a marca ativa. |
 | **Modelos de Vídeo (`/templates`)** | **SIM** | **SIM** | Aplica a marca em efeitos, objetos e legendas do modelo. |
@@ -52,17 +58,8 @@ O antigo conceito de "estilo extraído de vídeo-matriz" foi **definitivamente e
 
 ---
 
-## 3. Como a IA Orquestra Todas as Peças (Fluxo v7.0)
-1. **Showrunner & Bíblia**: lê Marca (logo + paleta + voz + cofre), Estilo Visual (shader + `aiDirectives`) e índices compactos de Efeitos, Textos, Mundos, Objetos e Personagens; trava `cast[]`, `worlds[]` e `props[]` para continuidade entre cenas.
-2. **Roteiro & Coreografia**: gera `fullNarration` (ou diálogos) e `scenes[]` conectando `worldId`, `cameraMove`, `characterBindings[]`, `propBindings[]`, `effectId`, `captionThemeId` e `animatedTextLayers[]`.
-3. **Sincronia por Áudio Mestre**: timestamps de palavra (`wordTimings[]`) do TTS dirigem simultaneamente **Karaoke**, **Lip-Sync** dos personagens e cortes de cena; SFX reais (efeitos + cues de texto/ação) disparam no milissegundo exato da colisão.
-4. **Fontes 3D/Mídia 100% Grátis sem API Key**: Poly Haven API (`api.polyhaven.com` — HDRIs 360°, PBR Textures, Modelos `.glb` CC0), ambientCG (`ambientcg.com/api/v2/full_json`), Three.js CC0 (`RobotExpressive.glb`), `@pixiv/three-vrm`, Openverse CC, Wikimedia Commons e Archive.org.
-
----
-
-## 4. Regras de Sincronia, Brand Lock, Zero Deformação & Guardrails Windows
-- **Slots `[data-media-slot]`**: obrigatórios nos efeitos atômicos com `object-fit: cover`.
-- **Zero Deformação**: estilos usam apenas `--st-*` e classes semânticas `.fx-*`.
-- **Áudio**: coerência sonora > aleatoriedade; impacto físico no frame exato (`startSec + duration`); `maxDurationSec` em sons contínuos (`typing`, `riser`); rota same-origin `/api/studio/effects/audio/[assetId]`.
-- **Windows / PowerShell 5.1**: prefira Node.js (`.js`) + `ffmpeg`/`ffprobe` + `curl.exe`; use `;` em vez de `&&`.
-- **Roteamento de Skills**: `studio-assets-craftsman` (ativos individuais), `archive-org-visual-db` (B-roll/texturas), `roto-cutout-compositor` (recortes/3D breakout), HyperFrames + GSAP + Three.js + FFmpeg (render local).
+## 3. Infraestrutura v8.0 (Performance, Render Offline & Qualidade)
+- **Pool Único WebGL (`lib/procedural-world/shared-webgl-pool.ts`) + Cache Persistente (`asset-cache.ts`)**: 1 único `THREE.WebGLRenderer` compartilhado + Cache API (`visual-studio-3d-cache-v8`) para `.hdr`/`.glb`/`.gltf`/`.vrm` — **0 erros de contexto WebGL perdido**.
+- **Renderizador Offline Determinístico (`app/stage-render/page.tsx` + `render-engine/v8_deterministic_renderer.js` + `worker/src/services/hyperframes.ts`)**: seek frame-a-frame (`window.__VT_SEEK(t)`) + FFmpeg `libx264` + masterização de áudio `-14 LUFS`.
+- **Verificação Automatizada**: `npm run verify` (`node scripts/verify_studio_integrity.js [--live]`) + `npx tsc --noEmit`.
+- **Windows / PowerShell 5.1**: use `;` em vez de `&&`; prefira Node.js (`.js`) + `ffmpeg`/`ffprobe` + `curl.exe`.

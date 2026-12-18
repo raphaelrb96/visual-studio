@@ -22,6 +22,10 @@ import EffectStageFrame from '@/components/effects/EffectStageFrame';
 import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
+import {
+  ARCHIVED_PROCEDURAL_EFFECT_IDS,
+  SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS,
+} from '@/lib/feature-flags';
 
 export default function EffectsPage() {
   const { effectiveBrandPalette } = useActiveBrand();
@@ -70,17 +74,25 @@ export default function EffectsPage() {
     }
   };
 
-  const categories = useMemo(
-    () => ['Todos', ...Array.from(new Set(effects.map((e) => e.category || 'motion')))],
+  const visibleEffects = useMemo(
+    () =>
+      SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+        ? effects
+        : effects.filter((e) => !ARCHIVED_PROCEDURAL_EFFECT_IDS.has(e.id)),
     [effects]
+  );
+
+  const categories = useMemo(
+    () => ['Todos', ...Array.from(new Set(visibleEffects.map((e) => e.category || 'motion')))],
+    [visibleEffects]
   );
 
   const filtered = useMemo(
     () =>
       selectedCategory === 'Todos'
-        ? effects
-        : effects.filter((e) => (e.category || 'motion') === selectedCategory),
-    [effects, selectedCategory]
+        ? visibleEffects
+        : visibleEffects.filter((e) => (e.category || 'motion') === selectedCategory),
+    [visibleEffects, selectedCategory]
   );
 
   const activeStyle = useMemo(

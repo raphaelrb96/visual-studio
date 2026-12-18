@@ -299,9 +299,12 @@ export function getDefaultVariablesForKind(
           ],
         },
         { key: 'isSpeaking', label: 'Lip-Sync Ativo', type: 'boolean' },
-        { key: 'posX', label: 'Posição X (%)', type: 'range', min: 15, max: 85, step: 1 },
-        { key: 'posY', label: 'Posição Y (%)', type: 'range', min: 25, max: 80, step: 1 },
-        { key: 'scale', label: 'Escala', type: 'range', min: 0.4, max: 1.6, step: 0.05 },
+        { key: 'posX', label: 'Posição X Inicial (%)', type: 'range', min: 15, max: 85, step: 1 },
+        { key: 'posY', label: 'Posição Y Inicial (%)', type: 'range', min: 25, max: 80, step: 1 },
+        { key: 'scale', label: 'Escala Inicial', type: 'range', min: 0.4, max: 1.6, step: 0.05 },
+        { key: 'endPosX', label: 'Keyframe X Final (%)', type: 'range', min: 15, max: 85, step: 1 },
+        { key: 'endPosY', label: 'Keyframe Y Final (%)', type: 'range', min: 25, max: 80, step: 1 },
+        { key: 'endScale', label: 'Keyframe Escala Final', type: 'range', min: 0.4, max: 1.6, step: 0.05 },
       ],
     };
   }
@@ -330,9 +333,12 @@ export function getDefaultVariablesForKind(
             { label: 'Estático', value: 'none' },
           ],
         },
-        { key: 'posX', label: 'Posição X (%)', type: 'range', min: 12, max: 88, step: 1 },
-        { key: 'posY', label: 'Posição Y (%)', type: 'range', min: 14, max: 82, step: 1 },
-        { key: 'scale', label: 'Escala', type: 'range', min: 0.3, max: 1.5, step: 0.05 },
+        { key: 'posX', label: 'Posição X Inicial (%)', type: 'range', min: 12, max: 88, step: 1 },
+        { key: 'posY', label: 'Posição Y Inicial (%)', type: 'range', min: 14, max: 82, step: 1 },
+        { key: 'scale', label: 'Escala Inicial', type: 'range', min: 0.3, max: 1.5, step: 0.05 },
+        { key: 'endPosX', label: 'Keyframe X Final (%)', type: 'range', min: 12, max: 88, step: 1 },
+        { key: 'endPosY', label: 'Keyframe Y Final (%)', type: 'range', min: 14, max: 82, step: 1 },
+        { key: 'endScale', label: 'Keyframe Escala Final', type: 'range', min: 0.3, max: 1.5, step: 0.05 },
       ],
     };
   }

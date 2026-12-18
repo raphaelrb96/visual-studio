@@ -24,6 +24,7 @@ import {
   Globe,
   Box,
   UserRound,
+  BookOpen,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { ActiveBrandProvider } from '@/app/lib/ActiveBrandContext';
@@ -34,18 +35,24 @@ import {
 } from '@/lib/job-queue-db';
 import { RenderJobRecord } from '@/types/job-queue';
 import { DashboardTopNavbar } from '@/components/studio/DashboardTopNavbar';
+import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 
 const NAV_ITEMS = [
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
+  { label: 'Guia de Instruções', href: '/guide', icon: BookOpen },
   { label: 'Planejamentos', href: '/planning', icon: CalendarClock },
   { label: 'Trabalhos', href: '/engine', icon: Activity },
   { label: 'Vídeos Gerados', href: '/videos', icon: Video },
   { label: 'Biblioteca de Mídia', href: '/media', icon: FolderOpen },
   { label: 'Efeitos Visuais', href: '/effects', icon: Layers },
   { label: 'Textos Animados', href: '/animated-texts', icon: Type },
-  { label: 'Mundos & Cenários', href: '/worlds', icon: Globe },
-  { label: 'Objetos 2D/3D', href: '/objects', icon: Box },
-  { label: 'Personagens', href: '/characters', icon: UserRound },
+  ...(SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+    ? [
+        { label: 'Mundos & Cenários', href: '/worlds', icon: Globe },
+        { label: 'Objetos 2D/3D', href: '/objects', icon: Box },
+        { label: 'Personagens', href: '/characters', icon: UserRound },
+      ]
+    : []),
   { label: 'Temas e Estilos', href: '/styles', icon: Palette },
   { label: 'Modelos de Vídeo', href: '/templates', icon: Clapperboard },
   { label: 'Minhas Marcas', href: '/brands', icon: Building2 },

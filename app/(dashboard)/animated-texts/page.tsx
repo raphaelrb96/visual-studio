@@ -14,7 +14,9 @@ import {
   Save,
   Volume2,
   VolumeX,
+  Mic,
 } from 'lucide-react';
+import type { SyncedWordTiming } from '@/lib/tts-viseme-sync';
 import {
   BUILTIN_ANIMATED_TEXT_PRESETS,
   CAPTION_THEMES,
@@ -49,6 +51,10 @@ export default function AnimatedTextsPage() {
   const [modalPlaying, setModalPlaying] = useState(true);
   const [muted, setMuted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [ttsLoading, setTtsLoading] = useState(false);
+  const [ttsWords, setTtsWords] = useState<SyncedWordTiming[] | undefined>(undefined);
+  const [ttsSourceLabel, setTtsSourceLabel] = useState<string>('');
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
 
   // Criador com IA
   const [showAiModal, setShowAiModal] = useState(false);
@@ -90,6 +96,65 @@ export default function AnimatedTextsPage() {
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
   }, [activePreset, modalPlaying]);
+
+  const handleTestNeuralTtsSync = async () => {
+    if (!activePreset || ttsLoading) return;
+    const text = (activePreset.layer.text || '').trim();
+    if (!text) return;
+    setTtsLoading(true);
+    try {
+      const res = await fetch('/api/studio/tts-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, voice: 'pt-BR-ThalitaMultilingualNeural' }),
+      });
+      const data = await res.json();
+      if (data?.ok && Array.isArray(data.words)) {
+        setTtsWords(data.words);
+        setTtsSourceLabel(
+          data.source === 'edge-tts-word-boundary'
+            ? `Edge TTS Real (${data.words.length} palavras)`
+            : `Fallback (${data.words.length} palavras)`
+        );
+        setActivePreset((prev) =>
+          prev
+            ? {
+                ...prev,
+                defaultDurationSec: Math.max(2.5, Number(data.durationSec) || prev.defaultDurationSec),
+                layer: {
+                  ...prev.layer,
+                  timing: {
+                    startSec: 0,
+                    endSec: Math.max(2.2, Number(data.durationSec) || prev.layer.timing.endSec),
+                  },
+                },
+              }
+            : prev
+        );
+        if (data.audioDataUrl && !muted) {
+          if (ttsAudioRef.current) {
+            ttsAudioRef.current.pause();
+          }
+          const audio = new Audio(data.audioDataUrl);
+          ttsAudioRef.current = audio;
+          setModalPlaying(false);
+          setModalTime(0);
+          audio.ontimeupdate = () => {
+            setModalTime(audio.currentTime);
+          };
+          audio.onended = () => {
+            setModalPlaying(true);
+          };
+          audio.play().catch(() => setModalPlaying(true));
+        } else {
+          setModalTime(0);
+          setModalPlaying(true);
+        }
+      }
+    } finally {
+      setTtsLoading(false);
+    }
+  };
 
   const playSfx = async (assetId: string) => {
     if (muted || typeof window === 'undefined' || !assetId) return;
@@ -389,6 +454,7 @@ export default function AnimatedTextsPage() {
                     layer={activePreset.layer}
                     mode="controlled"
                     currentTimeSec={modalTime}
+                    wordTimings={ttsWords}
                     brandPalette={effectiveBrandPalette}
                     activeStyle={activeStyle}
                     standaloneStage
@@ -441,6 +507,26 @@ export default function AnimatedTextsPage() {
                       {modalTime.toFixed(2)}s / {(activePreset.defaultDurationSec || 4.5).toFixed(1)}s
                     </span>
                   </div>
+
+                  <button
+                    type="button"
+                    onClick={handleTestNeuralTtsSync}
+                    disabled={ttsLoading}
+                    className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-200 disabled:opacity-50"
+                  >
+                    {ttsLoading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Mic className="w-3.5 h-3.5 text-zinc-300" />
+                    )}
+                    <span>
+                      {ttsLoading
+                        ? 'Sincronizando Edge TTS...'
+                        : ttsSourceLabel
+                          ? `Ouvir de Novo · ${ttsSourceLabel}`
+                          : 'Testar Voz Neural + Karaoke Real (Edge TTS)'}
+                    </span>
+                  </button>
                 </div>
               </div>
 

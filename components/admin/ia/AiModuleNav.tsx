@@ -8,6 +8,7 @@ const TABS = [
   { href: '/admin/ia/extrato', label: 'Extrato Histórico' },
   { href: '/admin/ia/logs', label: 'Registros de Uso (Logs)' },
   { href: '/admin/ia/modelos', label: 'Catálogo de Modelos' },
+  { href: '/admin/ia/integracoes', label: 'Integrações & Chaves' },
 ];
 
 export function AiModuleNav() {

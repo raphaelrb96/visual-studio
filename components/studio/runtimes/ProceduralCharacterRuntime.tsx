@@ -12,17 +12,21 @@ import {
 } from '@/lib/procedural-world/characters';
 import {
   applyStyleProfileToObject3D,
-  configureCinematicRenderer,
   createStudioShadowFloor,
   resolveThreeStyleProfile,
-  setupStudioEnvironment,
 } from '@/lib/procedural-world/pbr-engine';
+import { getSharedWebGLPool } from '@/lib/procedural-world/shared-webgl-pool';
+import { loadCachedGltfWithLoader } from '@/lib/procedural-world/asset-cache';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
+
+export type LipSyncViseme = 'sil' | 'aa' | 'ih' | 'ou' | 'ee' | 'oh';
 
 interface ProceduralCharacterRuntimeProps {
   blueprint: CharacterBlueprint;
   action?: CharacterActionKind;
   isSpeaking?: boolean;
+  /** Visema fonético real vindo do Edge TTS WordBoundary (Etapa 17) */
+  viseme?: LipSyncViseme;
   targetPoint?: { x: number; y: number };
   /**
    * Tema & Estilo Visual (27 Estilos): aplica shader 3D (PBR/Toon/Clay/Neon/Retrô)
@@ -43,6 +47,7 @@ export default function ProceduralCharacterRuntime({
   blueprint,
   action,
   isSpeaking = false,
+  viseme,
   targetPoint,
   activeStyle = null,
   mode,
@@ -52,13 +57,12 @@ export default function ProceduralCharacterRuntime({
   className = '',
 }: ProceduralCharacterRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const webglHostRef = useRef<HTMLDivElement | null>(null);
+  const canvas2dRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [inView, setInView] = useState(mode === 'controlled');
   const [loopTime, setLoopTime] = useState(0);
   const [loading3d, setLoading3d] = useState(false);
 
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
   const rigRef = useRef<ReturnType<typeof buildCharacter3DRig> | null>(null);
@@ -68,10 +72,12 @@ export default function ProceduralCharacterRuntime({
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const vrmRef = useRef<VRM | null>(null);
   const prevTimeRef = useRef<number>(0);
+  const sizeRef = useRef<{ w: number; h: number }>({ w: 240, h: 300 });
 
   const renderMode = blueprint.renderMode ?? '2d-vector-rig';
   const effectiveAction = action ?? blueprint.defaultAction ?? 'idle-breathe';
-  const effectiveSpeaking = isSpeaking || effectiveAction === 'talk-gesture';
+  const effectiveSpeaking =
+    (viseme && viseme !== 'sil') || isSpeaking || effectiveAction === 'talk-gesture';
   const isWebGl =
     renderMode === '3d-procedural-rig' ||
     renderMode === '3d-avatar-gltf' ||
@@ -106,9 +112,13 @@ export default function ProceduralCharacterRuntime({
     if (mode !== 'loop' || !inView || isStatic) return;
     let rafId = 0;
     let startTs = 0;
+    let lastTick = 0;
     const tick = (now: number) => {
       if (!startTs) startTs = now;
-      setLoopTime((now - startTs) / 1000);
+      if (now - lastTick >= 32) {
+        lastTick = now;
+        setLoopTime((now - startTs) / 1000);
+      }
       rafId = requestAnimationFrame(tick);
     };
     rafId = requestAnimationFrame(tick);
@@ -117,14 +127,32 @@ export default function ProceduralCharacterRuntime({
 
   const activeTime = isStatic ? 0 : mode === 'controlled' ? currentTimeSec : loopTime;
 
-  // Setup WebGL Three.js Cinematográfico v7.0 para 3d-procedural-rig, 3d-avatar-gltf e 3d-vrm-avatar
+  const paintNow = () => {
+    const canvas = canvas2dRef.current;
+    const scene = sceneRef.current;
+    const camera = cameraRef.current;
+    if (!canvas || !scene || !camera) return;
+    const { w, h } = sizeRef.current;
+    getSharedWebGLPool().renderToCanvas2D(scene, camera, canvas, {
+      width: w,
+      height: h,
+      exposure: styleProfile.exposure,
+      pixelRatioCap: styleProfile.pixelRatioCap,
+      transparentBg: true,
+    });
+  };
+
+  // Setup WebGL Pool Único v8.0 + Cache API para GLB/VRM/HDRI
   useEffect(() => {
     if (!isWebGl || !inView) return;
-    const host = webglHostRef.current;
-    if (!host) return;
+    const canvas = canvas2dRef.current;
+    const host = containerRef.current;
+    if (!canvas || !host) return;
 
-    const width = Math.max(160, host.clientWidth || 240);
-    const height = Math.max(200, host.clientHeight || 300);
+    const pool = getSharedWebGLPool();
+    const width = Math.max(150, host.clientWidth || 240);
+    const height = Math.max(180, host.clientHeight || 300);
+    sizeRef.current = { w: width, h: height };
 
     const scene = new THREE.Scene();
     sceneRef.current = scene;
@@ -134,28 +162,13 @@ export default function ProceduralCharacterRuntime({
     camera.lookAt(0, 1.0, 0);
     cameraRef.current = camera;
 
-    const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-    configureCinematicRenderer(renderer, styleProfile.exposure, styleProfile.pixelRatioCap);
-    renderer.setSize(width, height, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    host.innerHTML = '';
-    host.appendChild(renderer.domElement);
-    rendererRef.current = renderer;
-
-    // IBL Estúdio (RoomEnvironment instantâneo + HDRI 360° Poly Haven CC0)
-    const cleanupEnv = setupStudioEnvironment(renderer, scene, {
+    const detachEnv = pool.attachSharedEnvironment(scene, {
       hdriUrl: blueprint.hdriUrl || DEFAULT_STUDIO_HDRI,
       asBackground: false,
       environmentIntensity: 1.1,
-      onLoaded: () => {
-        if (rendererRef.current && sceneRef.current && cameraRef.current) {
-          rendererRef.current.render(sceneRef.current, cameraRef.current);
-        }
-      },
+      onLoaded: () => paintNow(),
     });
 
-    // Iluminação cinematográfica 3 pontos com sombras suaves (PCFSoftShadowMap)
     scene.add(new THREE.HemisphereLight(0xf4f4f5, 0x18181b, 0.45));
     const key = new THREE.DirectionalLight(0xffffff, 1.55);
     key.position.set(2.8, 5.2, 4.2);
@@ -174,11 +187,9 @@ export default function ProceduralCharacterRuntime({
     rim.position.set(-3.2, 3.6, -4.0);
     scene.add(key, rim);
 
-    // Chão invisível receptor de sombra suave
     const shadowFloor = createStudioShadowFloor(0, 3.4);
     scene.add(shadowFloor);
 
-    // Fallback instantâneo PBR procedural enquanto .glb/.vrm carrega (ou quando renderMode === '3d-procedural-rig')
     const rig = buildCharacter3DRig(blueprint);
     applyStyleProfileToObject3D(rig.root, styleProfile);
     scene.add(rig.root);
@@ -197,6 +208,7 @@ export default function ProceduralCharacterRuntime({
 
     if (hasExternalModel) {
       setLoading3d(true);
+      pool.beginPendingAsset();
       const modelUrl = blueprint.model3dUrl!.trim();
 
       if (renderMode === '3d-vrm-avatar') {
@@ -205,13 +217,17 @@ export default function ProceduralCharacterRuntime({
           import('@pixiv/three-vrm'),
         ])
           .then(([{ GLTFLoader }, { VRMLoaderPlugin, VRMUtils }]) => {
-            if (cancelled) return;
+            if (cancelled) {
+              pool.endPendingAsset();
+              return;
+            }
             const loader = new GLTFLoader();
-            loader.setCrossOrigin('anonymous');
             loader.register((parser) => new VRMLoaderPlugin(parser));
-            loader.load(
+            return loadCachedGltfWithLoader(
+              loader,
               modelUrl,
               (gltf) => {
+                pool.endPendingAsset();
                 if (cancelled) return;
                 setLoading3d(false);
                 const vrm = gltf.userData.vrm as VRM | undefined;
@@ -219,7 +235,7 @@ export default function ProceduralCharacterRuntime({
                 try {
                   VRMUtils.rotateVRM0(vrm);
                 } catch {
-                  // VRM 1.0 já está orientado corretamente
+                  // VRM 1.0 já orientado
                 }
                 scene.remove(rig.root);
                 const box = new THREE.Box3().setFromObject(vrm.scene);
@@ -238,27 +254,32 @@ export default function ProceduralCharacterRuntime({
                 scene.add(wrap);
                 gltfGroupRef.current = wrap;
                 vrmRef.current = vrm;
-                onClipsDetected?.(['VRM Humanoid + SpringBones + LipSync']);
-                renderer.render(scene, camera);
+                onClipsDetected?.(['VRM Humanoid + SpringBones + LipSync Visemes']);
+                paintNow();
               },
-              undefined,
               () => {
+                pool.endPendingAsset();
                 if (!cancelled) setLoading3d(false);
               }
             );
           })
           .catch(() => {
+            pool.endPendingAsset();
             if (!cancelled) setLoading3d(false);
           });
       } else {
         import('three/examples/jsm/loaders/GLTFLoader.js')
           .then(({ GLTFLoader }) => {
-            if (cancelled) return;
+            if (cancelled) {
+              pool.endPendingAsset();
+              return;
+            }
             const loader = new GLTFLoader();
-            loader.setCrossOrigin('anonymous');
-            loader.load(
+            return loadCachedGltfWithLoader(
+              loader,
               modelUrl,
               (gltf) => {
+                pool.endPendingAsset();
                 if (cancelled) return;
                 setLoading3d(false);
                 scene.remove(rig.root);
@@ -275,12 +296,10 @@ export default function ProceduralCharacterRuntime({
                   -center.z * scale
                 );
 
-                // Aplica apenas shader do Estilo Visual (ZERO tint de marca!)
                 applyStyleProfileToObject3D(gltf.scene, styleProfile);
 
                 const wrap = new THREE.Group();
                 wrap.add(gltf.scene);
-                // Alguns modelos (Fox) olham para +X/+Z lateral; ajusta rotação suave 3/4
                 if (modelUrl.toLowerCase().includes('fox.glb')) {
                   wrap.rotation.y = 0.45;
                 }
@@ -290,7 +309,7 @@ export default function ProceduralCharacterRuntime({
                 const clips = gltf.animations || [];
                 gltfClipsRef.current = clips;
                 if (clips.length > 0) {
-                  onClipsDetected?.(clips.map((c) => c.name));
+                  onClipsDetected?.(clips.map((c: THREE.AnimationClip) => c.name));
                   const mixer = new THREE.AnimationMixer(gltf.scene);
                   const chosen = matchGltfClipForAction(clips, effectiveAction) || clips[0];
                   activeClipNameRef.current = chosen.name;
@@ -300,15 +319,16 @@ export default function ProceduralCharacterRuntime({
                   onClipsDetected?.([]);
                 }
 
-                renderer.render(scene, camera);
+                paintNow();
               },
-              undefined,
               () => {
+                pool.endPendingAsset();
                 if (!cancelled) setLoading3d(false);
               }
             );
           })
           .catch(() => {
+            pool.endPendingAsset();
             if (!cancelled) setLoading3d(false);
           });
       }
@@ -318,15 +338,16 @@ export default function ProceduralCharacterRuntime({
     }
 
     rig.applyPose(0, effectiveAction, effectiveSpeaking, targetPoint);
-    renderer.render(scene, camera);
+    paintNow();
 
     const onResize = () => {
-      if (!host || !rendererRef.current || !cameraRef.current) return;
+      if (!host || !cameraRef.current) return;
       const w = Math.max(120, host.clientWidth || 240);
       const h = Math.max(160, host.clientHeight || 300);
+      sizeRef.current = { w, h };
       cameraRef.current.aspect = w / h;
       cameraRef.current.updateProjectionMatrix();
-      rendererRef.current.setSize(w, h, false);
+      paintNow();
     };
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     ro?.observe(host);
@@ -334,9 +355,7 @@ export default function ProceduralCharacterRuntime({
     return () => {
       cancelled = true;
       ro?.disconnect();
-      cleanupEnv();
-      renderer.dispose();
-      rendererRef.current = null;
+      detachEnv();
       sceneRef.current = null;
       cameraRef.current = null;
       rigRef.current = null;
@@ -345,7 +364,6 @@ export default function ProceduralCharacterRuntime({
       activeClipNameRef.current = '';
       mixerRef.current = null;
       vrmRef.current = null;
-      host.innerHTML = '';
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -375,13 +393,10 @@ export default function ProceduralCharacterRuntime({
     mixerRef.current.clipAction(chosen).reset().play();
   }, [effectiveAction]);
 
-  // Atualiza pose 3D / AnimationMixer / Morph Targets / VRM Expressions no instante activeTime
+  // Atualiza pose 3D / AnimationMixer / Morph Targets / VRM Visemes no instante activeTime
   useEffect(() => {
     if (!isWebGl || !inView) return;
-    const renderer = rendererRef.current;
-    const scene = sceneRef.current;
-    const camera = cameraRef.current;
-    if (!renderer || !scene || !camera) return;
+    if (!sceneRef.current || !cameraRef.current) return;
 
     const dt = Math.min(0.1, Math.max(0.001, Math.abs(activeTime - prevTimeRef.current) || 0.016));
     prevTimeRef.current = activeTime;
@@ -390,13 +405,26 @@ export default function ProceduralCharacterRuntime({
       const vrm = vrmRef.current;
       const blinkCycle = activeTime % 3.6;
       const blinkVal = blinkCycle > 3.44 ? Math.sin(((blinkCycle - 3.44) / 0.16) * Math.PI) : 0;
-      const mouthVal = effectiveSpeaking
-        ? Math.max(0.05, Math.abs(Math.sin(activeTime * 13.5) * 0.7 + Math.sin(activeTime * 21) * 0.3))
-        : 0;
 
       if (vrm.expressionManager) {
         vrm.expressionManager.setValue('blink', blinkVal);
-        vrm.expressionManager.setValue('aa', mouthVal);
+        // Visemas reais PT-BR (Etapa 17) ou fallback senoidal
+        const allVisemes: Array<'aa' | 'ih' | 'ou' | 'ee' | 'oh'> = ['aa', 'ih', 'ou', 'ee', 'oh'];
+        if (viseme) {
+          for (const vKey of allVisemes) {
+            vrm.expressionManager.setValue(vKey, viseme === vKey ? 0.85 : 0);
+          }
+        } else {
+          const mouthVal = effectiveSpeaking
+            ? Math.max(
+                0.05,
+                Math.abs(Math.sin(activeTime * 13.5) * 0.7 + Math.sin(activeTime * 21) * 0.3)
+              )
+            : 0;
+          for (const vKey of allVisemes) {
+            vrm.expressionManager.setValue(vKey, vKey === 'aa' ? mouthVal : 0);
+          }
+        }
         vrm.expressionManager.setValue(
           'happy',
           blueprint.expression === 'happy' || blueprint.expression === 'excited' ? 0.8 : 0
@@ -424,7 +452,6 @@ export default function ProceduralCharacterRuntime({
         gltfGroupRef.current.position.y = Math.sin(activeTime * 2.4) * 0.03;
       }
 
-      // Aplica expressões e pulso de fala em Morph Targets (ex.: RobotExpressive.glb)
       gltfGroupRef.current.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
         if (!mesh.isMesh || !mesh.morphTargetDictionary || !mesh.morphTargetInfluences) return;
@@ -434,9 +461,15 @@ export default function ProceduralCharacterRuntime({
           inf[dict['Angry']] = blueprint.expression === 'serious' ? 0.75 : 0;
         }
         if (typeof dict['Surprised'] === 'number') {
-          const speakPulse = effectiveSpeaking
-            ? Math.abs(Math.sin(activeTime * 10)) * 0.35
-            : 0;
+          const speakPulse = viseme
+            ? viseme === 'sil'
+              ? 0
+              : viseme === 'aa' || viseme === 'oh'
+                ? 0.48
+                : 0.28
+            : effectiveSpeaking
+              ? Math.abs(Math.sin(activeTime * 10)) * 0.35
+              : 0;
           inf[dict['Surprised']] =
             blueprint.expression === 'surprised' || blueprint.expression === 'excited'
               ? Math.max(0.55, speakPulse)
@@ -449,7 +482,8 @@ export default function ProceduralCharacterRuntime({
     } else if (rigRef.current) {
       rigRef.current.applyPose(activeTime, effectiveAction, effectiveSpeaking, targetPoint);
     }
-    renderer.render(scene, camera);
+    paintNow();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     isWebGl,
     inView,
@@ -457,11 +491,12 @@ export default function ProceduralCharacterRuntime({
     activeTime,
     effectiveAction,
     effectiveSpeaking,
+    viseme,
     targetPoint,
     blueprint.expression,
+    styleProfile,
   ]);
 
-  // Sincronia de vídeo avatar no modo controlado
   useEffect(() => {
     if (renderMode !== 'ultrarealistic-video-avatar' || !blueprint.videoUrl) return;
     const vid = videoRef.current;
@@ -499,7 +534,6 @@ export default function ProceduralCharacterRuntime({
     targetPoint,
   ]);
 
-  // Respiração e gesto 2.5D para foto/avatar ultra-realista
   const photoRigStyle = useMemo<React.CSSProperties>(() => {
     if (isStatic) return {};
     const breatheY = Math.sin(activeTime * 2.4) * 3;
@@ -519,7 +553,7 @@ export default function ProceduralCharacterRuntime({
 
   const innerContent = isWebGl ? (
     <div className="relative w-full h-full" style={filterWrapStyle}>
-      <div ref={webglHostRef} className="w-full h-full" />
+      <canvas ref={canvas2dRef} className="w-full h-full block" />
       {loading3d && (
         <div className="absolute bottom-2 right-2 px-2 py-0.5 rounded-full bg-zinc-950/85 border border-zinc-700 text-[9px] font-bold text-zinc-300 pointer-events-none">
           Carregando 3D...

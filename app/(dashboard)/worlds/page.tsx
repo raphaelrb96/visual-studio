@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Globe, Check, Loader2, Wand2, X, Save, Sparkles, Search, Download } from 'lucide-react';
+import { Globe, Check, Loader2, Wand2, X, Save, Sparkles, Search, Download, Upload } from 'lucide-react';
+import { useAuth } from '@/app/lib/AuthContext';
+import { uploadStudio3DAssetFile } from '@/lib/client-asset-upload';
 import {
   BUILTIN_PROCEDURAL_WORLDS,
   type CameraMoveKind,
@@ -24,6 +26,8 @@ interface PolyHavenHdriResult {
 }
 
 export default function WorldsPage() {
+  const { user } = useAuth();
+  const [uploadingAsset, setUploadingAsset] = useState(false);
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const [worlds, setWorlds] = useState<EnvironmentBlueprint[]>(BUILTIN_PROCEDURAL_WORLDS);
@@ -448,16 +452,61 @@ export default function WorldsPage() {
                   />
                 </label>
 
-                <label className="block text-xs text-zinc-400">
-                  URL do HDRI 360° (.hdr Poly Haven)
-                  <input
-                    type="text"
-                    value={activeWorld.hdriUrl || ''}
-                    onChange={(e) => setActiveWorld({ ...activeWorld, hdriUrl: e.target.value })}
-                    placeholder="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/..."
-                    className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-                  />
-                </label>
+                <div className="space-y-1.5">
+                  <span className="block text-xs text-zinc-400">
+                    URL ou Upload Privado de HDRI 360° (.hdr), Foto 2.5D ou Vídeo B-Roll (.mp4)
+                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={activeWorld.hdriUrl || ''}
+                      onChange={(e) => setActiveWorld({ ...activeWorld, hdriUrl: e.target.value })}
+                      placeholder="https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/..."
+                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer shrink-0">
+                      {uploadingAsset ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>{uploadingAsset ? 'Enviando...' : 'Enviar .HDR/Mídia'}</span>
+                      <input
+                        type="file"
+                        accept=".hdr,.jpg,.jpeg,.png,.webp,.mp4"
+                        disabled={uploadingAsset || !user?.uid}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file || !user?.uid) return;
+                          setUploadingAsset(true);
+                          try {
+                            const res = await uploadStudio3DAssetFile(user.uid, 'worlds', file);
+                            if (res.ext === 'hdr') {
+                              setActiveWorld({
+                                ...activeWorld,
+                                mode: '3d',
+                                renderMode: '3d-procedural',
+                                hdriUrl: res.downloadUrl,
+                              });
+                            } else if (res.ext === 'mp4') {
+                              setActiveWorld({
+                                ...activeWorld,
+                                renderMode: 'ultrarealistic-video-bg',
+                                videoUrl: res.downloadUrl,
+                              });
+                            } else {
+                              setActiveWorld({
+                                ...activeWorld,
+                                renderMode: 'ultrarealistic-photo-2.5d',
+                                mediaUrl: res.downloadUrl,
+                              });
+                            }
+                          } finally {
+                            setUploadingAsset(false);
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
 
                 <label className="block text-xs text-zinc-400">
                   URL de Foto Ultra-Realista (2.5D) ou Vídeo B-Roll (opcional)

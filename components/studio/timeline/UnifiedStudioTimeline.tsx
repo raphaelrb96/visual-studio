@@ -35,6 +35,7 @@ import {
   StudioTimelineTrack,
 } from '@/types/studio-timeline';
 import TimelineElementVariablesModal from './TimelineElementVariablesModal';
+import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 
 interface UnifiedStudioTimelineProps {
   project: StudioTimelineProject;
@@ -316,7 +317,13 @@ export default function UnifiedStudioTimeline({
 
                 {showAddMenu && (
                   <div className="absolute right-0 bottom-full mb-1.5 w-48 rounded-xl bg-[#0a0a0a] border border-zinc-800 shadow-2xl p-1.5 z-50 space-y-0.5">
-                    {(Object.keys(LAYER_KIND_META) as StudioLayerKind[]).map((kind) => (
+                    {(Object.keys(LAYER_KIND_META) as StudioLayerKind[])
+                      .filter(
+                        (kind) =>
+                          SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS ||
+                          (kind !== 'world' && kind !== 'character' && kind !== 'object' && kind !== '3d')
+                      )
+                      .map((kind) => (
                       <button
                         key={kind}
                         type="button"
@@ -564,7 +571,40 @@ export default function UnifiedStudioTimeline({
                               />
                             )}
 
-                            <div className="flex items-center gap-1.5 min-w-0 pointer-events-none pl-1">
+                            {/* Waveform Visual em Clipes de Áudio (Etapa 20) */}
+                            {clip.kind === 'audio' && (
+                              <div className="absolute inset-0 flex items-center gap-[2px] px-2 opacity-30 pointer-events-none">
+                                {Array.from({ length: Math.max(8, Math.min(48, Math.floor(widthPx / 5))) }).map((_, wi) => {
+                                  const seed = ((clip.id.charCodeAt(wi % clip.id.length) + wi * 13) % 100) / 100;
+                                  const hPct = 22 + Math.round(Math.abs(Math.sin(wi * 0.7 + seed * 4)) * 66);
+                                  return (
+                                    <span
+                                      key={wi}
+                                      className="flex-1 rounded-full bg-zinc-300"
+                                      style={{ height: `${hPct}%` }}
+                                    />
+                                  );
+                                })}
+                              </div>
+                            )}
+
+                            {/* Marcadores de Keyframe ◆ (Etapa 20) */}
+                            {(clip.variables?.endPosX !== undefined ||
+                              clip.variables?.endPosY !== undefined ||
+                              clip.variables?.endScale !== undefined) && (
+                              <>
+                                <span
+                                  title="Keyframe Inicial"
+                                  className="absolute left-2 top-1 w-1.5 h-1.5 rotate-45 bg-gold-400 pointer-events-none"
+                                />
+                                <span
+                                  title="Keyframe Final"
+                                  className="absolute right-2 top-1 w-1.5 h-1.5 rotate-45 bg-gold-400 pointer-events-none"
+                                />
+                              </>
+                            )}
+
+                            <div className="relative z-10 flex items-center gap-1.5 min-w-0 pointer-events-none pl-1">
                               <KindIcon
                                 kind={clip.kind}
                                 className={`w-3 h-3 shrink-0 ${

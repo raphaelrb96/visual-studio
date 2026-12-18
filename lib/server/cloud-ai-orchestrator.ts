@@ -17,6 +17,11 @@ import {
   type ScenePropBinding,
   type VideoNarrativeFormat,
 } from '@/lib/video-models';
+import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import {
+  fetchAiIntegrationsConfig,
+  resolveDefaultAiModel,
+} from '@/lib/ai-telemetry/modelResolver';
 
 export interface CloudAiSceneResult {
   sceneIndex: number;
@@ -51,42 +56,117 @@ export interface CloudAiBlueprintResult {
 
 const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
-async function callGeminiJson(prompt: string, model = DEFAULT_GEMINI_MODEL) {
+async function callGeminiJson(
+  prompt: string,
+  feature: string,
+  explicitModel?: string
+) {
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY não configurada no ambiente (.env.local).');
   }
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.7,
-        responseMimeType: 'application/json',
-      },
-    }),
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 240)}`);
+  let model = explicitModel || DEFAULT_GEMINI_MODEL;
+  if (!explicitModel) {
+    try {
+      const cfg = await fetchAiIntegrationsConfig();
+      model = resolveDefaultAiModel(cfg, 'gemini', 'video', DEFAULT_GEMINI_MODEL);
+    } catch {
+      model = DEFAULT_GEMINI_MODEL;
+    }
   }
 
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-  const usage = data?.usageMetadata || {};
-  return {
-    parsed: JSON.parse(text),
-    inputTokens: Number(usage.promptTokenCount || 0),
-    outputTokens: Number(usage.candidatesTokenCount || 0),
-    totalTokens: Number(usage.totalTokenCount || 0),
-    modelUsed: model,
-  };
+  const startedAt = Date.now();
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let thinkingTokens = 0;
+  let cachedTokens = 0;
+  let totalTokens = 0;
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.7,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 240)}`);
+    }
+
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const usage = data?.usageMetadata || {};
+    inputTokens = Number(usage.promptTokenCount || 0);
+    outputTokens = Number(usage.candidatesTokenCount || 0);
+    thinkingTokens = Number(usage.thoughtsTokenCount || 0);
+    cachedTokens = Number(usage.cachedContentTokenCount || 0);
+    totalTokens = Number(usage.totalTokenCount || inputTokens + outputTokens + thinkingTokens);
+
+    const parsed = JSON.parse(text);
+
+    await recordAiUsage({
+      provider: 'gemini',
+      model,
+      category: 'video',
+      feature,
+      mode: 'standard',
+      status: 'success',
+      latencyMs: Date.now() - startedAt,
+      tokens: {
+        input: inputTokens,
+        output: outputTokens,
+        thinking: thinkingTokens,
+        cached: cachedTokens,
+        total: totalTokens,
+      },
+      inputSummary: prompt.slice(0, 240),
+      outputSummary: text.slice(0, 240),
+      inputPayload: { prompt },
+      outputPayload: parsed,
+    });
+
+    return {
+      parsed,
+      inputTokens,
+      outputTokens,
+      totalTokens,
+      modelUsed: model,
+    };
+  } catch (err) {
+    await recordAiUsage({
+      provider: 'gemini',
+      model,
+      category: 'video',
+      feature,
+      mode: 'standard',
+      status: 'error',
+      latencyMs: Date.now() - startedAt,
+      tokens: {
+        input: inputTokens,
+        output: outputTokens,
+        thinking: thinkingTokens,
+        cached: cachedTokens,
+        total: totalTokens,
+      },
+      inputSummary: prompt.slice(0, 240),
+      outputSummary: 'Erro na execução Gemini',
+      inputPayload: { prompt },
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
+  }
 }
 
 /**
@@ -160,7 +240,7 @@ Retorne APENAS JSON:
   ]
 }`;
 
-  const s2 = await callGeminiJson(stage2Prompt);
+  const s2 = await callGeminiJson(stage2Prompt, 'cloud_ai_stage2_blueprint');
   const rawScenes: Array<{
     sceneIndex?: number;
     act?: string;
@@ -204,7 +284,7 @@ Retorne APENAS JSON:
     }
   ]
 }`;
-    const s4 = await callGeminiJson(stage4Prompt);
+    const s4 = await callGeminiJson(stage4Prompt, `cloud_ai_stage4_batch_${start + 1}`);
     totalIn += s4.inputTokens;
     totalOut += s4.outputTokens;
     totalTok += s4.totalTokens;

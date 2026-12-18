@@ -44,6 +44,10 @@ import {
 import { CaptionThemePicker } from '@/components/studio/CaptionThemePicker';
 import { AnimatedTextLayerEditor } from '@/components/studio/AnimatedTextLayerEditor';
 import { ProceduralWorldStudio } from '@/components/studio/ProceduralWorldStudio';
+import {
+  ARCHIVED_PROCEDURAL_EFFECT_IDS,
+  SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS,
+} from '@/lib/feature-flags';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import {
   createPlannedJob,
@@ -255,9 +259,20 @@ export default function VideoPlanningPage() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.models)) {
-          setModels(data.models);
+          const filteredModels = SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+            ? data.models
+            : data.models.filter(
+                (m: VideoModelRecord) =>
+                  !m.scenes.some(
+                    (sc) =>
+                      Boolean(sc.worldId) ||
+                      (sc.characterBindings && sc.characterBindings.length > 0) ||
+                      (sc.propBindings && sc.propBindings.length > 0)
+                  )
+              );
+          setModels(filteredModels);
           if (urlModel) {
-            const match = data.models.find((m: VideoModelRecord) => m.id === urlModel);
+            const match = filteredModels.find((m: VideoModelRecord) => m.id === urlModel);
             if (match) handleSelectModel(match);
           }
         }
@@ -281,7 +296,13 @@ export default function VideoPlanningPage() {
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.effects)) {
-          setEffects(data.effects);
+          setEffects(
+            SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+              ? data.effects
+              : data.effects.filter(
+                  (e: VisualEffectRecord) => !ARCHIVED_PROCEDURAL_EFFECT_IDS.has(e.id)
+                )
+          );
         }
       })
       .catch(() => {});
@@ -1732,40 +1753,44 @@ export default function VideoPlanningPage() {
                       </div>
 
                       <div className="pt-4 border-t border-zinc-800/80 space-y-4">
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                          <div className="space-y-1.5">
-                            <label className="text-[11px] font-bold text-zinc-300">
-                              Formato Narrativo (v6.1)
-                            </label>
-                            <select
-                              value={narrativeFormat}
-                              onChange={(e) => setNarrativeFormat(e.target.value as VideoNarrativeFormat)}
-                              className={INPUT_CLS}
-                            >
-                              <option value="viral-short">Vídeo Curto Viral (Reels / Shorts / TikTok)</option>
-                              <option value="cartoon-story">História / Desenho Animado (2D / 3D)</option>
-                              <option value="documentary">Documentário / Mini-Doc</option>
-                              <option value="short-film">Curta-Metragem</option>
-                              <option value="feature-film">Longa-Metragem / Série</option>
-                              <option value="explainer">Explicador Técnico / Código</option>
-                            </select>
+                        {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && (
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1.5">
+                              <label className="text-[11px] font-bold text-zinc-300">
+                                Formato Narrativo
+                              </label>
+                              <select
+                                value={narrativeFormat}
+                                onChange={(e) => setNarrativeFormat(e.target.value as VideoNarrativeFormat)}
+                                className={INPUT_CLS}
+                              >
+                                <option value="viral-short">Vídeo Curto Viral (Reels / Shorts / TikTok)</option>
+                                <option value="cartoon-story">História / Desenho Animado (2D / 3D)</option>
+                                <option value="documentary">Documentário / Mini-Doc</option>
+                                <option value="short-film">Curta-Metragem</option>
+                                <option value="feature-film">Longa-Metragem / Série</option>
+                                <option value="explainer">Explicador Técnico / Código</option>
+                              </select>
+                            </div>
                           </div>
-                        </div>
+                        )}
 
                         <CaptionThemePicker
                           value={captionThemeId}
                           onChange={setCaptionThemeId}
                         />
 
-                        <ProceduralWorldStudio
-                          character={heroCharacter}
-                          action={heroAction}
-                          environment={heroEnvironment}
-                          activeStyle={activeStyle}
-                          onChangeCharacter={setHeroCharacter}
-                          onChangeAction={setHeroAction}
-                          onChangeEnvironment={setHeroEnvironment}
-                        />
+                        {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && (
+                          <ProceduralWorldStudio
+                            character={heroCharacter}
+                            action={heroAction}
+                            environment={heroEnvironment}
+                            activeStyle={activeStyle}
+                            onChangeCharacter={setHeroCharacter}
+                            onChangeAction={setHeroAction}
+                            onChangeEnvironment={setHeroEnvironment}
+                          />
+                        )}
 
                         <AnimatedTextLayerEditor
                           layers={animatedTextLayers}

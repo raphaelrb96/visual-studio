@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { Box, Check, Loader2, Wand2, X, Save, Sparkles, Search, Download } from 'lucide-react';
+import { Box, Check, Loader2, Wand2, X, Save, Sparkles, Search, Download, Upload } from 'lucide-react';
+import { useAuth } from '@/app/lib/AuthContext';
+import { uploadStudio3DAssetFile } from '@/lib/client-asset-upload';
 import {
   BUILTIN_PROCEDURAL_OBJECTS,
   type ObjectComplexity,
@@ -24,7 +26,9 @@ interface PolyHavenModelResult {
 }
 
 export default function ObjectsPage() {
+  const { user } = useAuth();
   const { effectiveBrandPalette } = useActiveBrand();
+  const [uploadingAsset, setUploadingAsset] = useState(false);
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
   const [objects, setObjects] = useState<ProceduralObjectBlueprint[]>(BUILTIN_PROCEDURAL_OBJECTS);
@@ -464,28 +468,59 @@ export default function ObjectsPage() {
                   </label>
                 </div>
 
-                <label className="block text-xs text-zinc-400">
-                  URL de Modelo .GLB/.GLTF (Poly Haven / Custom) ou PNG Cutout
-                  <input
-                    type="text"
-                    value={
-                      activeObj.renderMode === '3d-model-gltf'
-                        ? activeObj.model3dUrl || ''
-                        : activeObj.mediaUrl || ''
-                    }
-                    onChange={(e) => {
-                      const v = e.target.value;
-                      setActiveObj({
-                        ...activeObj,
-                        ...(activeObj.renderMode === '3d-model-gltf'
-                          ? { model3dUrl: v }
-                          : { mediaUrl: v }),
-                      });
-                    }}
-                    placeholder="https://... (.gltf, .glb ou .png)"
-                    className="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
-                  />
-                </label>
+                <div className="space-y-1.5">
+                  <span className="block text-xs text-zinc-400">
+                    URL ou Upload Privado de Modelo .GLB/.GLTF ou PNG Cutout
+                  </span>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={
+                        activeObj.renderMode === '3d-model-gltf'
+                          ? activeObj.model3dUrl || ''
+                          : activeObj.mediaUrl || ''
+                      }
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setActiveObj({
+                          ...activeObj,
+                          ...(activeObj.renderMode === '3d-model-gltf'
+                            ? { model3dUrl: v }
+                            : { mediaUrl: v }),
+                        });
+                      }}
+                      placeholder="https://... (.gltf, .glb ou .png)"
+                      className="flex-1 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-xs text-white"
+                    />
+                    <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200 cursor-pointer shrink-0">
+                      {uploadingAsset ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                      <span>{uploadingAsset ? 'Enviando...' : 'Enviar .GLB/.PNG'}</span>
+                      <input
+                        type="file"
+                        accept=".glb,.gltf,.png,.webp,.jpg,.jpeg"
+                        disabled={uploadingAsset || !user?.uid}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file || !user?.uid) return;
+                          setUploadingAsset(true);
+                          try {
+                            const res = await uploadStudio3DAssetFile(user.uid, 'objects', file);
+                            const is3d = res.ext === 'glb' || res.ext === 'gltf';
+                            setActiveObj({
+                              ...activeObj,
+                              renderMode: is3d ? '3d-model-gltf' : 'ultrarealistic-cutout',
+                              ...(is3d ? { model3dUrl: res.downloadUrl } : { mediaUrl: res.downloadUrl }),
+                            });
+                          } finally {
+                            setUploadingAsset(false);
+                          }
+                        }}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
 
                 <div className="pt-3 flex justify-end">
                   <button

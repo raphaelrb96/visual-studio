@@ -29,6 +29,7 @@ import { CAPTION_THEMES, type CaptionThemeId } from '@/lib/animated-text';
 import type { EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 
 function escapeHtmlSafe(str: string): string {
@@ -308,11 +309,26 @@ export default function VideoModelsPage() {
   };
 
   const totalElapsedSec = activeScene ? activeScene.startSec + sceneTime : 0;
-  const durationOptions = ['Todos', 'Narrativos 2D/3D', 'Curtos (≤35s)', 'Médios (36s–60s)', 'Longos (>60s)'];
+  const visibleBaseModels = useMemo(() => {
+    if (SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS) return models;
+    return models.filter(
+      (m) =>
+        !m.scenes.some(
+          (sc) =>
+            Boolean(sc.worldId) ||
+            (sc.characterBindings && sc.characterBindings.length > 0) ||
+            (sc.propBindings && sc.propBindings.length > 0)
+        )
+    );
+  }, [models]);
+
+  const durationOptions = SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS
+    ? ['Todos', 'Narrativos 2D/3D', 'Curtos (≤35s)', 'Médios (36s–60s)', 'Longos (>60s)']
+    : ['Todos', 'Curtos (≤35s)', 'Médios (36s–60s)', 'Longos (>60s)'];
   const filteredModels = useMemo(() => {
-    if (durationFilter === 'Todos') return models;
+    if (durationFilter === 'Todos') return visibleBaseModels;
     if (durationFilter === 'Narrativos 2D/3D') {
-      return models.filter(
+      return visibleBaseModels.filter(
         (m) =>
           m.schemaVersion === '2.0.0' ||
           m.scenes.some(
@@ -323,10 +339,10 @@ export default function VideoModelsPage() {
           )
       );
     }
-    if (durationFilter.startsWith('Curtos')) return models.filter((m) => m.totalDurationSec <= 35);
-    if (durationFilter.startsWith('Médios')) return models.filter((m) => m.totalDurationSec > 35 && m.totalDurationSec <= 60);
-    return models.filter((m) => m.totalDurationSec > 60);
-  }, [models, durationFilter]);
+    if (durationFilter.startsWith('Curtos')) return visibleBaseModels.filter((m) => m.totalDurationSec <= 35);
+    if (durationFilter.startsWith('Médios')) return visibleBaseModels.filter((m) => m.totalDurationSec > 35 && m.totalDurationSec <= 60);
+    return visibleBaseModels.filter((m) => m.totalDurationSec > 60);
+  }, [visibleBaseModels, durationFilter]);
 
   return (
     <div className="p-6 md:p-10 max-w-7xl mx-auto space-y-7">
@@ -439,19 +455,19 @@ export default function VideoModelsPage() {
                           {CAPTION_THEMES[m.defaultCaptionThemeId]?.name || m.defaultCaptionThemeId}
                         </span>
                       )}
-                      {m.scenes.some((sc) => sc.worldId) && (
+                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => sc.worldId) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
                           <Globe className="w-3 h-3" />
                           Mundos 2D/3D
                         </span>
                       )}
-                      {m.scenes.some((sc) => (sc.characterBindings?.length || 0) > 0) && (
+                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => (sc.characterBindings?.length || 0) > 0) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
                           <UserRound className="w-3 h-3" />
                           Personagens
                         </span>
                       )}
-                      {m.scenes.some((sc) => (sc.propBindings?.length || 0) > 0) && (
+                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => (sc.propBindings?.length || 0) > 0) && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
                           <Box className="w-3 h-3" />
                           Objetos

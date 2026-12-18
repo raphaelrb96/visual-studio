@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Building2,
   Clapperboard,
   Palette,
@@ -56,6 +57,15 @@ const CREATION_OPTIONS: CreationOption[] = [
     href: '/templates',
     icon: Palette,
     eta: '3 min',
+  },
+  {
+    title: 'Guia de Instruções da Plataforma',
+    description:
+      'Novo por aqui? Aprenda em linguagem super simples como funcionam Marcas, Efeitos Visuais, Textos Animados, 27 Estilos, Modelos de Vídeo, IA e Editor de Vídeo com um testador interativo ao vivo.',
+    href: '/guide',
+    icon: BookOpen,
+    badge: 'Aprenda Aqui',
+    eta: '5 min',
   },
 ];
 

@@ -8,6 +8,7 @@ import EffectStageFrame, {
 } from '@/components/effects/EffectStageFrame';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import type { AnimatedTextLayer, CaptionThemeId } from '@/lib/animated-text';
+import { resolveActiveSpeechAt, type SyncedWordTiming } from '@/lib/tts-viseme-sync';
 import {
   getProceduralCharacterById,
   getProceduralObjectById,
@@ -34,6 +35,8 @@ export interface SceneMasterCompositorProps {
   mediaOverrides?: Record<string, string> | null;
   captionThemeId?: CaptionThemeId;
   aspectRatio?: WorldAspectRatio;
+  /** Timestamps reais de fala (Edge TTS WordBoundary) para Karaoke + Visemas Lip-Sync (Etapa 17) */
+  wordTimings?: SyncedWordTiming[];
   mode: 'loop' | 'controlled';
   currentTimeSec?: number;
   playKey?: number;
@@ -64,6 +67,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       mediaOverrides,
       captionThemeId,
       aspectRatio,
+      wordTimings,
       mode,
       currentTimeSec = 0,
       playKey = 0,
@@ -192,6 +196,11 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       effectiveTheme,
     ]);
 
+    const speechAtNow = useMemo(
+      () => (wordTimings && wordTimings.length > 0 ? resolveActiveSpeechAt(wordTimings, currentTimeSec) : null),
+      [wordTimings, currentTimeSec]
+    );
+
     const isVisibleAtTime = (start?: number, end?: number) => {
       if (mode === 'loop') return true;
       const s = start ?? 0;
@@ -286,7 +295,12 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
               <ProceduralCharacterRuntime
                 blueprint={blueprint}
                 action={binding.action}
-                isSpeaking={binding.isSpeaking}
+                isSpeaking={
+                  speechAtNow
+                    ? Boolean(binding.isSpeaking && speechAtNow.isSpeaking)
+                    : binding.isSpeaking
+                }
+                viseme={speechAtNow && binding.isSpeaking ? speechAtNow.viseme : undefined}
                 targetPoint={binding.targetPoint}
                 activeStyle={fullVisualStyle}
                 mode={mode}
@@ -304,6 +318,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             mode={mode}
             currentTimeSec={currentTimeSec}
             loopDurationSec={dur}
+            wordTimings={layer.kind === 'caption' ? wordTimings : undefined}
             activeStyle={fullVisualStyle}
             brandPalette={brandPalette}
             onTriggerSfx={onTriggerSfx}

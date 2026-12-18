@@ -13,6 +13,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Palette,
+  BookOpen,
 } from 'lucide-react';
 import { resolveBrandLogoUrl, resolveBrandPalette, type UserBrandKit } from '@/lib/brands-db';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
@@ -25,6 +26,7 @@ interface DashboardTopNavbarProps {
 
 const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = [
   { match: '/dashboard', title: 'Dashboard', subtitle: 'Visão geral do estúdio e atalhos rápidos' },
+  { match: '/guide', title: 'Guia de Instruções', subtitle: 'Aprenda passo a passo como usar todas as ferramentas da plataforma' },
   { match: '/planning', title: 'Planejamentos', subtitle: 'Calendário editorial e planos de conteúdo' },
   { match: '/engine', title: 'Trabalhos', subtitle: 'Fila de renderização e progresso em tempo real' },
   { match: '/videos', title: 'Vídeos Gerados', subtitle: 'Galeria de vídeos renderizados e prontos' },
@@ -35,7 +37,7 @@ const ROUTE_TITLES: Array<{ match: string; title: string; subtitle: string }> = 
   { match: '/objects', title: 'Objetos 2D/3D', subtitle: 'Primitivas vetoriais, malhas 3D PBR, GLTF Poly Haven e cutouts' },
   { match: '/characters', title: 'Personagens & Rigging', subtitle: 'Bonecos 2D/3D articulados, avatares GLB/VRM e ultra-realistas' },
   { match: '/styles', title: 'Temas e Estilos', subtitle: 'Design systems visuais e diretrizes de IA' },
-  { match: '/templates', title: 'Modelos de Vídeo', subtitle: 'Sequências compostas de estilo, mundos, elenco, objetos e efeitos' },
+  { match: '/templates', title: 'Modelos de Vídeo', subtitle: 'Sequências compostas de estilo, efeitos visuais e textos animados' },
   { match: '/brands', title: 'Marcas & Brand Kits', subtitle: 'Logomarca oficial, paleta, voz e identidade da marca' },
   { match: '/create', title: 'Criar Vídeo', subtitle: 'Estúdio de roteiro, áudio e renderização' },
   { match: '/new', title: 'Central de Criação', subtitle: 'Escolha o que deseja criar no VideoTurbo' },
@@ -167,8 +169,20 @@ export function DashboardTopNavbar({
         </div>
       </div>
 
-      {/* Right: Brand Selector (com Logomarca Oficial + Mini Swatches) + Criar Button */}
+      {/* Right: Atalho Guia + Brand Selector (com Logomarca Oficial + Mini Swatches) + Criar Button */}
       <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <Link
+          href="/guide"
+          title="Abrir Guia de Instruções da Plataforma"
+          className={`hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors ${
+            pathname === '/guide'
+              ? 'bg-zinc-200 text-zinc-950 border-zinc-200'
+              : 'bg-[#0a0a0a] border-zinc-800 text-zinc-300 hover:text-white hover:border-zinc-600'
+          }`}
+        >
+          <BookOpen className="w-3.5 h-3.5" />
+          <span>Guia</span>
+        </Link>
         <div className="relative" ref={dropdownRef}>
           <button
             type="button"
@@ -236,7 +250,7 @@ export function DashboardTopNavbar({
                       Paleta Global nas Prévias
                     </span>
                     <p className="text-[9.5px] text-zinc-500 leading-tight mt-0.5">
-                      Aplica em Textos, Efeitos, Objetos, Estilos e Modelos (Mundos e Personagens preservam cores próprias).
+                      Aplica em Textos Animados, Efeitos Visuais, Temas & Estilos e Modelos de Vídeo.
                     </p>
                   </div>
                   <button
