@@ -297,11 +297,12 @@ Retorne APENAS um JSON válido com TODOS os 8 blocos desacoplados abaixo (ZERO l
       "name": "Ambiente 2D da Referência",
       "category": "Extraído",
       "description": "Cenário 2D paralaxe extraído da referência",
-      "preset": "studio-editorial",
+      "preset": "infinity-cyclorama",
       "mode": "2d",
       "renderMode": "2d-parallax",
       "cameraMove": "dolly-in",
       "particleKind": "dust",
+      "groundPlane": { "groundY": 79, "contactShadowOpacity": 0.56, "perspectiveScale": 1.0, "hasFixedFloor": true },
       "tags": ["extraido", "2d"]
     }
   ],

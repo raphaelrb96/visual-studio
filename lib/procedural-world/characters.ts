@@ -116,6 +116,8 @@ export interface CharacterBlueprint {
   realismTier?: CharacterRealismTier;
   motionBehavior?: CharacterMotionBehavior;
   defaultAction?: CharacterActionKind;
+  /** Personagens 2D são camadas com fundo 100% transparente sobrepostas sem background em cenas/vídeos (padrão: true) */
+  transparentBackground?: boolean;
   /** Cor padrão do uniforme/roupa quando nenhuma marca global está ativa (fallback neutro prata/cinza) */
   primaryColor?: string;
   /** Cor padrão de destaque do acessório/gravata/visor quando sem marca global */
@@ -1033,7 +1035,7 @@ function renderPixelGridCharacterSvg(opts: {
   const showLegs = framing === 'full-body-rig';
   const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="crispEdges" data-geometry-mode="${style.geometryMode}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="crispEdges" data-geometry-mode="${style.geometryMode}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       ${style.buildSvgDefs(uid, brand.accent, t)}
     </defs>
@@ -1071,7 +1073,7 @@ function renderPixelGridCharacterSvg(opts: {
       ${pxMouth}
       ${bp.accessory === 'glasses' ? `${px(94, 72, 24, 16, 'none')}<rect x="96" y="72" width="20" height="16" fill="none" stroke="${cOutline}" stroke-width="4"/><rect x="124" y="72" width="20" height="16" fill="none" stroke="${cOutline}" stroke-width="4"/>${px(116, 78, 8, 4, cOutline)}` : ''}
     </g>
-    ${style.buildOverlayMarkup(uid, 240, 296, t)}
+    ${includeStageBackdrop ? style.buildOverlayMarkup(uid, 240, 296, t) : ''}
   </svg>`;
 }
 
@@ -1100,7 +1102,7 @@ function renderToyBrickCharacterSvg(opts: {
   const lArmRot = (pose.leftUpperArmDeg * 0.5).toFixed(1);
   const rArmRot = (pose.rightUpperArmDeg * 0.5).toFixed(1);
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" data-geometry-mode="toy-brick" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" data-geometry-mode="toy-brick" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       ${style.buildSvgDefs(uid, brand.accent, t)}
       <linearGradient id="${uid}-abs-head" x1="0" y1="0" x2="1" y2="0">
@@ -1158,7 +1160,7 @@ function renderToyBrickCharacterSvg(opts: {
         ${renderIllustratedVisemeMouth(activeViseme, 'happy', 120, 96, false, brand.accent)}
       </g>
     </g>
-    ${style.buildOverlayMarkup(uid, 240, 296, t)}
+    ${includeStageBackdrop ? style.buildOverlayMarkup(uid, 240, 296, t) : ''}
   </svg>`;
 }
 
@@ -1627,7 +1629,7 @@ export function renderCharacter2DSvg(
   const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
   const showLegs = framing === 'full-body-rig';
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" data-geometry-mode="${style.geometryMode}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" data-geometry-mode="${style.geometryMode}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <style>#${uid}-art text { font-family: ${safeFont}, system-ui, sans-serif; }</style>
       ${style.buildSvgDefs(uid, brand.accent, t)}
@@ -1679,10 +1681,10 @@ export function renderCharacter2DSvg(
           </g>
         </g>
       </g>
-      ${styleCharacterHud}
+      ${includeStageBackdrop ? styleCharacterHud : ''}
     </g>
 
-    ${style.buildOverlayMarkup(uid, 240, 296, t)}
+    ${includeStageBackdrop ? style.buildOverlayMarkup(uid, 240, 296, t) : ''}
   </svg>`;
 }
 

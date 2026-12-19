@@ -25,6 +25,9 @@ import EffectStageFrame, {
   type StageSkinStyle,
 } from './EffectStageFrame';
 import PreviewSuperTimeline from '@/components/studio/timeline/PreviewSuperTimeline';
+import StudioFullscreenPreviewModal, {
+  type StudioPreviewAspectRatio,
+} from '@/components/studio/StudioFullscreenPreviewModal';
 import type {
   StudioLayerKind,
   StudioTimelineClip,
@@ -334,6 +337,7 @@ export default function EffectPreviewModal({
   const trackLaneRef = useRef<HTMLDivElement | null>(null);
 
   const [playKey, setPlayKey] = useState(1);
+  const [aspectRatio, setAspectRatio] = useState<StudioPreviewAspectRatio>('9:16');
   const [stageReady, setStageReady] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
   const [playTime, setPlayTime] = useState(0);
@@ -753,251 +757,232 @@ export default function EffectPreviewModal({
   };
 
   const modalContent = (
-    <div
-      className="fixed inset-0 !m-0 z-[100] bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
-      onClick={onClose}
-    >
-      <div
-        className="w-full max-w-6xl bg-[#0a0a0a] border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[94vh]"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-zinc-800 bg-[#0d0d10]">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
-                Clock Mestre Sincronizado • {effect.category || 'motion'}
-              </span>
-              {effect.schemaVersion && (
-                <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[9px] font-mono text-zinc-400">
-                  v{effect.schemaVersion}
-                </span>
-              )}
-              {realSyncedCount > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[9px] font-bold text-gold-300">
-                  {realSyncedCount} SFX Global Real
-                </span>
-              )}
+    <StudioFullscreenPreviewModal
+      modalId={`effect-preview-${effect.id}`}
+      title={effect.name}
+      subtitle={effect.description}
+      aspectRatio={aspectRatio}
+      onChangeAspectRatio={setAspectRatio}
+      onClose={onClose}
+      headerBadges={
+        <>
+          <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
+            Clock Mestre Sincronizado • {effect.category || 'motion'}
+          </span>
+          {effect.schemaVersion && (
+            <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[9px] font-mono text-zinc-400">
+              v{effect.schemaVersion}
+            </span>
+          )}
+          {realSyncedCount > 0 && (
+            <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[9px] font-bold text-gold-300">
+              {realSyncedCount} SFX Global Real
+            </span>
+          )}
+        </>
+      }
+      headerActions={
+        <>
+          <button
+            type="button"
+            onClick={() => setMuted((m) => !m)}
+            title={muted ? 'Ativar áudio' : 'Silenciar áudio'}
+            className="p-2 rounded-xl bg-zinc-900 text-zinc-300 hover:text-white border border-zinc-800"
+          >
+            {muted ? <VolumeX className="w-4 h-4 text-zinc-500" /> : <Volume2 className="w-4 h-4 text-gold-400" />}
+          </button>
+          <button
+            type="button"
+            onClick={handleTogglePlay}
+            disabled={booting}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white disabled:opacity-50"
+          >
+            {booting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-gold-400" />
+            ) : isPlaying ? (
+              <Pause className="w-3.5 h-3.5 text-gold-400" />
+            ) : (
+              <Play className="w-3.5 h-3.5 text-gold-400" />
+            )}
+            <span>{booting ? 'Sincronizando...' : isPlaying ? 'Pausar' : 'Play'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleReplay}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold-500 text-black text-xs font-bold hover:opacity-95"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Replay ({playTime.toFixed(2)}s / {duration.toFixed(1)}s)</span>
+          </button>
+        </>
+      }
+      renderStage={({ aspectRatio: ar }) => (
+        <EffectStageFrame
+          ref={stageRef}
+          effectId={effect.id}
+          name={effect.name}
+          durationSec={duration}
+          htmlTemplate={effect.htmlTemplate}
+          cssTemplate={effect.cssTemplate}
+          gsapTimeline={effect.gsapTimeline}
+          activeStyle={activeStyle}
+          brandPalette={brandPalette}
+          aspectRatio={ar}
+          mode="controlled"
+          playKey={playKey}
+          onReady={handleStageReady}
+        />
+      )}
+      inspector={
+        <>
+          {effect.description && (
+            <div className="p-3.5 rounded-2xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 leading-relaxed">
+              {effect.description}
             </div>
-            <h3 className="text-base font-black text-white truncate">{effect.name}</h3>
-          </div>
+          )}
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMuted((m) => !m)}
-              title={muted ? 'Ativar áudio' : 'Silenciar áudio'}
-              className="p-2 rounded-xl bg-zinc-900 text-zinc-300 hover:text-white border border-zinc-800"
-            >
-              {muted ? <VolumeX className="w-4 h-4 text-zinc-500" /> : <Volume2 className="w-4 h-4 text-gold-400" />}
-            </button>
-            <button
-              type="button"
-              onClick={handleTogglePlay}
-              disabled={booting}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white disabled:opacity-50"
-            >
-              {booting ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-gold-400" />
-              ) : isPlaying ? (
-                <Pause className="w-3.5 h-3.5 text-gold-400" />
-              ) : (
-                <Play className="w-3.5 h-3.5 text-gold-400" />
-              )}
-              <span>{booting ? 'Sincronizando...' : isPlaying ? 'Pausar' : 'Play'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleReplay}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gold-500 text-black text-xs font-bold hover:opacity-95"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Replay ({playTime.toFixed(2)}s / {duration.toFixed(1)}s)</span>
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Body + Super Timeline Padronizada Abaixo da Prévia do Celular */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
-          <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-6 items-start">
-            {/* Palco 9:16 Virtual 360x640 */}
-            <div className="flex flex-col items-center gap-3">
-              <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#050505] border border-zinc-800 shadow-2xl relative">
-                <EffectStageFrame
-                  ref={stageRef}
-                  effectId={effect.id}
-                  name={effect.name}
-                  durationSec={duration}
-                  htmlTemplate={effect.htmlTemplate}
-                  cssTemplate={effect.cssTemplate}
-                  gsapTimeline={effect.gsapTimeline}
-                  activeStyle={activeStyle}
-                  brandPalette={brandPalette}
-                  mode="controlled"
-                  playKey={playKey}
-                  onReady={handleStageReady}
-                />
+          {/* Detalhes do Elemento Selecionado na Timeline (Copiar Nome / ID Completo) */}
+          {selectedTimelineItem ? (
+            <div className="p-3.5 rounded-2xl bg-zinc-950 border border-gold-500/40 space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black ${
+                      selectedTimelineItem.kind === 'audio'
+                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                        : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
+                    }`}
+                  >
+                    {selectedTimelineItem.trackCode}
+                  </span>
+                  <span className="text-xs font-black text-white">{selectedTimelineItem.title}</span>
+                  <span className="text-[11px] font-mono text-gold-400">{selectedTimelineItem.timeLabel}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTimelineItem(null)}
+                  className="text-zinc-500 hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
-              {effect.description && (
-                <p className="text-[11px] text-zinc-400 text-center max-w-[270px] leading-relaxed">
-                  {effect.description}
-                </p>
-              )}
-            </div>
 
-            {/* Metadados Técnicos + Inspetor de SFX Selecionado */}
-            <div className="space-y-4 min-w-0">
-              {/* Detalhes do Elemento Selecionado na Timeline (Copiar Nome / ID Completo) */}
-              {selectedTimelineItem ? (
-                <div className="p-3.5 rounded-2xl bg-zinc-950 border border-gold-500/40 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black ${
-                          selectedTimelineItem.kind === 'audio'
-                            ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                            : 'bg-sky-500/20 text-sky-300 border border-sky-500/40'
-                        }`}
-                      >
-                        {selectedTimelineItem.trackCode}
-                      </span>
-                      <span className="text-xs font-black text-white">{selectedTimelineItem.title}</span>
-                      <span className="text-[11px] font-mono text-gold-400">{selectedTimelineItem.timeLabel}</span>
-                    </div>
+              <div className="space-y-1.5 text-[11px] font-mono">
+                <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#07090F] border border-zinc-800">
+                  <span className="text-zinc-200 break-all">{selectedTimelineItem.fullName}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyText('name', selectedTimelineItem.fullName)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-sans font-bold text-white shrink-0"
+                  >
+                    {copiedKey === 'name' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedKey === 'name' ? 'Copiado!' : 'Copiar Nome'}</span>
+                  </button>
+                </div>
+
+                {selectedTimelineItem.assetId && (
+                  <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#07090F] border border-zinc-800">
+                    <span className="text-zinc-400 break-all">ID: {selectedTimelineItem.assetId}</span>
                     <button
                       type="button"
-                      onClick={() => setSelectedTimelineItem(null)}
-                      className="text-zinc-500 hover:text-white"
+                      onClick={() =>
+                        handleCopyText(
+                          'full',
+                          `Efeito: ${effect.id} | Camada: ${selectedTimelineItem.trackCode} @ ${selectedTimelineItem.timeLabel} | Áudio: ${selectedTimelineItem.fullName} | AssetID: ${selectedTimelineItem.assetId}`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-gold-500 text-black text-[10px] font-sans font-black shrink-0"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      {copiedKey === 'full' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedKey === 'full' ? 'Copiado!' : 'Copiar Ref.'}</span>
                     </button>
                   </div>
+                )}
 
-                  <div className="space-y-1.5 text-[11px] font-mono">
-                    <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#07090F] border border-zinc-800">
-                      <span className="text-zinc-200 break-all">{selectedTimelineItem.fullName}</span>
-                      <button
-                        type="button"
-                        onClick={() => handleCopyText('name', selectedTimelineItem.fullName)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-sans font-bold text-white shrink-0"
-                      >
-                        {copiedKey === 'name' ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedKey === 'name' ? 'Copiado!' : 'Copiar Nome'}</span>
-                      </button>
-                    </div>
-
-                    {selectedTimelineItem.assetId && (
-                      <div className="flex items-center justify-between gap-2 p-2 rounded-lg bg-[#07090F] border border-zinc-800">
-                        <span className="text-zinc-400 break-all">ID: {selectedTimelineItem.assetId}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopyText(
-                              'full',
-                              `Efeito: ${effect.id} | Camada: ${selectedTimelineItem.trackCode} @ ${selectedTimelineItem.timeLabel} | Áudio: ${selectedTimelineItem.fullName} | AssetID: ${selectedTimelineItem.assetId}`
-                            )
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-gold-500 text-black text-[10px] font-sans font-black shrink-0"
-                        >
-                          {copiedKey === 'full' ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                          <span>{copiedKey === 'full' ? 'Copiado!' : 'Copiar Ref. Completa'}</span>
-                        </button>
-                      </div>
-                    )}
-
-                    {selectedTimelineItem.extra && (
-                      <div className="text-[10px] text-zinc-400 px-1">{selectedTimelineItem.extra}</div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="p-3.5 rounded-2xl bg-zinc-950/70 border border-zinc-800 text-[11px] text-zinc-400">
-                  Clique em qualquer camada ou clipe de áudio na <strong className="text-zinc-200">Super Timeline</strong> abaixo para inspecionar o nome exato, timestamp em ms e AssetID completo.
-                </div>
-              )}
-
-              {/* Schema v3.1 Metadata Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Câmera</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block truncate">
-                    {effect.camera?.movement || 'drift'}
-                  </span>
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    {effect.camera?.perspectivePx ? `${effect.camera.perspectivePx}px` : '360×640'}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Iluminação</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block truncate">
-                    {effect.lighting?.style || 'ambient'}
-                  </span>
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    {effect.colorGrading?.lutPreset || 'studio'}
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Física</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block truncate">
-                    {effect.physics?.particleBurst && effect.physics.particleBurst !== 'none'
-                      ? `Burst: ${effect.physics.particleBurst}`
-                      : 'Spring Motion'}
-                  </span>
-                  <span className="text-[10px] font-mono text-zinc-400">
-                    stagger {effect.physics?.staggerSec ?? 0.15}s
-                  </span>
-                </div>
-                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
-                  <span className="text-[9px] font-bold uppercase text-zinc-500 block">Áudio BGM</span>
-                  <span className="text-xs font-bold text-white mt-0.5 block truncate">
-                    {effect.audio?.bgmCategory || 'corporate-uplifting'}
-                  </span>
-                  <span className="text-[10px] font-mono text-gold-400">
-                    {resolvedCues.length} cues SFX
-                  </span>
-                </div>
+                {selectedTimelineItem.extra && (
+                  <div className="text-[10px] text-zinc-400 px-1">{selectedTimelineItem.extra}</div>
+                )}
               </div>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-2xl bg-zinc-950/70 border border-zinc-800 text-[11px] text-zinc-400">
+              Clique em qualquer camada ou clipe de áudio na <strong className="text-zinc-200">Super Timeline</strong> abaixo para inspecionar o nome exato, timestamp em ms e AssetID completo.
+            </div>
+          )}
 
-              {effect.whenToUse && (
-                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-300">
-                  <span className="text-[10px] font-bold uppercase text-gold-400 block mb-1">
-                    Quando usar na narração
-                  </span>
-                  {effect.whenToUse}
-                </div>
-              )}
+          {/* Schema Metadata Grid */}
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+              <span className="text-[9px] font-bold uppercase text-zinc-500 block">Câmera</span>
+              <span className="text-xs font-bold text-white mt-0.5 block truncate">
+                {effect.camera?.movement || 'drift'}
+              </span>
+              <span className="text-[10px] font-mono text-zinc-400">
+                {effect.camera?.perspectivePx ? `${effect.camera.perspectivePx}px` : aspectRatio}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+              <span className="text-[9px] font-bold uppercase text-zinc-500 block">Iluminação</span>
+              <span className="text-xs font-bold text-white mt-0.5 block truncate">
+                {effect.lighting?.style || 'ambient'}
+              </span>
+              <span className="text-[10px] font-mono text-zinc-400">
+                {effect.colorGrading?.lutPreset || 'studio'}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+              <span className="text-[9px] font-bold uppercase text-zinc-500 block">Física</span>
+              <span className="text-xs font-bold text-white mt-0.5 block truncate">
+                {effect.physics?.particleBurst && effect.physics.particleBurst !== 'none'
+                  ? `Burst: ${effect.physics.particleBurst}`
+                  : 'Spring Motion'}
+              </span>
+              <span className="text-[10px] font-mono text-zinc-400">
+                stagger {effect.physics?.staggerSec ?? 0.15}s
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800">
+              <span className="text-[9px] font-bold uppercase text-zinc-500 block">Áudio BGM</span>
+              <span className="text-xs font-bold text-white mt-0.5 block truncate">
+                {effect.audio?.bgmCategory || 'corporate-uplifting'}
+              </span>
+              <span className="text-[10px] font-mono text-gold-400">
+                {resolvedCues.length} cues SFX
+              </span>
             </div>
           </div>
 
-          {/* Super Timeline Padronizada (Modo Visualização) acoplada abaixo da prévia */}
-          {customTimelineProject && (
-            <PreviewSuperTimeline
-              project={customTimelineProject}
-              currentTimeSec={playTime}
-              isPlaying={isPlaying}
-              selectedClipId={selectedUnifiedClipId}
-              defaultZoomPxPerSec={timelineZoom}
-              heightClassName="h-[270px]"
-              subtitle={`${layers.length} camadas visuais · ${resolvedCues.length} SFX sincronizados`}
-              onSeek={(t) => {
-                setIsPlaying(false);
-                seekToTime(t);
-              }}
-              onTogglePlay={handleTogglePlay}
-              onSelectClip={handleSelectUnifiedClip}
-              onTestAudioClip={handleTestUnifiedAudio}
-            />
+          {effect.whenToUse && (
+            <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-300">
+              <span className="text-[10px] font-bold uppercase text-gold-400 block mb-1">
+                Quando usar na narração
+              </span>
+              {effect.whenToUse}
+            </div>
           )}
-        </div>
-      </div>
-    </div>
+        </>
+      }
+      timeline={
+        customTimelineProject ? (
+          <PreviewSuperTimeline
+            project={customTimelineProject}
+            currentTimeSec={playTime}
+            isPlaying={isPlaying}
+            selectedClipId={selectedUnifiedClipId}
+            defaultZoomPxPerSec={timelineZoom}
+            fillHeight={true}
+            subtitle={`${layers.length} camadas visuais · ${resolvedCues.length} SFX sincronizados`}
+            onSeek={(t) => {
+              setIsPlaying(false);
+              seekToTime(t);
+            }}
+            onTogglePlay={handleTogglePlay}
+            onSelectClip={handleSelectUnifiedClip}
+            onTestAudioClip={handleTestUnifiedAudio}
+          />
+        ) : null
+      }
+    />
   );
 
   if (typeof document === 'undefined') return modalContent;

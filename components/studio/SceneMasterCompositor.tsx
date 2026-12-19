@@ -29,6 +29,7 @@ import ProceduralWorldRuntime from './runtimes/ProceduralWorldRuntime';
 import ProceduralObjectRuntime from './runtimes/ProceduralObjectRuntime';
 import ProceduralCharacterRuntime from './runtimes/ProceduralCharacterRuntime';
 import AnimatedTextRuntime from './runtimes/AnimatedTextRuntime';
+import VirtualStageCanvas, { getVirtualStageDimensions } from './VirtualStageCanvas';
 
 export interface SceneMasterCompositorProps {
   scene: VideoModelScene;
@@ -42,7 +43,7 @@ export interface SceneMasterCompositorProps {
   mediaOverrides?: Record<string, string> | null;
   captionThemeId?: CaptionThemeId;
   aspectRatio?: WorldAspectRatio;
-  /** Timestamps reais de fala (Edge TTS WordBoundary) para Karaoke + Visemas Lip-Sync (Etapa 17) */
+  /** Timestamps reais de fala (Edge TTS WordBoundary) para Karaoke + Visemas Lip-Sync */
   wordTimings?: SyncedWordTiming[];
   mode: 'loop' | 'controlled';
   currentTimeSec?: number;
@@ -54,14 +55,18 @@ export interface SceneMasterCompositorProps {
 }
 
 /**
- * SceneMasterCompositor v11.0 — Compositor Multi-Camada 100% 2D Determinístico (Dual-Color sem logo automática)
- * Empilha sob o mesmo clock t:
- *  L0: Ambiente 2D Paralaxe / Foto 2.5D / Vídeo B-Roll (ProceduralWorldRuntime) → Natureza Fiel + Telões/LEDs da Marca ✅
- *  L1: Efeito Visual Atômico (EffectStageFrame, opcional) → Estilo + Paleta da Marca ✅
- *  L2: Objetos 2D Editoriais / Iconify CC0 / Cutout PNG (ProceduralObjectRuntime) → Materiais Fiéis + Telas/Acentos da Marca ✅
- *  L3: Personagens 2D Contínuos + 6 Visemas PT-BR (ProceduralCharacterRuntime) → Pele/Cabelo Fiéis + Uniforme da Marca ✅
- *  L4: Camadas de Texto Animado + Legenda Karaoke Edge TTS (AnimatedTextRuntime) → Estilo + Paleta da Marca ✅
- *  L5: Camada Atmosférica Unificadora do Estilo Ativo ✅
+ * SceneMasterCompositor v11.5 — Compositor Multi-Camada 100% 2D sobre Palco Virtual Proporcional
+ *
+ * Correções estruturais v11.5:
+ * 1. Toda a cena (L0–L5) roda dentro de `VirtualStageCanvas` (360×640 | 640×360 | 480×480):
+ *    ao redimensionar a timeline ou janela, TODAS as legendas, headlines, personagens, objetos
+ *    e efeitos escalam proporcionalmente em 100% de sincronia (nunca gera texto gigante!).
+ * 2. Personagens ancorados fisicamente:
+ *    - `full-body-rig`: pés apoiados no plano de chão do ambiente (`horizonPct + 8%`) com sombra de contato.
+ *    - `editorial-bust`: ancorado na base inferior do quadro (nunca tronco cortado flutuando no ar).
+ * 3. Objetos 2D com proporção quadrada 1:1 preservada em 9:16, 16:9 e 1:1.
+ * 4. Separação matemática entre Efeito Visual (zona superior) e Legenda Karaoke (faixa inferior dedicada).
+ * 5. Zero overlay duplo em ambientes (`includeOverlay={false}` no L0).
  */
 const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterCompositorProps>(
   function SceneMasterCompositor(
@@ -72,7 +77,6 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       injectedEffectHtml,
       activeStyle,
       brandPalette,
-      brandLogoUrl,
       mediaOverrides,
       captionThemeId,
       aspectRatio,
@@ -90,8 +94,8 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
     const effectStageRef = useRef<EffectStageFrameHandle | null>(null);
     const dur = Math.max(1, scene.durationSec || effect?.durationSec || 5);
     const effectiveAspect: WorldAspectRatio = aspectRatio || model?.aspectRatio || '9:16';
+    const { width: virtualW, height: virtualH } = getVirtualStageDimensions(effectiveAspect);
 
-    // Resolve o VisualStyleRecord completo (tokens + surfaceFx) mesmo se o caller passar StageSkinStyle parcial
     const fullVisualStyle = useMemo<VisualStyleRecord | null>(() => {
       if (!activeStyle) return null;
       if ('surfaceFx' in activeStyle && activeStyle.surfaceFx) {
@@ -116,7 +120,6 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       },
     }));
 
-    // Resolver Mundo (prioriza override em model.worlds, depois catálogo builtin)
     const resolvedWorld = useMemo<EnvironmentBlueprint | null>(() => {
       if (!scene.worldId) return null;
       const fromModel = model?.worlds?.find((w) => w.id === scene.worldId);
@@ -125,19 +128,16 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       return scene.cameraMove ? { ...base, cameraMove: scene.cameraMove } : base;
     }, [scene.worldId, scene.cameraMove, model?.worlds]);
 
-    // Decidir se o EffectStageFrame deve renderizar nesta cena
     const shouldRenderEffect = Boolean(
       effect && (!resolvedWorld || scene.useEffectOverlay === true)
     );
 
-    // Em cenas procedurais puras (sem iframe EffectStageFrame), sinaliza pronto imediatamente
     useEffect(() => {
       if (mode === 'controlled' && !shouldRenderEffect && onReady) {
         onReady({ timelineDuration: dur });
       }
     }, [mode, shouldRenderEffect, onReady, dur, playKey]);
 
-    // Resolver Objetos posicionados
     const resolvedProps = useMemo(() => {
       return (scene.propBindings || [])
         .map((binding, idx) => {
@@ -156,7 +156,6 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
     }, [scene.propBindings, model?.props]);
 
-    // Resolver Personagens posicionados
     const resolvedCharacters = useMemo(() => {
       return (scene.characterBindings || [])
         .map((binding, idx) => {
@@ -175,23 +174,35 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
         .filter((x): x is NonNullable<typeof x> => Boolean(x));
     }, [scene.characterBindings, model?.cast]);
 
-    // Resolver Camadas de Texto Animado + Legenda Automática com tema escolhido
     const effectiveTheme: CaptionThemeId =
       captionThemeId || model?.defaultCaptionThemeId || 'hormozi-pop';
 
+    const captionBandPx = effectiveAspect === '16:9' ? 68 : 88;
+
     const resolvedTextLayers = useMemo<AnimatedTextLayer[]>(() => {
-      const explicit = (scene.animatedTextLayers || []).map((layer) =>
-        layer.kind === 'caption' && captionThemeId
-          ? { ...layer, themeId: captionThemeId }
-          : layer
-      );
+      const explicit = (scene.animatedTextLayers || []).map((layer) => ({
+        ...layer,
+        themeId: layer.kind === 'caption' && captionThemeId ? captionThemeId : layer.themeId,
+        position: {
+          ...layer.position,
+          maxWidthPx:
+            effectiveAspect === '16:9'
+              ? Math.min(540, Math.max(layer.position.maxWidthPx ?? 310, 420))
+              : Math.min(virtualW - 28, layer.position.maxWidthPx ?? 306),
+        },
+      }));
       const hasCaption = explicit.some((l) => l.kind === 'caption');
       if (showAutoCaption && !hasCaption && scene.narrationText?.trim()) {
         explicit.push({
           id: `auto-cap-${scene.order}`,
           kind: 'caption',
           text: scene.narrationText.trim(),
-          position: { anchor: 'bottom', yPct: 83, maxWidthPx: 306, align: 'center' },
+          position: {
+            anchor: 'bottom',
+            yPct: effectiveAspect === '16:9' ? 89 : 91.5,
+            maxWidthPx: virtualW - 28,
+            align: 'center',
+          },
           timing: { startSec: 0.08, endSec: Math.max(1.2, dur - 0.12) },
           animation: {
             enterFx: 'pop-spring',
@@ -200,8 +211,13 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
           },
           sync: { mode: 'speech-word' },
           themeId: effectiveTheme,
-          fontSizePx: effectiveTheme === 'cinema-subtitle' ? 12.5 : 14.5,
-          captionChunkSize: effectiveTheme === 'cinema-subtitle' ? 8 : 4,
+          fontSizePx:
+            effectiveAspect === '16:9'
+              ? 12.5
+              : effectiveTheme === 'cinema-subtitle'
+                ? 11.5
+                : 13.5,
+          captionChunkSize: effectiveAspect === '16:9' ? 6 : effectiveTheme === 'cinema-subtitle' ? 6 : 4,
         });
       }
       return explicit;
@@ -213,7 +229,11 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       showAutoCaption,
       captionThemeId,
       effectiveTheme,
+      effectiveAspect,
+      virtualW,
     ]);
+
+    const hasCaptionLayer = resolvedTextLayers.some((l) => l.kind === 'caption');
 
     const speechAtNow = useMemo(
       () => (wordTimings && wordTimings.length > 0 ? resolveActiveSpeechAt(wordTimings, currentTimeSec) : null),
@@ -227,135 +247,251 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       return currentTimeSec >= s && currentTimeSec <= e;
     };
 
+    // Linha de chão calibrada do ambiente v11.6 (`groundPlane.groundY`) para ancorar pés de personagens full-body
+    const calibratedFloorPct = resolvedWorld?.groundPlane?.groundY;
+    const worldHorizonPct = resolvedWorld?.sceneConfig?.horizonPct ?? 73;
+    const groundedFloorPct = hasCaptionLayer
+      ? Math.min(82, Math.max(70, calibratedFloorPct ?? worldHorizonPct + 7))
+      : Math.min(88, Math.max(72, calibratedFloorPct ?? worldHorizonPct + 10));
+    const contactShadowOpacity = Math.max(
+      0,
+      Math.min(1, resolvedWorld?.groundPlane?.contactShadowOpacity ?? 0.54)
+    );
+    const perspectiveScale = Math.max(
+      0.7,
+      Math.min(1.3, resolvedWorld?.groundPlane?.perspectiveScale ?? 1.0)
+    );
+
     return (
-      <div className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}>
-        {/* L0: Ambiente 2D Paralaxe Dual-Color (Natureza fiel + Telões/LEDs da Marca) */}
-        {resolvedWorld && (
-          <div className="absolute inset-0 z-0">
-            <ProceduralWorldRuntime
-              blueprint={resolvedWorld}
-              activeStyle={fullVisualStyle}
-              brandPalette={brandPalette}
+      <VirtualStageCanvas aspectRatio={effectiveAspect} className={className}>
+        <div className="relative w-full h-full overflow-hidden bg-[#09090B]">
+          {/* L0: Ambiente 2D Paralaxe (sem overlay interno duplicado) */}
+          {resolvedWorld && (
+            <div className="absolute inset-0 z-0">
+              <ProceduralWorldRuntime
+                blueprint={resolvedWorld}
+                activeStyle={fullVisualStyle}
+                brandPalette={brandPalette}
+                includeOverlay={false}
+                mode={mode}
+                currentTimeSec={currentTimeSec}
+                durationSec={dur}
+                aspectRatio={effectiveAspect}
+              />
+            </div>
+          )}
+
+          {/* L1: Efeito Visual Atômico (zona superior separada da faixa de legenda -> ZERO sobreposição) */}
+          {shouldRenderEffect && effect && (
+            <div
+              className="absolute inset-x-0 top-0 z-10 overflow-hidden"
+              style={{
+                bottom: hasCaptionLayer ? `${captionBandPx}px` : '0px',
+              }}
+            >
+              <EffectStageFrame
+                ref={effectStageRef}
+                effectId={effect.id}
+                name={effect.name}
+                durationSec={dur}
+                htmlTemplate={injectedEffectHtml ?? effect.htmlTemplate}
+                cssTemplate={effect.cssTemplate}
+                gsapTimeline={effect.gsapTimeline}
+                activeStyle={activeStyle}
+                brandPalette={brandPalette}
+                brandPriorityMode={true}
+                reserveCaptionFooter={false}
+                blankMediaSlots={!mediaOverrides || Object.keys(mediaOverrides).length === 0}
+                aspectRatio={effectiveAspect}
+                mediaOverrides={mediaOverrides}
+                mode={mode}
+                playKey={playKey}
+                onReady={onReady}
+              />
+            </div>
+          )}
+
+          {/* Faixa inferior limpa para legenda quando efeito ocupa a zona superior */}
+          {shouldRenderEffect && hasCaptionLayer && (
+            <div
+              className="absolute inset-x-0 bottom-0 z-[15] pointer-events-none"
+              style={{
+                height: `${captionBandPx + 18}px`,
+                background:
+                  'linear-gradient(180deg, rgba(9,9,11,0) 0%, rgba(9,9,11,0.92) 26%, #09090B 100%)',
+              }}
+            />
+          )}
+
+          {/* L2: Objetos 2D 100% Transparentes com proporção 1:1 fiel */}
+          {resolvedProps.map(({ key, binding, blueprint }) => {
+            if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
+            const x = binding.xPct ?? 50;
+            const y = binding.yPct ?? 46;
+            const s = binding.scale ?? 0.68;
+            const basePx = effectiveAspect === '16:9' ? 148 : 176;
+            const boxPx = Math.round(basePx * s);
+            return (
+              <div
+                key={key}
+                className="absolute pointer-events-none z-20"
+                style={{
+                  left: `${x}%`,
+                  top: `${y}%`,
+                  width: `${boxPx}px`,
+                  height: `${boxPx}px`,
+                  transform: 'translate(-50%, -50%)',
+                }}
+              >
+                <ProceduralObjectRuntime
+                  blueprint={blueprint}
+                  activeStyle={fullVisualStyle}
+                  brandPalette={brandPalette}
+                  standaloneStage={false}
+                  mode={mode}
+                  currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
+                />
+              </div>
+            );
+          })}
+
+          {/* L3: Personagens 2D 100% Transparentes e ANCORADOS FISICAMENTE (jamais flutuando no espaço!) */}
+          {resolvedCharacters.map(({ key, binding, blueprint }) => {
+            if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
+            const x = binding.xPct ?? 50;
+            const s = binding.scale ?? 0.85;
+            const isBust = blueprint.framing === 'editorial-bust';
+
+            if (isBust) {
+              // Busto Editorial ancorado rente à borda inferior (estilo apresentador de estúdio / TV)
+              const bustW = Math.round((effectiveAspect === '16:9' ? 190 : 230) * s);
+              const bustH = Math.round(bustW * 0.94);
+              return (
+                <div
+                  key={key}
+                  data-character-anchor="bottom-bust"
+                  className="absolute pointer-events-none z-20"
+                  style={{
+                    left: `${x}%`,
+                    bottom: 0,
+                    width: `${bustW}px`,
+                    height: `${bustH}px`,
+                    transform: 'translateX(-50%)',
+                  }}
+                >
+                  <ProceduralCharacterRuntime
+                    blueprint={blueprint}
+                    action={binding.action}
+                    isSpeaking={
+                      speechAtNow
+                        ? Boolean(binding.isSpeaking && speechAtNow.isSpeaking)
+                        : binding.isSpeaking
+                    }
+                    viseme={speechAtNow && binding.isSpeaking ? speechAtNow.viseme : undefined}
+                    targetPoint={binding.targetPoint}
+                    activeStyle={fullVisualStyle}
+                    brandPalette={brandPalette}
+                    standaloneStage={false}
+                    mode={mode}
+                    currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
+                  />
+                </div>
+              );
+            }
+
+            // Corpo Inteiro (full-body-rig): pés apoiados diretamente na linha de chão calibrada (`groundPlane.groundY`) + sombra de contato
+            const charW = Math.round((effectiveAspect === '16:9' ? 168 : 206) * s * perspectiveScale);
+            const charH = Math.round(charW * 1.2);
+            const feetY =
+              calibratedFloorPct !== undefined
+                ? groundedFloorPct
+                : binding.yPct !== undefined && binding.yPct >= 70
+                  ? binding.yPct
+                  : groundedFloorPct;
+            return (
+              <div
+                key={key}
+                data-character-anchor="floor"
+                data-floor-y={String(feetY)}
+                className="absolute pointer-events-none z-20"
+                style={{
+                  left: `${x}%`,
+                  top: `${feetY}%`,
+                  width: `${charW}px`,
+                  height: `${charH}px`,
+                  transform: 'translate(-50%, -100%)',
+                }}
+              >
+                {/* Sombra de contato realista calibrada no piso */}
+                <div
+                  className="absolute left-1/2 -translate-x-1/2 pointer-events-none"
+                  style={{
+                    bottom: '2%',
+                    width: '54%',
+                    height: '13px',
+                    borderRadius: '9999px',
+                    background: `radial-gradient(ellipse at center, rgba(0,0,0,${contactShadowOpacity.toFixed(2)}) 0%, rgba(0,0,0,0) 74%)`,
+                  }}
+                />
+                <ProceduralCharacterRuntime
+                  blueprint={blueprint}
+                  action={binding.action}
+                  isSpeaking={
+                    speechAtNow
+                      ? Boolean(binding.isSpeaking && speechAtNow.isSpeaking)
+                      : binding.isSpeaking
+                  }
+                  viseme={speechAtNow && binding.isSpeaking ? speechAtNow.viseme : undefined}
+                  targetPoint={binding.targetPoint}
+                  activeStyle={fullVisualStyle}
+                  brandPalette={brandPalette}
+                  standaloneStage={false}
+                  mode={mode}
+                  currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
+                />
+              </div>
+            );
+          })}
+
+          {/* Gradiente de legibilidade inferior quando há cenário + legenda (evita poluição visual sob o texto) */}
+          {!shouldRenderEffect && hasCaptionLayer && (
+            <div
+              className="absolute inset-x-0 bottom-0 z-[24] pointer-events-none"
+              style={{
+                height: `${captionBandPx + 30}px`,
+                background:
+                  'linear-gradient(180deg, rgba(9,9,11,0) 0%, rgba(9,9,11,0.78) 48%, rgba(9,9,11,0.96) 100%)',
+              }}
+            />
+          )}
+
+          {/* L5: Camada Atmosférica Unificadora sutil (aplicada 1 única vez, abaixo do texto z-30) */}
+          {styleProfile.isStyled && !shouldRenderEffect && (
+            <div
+              className="absolute inset-0 pointer-events-none z-[25] opacity-70 [&>svg]:w-full [&>svg]:h-full"
+              dangerouslySetInnerHTML={{
+                __html: `<svg viewBox="0 0 ${virtualW} ${virtualH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(sceneOverlayUid, brandPalette?.accent || styleProfile.styleAccent, currentTimeSec)}</defs>${styleProfile.buildOverlayMarkup(sceneOverlayUid, virtualW, virtualH, currentTimeSec)}</svg>`,
+              }}
+            />
+          )}
+
+          {/* L4: Camadas de Texto Animado + Legenda Karaoke (escaladas 100% proporcionalmente via VirtualStageCanvas!) */}
+          {resolvedTextLayers.map((layer) => (
+            <AnimatedTextRuntime
+              key={layer.id}
+              layer={layer}
               mode={mode}
               currentTimeSec={currentTimeSec}
-              durationSec={dur}
-              aspectRatio={effectiveAspect}
-            />
-          </div>
-        )}
-
-        {/* L1: Efeito Visual Atômico (COM estilo + paleta da marca) */}
-        {shouldRenderEffect && effect && (
-          <div className="absolute inset-0 z-10">
-            <EffectStageFrame
-              ref={effectStageRef}
-              effectId={effect.id}
-              name={effect.name}
-              durationSec={dur}
-              htmlTemplate={injectedEffectHtml ?? effect.htmlTemplate}
-              cssTemplate={effect.cssTemplate}
-              gsapTimeline={effect.gsapTimeline}
-              activeStyle={activeStyle}
+              loopDurationSec={dur}
+              wordTimings={layer.kind === 'caption' ? wordTimings : undefined}
+              activeStyle={fullVisualStyle}
               brandPalette={brandPalette}
-              mediaOverrides={mediaOverrides}
-              mode={mode}
-              playKey={playKey}
-              onReady={onReady}
+              brandPriorityMode={true}
+              onTriggerSfx={onTriggerSfx}
             />
-          </div>
-        )}
-
-        {/* L2: Objetos 2D / 3D / Poly Haven / Cutout (COM estilo + paleta da marca) */}
-        {resolvedProps.map(({ key, binding, blueprint }) => {
-          if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
-          const x = binding.xPct ?? 50;
-          const y = binding.yPct ?? 36;
-          const s = binding.scale ?? 0.72;
-          return (
-            <div
-              key={key}
-              className="absolute pointer-events-none z-20"
-              style={{
-                left: `${x}%`,
-                top: `${y}%`,
-                width: `${Math.round(52 * s)}%`,
-                height: `${Math.round(34 * s)}%`,
-                transform: 'translate(-50%, -50%)',
-              }}
-            >
-              <ProceduralObjectRuntime
-                blueprint={blueprint}
-                activeStyle={fullVisualStyle}
-                brandPalette={brandPalette}
-                mode={mode}
-                currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
-              />
-            </div>
-          );
-        })}
-
-        {/* L3: Personagens Rigados GLB / VRM / 2D / 3D (SEM tint da marca — cores próprias preservadas) */}
-        {resolvedCharacters.map(({ key, binding, blueprint }) => {
-          if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
-          const x = binding.xPct ?? 50;
-          const y = binding.yPct ?? 56;
-          const s = binding.scale ?? 1;
-          return (
-            <div
-              key={key}
-              className="absolute pointer-events-none z-20"
-              style={{
-                left: `${x}%`,
-                top: `${y}%`,
-                width: `${Math.round(58 * s)}%`,
-                height: `${Math.round(56 * s)}%`,
-                transform: 'translate(-50%, -50%)',
-              }}
-            >
-              <ProceduralCharacterRuntime
-                blueprint={blueprint}
-                action={binding.action}
-                isSpeaking={
-                  speechAtNow
-                    ? Boolean(binding.isSpeaking && speechAtNow.isSpeaking)
-                    : binding.isSpeaking
-                }
-                viseme={speechAtNow && binding.isSpeaking ? speechAtNow.viseme : undefined}
-                targetPoint={binding.targetPoint}
-                activeStyle={fullVisualStyle}
-                brandPalette={brandPalette}
-                mode={mode}
-                currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
-              />
-            </div>
-          );
-        })}
-
-        {/* L4: Camadas de Texto Animado + Legenda Karaoke Sincronizada (COM estilo + paleta da marca) */}
-        {resolvedTextLayers.map((layer) => (
-          <AnimatedTextRuntime
-            key={layer.id}
-            layer={layer}
-            mode={mode}
-            currentTimeSec={currentTimeSec}
-            loopDurationSec={dur}
-            wordTimings={layer.kind === 'caption' ? wordTimings : undefined}
-            activeStyle={fullVisualStyle}
-            brandPalette={brandPalette}
-            onTriggerSfx={onTriggerSfx}
-          />
-        ))}
-
-        {/* L5: Camada Atmosférica Unificadora da Cena v10.0 (funde todas as camadas na estética do estilo ativo) */}
-        {styleProfile.isStyled && !shouldRenderEffect && (
-          <div
-            className="absolute inset-0 pointer-events-none z-40 [&>svg]:w-full [&>svg]:h-full"
-            dangerouslySetInnerHTML={{
-              __html: `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(sceneOverlayUid, brandPalette?.accent || styleProfile.styleAccent, currentTimeSec)}</defs>${styleProfile.buildOverlayMarkup(sceneOverlayUid, 360, 640, currentTimeSec)}</svg>`,
-            }}
-          />
-        )}
-      </div>
+          ))}
+        </div>
+      </VirtualStageCanvas>
     );
   }
 );

@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
 
+const BUILTIN_MODELS_CATALOG_REVISION = 'v11.6';
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
@@ -13,15 +15,20 @@ export async function GET(req: NextRequest) {
     );
 
     if (modelId) {
+      const builtin = builtinMap.get(modelId);
       const docSnap = await adminDb.collection('video_models').doc(modelId).get();
       if (docSnap.exists) {
+        const data = docSnap.data() as Partial<VideoModelRecord> & { catalogRevision?: string };
+        // Para modelos nativos da plataforma, sempre garante a revisão v11.4 reconstruída se o documento no banco for legado
+        if (builtin && data.catalogRevision !== BUILTIN_MODELS_CATALOG_REVISION) {
+          return NextResponse.json({ ok: true, model: builtin });
+        }
         return NextResponse.json({
           ok: true,
-          model: { ...(builtinMap.get(modelId) || {}), ...docSnap.data(), id: docSnap.id },
+          model: { ...(builtin || {}), ...data, id: docSnap.id },
         });
       }
-      const fallback = builtinMap.get(modelId);
-      if (fallback) return NextResponse.json({ ok: true, model: fallback });
+      if (builtin) return NextResponse.json({ ok: true, model: builtin });
       return NextResponse.json({ error: 'Modelo de vídeo não encontrado.' }, { status: 404 });
     }
 
@@ -29,11 +36,20 @@ export async function GET(req: NextRequest) {
     const merged = new Map<string, VideoModelRecord>();
     for (const m of BUILTIN_VIDEO_MODELS) merged.set(m.id, m);
     for (const d of snap.docs) {
-      const data = d.data() as Partial<VideoModelRecord> & { scope?: string; brandId?: string | null };
+      const data = d.data() as Partial<VideoModelRecord> & {
+        scope?: string;
+        brandId?: string | null;
+        catalogRevision?: string;
+      };
       if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
         continue;
       }
-      merged.set(d.id, { ...(builtinMap.get(d.id) || ({} as VideoModelRecord)), ...data, id: d.id } as VideoModelRecord);
+      const builtin = builtinMap.get(d.id);
+      if (builtin && data.catalogRevision !== BUILTIN_MODELS_CATALOG_REVISION) {
+        merged.set(d.id, builtin);
+        continue;
+      }
+      merged.set(d.id, { ...(builtin || ({} as VideoModelRecord)), ...data, id: d.id } as VideoModelRecord);
     }
 
     const models = Array.from(merged.values());
@@ -72,7 +88,8 @@ export async function POST(req: NextRequest) {
         ref,
         {
           ...m,
-          schemaVersion: '1.0.0',
+          schemaVersion: m.schemaVersion || '2.0.0',
+          catalogRevision: BUILTIN_MODELS_CATALOG_REVISION,
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         },
         { merge: true }

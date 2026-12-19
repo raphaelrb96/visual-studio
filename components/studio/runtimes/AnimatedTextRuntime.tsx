@@ -14,6 +14,10 @@ import {
   sanitizeSvgId,
   useStyleGoogleFont,
 } from '@/lib/studio-2d';
+import VirtualStageCanvas, {
+  getVirtualStageDimensions,
+  type VirtualStageAspectRatio,
+} from '@/components/studio/VirtualStageCanvas';
 
 export interface AnimatedTextBrandPalette {
   primary?: string;
@@ -34,24 +38,52 @@ interface AnimatedTextRuntimeProps {
   wordTimings?: AnimatedTextWordTiming[];
   /** Brand Palette Lock opcional */
   brandPalette?: AnimatedTextBrandPalette | null;
-  /** Tema & Estilo Visual opcional (27 estilos) */
+  /** Prioriza cores da marca + neutros limpos com texto na cor oposta de contraste (usado em Modelos de Vídeo) */
+  brandPriorityMode?: boolean;
+  /** Tema & Estilo Visual opcional (33 estilos) */
   activeStyle?: VisualStyleRecord | null;
-  /** Renderiza dentro de um palco 9:16 completo (para cards de catálogo) ou como overlay transparente */
+  /** Renderiza dentro de um palco virtual escalável completo (para cards de catálogo/modais) ou como overlay transparente */
   standaloneStage?: boolean;
+  /** Formato lógico do palco quando standaloneStage=true (padrão 9:16) */
+  aspectRatio?: VirtualStageAspectRatio;
   /** Callback disparado no frame exato de um evento SFX (ex.: entrada stamp-hit ou check) */
   onTriggerSfx?: (sfxAssetId: string, label?: string) => void;
   className?: string;
 }
 
 function contrastOnHex(hex?: string): string {
-  if (!hex || !/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex.trim())) return '#09090B';
-  let h = hex.trim().slice(1);
-  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
-  const r = parseInt(h.slice(0, 2), 16);
-  const g = parseInt(h.slice(2, 4), 16);
-  const b = parseInt(h.slice(4, 6), 16);
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.62 ? '#09090B' : '#FAFAFA';
+  if (!hex) return '#FAFAFA';
+  const clean = hex.trim();
+  const hexMatch = clean.match(/#([0-9a-f]{3}|[0-9a-f]{6})\b/i);
+  if (hexMatch) {
+    let h = hexMatch[1];
+    if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.58 ? '#09090B' : '#FAFAFA';
+  }
+  const rgbMatch = clean.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const r = Number(rgbMatch[1]);
+    const g = Number(rgbMatch[2]);
+    const b = Number(rgbMatch[3]);
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    return lum > 0.58 ? '#09090B' : '#FAFAFA';
+  }
+  return '#FAFAFA';
+}
+
+function hexToRgbaSafe(hex: string | undefined, alpha: number, fallback: string): string {
+  if (!hex) return fallback;
+  const clean = hex.trim().replace('#', '');
+  if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(clean)) return fallback;
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 function highlightCodeLine(line: string): React.ReactNode {
@@ -89,8 +121,10 @@ export default function AnimatedTextRuntime({
   loopDurationSec,
   wordTimings,
   brandPalette,
+  brandPriorityMode = false,
   activeStyle,
   standaloneStage = false,
+  aspectRatio = '9:16',
   onTriggerSfx,
   className = '',
 }: AnimatedTextRuntimeProps) {
@@ -193,12 +227,22 @@ export default function AnimatedTextRuntime({
   const textAlign = layer.position.align ?? 'center';
   const maxWidthPx = layer.position.maxWidthPx ?? 316;
 
-  // Brand Palette Lock + Style Visual Tokens (Marca sempre vence em primary/accent quando ativa)
+  // Brand-First + Neutros Limpos + Contraste Oposto Garantido (v11.4):
+  // Em modelos (brandPriorityMode) ou quando a marca está ativa, a marca comanda primary/accent
+  // e os fundos usam neutros limpos (#09090B / #141418) com texto SEMPRE na cor oposta de contraste.
+  const hasBrand = Boolean(brandPalette?.primary || brandPalette?.accent);
   const resolvedPrimary = brandPalette?.primary || activeStyle?.tokens.primary || '#E4E4E7';
   const resolvedAccent = brandPalette?.accent || activeStyle?.tokens.accent || '#FAFAFA';
-  const resolvedSurface = activeStyle?.tokens.surfaceBg || brandPalette?.surface || 'rgba(24,24,27,0.92)';
-  const resolvedSurfaceText = activeStyle?.tokens.surfaceText || brandPalette?.text || '#FAFAFA';
-  const resolvedBorder = activeStyle?.tokens.borderColor || 'rgba(212,212,216,0.35)';
+  const useNeutralBrandSurface = brandPriorityMode && hasBrand;
+  const resolvedSurface = useNeutralBrandSurface
+    ? 'rgba(12, 12, 16, 0.92)'
+    : activeStyle?.tokens.surfaceBg || brandPalette?.surface || 'rgba(18, 18, 22, 0.92)';
+  const resolvedSurfaceText = useNeutralBrandSurface
+    ? '#FAFAFA'
+    : contrastOnHex(resolvedSurface);
+  const resolvedBorder = useNeutralBrandSurface
+    ? hexToRgbaSafe(resolvedPrimary, 0.55, 'rgba(228,228,231,0.4)')
+    : activeStyle?.tokens.borderColor || 'rgba(212,212,216,0.35)';
 
   const cssVars: React.CSSProperties = {
     ['--st-primary' as string]: resolvedPrimary,
@@ -211,85 +255,119 @@ export default function AnimatedTextRuntime({
     letterSpacing: styleProfile.isStyled ? styleProfile.letterSpacing : undefined,
   };
 
-  // Sobreposição estrutural v11.1 quando um dos 33 Temas & Estilos está selecionado
-  const extraArchetypeStyle: React.CSSProperties = !styleProfile.isStyled
-    ? {}
-    : styleProfile.archetype === 'neon-cyber'
-      ? {
-          background: 'rgba(10, 4, 24, 0.88)',
-          border: '2px solid #FF2A9D',
-          boxShadow: '0 0 18px rgba(255,42,157,0.52), inset 0 0 12px rgba(0,240,255,0.22)',
-          textShadow: '0 0 10px #00F0FF, 0 0 22px #FF2A9D',
-        }
-      : styleProfile.archetype === 'hologram-scifi'
+  // Sobreposição estrutural v11.4: preserva fonte, borda, raio e sombra do estilo, mas sem
+  // deixar cores gritantes do estilo colidirem com a marca ou quebrarem o contraste de leitura.
+  const extraArchetypeStyle: React.CSSProperties =
+    !styleProfile.isStyled || useNeutralBrandSurface
+      ? {}
+      : styleProfile.archetype === 'neon-cyber'
         ? {
-            background: 'rgba(4, 28, 44, 0.72)',
-            border: '1.5px solid #22F3FF',
-            boxShadow: '0 0 22px rgba(34,243,255,0.42), inset 0 0 16px rgba(34,243,255,0.18)',
-            textShadow: '0 0 12px rgba(34,243,255,0.85)',
+            background: 'rgba(10, 4, 24, 0.90)',
+            border: `2px solid ${resolvedPrimary}`,
+            color: '#FAFAFA',
+            boxShadow: `0 0 18px ${hexToRgbaSafe(resolvedPrimary, 0.5, 'rgba(255,42,157,0.45)')}`,
           }
-        : styleProfile.archetype === 'blueprint-cad'
+        : styleProfile.archetype === 'hologram-scifi'
           ? {
-              background: 'rgba(11, 59, 130, 0.88)',
-              border: '1.5px dashed #E8F4FF',
-              borderRadius: '4px',
-              boxShadow: 'none',
+              background: 'rgba(6, 18, 28, 0.86)',
+              border: `1.5px solid ${resolvedAccent}`,
+              color: '#F4F4F5',
+              boxShadow: `0 0 18px ${hexToRgbaSafe(resolvedAccent, 0.35, 'rgba(34,243,255,0.35)')}`,
             }
-          : styleProfile.archetype === 'thermal-ir'
+          : styleProfile.archetype === 'blueprint-cad'
             ? {
-                background: 'linear-gradient(135deg, #3A0A68, #170436)',
-                border: '1.5px solid #FF8C00',
-                boxShadow: '0 0 22px rgba(255,140,0,0.42)',
-                color: '#FFF799',
-                textShadow: '0 0 14px rgba(255,122,0,0.75)',
+                background: 'rgba(11, 42, 92, 0.92)',
+                border: '1.5px dashed #E8F4FF',
+                color: '#FFFFFF',
+                borderRadius: '4px',
+                boxShadow: 'none',
               }
-            : styleProfile.archetype === 'matrix-ascii'
+            : styleProfile.archetype === 'thermal-ir'
               ? {
-                  background: 'rgba(2, 14, 6, 0.92)',
-                  border: '1.5px solid #00FF41',
-                  borderRadius: '3px',
-                  color: '#00FF41',
-                  boxShadow: '0 0 18px rgba(0,255,65,0.34)',
-                  textShadow: '0 0 10px rgba(0,255,65,0.75)',
+                  background: 'linear-gradient(135deg, #270747, #120324)',
+                  border: '1.5px solid #FF8C00',
+                  color: '#FFFBEB',
+                  boxShadow: '0 0 18px rgba(255,140,0,0.38)',
                 }
-              : styleProfile.archetype === 'paper-cutout'
+              : styleProfile.archetype === 'matrix-ascii'
                 ? {
-                    border: 'none',
-                    boxShadow:
-                      '0 5px 0 rgba(120,86,52,0.24), 0 14px 24px rgba(68,42,18,0.28), inset 0 1.5px 0 rgba(255,255,255,0.7)',
+                    background: 'rgba(4, 14, 8, 0.94)',
+                    border: '1.5px solid #22C55E',
+                    borderRadius: '3px',
+                    color: '#DCFCE7',
+                    boxShadow: '0 0 16px rgba(34,197,94,0.3)',
                   }
-                : styleProfile.archetype === 'clay-sculpt'
+                : styleProfile.archetype === 'paper-cutout'
                   ? {
                       border: 'none',
-                      borderRadius: '24px',
                       boxShadow:
-                        'inset 4px 5px 10px rgba(255,255,255,0.42), inset -4px -5px 10px rgba(80,40,10,0.26), 0 14px 26px rgba(36,18,6,0.36)',
+                        '0 5px 0 rgba(120,86,52,0.24), 0 14px 24px rgba(68,42,18,0.28), inset 0 1.5px 0 rgba(255,255,255,0.7)',
                     }
-                  : {};
+                  : styleProfile.archetype === 'clay-sculpt'
+                    ? {
+                        border: 'none',
+                        borderRadius: '22px',
+                        boxShadow:
+                          'inset 3px 4px 8px rgba(255,255,255,0.35), inset -3px -4px 8px rgba(40,20,8,0.26), 0 12px 22px rgba(0,0,0,0.36)',
+                      }
+                    : {};
+
+  const styleSurfaceBg = useNeutralBrandSurface
+    ? 'rgba(12, 12, 16, 0.92)'
+    : styleProfile.cardSurfaceBg;
+  const safeStyleTextColor = useNeutralBrandSurface
+    ? '#FAFAFA'
+    : contrastOnHex(styleSurfaceBg);
 
   const styleContainerOverride: React.CSSProperties = styleProfile.isStyled
     ? {
         fontFamily:
           layer.kind === 'code-block' ? "'JetBrains Mono', monospace" : styleProfile.fontDisplay,
         letterSpacing: styleProfile.letterSpacing,
-        textShadow: styleProfile.textShadow,
-        borderRadius: `${styleProfile.cardRadiusPx}px`,
-        border: `${styleProfile.cardBorderWidth}px ${styleProfile.cardBorderStyle} ${styleProfile.cardBorderColor}`,
+        textShadow: safeStyleTextColor === '#09090B' ? 'none' : '0 2px 10px rgba(0,0,0,0.55)',
+        borderRadius: `${Math.min(22, styleProfile.cardRadiusPx)}px`,
+        border: `${Math.min(2.5, styleProfile.cardBorderWidth)}px ${styleProfile.cardBorderStyle} ${resolvedBorder}`,
         boxShadow: styleProfile.cardShadowStyle,
-        ...(layer.kind !== 'caption' || theme.id !== 'hormozi-pop'
-          ? {
-              background: styleProfile.cardSurfaceBg,
-              color: styleProfile.cardSurfaceText,
-            }
-          : {
-              color: styleProfile.textPrimary,
-            }),
+        background: styleSurfaceBg,
+        color: safeStyleTextColor,
         ...extraArchetypeStyle,
       }
-    : {};
+    : useNeutralBrandSurface
+      ? {
+          background: 'rgba(12, 12, 16, 0.92)',
+          color: '#FAFAFA',
+          border: `1.5px solid ${resolvedBorder}`,
+          borderRadius: '14px',
+          boxShadow: '0 10px 28px rgba(0,0,0,0.55)',
+        }
+      : {};
+
+  const activeWordHighlightStyle: React.CSSProperties = useNeutralBrandSurface
+    ? {
+        background: resolvedPrimary,
+        color: contrastOnHex(resolvedPrimary),
+        padding: '1px 6px',
+        borderRadius: '6px',
+        fontWeight: 900,
+      }
+    : {
+        ...theme.activeWordStyle,
+        ...(brandPalette?.primary
+          ? {
+              background: resolvedPrimary,
+              color: contrastOnHex(resolvedPrimary),
+              padding: '1px 6px',
+              borderRadius: '6px',
+            }
+          : {}),
+      };
 
   const renderContent = () => {
-    const baseSize = layer.fontSizePx ?? (layer.kind === 'headline' ? 26 : layer.kind === 'code-block' ? 11.5 : 16);
+    const rawSize =
+      layer.fontSizePx ?? (layer.kind === 'headline' ? 20 : layer.kind === 'code-block' ? 11 : 14.5);
+    const maxSafeSize =
+      layer.kind === 'headline' ? 22 : layer.kind === 'caption' ? 15.5 : layer.kind === 'code-block' ? 12.5 : 17;
+    const baseSize = Math.max(10.5, Math.min(maxSafeSize, rawSize));
 
     // 1. CODE-BLOCK
     if (layer.kind === 'code-block') {
@@ -388,7 +466,7 @@ export default function AnimatedTextRuntime({
                   >
                     {isChecked ? '✓' : ''}
                   </span>
-                  <span className="font-semibold leading-snug">{item.label}</span>
+                  <span className="font-semibold leading-snug min-w-0 flex-1 break-words">{item.label}</span>
                 </div>
               );
             })}
@@ -397,13 +475,16 @@ export default function AnimatedTextRuntime({
       );
     }
 
-    // 3. TOPIC (Badge + Título curto)
+    // 3. TOPIC (Badge + Título curto — com wrap seguro para nunca estourar largura)
     if (layer.kind === 'topic') {
       return (
-        <div className="inline-flex items-center gap-2.5" style={{ fontSize: `${baseSize}px` }}>
+        <div
+          className="flex flex-wrap items-center justify-center gap-2 max-w-full"
+          style={{ fontSize: `${baseSize}px`, overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+        >
           {layer.badge && (
             <span
-              className="px-2 py-0.5 rounded-full text-[11px] font-black tracking-wider shrink-0"
+              className="px-2 py-0.5 rounded-full text-[10.5px] font-black tracking-wider shrink-0"
               style={{
                 background: 'var(--st-primary, #E4E4E7)',
                 color: 'var(--st-on-primary, #09090B)',
@@ -412,7 +493,7 @@ export default function AnimatedTextRuntime({
               {layer.badge}
             </span>
           )}
-          <span className="leading-tight">{layer.text}</span>
+          <span className="leading-tight min-w-0 break-words">{layer.text}</span>
         </div>
       );
     }
@@ -449,18 +530,18 @@ export default function AnimatedTextRuntime({
             return (
               <span
                 key={`${w}-${globalIdx}`}
-                className="inline-block transition-all duration-100"
+                className="inline-block max-w-full break-words transition-all duration-100"
                 style={{
-                  ...(isActive ? theme.activeWordStyle : {}),
+                  ...(isActive ? activeWordHighlightStyle : {}),
                   opacity:
                     layer.animation.emphasisFx === 'karaoke-fill'
                       ? isActive || isPast
                         ? 1
-                        : 0.48
+                        : 0.56
                       : 1,
                   transform:
                     isActive && layer.animation.emphasisFx === 'word-pop'
-                      ? 'scale(1.12) translateY(-1px)'
+                      ? 'scale(1.06) translateY(-1px)'
                       : 'scale(1)',
                 }}
               >
@@ -503,8 +584,8 @@ export default function AnimatedTextRuntime({
                 return (
                   <span
                     key={`${w}-${idx}`}
-                    className="inline-block transition-all duration-150"
-                    style={isLastNew ? theme.activeWordStyle : undefined}
+                    className="inline-block max-w-full break-words transition-all duration-150"
+                    style={isLastNew ? activeWordHighlightStyle : undefined}
                   >
                     {w}
                   </span>
@@ -524,8 +605,9 @@ export default function AnimatedTextRuntime({
         position: 'absolute',
         top: `${topPct}%`,
         left: `${leftPct}%`,
-        width: 'calc(100% - 28px)',
-        maxWidth: `${maxWidthPx}px`,
+        width: `min(calc(100% - 20px), ${maxWidthPx}px)`,
+        maxWidth: 'calc(100% - 20px)',
+        boxSizing: 'border-box',
         transform: `translate(-50%, -50%) translate3d(${frame.translateX.toFixed(1)}px, ${frame.translateY.toFixed(1)}px, 0) scale(${(frame.scale * frame.pulseScale).toFixed(3)})`,
         opacity: frame.opacity,
         filter: frame.blurPx > 0.1 ? `blur(${frame.blurPx.toFixed(1)}px)` : undefined,
@@ -539,6 +621,13 @@ export default function AnimatedTextRuntime({
         style={{
           ...theme.containerStyle,
           ...styleContainerOverride,
+          width: '100%',
+          maxWidth: '100%',
+          maxHeight: layer.kind === 'caption' ? '114px' : layer.kind === 'headline' ? '148px' : '260px',
+          boxSizing: 'border-box',
+          overflowWrap: 'anywhere',
+          wordBreak: 'break-word',
+          padding: layer.kind === 'caption' ? '8px 12px' : theme.containerStyle.padding || '10px 14px',
           textAlign,
         }}
       >
@@ -565,64 +654,68 @@ export default function AnimatedTextRuntime({
     );
   }
 
-  // Palco standalone ultra-imersivo v10.0 (usa canvasBg, textura, moldura e vinheta do estilo)
+  // Palco standalone virtual proporcional (v11.5): garante que o texto escale exatamente junto com o quadro
   const stageBg = styleProfile.stageBackground;
   const stageFilter =
     styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
       ? styleProfile.cssFilter
       : undefined;
+  const { width: stageW, height: stageH } = getVirtualStageDimensions(aspectRatio);
 
   const stageBackdropSvg = styleProfile.isStyled
-    ? `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid, resolvedAccent, activeTime)}</defs>${styleProfile.buildStageBackdropMarkup(stageUid, 360, 640, activeTime)}</svg>`
+    ? `<svg viewBox="0 0 ${stageW} ${stageH}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid, resolvedAccent, activeTime)}</defs>${styleProfile.buildStageBackdropMarkup(stageUid, stageW, stageH, activeTime)}</svg>`
     : '';
 
   const stageOverlaySvg = styleProfile.isStyled
-    ? `<svg viewBox="0 0 360 640" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid + '-ov', resolvedAccent, activeTime)}</defs>${styleProfile.buildOverlayMarkup(stageUid + '-ov', 360, 640, activeTime)}</svg>`
+    ? `<svg viewBox="0 0 ${stageW} ${stageH}" width="100%" height="100%" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg"><defs>${styleProfile.buildSvgDefs(stageUid + '-ov', resolvedAccent, activeTime)}</defs>${styleProfile.buildOverlayMarkup(stageUid + '-ov', stageW, stageH, activeTime)}</svg>`
     : '';
 
   return (
-    <div
-      ref={containerRef}
-      className={`relative w-full h-full overflow-hidden select-none ${className}`}
-      style={{
-        background: stageBg,
-        filter: stageFilter,
-        fontFamily: styleProfile.fontDisplay,
-      }}
-    >
-      {!styleProfile.isStyled && (
+    <div ref={containerRef} className={`relative w-full h-full overflow-hidden select-none ${className}`}>
+      <VirtualStageCanvas aspectRatio={aspectRatio}>
         <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
+          className="relative w-full h-full overflow-hidden"
           style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
-            backgroundSize: '20px 20px',
+            background: stageBg,
+            filter: stageFilter,
+            fontFamily: styleProfile.fontDisplay,
           }}
-        />
-      )}
-      {stageBackdropSvg && (
-        <div
-          className="absolute inset-0 pointer-events-none z-0 [&>svg]:w-full [&>svg]:h-full"
-          dangerouslySetInnerHTML={{ __html: stageBackdropSvg }}
-        />
-      )}
-      {stageOverlaySvg && (
-        <div
-          className="absolute inset-0 pointer-events-none z-20 [&>svg]:w-full [&>svg]:h-full"
-          dangerouslySetInnerHTML={{ __html: stageOverlaySvg }}
-        />
-      )}
-      {layerNode}
-      {/* Barra de progresso discreta da timeline na prévia */}
-      <div className="absolute bottom-2 inset-x-3 h-1 rounded-full bg-zinc-800/80 overflow-hidden pointer-events-none z-40">
-        <div
-          className="h-full transition-[width] duration-75"
-          style={{
-            background: resolvedPrimary,
-            width: `${Math.min(100, (activeTime / effectiveLoopDuration) * 100).toFixed(1)}%`,
-          }}
-        />
-      </div>
+        >
+          {!styleProfile.isStyled && (
+            <div
+              className="absolute inset-0 opacity-20 pointer-events-none"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
+                backgroundSize: '20px 20px',
+              }}
+            />
+          )}
+          {stageBackdropSvg && (
+            <div
+              className="absolute inset-0 pointer-events-none z-0 [&>svg]:w-full [&>svg]:h-full"
+              dangerouslySetInnerHTML={{ __html: stageBackdropSvg }}
+            />
+          )}
+          {stageOverlaySvg && (
+            <div
+              className="absolute inset-0 pointer-events-none z-20 [&>svg]:w-full [&>svg]:h-full"
+              dangerouslySetInnerHTML={{ __html: stageOverlaySvg }}
+            />
+          )}
+          {layerNode}
+          {/* Barra de progresso discreta da timeline na prévia */}
+          <div className="absolute bottom-2 inset-x-3 h-1 rounded-full bg-zinc-800/80 overflow-hidden pointer-events-none z-40">
+            <div
+              className="h-full transition-[width] duration-75"
+              style={{
+                background: resolvedPrimary,
+                width: `${Math.min(100, (activeTime / effectiveLoopDuration) * 100).toFixed(1)}%`,
+              }}
+            />
+          </div>
+        </div>
+      </VirtualStageCanvas>
     </div>
   );
 }

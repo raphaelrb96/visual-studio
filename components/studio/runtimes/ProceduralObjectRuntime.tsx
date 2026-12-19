@@ -7,6 +7,7 @@ import {
 } from '@/lib/procedural-world/objects';
 import {
   resolveStudio2DStyleProfile,
+  sanitizeSvgId,
   useStyleGoogleFont,
   type BrandColorInput,
 } from '@/lib/studio-2d';
@@ -91,30 +92,34 @@ export default function ProceduralObjectRuntime({
     const scale = blueprint.scale ?? 1;
     if (isStatic) return { transform: `scale(${scale})` };
 
+    const speed = Math.max(0.25, Math.min(2.5, blueprint.propConfig?.motionSpeed ?? 1.0));
+    const amp = Math.max(0.25, Math.min(2.0, blueprint.propConfig?.motionAmplitude ?? 1.0));
+    const mt = activeTime * speed;
+
     switch (blueprint.motionPreset ?? 'float') {
       case 'bounce-pop': {
-        const y = -Math.abs(Math.sin(activeTime * 3.0)) * 10;
-        const s = scale * (1 + Math.sin(activeTime * 6.0) * 0.02);
+        const y = -Math.abs(Math.sin(mt * 3.0)) * 10 * amp;
+        const s = scale * (1 + Math.sin(mt * 6.0) * 0.02 * amp);
         return { transform: `translate3d(0, ${y.toFixed(1)}px, 0) scale(${s.toFixed(3)})` };
       }
       case 'pendulum': {
-        const rot = Math.sin(activeTime * 2.0) * 7.5;
+        const rot = Math.sin(mt * 2.0) * 7.5 * amp;
         return { transform: `rotate(${rot.toFixed(1)}deg) scale(${scale})` };
       }
       case 'orbit-pulse': {
-        const ps = scale * (1 + Math.sin(activeTime * 3.0) * 0.05);
+        const ps = scale * (1 + Math.sin(mt * 3.0) * 0.05 * amp);
         return { transform: `scale(${ps.toFixed(3)})` };
       }
       case 'spin-3d': {
-        const tilt = Math.sin(activeTime * 1.4) * 9;
-        const y = Math.sin(activeTime * 2.1) * 6;
+        const tilt = Math.sin(mt * 1.4) * 9 * amp;
+        const y = Math.sin(mt * 2.1) * 6 * amp;
         return {
           transform: `translate3d(0, ${y.toFixed(1)}px, 0) rotate(${tilt.toFixed(1)}deg) scale(${scale})`,
         };
       }
       case 'float': {
-        const y = Math.sin(activeTime * 2.3) * 7;
-        const rot = Math.sin(activeTime * 1.1) * 2.6;
+        const y = Math.sin(mt * 2.3) * 7 * amp;
+        const rot = Math.sin(mt * 1.1) * 2.6 * amp;
         return {
           transform: `translate3d(0, ${y.toFixed(1)}px, 0) rotate(${rot.toFixed(1)}deg) scale(${scale})`,
         };
@@ -123,16 +128,32 @@ export default function ProceduralObjectRuntime({
       default:
         return { transform: `scale(${scale})` };
     }
-  }, [blueprint.scale, blueprint.motionPreset, isStatic, activeTime]);
+  }, [blueprint.scale, blueprint.motionPreset, blueprint.propConfig, isStatic, activeTime]);
 
   const svgMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl) return '';
-    return renderObject2DSvg(blueprint, activeTime, brandPalette, null, activeStyle);
-  }, [renderMode, blueprint, activeTime, brandPalette, activeStyle]);
+    return renderObject2DSvg(blueprint, activeTime, brandPalette, null, activeStyle, standaloneStage);
+  }, [renderMode, blueprint, activeTime, brandPalette, activeStyle, standaloneStage]);
+
+  const stageBackdropSvg = useMemo(() => {
+    if (!standaloneStage || !styleProfile.isStyled) return '';
+    const bgUid = sanitizeSvgId(`objbg-${blueprint.id}-${styleProfile.styleId}`);
+    const defs = styleProfile.buildSvgDefs(bgUid, brandPalette?.accent || styleProfile.styleAccent, activeTime);
+    const backdrop = styleProfile.buildStageBackdropMarkup(bgUid, 240, 240, activeTime);
+    return `<svg viewBox="0 0 240 240" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg"><defs>${defs}</defs>${backdrop}</svg>`;
+  }, [standaloneStage, styleProfile, blueprint.id, brandPalette?.accent, activeTime]);
 
   const cssFilterStyle =
     styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
       ? { filter: styleProfile.cssFilter }
+      : undefined;
+
+  const shadowDepth = Math.max(0, Math.min(1.5, blueprint.propConfig?.shadowDepth ?? 1.0));
+  const dropShadowStyle =
+    shadowDepth > 0.05
+      ? {
+          filter: `drop-shadow(0 ${Math.round(14 * shadowDepth)}px ${Math.round(24 * shadowDepth)}px rgba(0,0,0,${Math.min(0.85, 0.58 * shadowDepth).toFixed(2)}))`,
+        }
       : undefined;
 
   const innerContent =
@@ -145,7 +166,8 @@ export default function ProceduralObjectRuntime({
           <img
             src={blueprint.mediaUrl}
             alt={blueprint.name || blueprint.label}
-            className="max-w-full max-h-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.72)]"
+            style={dropShadowStyle}
+            className="max-w-full max-h-full object-contain"
           />
         </div>
       </div>
@@ -155,7 +177,8 @@ export default function ProceduralObjectRuntime({
         style={{ ...motionStyle, ...cssFilterStyle }}
       >
         <div
-          className="w-[82%] h-[82%] flex items-center justify-center drop-shadow-[0_14px_24px_rgba(0,0,0,0.6)] [&>svg]:w-full [&>svg]:h-full"
+          style={dropShadowStyle}
+          className="w-[84%] h-[84%] flex items-center justify-center [&>svg]:w-full [&>svg]:h-full"
           dangerouslySetInnerHTML={{ __html: svgMarkup }}
         />
         {renderMode === 'ultrarealistic-cutout' && !blueprint.mediaUrl && (
@@ -185,7 +208,12 @@ export default function ProceduralObjectRuntime({
         fontFamily: styleProfile.fontDisplay,
       }}
     >
-      {!styleProfile.isStyled && (
+      {stageBackdropSvg ? (
+        <div
+          className="absolute inset-0 z-0 pointer-events-none [&>svg]:w-full [&>svg]:h-full"
+          dangerouslySetInnerHTML={{ __html: stageBackdropSvg }}
+        />
+      ) : (
         <div
           className="absolute inset-0 opacity-20 pointer-events-none"
           style={{

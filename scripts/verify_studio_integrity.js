@@ -59,9 +59,15 @@ async function main() {
   const { BUILTIN_VISUAL_STYLES } = loadTs('lib/visual-styles.ts');
   const { BUILTIN_VIDEO_MODELS } = loadTs('lib/video-models.ts');
   const { BUILTIN_ANIMATED_TEXT_PRESETS } = loadTs('lib/animated-text.ts');
-  const { BUILTIN_PROCEDURAL_WORLDS, renderEnvironment2DSvg, getProceduralWorldById } = loadTs(
-    'lib/procedural-world/environments.ts'
-  );
+  const {
+    BUILTIN_PROCEDURAL_WORLDS,
+    ENVIRONMENT_LOOK_PRESETS,
+    ENVIRONMENT_PASS_META,
+    buildPostProcessingCssFilter,
+    renderEnvironment25dAtmosphereOverlaySvg,
+    renderEnvironment2DSvg,
+    getProceduralWorldById,
+  } = loadTs('lib/procedural-world/environments.ts');
   const { BUILTIN_PROCEDURAL_OBJECTS, renderObject2DSvg, getProceduralObjectById } = loadTs(
     'lib/procedural-world/objects.ts'
   );
@@ -75,12 +81,16 @@ async function main() {
   );
   const { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } = loadTs('lib/feature-flags.ts');
 
-  check('Catálogos carregados com contagem mínima oficial v11.1 (33 estilos + Gato Curioso 2D)', () => {
+  check('Catálogos carregados com contagem oficial v11.6 (33 estilos + 6 Palcos Minimalistas + 1 Cenário 2.5D IA)', () => {
     assert.strictEqual(SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS, true, 'Feature flag 2D deve estar ativa');
     assert.strictEqual(BUILTIN_VISUAL_STYLES.length, 33, 'Deve haver 33 estilos (27 + 6 do vídeo de referência)');
     assert.ok(BUILTIN_VIDEO_MODELS.length >= 10, 'Deve haver >= 10 modelos');
     assert.ok(BUILTIN_ANIMATED_TEXT_PRESETS.length >= 14, 'Deve haver >= 14 textos animados');
-    assert.ok(BUILTIN_PROCEDURAL_WORLDS.length >= 12, 'Deve haver >= 12 ambientes 2D');
+    assert.strictEqual(
+      BUILTIN_PROCEDURAL_WORLDS.length,
+      7,
+      'Deve haver exatamente 7 ambientes oficiais (6 Palcos Minimalistas de Estúdio + 1 Cenário 2.5D IA)'
+    );
     assert.ok(BUILTIN_PROCEDURAL_OBJECTS.length >= 19, 'Deve haver >= 19 objetos 2D');
     assert.ok(BUILTIN_PROCEDURAL_CHARACTERS.length >= 13, 'Deve haver >= 13 personagens 2D');
     assert.ok(getProceduralCharacterById('char-cat-mascot'), 'Gato Curioso (char-cat-mascot) deve existir no catálogo global');
@@ -195,6 +205,59 @@ async function main() {
     const objFelt = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[0], 0.5, null, null, feltStyle);
     assert.ok(objCrayon.includes('feDisplacementMap') && objCrayon.includes('-boil'), 'Objeto Crayon deve aplicar line boil via feDisplacementMap');
     assert.ok(objFelt.includes('stroke-dasharray'), 'Objeto Needle Felt deve aplicar costura tracejada');
+
+    // Etapa 3: Reconstrução estrutural real em Ambientes 2D & Objetos 2D + sceneConfig / propConfig numéricos
+    const envNeon = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[3], 0.5, '9:16', null, null, byId.get('neon-line'));
+    const envHolo = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[0], 0.5, '9:16', null, null, byId.get('hologram-scifi'));
+    const envBlue = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[2], 0.5, '9:16', null, null, byId.get('blueprint-cad'));
+    const envTherm = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[1], 0.5, '9:16', null, null, byId.get('thermal-camera'));
+    const envMatx = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[6], 0.5, '9:16', null, null, byId.get('matrix-terminal'));
+    const envPaper = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[5], 0.5, '9:16', null, null, byId.get('paper-cutout'));
+    const envClay = renderEnvironment2DSvg(BUILTIN_PROCEDURAL_WORLDS[5], 0.5, '9:16', null, null, byId.get('claymation'));
+    const envCfgHigh = renderEnvironment2DSvg(
+      { ...BUILTIN_PROCEDURAL_WORLDS[0], sceneConfig: { horizonPct: 58, cameraZoom: 1.25, lightingMood: 'dramatic' } },
+      0.5,
+      '9:16',
+      null,
+      null,
+      byId.get('blueprint-cad')
+    );
+
+    assert.ok(envNeon.includes('data-geometry-mode="neon-wireframe"') && envNeon.includes('#FF2A9D'), 'Ambiente Neon deve renderizar arquitetura wireframe neon');
+    assert.ok(envHolo.includes('data-geometry-mode="hologram-mesh"') && envHolo.includes('-holomesh'), 'Ambiente Holograma deve aplicar malha ciano e anel emissor');
+    assert.ok(envBlue.includes('data-geometry-mode="blueprint-cad"') && envBlue.includes('CAD · 360×640'), 'Ambiente Blueprint deve incluir cotas CAD');
+    assert.ok(envTherm.includes('data-geometry-mode="thermal-ir"') && envTherm.includes('FLIR · IR'), 'Ambiente Câmera Térmica deve incluir mapa FLIR e barra de calor');
+    assert.ok(envMatx.includes('data-geometry-mode="matrix-ascii"') && envMatx.includes('#00FF41'), 'Ambiente Matrix deve aplicar grade verde fósforo');
+    assert.ok(envPaper.includes('data-geometry-mode="paper-cutout"') && envPaper.includes('-papershadow'), 'Ambiente Papel Recortado deve aplicar sombras físicas por camada');
+    assert.ok(envClay.includes('data-geometry-mode="clay-sculpt"') && envClay.includes('stroke="none"') && envClay.includes('-clay3d'), 'Ambiente Claymation deve ter zero contorno preto + volume 3D');
+    assert.ok(envCfgHigh.includes('H-LINE 58%') && envCfgHigh.includes('-mood-dramatic'), 'sceneConfig numérico deve controlar horizonte, zoom e clima de iluminação');
+
+    const objBlue = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[0], 0.5, null, null, byId.get('blueprint-cad'));
+    const objHolo = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[2], 0.5, null, null, byId.get('hologram-scifi'));
+    const objTherm = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[10], 0.5, null, null, byId.get('thermal-camera'));
+    const objClay = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[7], 0.5, null, null, byId.get('claymation'));
+    const objBrick = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[3], 0.5, null, null, byId.get('toy-bricks'));
+    const objCustom = renderObject2DSvg(
+      { ...BUILTIN_PROCEDURAL_OBJECTS[0], propConfig: { strokeScale: 1.8, shadowDepth: 0, glowIntensity: 1.4, motionSpeed: 2.0 } },
+      0.5,
+      null,
+      null,
+      byId.get('comic-book')
+    );
+
+    assert.ok(objBlue.includes('data-geometry-mode="blueprint-cad"') && objBlue.includes('180mm'), 'Objeto Blueprint deve incluir cota técnica 180mm');
+    assert.ok(objHolo.includes('data-geometry-mode="hologram-mesh"') && objHolo.includes('-holomesh'), 'Objeto Holograma deve incluir base emissora e malha ciano');
+    assert.ok(objTherm.includes('data-geometry-mode="thermal-ir"') && objTherm.includes('-obj-thermal-bar'), 'Objeto Câmera Térmica deve incluir gradiente FLIR');
+    assert.ok(objClay.includes('data-geometry-mode="clay-sculpt"') && objClay.includes('stroke: none !important'), 'Objeto Claymation deve ter zero contorno preto');
+    assert.ok(objBrick.includes('data-geometry-mode="toy-brick"') && objBrick.includes('#2563EB'), 'Objeto Toy Bricks deve incluir base ABS com pinos');
+    assert.ok(!objCustom.includes('ellipse cx="120" cy="196"'), 'propConfig.shadowDepth=0 deve ocultar sombra de contato');
+
+    const worldsPageSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/worlds/page.tsx'), 'utf8');
+    assert.ok(worldsPageSrc.includes('Micro-Atributos do Cenário (Numéricos)') && worldsPageSrc.includes('parallaxDepth'), '/worlds deve expor sliders numéricos de sceneConfig');
+    const objectsPageSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/objects/page.tsx'), 'utf8');
+    assert.ok(objectsPageSrc.includes('Micro-Atributos do Objeto (Numéricos)') && objectsPageSrc.includes('motionAmplitude'), '/objects deve expor sliders numéricos de propConfig');
+    const objRtSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/ProceduralObjectRuntime.tsx'), 'utf8');
+    assert.ok(objRtSrc.includes('buildStageBackdropMarkup'), 'ProceduralObjectRuntime deve renderizar o palco dedicado do estilo ativo');
   });
 
   check('Sistema Dual-Color v11.0 (ZERO logomarca automática em globais) + 6 Visemas PT-BR', () => {
@@ -249,20 +312,32 @@ async function main() {
     assert.ok(toolbarSrc.includes('data-style-selector="v11"') && toolbarSrc.includes('data-active-style-badge="true"'), 'StylePreviewToolbar deve usar o seletor customizado sofisticado v11 com badge ATIVO');
     assert.ok(!toolbarSrc.includes('<select') && !toolbarSrc.includes('role="switch"'), 'StylePreviewToolbar não deve usar <select> nativo nem switch de paleta');
 
-    const headerPages = [
-      'app/(dashboard)/effects/page.tsx',
-      'app/(dashboard)/animated-texts/page.tsx',
+    const actionHeaderPages = [
       'app/(dashboard)/styles/page.tsx',
-      'app/(dashboard)/worlds/page.tsx',
-      'app/(dashboard)/objects/page.tsx',
-      'app/(dashboard)/characters/page.tsx',
       'app/(dashboard)/templates/page.tsx',
       'components/studio/MediaFilesVaultPanel.tsx',
     ];
-    for (const rel of headerPages) {
+    for (const rel of actionHeaderPages) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
       assert.ok(src.includes('ml-auto shrink-0'), `${rel} deve alinhar os botões do cabeçalho rentes à direita (ml-auto shrink-0)`);
     }
+
+    const mediaTabHeaderPages = [
+      'app/(dashboard)/effects/page.tsx',
+      'app/(dashboard)/animated-texts/page.tsx',
+      'app/(dashboard)/worlds/page.tsx',
+      'app/(dashboard)/objects/page.tsx',
+      'app/(dashboard)/characters/page.tsx',
+    ];
+    for (const rel of mediaTabHeaderPages) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(src.includes('<HeaderStyleSelector'), `${rel} deve montar HeaderStyleSelector no canto direito do cabeçalho desktop`);
+      assert.ok(!src.includes('<StylePreviewToolbar'), `${rel} não deve duplicar barra StylePreviewToolbar abaixo do cabeçalho`);
+    }
+    assert.ok(
+      toolbarSrc.includes('export function HeaderStyleSelector') && toolbarSrc.includes('md:ml-auto md:shrink-0'),
+      'HeaderStyleSelector deve alinhar o seletor de estilo à direita no desktop e abaixo no mobile'
+    );
 
     const textRtSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/AnimatedTextRuntime.tsx'), 'utf8');
     assert.ok(textRtSrc.includes('useStyleGoogleFont') && textRtSrc.includes('styleContainerOverride') && textRtSrc.includes('buildStageBackdropMarkup'), 'AnimatedTextRuntime deve aplicar Google Fonts, backdrop e tokens estruturais do estilo');
@@ -354,6 +429,285 @@ async function main() {
     assert.ok(
       templatesSrc.includes('ReferenceVideoExtractorModal') && templatesSrc.includes('mode="user"'),
       '/templates deve oferecer extração em modo user (usuário e marca)'
+    );
+  });
+
+  check('Etapa 4 v11.4: Modais Fullscreen + Timeline Redimensionável + Camadas Transparentes + Modelos Reconstruídos + Áudio Separado', () => {
+    // 1. StudioFullscreenPreviewModal + todos os 7 modais usando-o
+    const fsModalSrc = fs.readFileSync(
+      path.join(ROOT, 'components/studio/StudioFullscreenPreviewModal.tsx'),
+      'utf8'
+    );
+    assert.ok(
+      fsModalSrc.includes('fixed inset-0') &&
+        fsModalSrc.includes('ResizeObserver') &&
+        fsModalSrc.includes('data-modal-format-selector="true"') &&
+        fsModalSrc.includes('data-timeline-resizer="true"') &&
+        fsModalSrc.includes('minTimelineHeight') &&
+        fsModalSrc.includes('maxTimelineHeight'),
+      'StudioFullscreenPreviewModal deve ser fullscreen 100vwx100vh com ResizeObserver, seletor de formato e timeline redimensionável com clamp min/max'
+    );
+
+    const allSevenModals = [
+      'app/(dashboard)/templates/page.tsx',
+      'components/effects/EffectPreviewModal.tsx',
+      'app/(dashboard)/styles/page.tsx',
+      'app/(dashboard)/animated-texts/page.tsx',
+      'app/(dashboard)/worlds/page.tsx',
+      'app/(dashboard)/objects/page.tsx',
+      'app/(dashboard)/characters/page.tsx',
+    ];
+    for (const rel of allSevenModals) {
+      const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(
+        src.includes('StudioFullscreenPreviewModal'),
+        `${rel} deve usar StudioFullscreenPreviewModal (tela cheia + formato + timeline arrastável)`
+      );
+    }
+
+    // 2. Botões removidos nas 5 abas da Biblioteca de Mídia
+    const effectsSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/effects/page.tsx'), 'utf8');
+    assert.ok(!effectsSrc.includes('Sincronizar no Banco') && !effectsSrc.includes('Extrair Efeitos de Vídeo'), '/effects deve remover botões de sincronizar e extrair');
+    const textsSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/animated-texts/page.tsx'), 'utf8');
+    assert.ok(!textsSrc.includes('Sincronizar no Banco') && !textsSrc.includes('Criar Texto com IA'), '/animated-texts deve remover botões de sincronizar e criar texto com IA');
+    const worldsSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/worlds/page.tsx'), 'utf8');
+    assert.ok(!worldsSrc.includes('Criar Ambiente com IA') && !worldsSrc.includes('Sincronizar ('), '/worlds deve remover botões de criar ambiente e sincronizar');
+    const objectsSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/objects/page.tsx'), 'utf8');
+    assert.ok(!objectsSrc.includes('Criar Objeto com IA') && !objectsSrc.includes('Buscar 200k+ Vetores') && !objectsSrc.includes('Sincronizar ('), '/objects deve remover botões de criar objeto, sincronizar e buscar vetores');
+    const charsSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/characters/page.tsx'), 'utf8');
+    assert.ok(!charsSrc.includes('Criar Personagem com IA') && !charsSrc.includes('Sincronizar ('), '/characters deve remover botões de criar personagem e sincronizar');
+
+    // 3. Objetos e Personagens 100% transparentes quando includeStageBackdrop === false (sobreposição em vídeos!)
+    const byId = new Map(BUILTIN_VISUAL_STYLES.map((s) => [s.id, s]));
+    const objOverlaySvg = renderObject2DSvg(BUILTIN_PROCEDURAL_OBJECTS[0], 0.5, null, null, byId.get('blueprint-cad'), false);
+    assert.ok(
+      objOverlaySvg.includes('data-transparent-overlay="true"') &&
+        !objOverlaySvg.includes('180mm') &&
+        !objOverlaySvg.includes('stroke-width="5"'),
+      'Objeto em sobreposição (includeStageBackdrop=false) deve ser 100% transparente sem moldura/backdrop'
+    );
+    const charOverlaySvg = renderCharacter2DSvg(
+      BUILTIN_PROCEDURAL_CHARACTERS[0],
+      0.5,
+      'wave-hand',
+      true,
+      undefined,
+      null,
+      null,
+      byId.get('comic-book'),
+      'aa',
+      false
+    );
+    assert.ok(
+      charOverlaySvg.includes('data-transparent-overlay="true"') &&
+        !charOverlaySvg.includes('stroke-width="5"') &&
+        !charOverlaySvg.includes('width="240" height="296"'),
+      'Personagem em sobreposição (includeStageBackdrop=false) NÃO deve trazer caixa de overlay/backdrop'
+    );
+
+    // 4. Text wrapping + Brand-first neutral contrast + reserveCaptionFooter
+    const fxFrameSrc = fs.readFileSync(path.join(ROOT, 'components/effects/EffectStageFrame.tsx'), 'utf8');
+    assert.ok(
+      fxFrameSrc.includes('brandPriorityMode') &&
+        fxFrameSrc.includes('reserveCaptionFooter') &&
+        fxFrameSrc.includes('blankMediaSlots') &&
+        fxFrameSrc.includes('overflow-wrap:anywhere'),
+      'EffectStageFrame deve suportar brandPriorityMode, reserveCaptionFooter, blankMediaSlots e text-wrap guard'
+    );
+    const animTxtSrc = fs.readFileSync(path.join(ROOT, 'components/studio/runtimes/AnimatedTextRuntime.tsx'), 'utf8');
+    assert.ok(
+      animTxtSrc.includes('brandPriorityMode') &&
+        animTxtSrc.includes("overflowWrap: 'anywhere'") &&
+        animTxtSrc.includes('contrastOnHex'),
+      'AnimatedTextRuntime deve garantir brandPriorityMode, text-wrap seguro e contraste oposto'
+    );
+
+    // 5. Separação multi-camada de áudio na Super Timeline dos Modelos (A1 Narração + A2/A3 SFX separados)
+    const previewTlSrc = fs.readFileSync(
+      path.join(ROOT, 'components/studio/timeline/PreviewSuperTimeline.tsx'),
+      'utf8'
+    );
+    assert.ok(
+      previewTlSrc.includes("addTrack('trk_voice', 'A1', 'Narração PT-BR (Voz)', 'audio')") &&
+        previewTlSrc.includes('SFX Transição & Impacto') &&
+        previewTlSrc.includes('SFX Interface & Destaque'),
+      'buildModelPreviewTimeline deve separar Narração (A1) e categorias de SFX (A2/A3) sem empilhar tudo numa única camada'
+    );
+
+    // 6. Todos os 10 Modelos reconstruídos sem referências 3D legadas + slots visuais em branco + narração PT-BR ao vivo
+    const modelsRawSrc = fs.readFileSync(path.join(ROOT, 'lib/video-models.ts'), 'utf8');
+    assert.ok(!/Three\.js|FogExp2|3d-procedural|mundo 3D/i.test(modelsRawSrc), 'lib/video-models.ts não deve conter referências 3D/Three.js legadas');
+    for (const m of BUILTIN_VIDEO_MODELS) {
+      assert.strictEqual(m.schemaVersion, '2.0.0', `Modelo ${m.id} deve estar no schemaVersion 2.0.0`);
+      for (const sc of m.scenes) {
+        assert.ok(sc.narrationText && sc.narrationText.trim().length > 10, `Cena ${sc.order} de ${m.id} deve ter narração PT-BR`);
+        for (const p of sc.propBindings || []) {
+          assert.ok((p.yPct ?? 30) <= 55, `Objeto em ${m.id} cena ${sc.order} não pode invadir faixa da legenda`);
+        }
+        for (const c of sc.characterBindings || []) {
+          const bp = getProceduralCharacterById(c.characterId);
+          if (bp?.framing !== 'editorial-bust') {
+            assert.ok(
+              (c.yPct ?? 80) >= 74 && (c.yPct ?? 80) <= 84,
+              `Personagem full-body em ${m.id} cena ${sc.order} deve estar ancorado no chão (74%–84%), nunca flutuando`
+            );
+          }
+        }
+      }
+    }
+
+    // 7. v11.5 Palco Virtual Proporcional + Avatares Aterrados + Ambientes sem duplo overlay
+    const vsSrc = fs.readFileSync(path.join(ROOT, 'components/studio/VirtualStageCanvas.tsx'), 'utf8');
+    assert.ok(
+      vsSrc.includes('ResizeObserver') && vsSrc.includes('data-virtual-stage="v11.5"'),
+      'VirtualStageCanvas deve escalar todo o palco proporcionalmente via ResizeObserver'
+    );
+    const compSrc2 = fs.readFileSync(path.join(ROOT, 'components/studio/SceneMasterCompositor.tsx'), 'utf8');
+    assert.ok(
+      compSrc2.includes('<VirtualStageCanvas') &&
+        compSrc2.includes('data-character-anchor="bottom-bust"') &&
+        compSrc2.includes('data-character-anchor="floor"') &&
+        compSrc2.includes('includeOverlay={false}'),
+      'SceneMasterCompositor deve usar VirtualStageCanvas, ancorar avatares no chão/base e evitar duplo overlay em ambientes'
+    );
+    const editorSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/video-editor/page.tsx'), 'utf8');
+    assert.ok(
+      editorSrc.includes('<VirtualStageCanvas'),
+      '/video-editor deve renderizar camadas dentro de VirtualStageCanvas para textos escalarem proporcionalmente'
+    );
+    assert.ok(
+      !fxFrameSrc.includes('repeating-linear-gradient'),
+      'EffectStageFrame não deve aplicar listras diagonais feias sobre placeholders limpos'
+    );
+
+    const templatesSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/templates/page.tsx'), 'utf8');
+    assert.ok(
+      templatesSrc.includes('/api/studio/tts-sync') &&
+        templatesSrc.includes('mediaOverrides={null}') &&
+        !templatesSrc.includes('ensureMediaForQuery'),
+      '/templates deve reproduzir narração PT-BR ao vivo via /api/studio/tts-sync e manter slots visuais em branco (mediaOverrides={null})'
+    );
+
+    // 8. v11.6 6 Palcos Minimalistas de Estúdio + Cenário 2.5D Gerado por IA + Calibração de Chão (groundPlane)
+    const expectedWorldIds = [
+      'world-minimal-dark-studio',
+      'world-editorial-paper',
+      'world-blueprint-grid',
+      'world-infinity-cyclorama',
+      'world-cinema-bokeh',
+      'world-minimal-collage-layers',
+      'world-ai-scenic-25d',
+    ];
+    for (const wid of expectedWorldIds) {
+      assert.ok(getProceduralWorldById(wid), `Ambiente v11.6 ${wid} deve existir`);
+    }
+    // Compatibilidade retroativa de IDs legados -> novos palcos minimalistas
+    assert.strictEqual(
+      getProceduralWorldById('world-studio-editorial')?.id,
+      'world-infinity-cyclorama',
+      'Alias legado world-studio-editorial deve resolver para world-infinity-cyclorama'
+    );
+    assert.strictEqual(
+      getProceduralWorldById('world-cartoon-forest')?.id,
+      'world-minimal-collage-layers',
+      'Alias legado world-cartoon-forest deve resolver para world-minimal-collage-layers'
+    );
+    const cyc = getProceduralWorldById('world-infinity-cyclorama');
+    const scenic25d = getProceduralWorldById('world-ai-scenic-25d');
+    assert.ok(
+      cyc?.groundPlane?.hasFixedFloor === true && cyc.groundPlane.groundY >= 74 && cyc.groundPlane.groundY <= 84,
+      'Ciclorama Infinito deve declarar groundPlane.hasFixedFloor=true e groundY calibrado'
+    );
+    assert.ok(
+      scenic25d?.groundPlane?.hasFixedFloor === true && scenic25d.renderMode === 'ultrarealistic-photo-2.5d',
+      'Cenário 2.5D IA deve suportar renderMode ultrarealistic-photo-2.5d e groundPlane calibrado'
+    );
+    const worldRtSrc = fs.readFileSync(
+      path.join(ROOT, 'components/studio/runtimes/ProceduralWorldRuntime.tsx'),
+      'utf8'
+    );
+    assert.ok(
+      worldRtSrc.includes('showFloorGuide') && worldRtSrc.includes('data-floor-calibration-guide="true"'),
+      'ProceduralWorldRuntime deve renderizar guia visual de calibração de chão quando showFloorGuide=true'
+    );
+    assert.ok(
+      worldsSrc.includes('Linha do Chão (Pés)') &&
+        worldsSrc.includes('/api/studio/generate-ai-image') &&
+        worldsSrc.includes('Chão Calibrado'),
+      '/worlds deve oferecer calibração de linha do chão e geração de cenário 2.5D por IA'
+    );
+    assert.ok(
+      compSrc2.includes('resolvedWorld?.groundPlane?.groundY') &&
+        compSrc2.includes('contactShadowOpacity'),
+      'SceneMasterCompositor deve ancorar avatares usando groundPlane.groundY e contactShadowOpacity do ambiente'
+    );
+    const worldsApiSrc = fs.readFileSync(path.join(ROOT, 'app/api/studio/worlds/route.ts'), 'utf8');
+    assert.ok(
+      worldsApiSrc.includes("WORLD_CATALOG_VERSION = '11.7.0'") &&
+        worldsApiSrc.includes('LEGACY_RETIRED_BUILTIN_WORLD_IDS'),
+      'GET /api/studio/worlds deve filtrar ambientes clip-art builtin legados da versão anterior'
+    );
+
+    // 9. v11.7 Pipeline Cinematográfico de 8 Camadas (1 model -> 8 post-processing)
+    assert.strictEqual(ENVIRONMENT_PASS_META.length, 8, 'Devem existir exatamente 8 camadas oficiais no pipeline de ambiente');
+    assert.deepStrictEqual(
+      ENVIRONMENT_PASS_META.map((p) => p.badge),
+      ['1 model', '2 base colour', '3 texture', '4 shading', '5 lighting', '6 fog', '7 rain', '8 post-processing'],
+      'As 8 pílulas oficiais do pipeline devem seguir exatamente a ordem 1 model -> 8 post-processing'
+    );
+    assert.ok(ENVIRONMENT_LOOK_PRESETS.length >= 6, 'Devem existir >= 6 presets rápidos de look de 8 camadas');
+
+    const wetPreset = ENVIRONMENT_LOOK_PRESETS.find((p) => p.id === 'wet-noir-rain');
+    assert.ok(wetPreset, 'Preset wet-noir-rain deve existir');
+    const worldWith8Passes = { ...cyc, renderPipeline: wetPreset.pipeline };
+    const svgStage1 = renderEnvironment2DSvg(worldWith8Passes, 1.2, '9:16', null, null, null, true, 1);
+    const svgStage8 = renderEnvironment2DSvg(worldWith8Passes, 1.2, '9:16', null, null, null, true, 8);
+    assert.ok(
+      svgStage1.includes('data-env-pass="1-model"') &&
+        !svgStage1.includes('data-env-pass="3-texture"') &&
+        !svgStage1.includes('data-env-pass="7-weather"') &&
+        !svgStage1.includes('data-env-pass="8-post-processing"'),
+      'Estágio progressivo 1 (model) deve renderizar apenas blockout estrutural sem textura, chuva nem post-processing'
+    );
+    for (const token of [
+      'data-pipeline-passes="8"',
+      'data-env-pass="1-model"',
+      'data-env-pass="3-texture"',
+      'data-env-pass="4-shading"',
+      'data-env-pass="5-lighting"',
+      'data-env-pass="6-fog"',
+      'data-env-pass="7-weather"',
+      'data-env-pass="8-post-processing"',
+    ]) {
+      assert.ok(svgStage8.includes(token), `Estágio 8 completo deve incluir ${token}`);
+    }
+    assert.ok(
+      buildPostProcessingCssFilter(wetPreset.pipeline.postProcessing).includes('contrast('),
+      'buildPostProcessingCssFilter deve gerar filtro CSS de pós-processamento'
+    );
+    const overlay25d = renderEnvironment25dAtmosphereOverlaySvg(
+      { ...scenic25d, renderPipeline: wetPreset.pipeline },
+      1.2,
+      '9:16',
+      null,
+      null,
+      8
+    );
+    assert.ok(
+      overlay25d.svg.includes('data-env-pass="7-weather"') &&
+        overlay25d.svg.includes('data-env-pass="6-fog"') &&
+        overlay25d.svg.includes('data-env-pass="8-post-processing"'),
+      'Cenários 2.5D (foto/vídeo) também devem receber camadas de textura, shading, lighting, fog, rain e post-processing'
+    );
+    const pipeInspectorSrc = fs.readFileSync(
+      path.join(ROOT, 'components/studio/EnvironmentPipelineInspector.tsx'),
+      'utf8'
+    );
+    assert.ok(
+      pipeInspectorSrc.includes('data-environment-pipeline-inspector="v11.7"') &&
+        pipeInspectorSrc.includes('Comparar 1→8') &&
+        worldsSrc.includes('<EnvironmentPipelineInspector'),
+      '/worlds deve montar o EnvironmentPipelineInspector com modo Comparar 1→8'
     );
   });
 

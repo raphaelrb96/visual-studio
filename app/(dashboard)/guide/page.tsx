@@ -276,7 +276,7 @@ export default function UserGuidePage() {
 
   // Estado do Laboratório Interativo 2D Ao Vivo (Ambiente 2D + Personagem 2D + Objeto 2D + Legenda + Estilo + Marca!)
   const [labStyleId, setLabStyleId] = useState<string>('cinematic-3d');
-  const [labWorldId, setLabWorldId] = useState<string>('world-studio-editorial');
+  const [labWorldId, setLabWorldId] = useState<string>('world-infinity-cyclorama');
   const [labCharId, setLabCharId] = useState<string>('char-narrator-pro');
   const [labAction, setLabAction] = useState<CharacterActionKind>('talk-gesture');
   const [labObjId, setLabObjId] = useState<string>('obj-chart-card');

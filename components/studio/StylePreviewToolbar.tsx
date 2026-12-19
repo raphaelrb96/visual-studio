@@ -83,6 +83,8 @@ interface StyleSelectorPopoverProps {
   onSelect: (styleId: string) => void;
   allowNeutral?: boolean;
   compact?: boolean;
+  /** Alinhamento do popover no desktop (use 'right' quando posicionado no canto direito do cabeçalho) */
+  align?: 'left' | 'right';
 }
 
 export function StyleSelectorDropdown({
@@ -91,6 +93,7 @@ export function StyleSelectorDropdown({
   onSelect,
   allowNeutral = true,
   compact = false,
+  align = 'left',
 }: StyleSelectorPopoverProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -218,7 +221,9 @@ export function StyleSelectorDropdown({
       {open && (
         <div
           role="listbox"
-          className="absolute left-0 mt-2 w-[min(92vw,540px)] rounded-2xl border border-zinc-700/90 bg-[#09090c] shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden z-50"
+          className={`absolute ${
+            align === 'right' ? 'left-0 md:left-auto md:right-0' : 'left-0'
+          } mt-2 w-[min(92vw,540px)] rounded-2xl border border-zinc-700/90 bg-[#09090c] shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden z-50`}
         >
           {/* Topo: Busca + Contador */}
           <div className="p-3 border-b border-zinc-800 bg-[#0c0c10] space-y-2.5">
@@ -498,6 +503,97 @@ export default function StylePreviewToolbar({
         <div className="hidden xl:flex items-center gap-2 text-[11px] text-zinc-500 shrink-0">
           <span>Selecione um estilo para transformar traço, textura, fonte e câmera em tempo real.</span>
         </div>
+      )}
+    </div>
+  );
+}
+
+export interface HeaderStyleSelectorProps {
+  selectedStyleId: string;
+  onChangeStyleId: (styleId: string) => void;
+  stylesList?: VisualStyleRecord[];
+  onStylesLoaded?: (styles: VisualStyleRecord[]) => void;
+}
+
+/**
+ * Seletor de Estilo de Cabeçalho (v11.4):
+ * Substitui os botões de ação no canto direito do cabeçalho no desktop (`md:ml-auto md:shrink-0`)
+ * e fica abaixo de título e subtítulo no mobile. Sincroniza com MediaHubContext.
+ */
+export function HeaderStyleSelector({
+  selectedStyleId,
+  onChangeStyleId,
+  stylesList,
+  onStylesLoaded,
+}: HeaderStyleSelectorProps) {
+  const [internalStyles, setInternalStyles] = useState<VisualStyleRecord[]>(
+    stylesList && stylesList.length > 0 ? stylesList : BUILTIN_VISUAL_STYLES
+  );
+  const { isInsideMediaHub, sharedStyleId, setSharedStyleId } = useMediaHub();
+  const syncedOnMountRef = useRef(false);
+
+  useEffect(() => {
+    if (!isInsideMediaHub) return;
+    if (!syncedOnMountRef.current) {
+      syncedOnMountRef.current = true;
+      if (sharedStyleId && sharedStyleId !== selectedStyleId) {
+        onChangeStyleId(sharedStyleId);
+      }
+    }
+  }, [isInsideMediaHub, sharedStyleId, selectedStyleId, onChangeStyleId]);
+
+  useEffect(() => {
+    if (stylesList && stylesList.length > 0) {
+      setInternalStyles(stylesList);
+      return;
+    }
+    fetch('/api/studio/styles')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data?.styles) && data.styles.length > 0) {
+          setInternalStyles(data.styles);
+          onStylesLoaded?.(data.styles);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stylesList]);
+
+  const styles = stylesList && stylesList.length > 0 ? stylesList : internalStyles;
+  const effectiveStyleId =
+    isInsideMediaHub && sharedStyleId !== selectedStyleId && !selectedStyleId
+      ? sharedStyleId
+      : selectedStyleId;
+
+  const handleSelectStyle = (nextId: string) => {
+    onChangeStyleId(nextId);
+    if (isInsideMediaHub) {
+      setSharedStyleId(nextId);
+    }
+  };
+
+  return (
+    <div
+      data-header-style-selector="v11.4"
+      className="w-full md:w-auto md:ml-auto md:shrink-0 flex items-center gap-2"
+    >
+      <div className="flex-1 md:flex-initial">
+        <StyleSelectorDropdown
+          styles={styles}
+          selectedStyleId={effectiveStyleId}
+          onSelect={handleSelectStyle}
+          align="right"
+        />
+      </div>
+      {effectiveStyleId && (
+        <button
+          type="button"
+          onClick={() => handleSelectStyle('')}
+          title="Restaurar estilo padrão neutro"
+          className="inline-flex items-center justify-center p-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-colors shrink-0"
+        >
+          <RotateCcw className="w-4 h-4" />
+        </button>
       )}
     </div>
   );

@@ -27,7 +27,18 @@ function contrastOnHex(hex?: string): string {
   const g = parseInt(h.slice(2, 4), 16);
   const b = parseInt(h.slice(4, 6), 16);
   const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return lum > 0.62 ? '#090D16' : '#FFFFFF';
+  return lum > 0.58 ? '#09090B' : '#FAFAFA';
+}
+
+function hexToRgba(hex: string | undefined, alpha: number, fallback: string): string {
+  if (!hex) return fallback;
+  const clean = hex.trim().replace('#', '');
+  if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/i.test(clean)) return fallback;
+  const full = clean.length === 3 ? clean.split('').map((c) => c + c).join('') : clean;
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
 interface EffectStageFrameProps {
@@ -39,6 +50,14 @@ interface EffectStageFrameProps {
   gsapTimeline?: string;
   activeStyle?: StageSkinStyle | null;
   brandPalette?: StageBrandPalette | null;
+  /** Prioriza paleta da marca + tons neutros com texto sempre na cor oposta de contraste (usado em Modelos de Vídeo) */
+  brandPriorityMode?: boolean;
+  /** Reserva faixa segura inferior para legenda nunca sobrepor elementos do efeito */
+  reserveCaptionFooter?: boolean;
+  /** Deixa slots de imagem/foto em branco neutro (wireframe de template) quando sem mediaOverrides */
+  blankMediaSlots?: boolean;
+  /** Formato lógico do palco (adapta 360x640, 640x360 ou 480x480) */
+  aspectRatio?: '9:16' | '16:9' | '1:1';
   mediaOverrides?: Record<string, string> | null;
   mode: 'loop' | 'controlled';
   playKey?: number;
@@ -57,6 +76,10 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       gsapTimeline,
       activeStyle,
       brandPalette,
+      brandPriorityMode = false,
+      reserveCaptionFooter = false,
+      blankMediaSlots = false,
+      aspectRatio = '9:16',
       mediaOverrides,
       mode,
       playKey = 0,
@@ -123,15 +146,56 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
         "tl.from('#fx-root > *',{opacity:0,y:24,scale:0.94,duration:0.45,ease:'back.out(1.5)'},0.08);";
       const isControlled = mode === 'controlled';
 
+      // Mantém coordenadas lógicas 360×640 dos efeitos intactas mesmo em 16:9 ou 1:1,
+      // preenchendo toda a viewport com --st-bg sem faixas pretas nem quebra de posição absoluta!
+      const stageBaseW = 360;
+      const stageBaseH = 640;
+      const isNonPortrait = aspectRatio !== '9:16';
+
       const styleFontLink = activeStyle?.googleFontsUrl
         ? `<link href="${activeStyle.googleFontsUrl}" rel="stylesheet">`
         : '';
       const styleSkinCss = activeStyle?.cssSkinOverride || '';
 
-      const brandOverrideCss =
-        brandPalette && (brandPalette.primary || brandPalette.accent)
+      const primaryHex = brandPalette?.primary || '#E4E4E7';
+      const accentHex = brandPalette?.accent || brandPalette?.primary || '#FAFAFA';
+      const onPrimaryHex = contrastOnHex(primaryHex);
+      const onAccentHex = contrastOnHex(accentHex);
+
+      // Em modelos (brandPriorityMode), a paleta da marca tem prioridade absoluta + tons neutros limpos
+      // e texto sempre na cor oposta de contraste, preservando tipografia, bordas e geometria do estilo.
+      const brandOverrideCss = brandPriorityMode
+        ? `:root{
+            --st-bg:radial-gradient(circle at 50% 24%, ${hexToRgba(primaryHex, 0.28, 'rgba(228,228,231,0.16)')} 0%, #09090B 76%) !important;
+            --st-surface:rgba(16, 16, 20, 0.94) !important;
+            --st-surface-alt:rgba(28, 28, 34, 0.92) !important;
+            --st-surface-text:#FAFAFA !important;
+            --st-text:#FAFAFA !important;
+            --st-muted:#D4D4D8 !important;
+            --st-primary:${primaryHex} !important;
+            --st-on-primary:${onPrimaryHex} !important;
+            --st-accent:${accentHex} !important;
+            --st-on-accent:${onAccentHex} !important;
+            --st-secondary:#27272A !important;
+            --st-border:${hexToRgba(primaryHex, 0.48, 'rgba(212,212,216,0.34)')} !important;
+          }`
+        : brandPalette && (brandPalette.primary || brandPalette.accent)
           ? `:root{${brandPalette.primary ? `--st-primary:${brandPalette.primary};--st-on-primary:${contrastOnHex(brandPalette.primary)};` : ''}${brandPalette.accent ? `--st-accent:${brandPalette.accent};` : ''}${brandPalette.secondary ? `--st-secondary:${brandPalette.secondary};` : ''}}`
           : '';
+
+      const captionFooterGuardCss = reserveCaptionFooter
+        ? `.fx-stage{padding-bottom:118px !important;justify-content:center !important;} .fx-stage > .fx-card, .fx-stage > .fx-card-alt{max-height:calc(100% - 12px);}`
+        : '';
+
+      // Quando em modo template limpo (blankMediaSlots), oculta apenas a foto de fundo (.fx-bg-media)
+      // para o gradiente neutro da marca brilhar, preservando os placeholders escuros limpos de cada efeito!
+      const blankSlotsCss = blankMediaSlots
+        ? `.fx-bg-media{opacity:0 !important;} .fx-media-box{background:linear-gradient(145deg,#18181B 0%,#101014 100%) !important;border-color:${hexToRgba(primaryHex, 0.36, 'rgba(212,212,216,0.28)')} !important;}`
+        : '';
+
+      const aspectFillCss = isNonPortrait
+        ? `html,body,#fx-viewport{background:var(--st-bg) !important;} .fx-stage{background:transparent !important;} .fx-scrim{display:none !important;}`
+        : '';
 
       const mediaMapJson = JSON.stringify(mediaOverrides || {});
 
@@ -167,9 +231,10 @@ ${styleFontLink}
 *,*::before,*::after{box-sizing:border-box;}
 html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var(--st-text);font-family:var(--st-font-body);overflow:hidden;-webkit-font-smoothing:antialiased;}
 #fx-viewport{position:relative;width:100%;height:100%;overflow:hidden;}
-#fx-root{position:absolute;top:50%;left:50%;width:360px;height:640px;transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-/* Universal v4.2 Zero-Deformation Semantic Primitives */
-.fx-stage{position:relative;width:360px;height:640px;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:22px;}
+#fx-root{position:absolute;top:50%;left:50%;width:${stageBaseW}px;height:${stageBaseH}px;transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+/* Universal v11.4 Zero-Deformation & Text-Wrap Guard Primitives */
+.fx-stage{position:relative;width:${stageBaseW}px;height:${stageBaseH}px;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:22px;}
+.fx-stage,.fx-card,.fx-card-alt,.fx-title,.fx-pill,.fx-cta,.fx-muted{max-width:100%;overflow-wrap:anywhere;word-break:break-word;}
 .fx-bg-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.24;pointer-events:none;z-index:0;filter:saturate(0.9) contrast(1.04);}
 .fx-scrim{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%, transparent 12%, rgba(9,9,11,0.68) 100%);pointer-events:none;z-index:1;}
 .fx-card{position:relative;z-index:3;background:var(--st-surface);color:var(--st-surface-text);border:var(--st-border-w) var(--st-border-style) var(--st-border);border-radius:var(--st-radius);box-shadow:var(--st-shadow);overflow:hidden;}
@@ -185,6 +250,9 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var
 ${cssTemplate || ''}
 ${styleSkinCss}
 ${brandOverrideCss}
+${captionFooterGuardCss}
+${blankSlotsCss}
+${aspectFillCss}
 </style>
 </head>
 <body>
@@ -209,7 +277,7 @@ ${brandOverrideCss}
   }
   function fit(){
     if(!root) return;
-    var s = Math.min(window.innerWidth / 360, window.innerHeight / 640);
+    var s = Math.min(window.innerWidth / ${stageBaseW}, window.innerHeight / ${stageBaseH});
     root.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
   }
   window.addEventListener('resize', fit);
@@ -265,7 +333,7 @@ ${brandOverrideCss}
 </script>
 </body>
 </html>`;
-    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, activeStyle, brandPalette, mediaOverrides, mode]);
+    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, activeStyle, brandPalette, brandPriorityMode, reserveCaptionFooter, blankMediaSlots, aspectRatio, mediaOverrides, mode]);
 
     return (
       <div
@@ -275,7 +343,7 @@ ${brandOverrideCss}
         {inView ? (
           <iframe
             ref={iframeRef}
-            key={`${effectId}_${activeStyle?.id || 'base'}_${mode}_${playKey}`}
+            key={`${effectId}_${activeStyle?.id || 'base'}_${aspectRatio}_${brandPriorityMode ? 'bp' : 'std'}_${mode}_${playKey}`}
             title={name}
             sandbox="allow-scripts"
             className={`w-full h-full border-0 ${mode === 'loop' ? 'pointer-events-none' : ''}`}
@@ -283,7 +351,7 @@ ${brandOverrideCss}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-[#09090B] text-[10px] font-mono text-zinc-600">
-            9:16
+            {aspectRatio}
           </div>
         )}
       </div>

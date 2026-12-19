@@ -5,8 +5,6 @@ import {
   Sparkles,
   Play,
   Loader2,
-  Wand2,
-  Check,
   Camera,
   Volume2,
   Clock,
@@ -16,9 +14,7 @@ import EffectPreviewModal, {
   type VideoEffectItem,
 } from '@/components/effects/EffectPreviewModal';
 import EffectStageFrame from '@/components/effects/EffectStageFrame';
-import StylePreviewToolbar from '@/components/studio/StylePreviewToolbar';
-import ReferenceVideoExtractorModal from '@/components/studio/ReferenceVideoExtractorModal';
-import { useAuth } from '@/app/lib/AuthContext';
+import { HeaderStyleSelector } from '@/components/studio/StylePreviewToolbar';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { BUILTIN_VISUAL_STYLES, type VisualStyleRecord } from '@/lib/visual-styles';
 import {
@@ -27,7 +23,6 @@ import {
 } from '@/lib/feature-flags';
 
 export default function EffectsPage() {
-  const { user } = useAuth();
   const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('');
@@ -37,9 +32,6 @@ export default function EffectsPage() {
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [activeEffect, setActiveEffect] = useState<VideoEffectItem | null>(null);
-
-  const [showExtractor, setShowExtractor] = useState(false);
-  const [syncing, setSyncing] = useState(false);
 
   const loadEffects = useCallback(() => {
     const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
@@ -57,20 +49,6 @@ export default function EffectsPage() {
   useEffect(() => {
     loadEffects();
   }, [loadEffects]);
-
-  const handleSyncBuiltin = async () => {
-    setSyncing(true);
-    try {
-      await fetch('/api/studio/effects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'seed_builtin' }),
-      });
-      loadEffects();
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const visibleEffects = useMemo(
     () =>
@@ -115,39 +93,17 @@ export default function EffectsPage() {
             Efeitos Visuais
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Clique em qualquer efeito para abrir o preview completo com timeline visual e trilha sonora sincronizada.
+            Clique em qualquer efeito para abrir o preview completo em tela cheia com timeline visual e trilha sonora sincronizada.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-end gap-2.5 ml-auto shrink-0">
-          <button
-            type="button"
-            onClick={handleSyncBuiltin}
-            disabled={syncing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs disabled:opacity-50"
-          >
-            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
-            <span>{syncing ? 'Sincronizando...' : 'Sincronizar no Banco'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowExtractor(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black font-bold text-xs shadow-lg hover:opacity-95"
-          >
-            <Wand2 className="w-4 h-4" />
-            <span>Extrair Efeitos de Vídeo</span>
-          </button>
-        </div>
+        <HeaderStyleSelector
+          selectedStyleId={selectedStyleId}
+          onChangeStyleId={setSelectedStyleId}
+          stylesList={styles}
+          onStylesLoaded={setStyles}
+        />
       </div>
-
-      {/* Barra de Estilo Visual (27) + Marca Ativa Global */}
-      <StylePreviewToolbar
-        selectedStyleId={selectedStyleId}
-        onChangeStyleId={setSelectedStyleId}
-        inheritsBrandPalette={true}
-        stylesList={styles}
-        onStylesLoaded={setStyles}
-      />
 
       {/* Filtro de Categorias */}
       <div className="flex flex-wrap gap-2">
@@ -179,7 +135,7 @@ export default function EffectsPage() {
             Nenhum efeito cadastrado nesta categoria ainda
           </p>
           <p className="text-xs text-zinc-400 max-w-md mx-auto">
-            Clique em <strong>Extrair Efeitos de Vídeo</strong> para analisar qualquer vídeo de referência e preencher a biblioteca automaticamente.
+            Selecione outra categoria acima para explorar os efeitos visuais disponíveis na biblioteca.
           </p>
         </div>
       ) : (
@@ -264,18 +220,6 @@ export default function EffectsPage() {
           activeStyle={activeStyle}
           brandPalette={effectiveBrandPalette}
           onClose={() => setActiveEffect(null)}
-        />
-      )}
-
-      {/* Modal Extrator Completo 8-em-1 (Usuário + Marca Ativa) */}
-      {showExtractor && (
-        <ReferenceVideoExtractorModal
-          mode="user"
-          uid={user?.uid}
-          brandId={activeBrand?.id}
-          brandName={activeBrand?.name}
-          onClose={() => setShowExtractor(false)}
-          onExtracted={() => loadEffects()}
         />
       )}
     </div>

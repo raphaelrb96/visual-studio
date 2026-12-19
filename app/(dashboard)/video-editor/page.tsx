@@ -44,6 +44,7 @@ import {
   BUILTIN_PROCEDURAL_CHARACTERS,
   BUILTIN_PROCEDURAL_OBJECTS,
   BUILTIN_PROCEDURAL_WORLDS,
+  ENVIRONMENT_LOOK_PRESETS,
   getProceduralCharacterById,
   getProceduralObjectById,
   getProceduralWorldById,
@@ -58,6 +59,7 @@ import ProceduralWorldRuntime from '@/components/studio/runtimes/ProceduralWorld
 import ProceduralObjectRuntime from '@/components/studio/runtimes/ProceduralObjectRuntime';
 import ProceduralCharacterRuntime from '@/components/studio/runtimes/ProceduralCharacterRuntime';
 import AnimatedTextRuntime from '@/components/studio/runtimes/AnimatedTextRuntime';
+import VirtualStageCanvas, { getVirtualStageDimensions } from '@/components/studio/VirtualStageCanvas';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import { buildNleProjectFromModel } from '@/lib/nle-converter';
 import { nleProjectToStudioTimeline } from '@/lib/studio-timeline-adapter';
@@ -986,8 +988,8 @@ function VideoEditorInner() {
                                 expression: ch.expression || 'happy',
                                 isSpeaking: true,
                                 posX: 50,
-                                posY: 56,
-                                scale: 1,
+                                posY: 80,
+                                scale: 0.94,
                               },
                               { characterId: ch.id },
                               5.0
@@ -1048,16 +1050,23 @@ function VideoEditorInner() {
               format === '16:9' ? 'aspect-video w-full max-w-[680px]' : format === '1:1' ? 'aspect-square h-full max-h-[500px]' : 'aspect-[9/16] h-full max-h-[540px]'
             } rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl relative`}
           >
-            {/* L0: Mundo 2D / 3D / HDRI / Ultra-Realista (SEM tint da marca — cores próprias preservadas) */}
+            <VirtualStageCanvas aspectRatio={format}>
+            <div className="relative w-full h-full overflow-hidden bg-[#09090B]">
+            {/* L0: Ambiente 2D Paralaxe + Pipeline de 8 Camadas */}
             {activeWorldClip && (() => {
-              const wId = String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-studio-editorial');
+              const wId = String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-infinity-cyclorama');
               const baseW = getProceduralWorldById(wId);
               if (!baseW) return null;
+              const lookPresetId = String(activeWorldClip.variables?.lookPreset || '');
+              const lookMatch = lookPresetId
+                ? ENVIRONMENT_LOOK_PRESETS.find((lp) => lp.id === lookPresetId)
+                : undefined;
               const mergedW = {
                 ...baseW,
                 cameraMove: (String(activeWorldClip.variables?.cameraMove || baseW.cameraMove || 'dolly-in') as CameraMoveKind),
                 particleKind: (String(activeWorldClip.variables?.particleKind || baseW.particleKind || 'dust') as ParticleKind),
                 fogDensity: Number(activeWorldClip.variables?.fogDensity ?? baseW.fogDensity ?? 0.055),
+                renderPipeline: lookMatch ? lookMatch.pipeline : baseW.renderPipeline,
               };
               return (
                 <div className="absolute inset-0 z-0">
@@ -1065,6 +1074,7 @@ function VideoEditorInner() {
                     blueprint={mergedW}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
+                    includeOverlay={false}
                     mode="controlled"
                     currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
                     durationSec={activeWorldClip.durationSec}
@@ -1087,12 +1097,14 @@ function VideoEditorInner() {
                   gsapTimeline={activeEffectDef.gsapTimeline}
                   activeStyle={activeStyle}
                   brandPalette={editorBrandPalette}
+                  brandPriorityMode={true}
+                  aspectRatio={format}
                   mode="controlled"
                 />
               </div>
             )}
 
-            {/* L2: Objetos 2D / 3D / Poly Haven / Cutout (COM estilo + paleta da marca + Keyframes) */}
+            {/* L2: Objetos 2D 100% Transparentes (proporção 1:1 preservada + Keyframes) */}
             {activeObjectClips.map((clip) => {
               const pId = String(clip.variables?.propId || clip.propId || 'obj-cinema-camera');
               const baseO = getProceduralObjectById(pId);
@@ -1105,11 +1117,12 @@ function VideoEditorInner() {
               const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
               const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
               const x0 = Number(clip.variables?.posX ?? 72);
-              const y0 = Number(clip.variables?.posY ?? 34);
+              const y0 = Number(clip.variables?.posY ?? 46);
               const s0 = Number(clip.variables?.scale ?? 0.72);
               const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
               const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
               const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
+              const boxPx = Math.round((format === '16:9' ? 148 : 176) * s);
               return (
                 <div
                   key={clip.id}
@@ -1117,8 +1130,8 @@ function VideoEditorInner() {
                   style={{
                     left: `${x}%`,
                     top: `${y}%`,
-                    width: `${Math.round(52 * s)}%`,
-                    height: `${Math.round(34 * s)}%`,
+                    width: `${boxPx}px`,
+                    height: `${boxPx}px`,
                     transform: 'translate(-50%, -50%)',
                   }}
                 >
@@ -1126,6 +1139,7 @@ function VideoEditorInner() {
                     blueprint={mergedO}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
+                    standaloneStage={false}
                     mode="controlled"
                     currentTimeSec={localT}
                   />
@@ -1133,11 +1147,20 @@ function VideoEditorInner() {
               );
             })}
 
-            {/* L3: Personagens Rigados GLB / VRM / 2D / 3D (SEM tint da marca + Keyframes) */}
+            {/* L3: Personagens 2D 100% Transparentes Ancorados no Chão Calibrado (`groundPlane`) / Base */}
             {activeCharacterClips.map((clip) => {
               const cId = String(clip.variables?.characterId || clip.characterId || 'char-narrator-pro');
               const baseC = getProceduralCharacterById(cId);
               if (!baseC) return null;
+              const activeWorldBp = activeWorldClip
+                ? getProceduralWorldById(
+                    String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-infinity-cyclorama')
+                  )
+                : null;
+              const calibratedFloorY = activeWorldBp?.groundPlane?.groundY ?? 80;
+              const shadowAlpha = Math.max(0, Math.min(1, activeWorldBp?.groundPlane?.contactShadowOpacity ?? 0.54));
+              const perspScale = Math.max(0.7, Math.min(1.3, activeWorldBp?.groundPlane?.perspectiveScale ?? 1.0));
+
               const mergedC = {
                 ...baseC,
                 expression: String(clip.variables?.expression || baseC.expression || 'happy') as CharacterExpression,
@@ -1146,29 +1169,61 @@ function VideoEditorInner() {
               const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
               const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
               const x0 = Number(clip.variables?.posX ?? 50);
-              const y0 = Number(clip.variables?.posY ?? 56);
-              const s0 = Number(clip.variables?.scale ?? 1);
+              const rawY0 = clip.variables?.posY !== undefined ? Number(clip.variables.posY) : calibratedFloorY;
+              const y0 = rawY0 < 66 ? calibratedFloorY : rawY0;
+              const s0 = Number(clip.variables?.scale ?? 0.92);
               const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
               const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
               const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
+              const isBust = mergedC.framing === 'editorial-bust';
+              const wPx = Math.round(
+                (format === '16:9' ? (isBust ? 190 : 168) : (isBust ? 228 : 204)) *
+                  s *
+                  (isBust ? 1 : perspScale)
+              );
+              const hPx = Math.round(wPx * (isBust ? 0.94 : 1.2));
               return (
                 <div
                   key={clip.id}
+                  data-character-anchor={isBust ? 'bottom-bust' : 'floor'}
                   className="absolute pointer-events-none z-20"
-                  style={{
-                    left: `${x}%`,
-                    top: `${y}%`,
-                    width: `${Math.round(58 * s)}%`,
-                    height: `${Math.round(56 * s)}%`,
-                    transform: 'translate(-50%, -50%)',
-                  }}
+                  style={
+                    isBust
+                      ? {
+                          left: `${x}%`,
+                          bottom: 0,
+                          width: `${wPx}px`,
+                          height: `${hPx}px`,
+                          transform: 'translateX(-50%)',
+                        }
+                      : {
+                          left: `${x}%`,
+                          top: `${Math.max(66, Math.min(92, y))}%`,
+                          width: `${wPx}px`,
+                          height: `${hPx}px`,
+                          transform: 'translate(-50%, -100%)',
+                        }
+                  }
                 >
+                  {!isBust && (
+                    <div
+                      className="absolute left-1/2 -translate-x-1/2 pointer-events-none"
+                      style={{
+                        bottom: '2%',
+                        width: '54%',
+                        height: '13px',
+                        borderRadius: '9999px',
+                        background: `radial-gradient(ellipse at center, rgba(0,0,0,${shadowAlpha.toFixed(2)}) 0%, rgba(0,0,0,0) 74%)`,
+                      }}
+                    />
+                  )}
                   <ProceduralCharacterRuntime
                     blueprint={mergedC}
                     action={String(clip.variables?.action || baseC.defaultAction || 'talk-gesture') as CharacterActionKind}
                     isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
                     activeStyle={activeStyle}
                     brandPalette={editorBrandPalette}
+                    standaloneStage={false}
                     mode="controlled"
                     currentTimeSec={localT}
                   />
@@ -1176,11 +1231,12 @@ function VideoEditorInner() {
               );
             })}
 
-            {/* L4: Camadas de Texto Animado + Legendas Karaoke Sincronizadas (COM estilo + paleta da marca) */}
+            {/* L4: Camadas de Texto Animado + Legendas Karaoke (escalam proporcionalmente no VirtualStageCanvas!) */}
             {activeTextClips.map((clip) => {
+              const { width: virtualW } = getVirtualStageDimensions(format);
               const rawText = String(clip.variables?.text || clip.label || '');
               const tKind = String(clip.variables?.textKind || 'caption') as AnimatedTextKind;
-              const posY = Number(clip.variables?.positionY ?? (tKind === 'caption' ? 83 : 46));
+              const posY = Number(clip.variables?.positionY ?? (tKind === 'caption' ? 88 : 46));
               const atl: AnimatedTextLayer = {
                 id: clip.id,
                 kind: tKind,
@@ -1196,7 +1252,7 @@ function VideoEditorInner() {
                 position: {
                   anchor: posY < 28 ? 'top' : posY > 68 ? 'bottom' : 'center',
                   yPct: posY,
-                  maxWidthPx: 312,
+                  maxWidthPx: virtualW - 28,
                   align: tKind === 'code-block' || tKind === 'checklist-block' ? 'left' : 'center',
                 },
                 timing: { startSec: 0, endSec: Math.max(0.5, clip.durationSec) },
@@ -1209,7 +1265,7 @@ function VideoEditorInner() {
                   mode: String(clip.variables?.syncMode || 'speech-word') as TextSyncMode,
                 },
                 themeId: String(clip.variables?.themeId || 'hormozi-pop') as CaptionThemeId,
-                fontSizePx: Number(clip.variables?.fontSize ?? (tKind === 'code-block' ? 11.5 : 15)),
+                fontSizePx: Number(clip.variables?.fontSize ?? (tKind === 'code-block' ? 11 : 14)),
               };
               return (
                 <AnimatedTextRuntime
@@ -1219,6 +1275,7 @@ function VideoEditorInner() {
                   currentTimeSec={Math.max(0, currentTime - clip.startSec)}
                   activeStyle={activeStyle}
                   brandPalette={editorBrandPalette}
+                  brandPriorityMode={true}
                 />
               );
             })}
@@ -1230,6 +1287,8 @@ function VideoEditorInner() {
                   : 'Selecione ou adicione uma cena, efeito visual ou texto animado na timeline'}
               </div>
             )}
+            </div>
+            </VirtualStageCanvas>
           </div>
         </div>
       }

@@ -2,9 +2,12 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  getWorldViewBox,
+  buildPostProcessingCssFilter,
+  ENVIRONMENT_PASS_META,
+  normalizeEnvironmentPreset,
+  renderEnvironment25dAtmosphereOverlaySvg,
   renderEnvironment2DSvg,
-  renderParticlesSvgLayer,
+  resolveEnvironmentPipeline,
   type EnvironmentBlueprint,
   type WorldAspectRatio,
 } from '@/lib/procedural-world/environments';
@@ -23,11 +26,14 @@ interface ProceduralWorldRuntimeProps {
   aspectRatio?: WorldAspectRatio;
   /** Tema & Estilo Visual (27 estilos -> filtros SVG/textura/contorno 2D) */
   activeStyle?: VisualStyleRecord | null;
-  /**
-   * Paleta da Marca Ativa Global (Sistema Híbrido v11.0):
-   * colore APENAS telões, LEDs, outdoors e acentos variáveis — mantendo céu/natureza/arquitetura fiéis (sem logo automática).
-   */
+  /** Paleta da Marca Ativa Global (colore apenas telões, LEDs, outdoors e acentos variáveis) */
   brandPalette?: BrandColorInput | null;
+  /** Em cenas compostas (SceneMasterCompositor), desative o overlay interno para evitar dupla camada sobre L5 */
+  includeOverlay?: boolean;
+  /** Exibe linha guia pontilhada da calibração de chão (`groundPlane.groundY`) no inspetor de /worlds */
+  showFloorGuide?: boolean;
+  /** Preview Progressivo 1→8 no inspetor de /worlds (1=model .. 8=post-processing; null=todas ativas conforme config) */
+  previewStageLimit?: number | null;
   className?: string;
 }
 
@@ -39,6 +45,9 @@ export default function ProceduralWorldRuntime({
   aspectRatio = '9:16',
   activeStyle = null,
   brandPalette = null,
+  includeOverlay = true,
+  showFloorGuide = false,
+  previewStageLimit = null,
   className = '',
 }: ProceduralWorldRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -128,6 +137,16 @@ export default function ProceduralWorldRuntime({
     }
   }, [isStatic, blueprint.cameraMove, activeTime, durationSec]);
 
+  const resolvedPipeline = useMemo(
+    () =>
+      resolveEnvironmentPipeline(
+        blueprint,
+        normalizeEnvironmentPreset(blueprint.preset),
+        previewStageLimit
+      ),
+    [blueprint, previewStageLimit]
+  );
+
   const svg2dMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-photo-2.5d' && blueprint.mediaUrl) return '';
     if (renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl) return '';
@@ -137,7 +156,9 @@ export default function ProceduralWorldRuntime({
       aspectRatio,
       brandPalette,
       null,
-      activeStyle
+      activeStyle,
+      includeOverlay,
+      previewStageLimit
     );
   }, [
     renderMode,
@@ -146,47 +167,69 @@ export default function ProceduralWorldRuntime({
     aspectRatio,
     brandPalette,
     activeStyle,
+    includeOverlay,
+    previewStageLimit,
   ]);
 
-  const overlayParticlesMarkup = useMemo(() => {
+  const atmosphere25d = useMemo(() => {
     if (
       (renderMode !== 'ultrarealistic-photo-2.5d' || !blueprint.mediaUrl) &&
       (renderMode !== 'ultrarealistic-video-bg' || !blueprint.videoUrl)
     ) {
-      return '';
+      return { svg: '', cssFilter: 'none' };
     }
-    const { w, h } = getWorldViewBox(aspectRatio);
-    const inner = renderParticlesSvgLayer(
-      blueprint.particleKind,
+    return renderEnvironment25dAtmosphereOverlaySvg(
+      blueprint,
       activeTime,
-      w,
-      h,
-      brandPalette?.accent || blueprint.accentColor || '#E4E4E7'
+      aspectRatio,
+      brandPalette,
+      activeStyle,
+      previewStageLimit
     );
-    if (!inner) return '';
-    return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
   }, [
     renderMode,
-    blueprint.mediaUrl,
-    blueprint.videoUrl,
-    blueprint.particleKind,
-    blueprint.accentColor,
-    brandPalette?.accent,
-    aspectRatio,
+    blueprint,
     activeTime,
+    aspectRatio,
+    brandPalette,
+    activeStyle,
+    previewStageLimit,
   ]);
 
-  const styleFilter =
-    styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
-      ? { filter: styleProfile.cssFilter }
-      : undefined;
+  // Combina filtro de Pós-Processamento (Pass 8) + cssFilter do estilo em mídias 2.5D (sem duplo filtro no 2D vetorial)
+  const isMediaBg =
+    (renderMode === 'ultrarealistic-video-bg' && Boolean(blueprint.videoUrl)) ||
+    (renderMode === 'ultrarealistic-photo-2.5d' && Boolean(blueprint.mediaUrl));
+  const postCssFilter = useMemo(
+    () => buildPostProcessingCssFilter(resolvedPipeline.postProcessing),
+    [resolvedPipeline.postProcessing]
+  );
+  const styleFilter = useMemo<React.CSSProperties | undefined>(() => {
+    const parts: string[] = [];
+    if (isMediaBg && styleProfile.cssFilter && styleProfile.cssFilter !== 'none') {
+      parts.push(styleProfile.cssFilter);
+    }
+    if (postCssFilter && postCssFilter !== 'none') {
+      parts.push(postCssFilter);
+    }
+    if (isMediaBg && !resolvedPipeline.baseColour.enabled) {
+      parts.push('grayscale(1) contrast(0.85)');
+    }
+    return parts.length > 0 ? { filter: parts.join(' ') } : undefined;
+  }, [isMediaBg, styleProfile.cssFilter, postCssFilter, resolvedPipeline.baseColour.enabled]);
+
+  const calibratedGroundY = Math.max(
+    55,
+    Math.min(88, blueprint.groundPlane?.groundY ?? blueprint.sceneConfig?.horizonPct ?? 78)
+  );
+  const contactShadowAlpha = Math.max(0, Math.min(1, blueprint.groundPlane?.contactShadowOpacity ?? 0.55));
 
   return (
     <div
       ref={containerRef}
-      style={styleFilter}
       className={`relative w-full h-full overflow-hidden bg-[#09090B] select-none ${className}`}
     >
+      <div style={styleFilter} className="relative w-full h-full">
       {renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl ? (
         <>
           <video
@@ -201,10 +244,10 @@ export default function ProceduralWorldRuntime({
             className="w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/55 pointer-events-none" />
-          {overlayParticlesMarkup && (
+          {atmosphere25d.svg && (
             <div
               className="absolute inset-0 pointer-events-none"
-              dangerouslySetInnerHTML={{ __html: overlayParticlesMarkup }}
+              dangerouslySetInnerHTML={{ __html: atmosphere25d.svg }}
             />
           )}
         </>
@@ -216,11 +259,11 @@ export default function ProceduralWorldRuntime({
             style={kenBurnsStyle}
             className="w-full h-full object-cover"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-transparent to-black/55 pointer-events-none" />
-          {overlayParticlesMarkup && (
+          <div className="absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/50 pointer-events-none" />
+          {atmosphere25d.svg && (
             <div
               className="absolute inset-0 pointer-events-none"
-              dangerouslySetInnerHTML={{ __html: overlayParticlesMarkup }}
+              dangerouslySetInnerHTML={{ __html: atmosphere25d.svg }}
             />
           )}
         </>
@@ -232,12 +275,63 @@ export default function ProceduralWorldRuntime({
           />
           {(renderMode === 'ultrarealistic-photo-2.5d' ||
             renderMode === 'ultrarealistic-video-bg') && (
-            <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-[9px] font-bold uppercase tracking-wider text-zinc-300">
+            <div className="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-full bg-zinc-950/85 border border-zinc-700 text-[9px] font-bold uppercase tracking-wider text-zinc-200">
               {renderMode === 'ultrarealistic-video-bg'
-                ? 'Slot Vídeo Real / B-Roll'
-                : 'Slot Foto Real 2.5D'}
+                ? 'Slot Vídeo B-Roll · Chão Calibrável'
+                : 'Cenário 2.5D · Gerar com IA ou Enviar Foto'}
             </div>
           )}
+        </div>
+      )}
+      </div>
+
+      {/* HUD opcional do Preview Progressivo 1→8 (visível apenas no inspetor de /worlds quando ativo) */}
+      {typeof previewStageLimit === 'number' && previewStageLimit >= 1 && previewStageLimit <= 8 && (
+        <div
+          data-pipeline-stage-hud={String(previewStageLimit)}
+          className="absolute top-2.5 left-2.5 right-2.5 flex flex-wrap gap-1 pointer-events-none z-30"
+        >
+          {ENVIRONMENT_PASS_META.map((pass) => {
+            const isCurrent = pass.step === previewStageLimit;
+            const isIncluded = pass.step <= previewStageLimit;
+            return (
+              <span
+                key={pass.id}
+                className={`px-2 py-0.5 rounded-full text-[9px] font-black tracking-tight border shadow-sm ${
+                  isCurrent
+                    ? 'bg-gold-400 text-zinc-950 border-gold-300'
+                    : isIncluded
+                      ? 'bg-white/90 text-zinc-900 border-white/80'
+                      : 'bg-zinc-950/75 text-zinc-500 border-zinc-800'
+                }`}
+              >
+                {pass.badge}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Guia visual de calibração do plano do chão (visível apenas no inspetor de /worlds) */}
+      {showFloorGuide && (
+        <div
+          data-floor-calibration-guide="true"
+          className="absolute inset-x-0 pointer-events-none z-30"
+          style={{ top: `${calibratedGroundY}%` }}
+        >
+          <div className="w-full border-t border-dashed border-gold-400/90 relative">
+            <span className="absolute right-2 -top-5 px-2 py-0.5 rounded bg-black/85 border border-gold-400/60 text-[9px] font-mono font-bold text-gold-300">
+              CHÃO · {Math.round(calibratedGroundY)}%
+            </span>
+            <div
+              className="mx-auto -mt-1.5 rounded-full"
+              style={{
+                width: '34%',
+                height: '10px',
+                background: `radial-gradient(ellipse at center, rgba(0,0,0,${contactShadowAlpha.toFixed(2)}) 0%, rgba(250,204,21,0.35) 55%, transparent 80%)`,
+              }}
+            />
+          </div>
         </div>
       )}
     </div>

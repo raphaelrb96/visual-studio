@@ -23,6 +23,9 @@ import PreviewSuperTimeline, {
   buildStylePreviewTimeline,
   usePreviewPlaybackClock,
 } from '@/components/studio/timeline/PreviewSuperTimeline';
+import StudioFullscreenPreviewModal, {
+  type StudioPreviewAspectRatio,
+} from '@/components/studio/StudioFullscreenPreviewModal';
 
 const SHOWCASE_CHARACTER_IDS = [
   'char-cat-mascot',
@@ -49,6 +52,7 @@ export default function VisualStylesPage() {
   const [selectedFamily, setSelectedFamily] = useState<string>('Todos');
   const [showcaseCharId, setShowcaseCharId] = useState<string>('char-cat-mascot');
   const [modalPreviewMode, setModalPreviewMode] = useState<'scene2d' | 'effect'>('scene2d');
+  const [modalAspectRatio, setModalAspectRatio] = useState<StudioPreviewAspectRatio>('9:16');
   const [activeStyle, setActiveStyle] = useState<VisualStyleRecord | null>(null);
   const [testEffectId, setTestEffectId] = useState<string>('ig-01-orbit');
   const [copiedDirective, setCopiedDirective] = useState(false);
@@ -286,230 +290,204 @@ export default function VisualStylesPage() {
         </div>
       )}
 
-      {/* Modal de Inspeção do Estilo + Teste ao Vivo sobre qualquer Efeito */}
+      {/* Modal Fullscreen Imersivo v11.4 — Inspeção do Estilo + Teste ao Vivo */}
       {activeStyle && (
-        <div
-          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
-          onClick={() => setActiveStyle(null)}
-        >
-          <div
-            className="w-full max-w-5xl bg-[#0a0a0a] border border-zinc-800 rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[94vh]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Modal Header */}
-            <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-zinc-800 bg-[#0d0d10]">
-              <div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
-                    Tema & Estilo v4.0 • {activeStyle.family}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[9px] font-mono text-zinc-400">
-                    {activeStyle.id}
-                  </span>
-                </div>
-                <h3 className="text-base font-black text-white">{activeStyle.name}</h3>
+        <StudioFullscreenPreviewModal
+          modalId={`style-preview-${activeStyle.id}`}
+          title={activeStyle.name}
+          subtitle={`${activeStyle.family} · ${activeStyle.surfaceFx.material}`}
+          aspectRatio={modalAspectRatio}
+          onChangeAspectRatio={setModalAspectRatio}
+          onClose={() => setActiveStyle(null)}
+          headerBadges={
+            <>
+              <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
+                Tema & Estilo • {activeStyle.family}
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[9px] font-mono text-zinc-400">
+                {activeStyle.id}
+              </span>
+            </>
+          }
+          stageTopBar={
+            <div className="w-full flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex rounded-xl bg-zinc-950 border border-zinc-800 p-1 text-[11px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setModalPreviewMode('scene2d')}
+                  className={`px-3 py-1 rounded-lg transition-colors ${
+                    modalPreviewMode === 'scene2d'
+                      ? 'bg-gold-500 text-black'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Cena 2D Animada
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModalPreviewMode('effect')}
+                  className={`px-3 py-1 rounded-lg transition-colors ${
+                    modalPreviewMode === 'effect'
+                      ? 'bg-gold-500 text-black'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Testar em Efeito
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveStyle(null)}
-                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
+
+              {modalPreviewMode === 'effect' && (
+                <div className="flex items-center gap-2">
+                  <Layers className="w-3.5 h-3.5 text-gold-400 shrink-0" />
+                  <select
+                    value={testEffectId}
+                    onChange={(e) => setTestEffectId(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
+                  >
+                    {effects.map((fx) => (
+                      <option key={fx.id} value={fx.id}>
+                        {fx.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
-
-            {/* Modal Body + Super Timeline Padronizada abaixo da prévia */}
-            <div className="p-6 overflow-y-auto space-y-5">
-              <div className="grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
-              {/* Live Skin Tester: Cena 2D Animada do Estilo ou Teste sobre qualquer Efeito */}
-              <div className="flex flex-col items-center gap-3">
-                <div className="w-full inline-flex rounded-xl bg-zinc-950 border border-zinc-800 p-1 text-[11px] font-bold">
-                  <button
-                    type="button"
-                    onClick={() => setModalPreviewMode('scene2d')}
-                    className={`flex-1 py-1.5 rounded-lg transition-colors ${
-                      modalPreviewMode === 'scene2d'
-                        ? 'bg-gold-500 text-black'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    Cena 2D Animada
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setModalPreviewMode('effect')}
-                    className={`flex-1 py-1.5 rounded-lg transition-colors ${
-                      modalPreviewMode === 'effect'
-                        ? 'bg-gold-500 text-black'
-                        : 'text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    Testar em Efeito
-                  </button>
-                </div>
-
-                {modalPreviewMode === 'effect' && (
-                  <div className="w-full">
-                    <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1.5 mb-1.5">
-                      <Layers className="w-3 h-3 text-gold-400" />
-                      Escolher Efeito Visual:
-                    </label>
-                    <select
-                      value={testEffectId}
-                      onChange={(e) => setTestEffectId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white focus:outline-none focus:border-gold-500"
-                    >
-                      {effects.map((fx) => (
-                        <option key={fx.id} value={fx.id}>
-                          {fx.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div className="aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden bg-[#09090B] border border-zinc-800 shadow-2xl">
-                  {modalPreviewMode === 'scene2d' ? (
-                    <AnimatedStyleShowcase
-                      styleRecord={activeStyle}
-                      character={activeShowcaseCharacter}
-                      brandPalette={effectiveBrandPalette}
-                      mode="controlled"
-                      currentTimeSec={styleClock.currentTimeSec}
-                    />
-                  ) : testEffect ? (
-                    <EffectStageFrame
-                      ref={styleStageRef}
-                      effectId={testEffect.id}
-                      name={`${testEffect.name} + ${activeStyle.name}`}
-                      durationSec={testEffect.durationSec || 5}
-                      htmlTemplate={testEffect.htmlTemplate}
-                      cssTemplate={testEffect.cssTemplate}
-                      gsapTimeline={testEffect.gsapTimeline}
-                      activeStyle={activeStyle}
-                      brandPalette={effectiveBrandPalette}
-                      mode="controlled"
-                    />
-                  ) : null}
-                </div>
-                <p className="text-[10px] text-zinc-500 text-center">
-                  {modalPreviewMode === 'scene2d'
-                    ? 'Cena 2D viva transformada estruturalmente por geometria, materiais, contorno e FPS deste estilo.'
-                    : 'O estilo veste o efeito ao vivo sem alterar a estrutura nem a sincronia de áudio.'}
+          }
+          renderStage={({ aspectRatio: ar }) =>
+            modalPreviewMode === 'scene2d' ? (
+              <AnimatedStyleShowcase
+                styleRecord={activeStyle}
+                character={activeShowcaseCharacter}
+                brandPalette={effectiveBrandPalette}
+                mode="controlled"
+                currentTimeSec={styleClock.currentTimeSec}
+              />
+            ) : testEffect ? (
+              <EffectStageFrame
+                ref={styleStageRef}
+                effectId={testEffect.id}
+                name={`${testEffect.name} + ${activeStyle.name}`}
+                durationSec={testEffect.durationSec || 5}
+                htmlTemplate={testEffect.htmlTemplate}
+                cssTemplate={testEffect.cssTemplate}
+                gsapTimeline={testEffect.gsapTimeline}
+                activeStyle={activeStyle}
+                brandPalette={effectiveBrandPalette}
+                aspectRatio={ar}
+                mode="controlled"
+              />
+            ) : null
+          }
+          inspector={
+            <>
+              <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
+                <span className="text-[10px] font-bold uppercase text-gold-400">Descrição & Uso</span>
+                <p className="text-xs text-zinc-200 leading-relaxed">{activeStyle.description}</p>
+                <p className="text-[11px] text-zinc-400">
+                  <strong className="text-zinc-300">Quando usar:</strong> {activeStyle.whenToUse}
                 </p>
               </div>
 
-              {/* Design System Tokens + Variáveis + Diretrizes IA */}
-              <div className="space-y-4 min-w-0">
-                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
-                  <span className="text-[10px] font-bold uppercase text-gold-400">Descrição & Uso</span>
-                  <p className="text-xs text-zinc-200 leading-relaxed">{activeStyle.description}</p>
-                  <p className="text-[11px] text-zinc-400">
-                    <strong className="text-zinc-300">Quando usar:</strong> {activeStyle.whenToUse}
-                  </p>
+              {/* Paleta & Tokens */}
+              <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-white">
+                  <Sliders className="w-3.5 h-3.5 text-gold-400" />
+                  <span>Tokens & Variáveis do Design System</span>
                 </div>
-
-                {/* Paleta & Tokens */}
-                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-3">
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-white">
-                    <Sliders className="w-3.5 h-3.5 text-gold-400" />
-                    <span>Tokens & Variáveis do Design System</span>
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-[11px]">
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-2">
-                      <span className="w-5 h-5 rounded-md border border-white/20 shrink-0" style={{ background: activeStyle.tokens.primary }} />
-                      <div className="min-w-0">
-                        <span className="text-[9px] text-zinc-500 block">Primary</span>
-                        <span className="font-mono text-zinc-200 truncate block">{activeStyle.tokens.primary}</span>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-2">
-                      <span className="w-5 h-5 rounded-md border border-white/20 shrink-0" style={{ background: activeStyle.tokens.secondary }} />
-                      <div className="min-w-0">
-                        <span className="text-[9px] text-zinc-500 block">Secondary</span>
-                        <span className="font-mono text-zinc-200 truncate block">{activeStyle.tokens.secondary}</span>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-2">
-                      <span className="w-5 h-5 rounded-md border border-white/20 shrink-0" style={{ background: activeStyle.tokens.accent }} />
-                      <div className="min-w-0">
-                        <span className="text-[9px] text-zinc-500 block">Accent</span>
-                        <span className="font-mono text-zinc-200 truncate block">{activeStyle.tokens.accent}</span>
-                      </div>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
-                      <span className="text-[9px] text-zinc-500 block">Material / Textura</span>
-                      <span className="font-mono text-zinc-200">{activeStyle.surfaceFx.material}</span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
-                      <span className="text-[9px] text-zinc-500 block">Sensação de Movimento</span>
-                      <span className="font-mono text-zinc-200">{activeStyle.surfaceFx.motionFeel}</span>
-                    </div>
-                    <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
-                      <span className="text-[9px] text-zinc-500 block">Borda / Raio</span>
-                      <span className="font-mono text-zinc-200">
-                        {activeStyle.tokens.borderWidthPx}px {activeStyle.tokens.borderStyle} • {activeStyle.tokens.radiusPx}px
-                      </span>
+                <div className="grid grid-cols-2 gap-2 text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md border border-white/20 shrink-0" style={{ background: activeStyle.tokens.primary }} />
+                    <div className="min-w-0">
+                      <span className="text-[9px] text-zinc-500 block">Primary</span>
+                      <span className="font-mono text-zinc-200 truncate block">{activeStyle.tokens.primary}</span>
                     </div>
                   </div>
-                </div>
-
-                {/* Diretrizes para Geração de Imagens IA */}
-                <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <Wand2 className="w-3.5 h-3.5 text-gold-400" />
-                      Diretriz de Prompt IA (Imagens & B-Roll)
+                  <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md border border-white/20 shrink-0" style={{ background: activeStyle.tokens.secondary }} />
+                    <div className="min-w-0">
+                      <span className="text-[9px] text-zinc-500 block">Secondary</span>
+                      <span className="font-mono text-zinc-200 truncate block">{activeStyle.tokens.secondary}</span>
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-md border border-white/20 shrink-0" style={{ background: activeStyle.tokens.accent }} />
+                    <div className="min-w-0">
+                      <span className="text-[9px] text-zinc-500 block">Accent</span>
+                      <span className="font-mono text-zinc-200 truncate block">{activeStyle.tokens.accent}</span>
+                    </div>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <span className="text-[9px] text-zinc-500 block">Material / Textura</span>
+                    <span className="font-mono text-zinc-200 truncate block">{activeStyle.surfaceFx.material}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <span className="text-[9px] text-zinc-500 block">Movimento</span>
+                    <span className="font-mono text-zinc-200 truncate block">{activeStyle.surfaceFx.motionFeel}</span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-zinc-900 border border-zinc-800">
+                    <span className="text-[9px] text-zinc-500 block">Borda / Raio</span>
+                    <span className="font-mono text-zinc-200 truncate block">
+                      {activeStyle.tokens.borderWidthPx}px {activeStyle.tokens.borderStyle} • {activeStyle.tokens.radiusPx}px
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => handleCopyPrompt(activeStyle.aiDirectives.imagePromptPrefix)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-200"
-                    >
-                      {copiedDirective ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                      <span>{copiedDirective ? 'Copiado' : 'Copiar'}</span>
-                    </button>
                   </div>
-                  <p className="text-[11px] font-mono text-emerald-200 bg-emerald-950/30 border border-emerald-500/20 rounded-xl p-3">
-                    {activeStyle.aiDirectives.imagePromptPrefix}
-                  </p>
-                  <p className="text-[10px] font-mono text-rose-300/90">
-                    <strong>Evitar:</strong> {activeStyle.aiDirectives.imagePromptNegative}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5">
-                  {activeStyle.tags.map((t) => (
-                    <span
-                      key={t}
-                      className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400"
-                    >
-                      #{t}
-                    </span>
-                  ))}
                 </div>
               </div>
+
+              {/* Diretrizes para Geração de Imagens IA */}
+              <div className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Wand2 className="w-3.5 h-3.5 text-gold-400" />
+                    Diretriz de Prompt IA
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyPrompt(activeStyle.aiDirectives.imagePromptPrefix)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-200"
+                  >
+                    {copiedDirective ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedDirective ? 'Copiado' : 'Copiar'}</span>
+                  </button>
+                </div>
+                <p className="text-[11px] font-mono text-emerald-200 bg-emerald-950/30 border border-emerald-500/20 rounded-xl p-3 break-words">
+                  {activeStyle.aiDirectives.imagePromptPrefix}
+                </p>
+                <p className="text-[10px] font-mono text-rose-300/90 break-words">
+                  <strong>Evitar:</strong> {activeStyle.aiDirectives.imagePromptNegative}
+                </p>
               </div>
 
-              {/* Super Timeline Padronizada (Modo Visualização) acoplada abaixo da prévia */}
-              {styleTimelineProject && (
-                <PreviewSuperTimeline
-                  project={styleTimelineProject}
-                  currentTimeSec={styleClock.currentTimeSec}
-                  isPlaying={styleClock.isPlaying}
-                  defaultZoomPxPerSec={110}
-                  heightClassName="h-[225px]"
-                  subtitle={`${activeStyle.name} · ${modalPreviewMode === 'scene2d' ? 'Cena 2D Viva' : testEffect?.name || 'Efeito'}`}
-                  onSeek={(t) => {
-                    styleClock.setIsPlaying(false);
-                    styleClock.seek(t);
-                  }}
-                  onTogglePlay={styleClock.togglePlay}
-                />
-              )}
-            </div>
-          </div>
-        </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeStyle.tags.map((t) => (
+                  <span
+                    key={t}
+                    className="px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400"
+                  >
+                    #{t}
+                  </span>
+                ))}
+              </div>
+            </>
+          }
+          timeline={
+            styleTimelineProject ? (
+              <PreviewSuperTimeline
+                project={styleTimelineProject}
+                currentTimeSec={styleClock.currentTimeSec}
+                isPlaying={styleClock.isPlaying}
+                defaultZoomPxPerSec={110}
+                fillHeight={true}
+                subtitle={`${activeStyle.name} · ${modalPreviewMode === 'scene2d' ? 'Cena 2D Viva' : testEffect?.name || 'Efeito'}`}
+                onSeek={(t) => {
+                  styleClock.setIsPlaying(false);
+                  styleClock.seek(t);
+                }}
+                onTogglePlay={styleClock.togglePlay}
+              />
+            ) : null
+          }
+        />
       )}
     </div>
   );

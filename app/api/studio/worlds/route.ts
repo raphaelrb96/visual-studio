@@ -7,9 +7,25 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const WORLD_CATALOG_VERSION = '11.7.0';
+const LEGACY_RETIRED_BUILTIN_WORLD_IDS = new Set<string>([
+  'world-studio-editorial',
+  'world-podcast-stage',
+  'world-modern-office',
+  'world-night-city-parallax',
+  'world-low-poly-mountains',
+  'world-cartoon-forest',
+  'world-cyber-grid-lab',
+  'world-deep-space-nebula',
+  'world-noir-rain-alley',
+  'world-documentary-desert',
+  'world-ultrareal-photo-25d',
+  'world-ultrareal-video-bg',
+]);
+
 /**
  * GET /api/studio/worlds
- * Retorna o catálogo completo de Ambientes 2D Paralaxe Dual-Color (Globais da Plataforma + Customizados por Marca).
+ * Retorna os 6 Palcos Minimalistas de Estúdio + Cenário 2.5D Calibrado (Globais da Plataforma + Customizados por Marca).
  */
 export async function GET() {
   try {
@@ -28,8 +44,15 @@ export async function GET() {
       };
       if (!data || !data.preset) return;
 
-      // Mantém definições v9.0 2D atualizadas sobre documentos legados v7/v8 3D builtin
-      if (builtinIds.has(docSnap.id) && data.source === 'builtin' && data.schemaVersion !== '9.0.0') {
+      // Oculta ambientes builtin legados (clip-art v7/v8/v9) preservando criações customizadas do usuário
+      if (
+        data.source === 'builtin' &&
+        (LEGACY_RETIRED_BUILTIN_WORLD_IDS.has(docSnap.id) ||
+          (builtinIds.has(docSnap.id) && data.schemaVersion !== WORLD_CATALOG_VERSION))
+      ) {
+        return;
+      }
+      if (LEGACY_RETIRED_BUILTIN_WORLD_IDS.has(docSnap.id) && !data.brandId && data.source !== 'custom') {
         return;
       }
 
@@ -78,7 +101,7 @@ export async function POST(req: NextRequest) {
           adminDb.collection('procedural_worlds').doc(w.id),
           {
             ...w,
-            schemaVersion: '9.0.0',
+            schemaVersion: WORLD_CATALOG_VERSION,
             source: 'builtin',
             scope: 'global',
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -107,7 +130,7 @@ export async function POST(req: NextRequest) {
       await adminDb.collection('procedural_worlds').doc(id).set(
         {
           ...record,
-          schemaVersion: '9.0.0',
+          schemaVersion: WORLD_CATALOG_VERSION,
           source: 'custom',
           updatedAt: admin.firestore.FieldValue.serverTimestamp(),
         },

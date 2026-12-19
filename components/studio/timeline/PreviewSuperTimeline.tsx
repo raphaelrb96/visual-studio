@@ -11,7 +11,11 @@ import type {
 import type { VideoModelRecord } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import type { AnimatedTextLayer } from '@/lib/animated-text';
-import type { EnvironmentBlueprint } from '@/lib/procedural-world/environments';
+import {
+  normalizeEnvironmentPreset,
+  resolveEnvironmentPipeline,
+  type EnvironmentBlueprint,
+} from '@/lib/procedural-world/environments';
 import type { ProceduralObjectBlueprint } from '@/lib/procedural-world/objects';
 import type { CharacterActionKind, CharacterBlueprint } from '@/lib/procedural-world/characters';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
@@ -24,6 +28,8 @@ export interface PreviewSuperTimelineProps {
   selectedClipId?: string | null;
   defaultZoomPxPerSec?: number;
   heightClassName?: string;
+  /** Quando acoplada no rodapé redimensionável do StudioFullscreenPreviewModal, ocupa 100% da altura disponível */
+  fillHeight?: boolean;
   subtitle?: string;
   onSeek: (timeSec: number) => void;
   onTogglePlay: () => void;
@@ -43,6 +49,7 @@ export default function PreviewSuperTimeline({
   selectedClipId = null,
   defaultZoomPxPerSec = 90,
   heightClassName = 'h-[245px]',
+  fillHeight = false,
   subtitle,
   onSeek,
   onTogglePlay,
@@ -67,11 +74,15 @@ export default function PreviewSuperTimeline({
 
   return (
     <div
-      data-super-timeline-preview="v11.2"
+      data-super-timeline-preview="v11.4"
       data-timeline-project-id={project.id}
-      className="w-full rounded-2xl border border-zinc-800 bg-[#050505] overflow-hidden shadow-xl flex flex-col"
+      className={
+        fillHeight
+          ? 'w-full h-full min-h-0 bg-[#050505] overflow-hidden flex flex-col'
+          : 'w-full rounded-2xl border border-zinc-800 bg-[#050505] overflow-hidden shadow-xl flex flex-col'
+      }
     >
-      <div className="px-4 py-2 bg-[#0d0d10] border-b border-zinc-800/90 flex items-center justify-between gap-2 flex-wrap">
+      <div className="shrink-0 px-4 py-1.5 bg-[#0d0d10] border-b border-zinc-800/90 flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
           <Film className="w-3.5 h-3.5 text-gold-400 shrink-0" />
           <span className="text-[11px] font-black uppercase tracking-wider text-white truncate">
@@ -88,7 +99,7 @@ export default function PreviewSuperTimeline({
         </span>
       </div>
 
-      <div className={`${heightClassName} w-full`}>
+      <div className={fillHeight ? 'flex-1 min-h-0 w-full' : `${heightClassName} w-full`}>
         <UnifiedStudioTimeline
           project={project}
           currentTimeSec={currentTimeSec}
@@ -191,6 +202,7 @@ export function buildModelPreviewTimeline(
   const hasWorlds = model.scenes.some((s) => Boolean(s.worldId));
   const hasChars = model.scenes.some((s) => (s.characterBindings?.length || 0) > 0);
   const hasProps = model.scenes.some((s) => (s.propBindings?.length || 0) > 0);
+  const hasNarration = model.scenes.some((s) => Boolean(s.narrationText && s.narrationText.trim()));
 
   let order = 0;
   const addTrack = (id: string, code: string, name: string, kind: StudioTimelineTrack['kind']) => {
@@ -208,10 +220,32 @@ export function buildModelPreviewTimeline(
 
   if (hasWorlds) addTrack('trk_world', 'W1', 'Ambientes 2D', 'world');
   addTrack('trk_fx', 'FX1', 'Efeitos Visuais', 'effect');
-  if (hasProps) addTrack('trk_obj', 'OB1', 'Objetos 2D', 'object');
-  if (hasChars) addTrack('trk_char', 'CH1', 'Personagens 2D', 'character');
+  if (hasProps) addTrack('trk_obj', 'OB1', 'Objetos 2D (Transparente)', 'object');
+  if (hasChars) addTrack('trk_char', 'CH1', 'Personagens 2D (Transparente)', 'character');
   addTrack('trk_txt', 'T1', 'Textos & Legendas', 'text');
-  addTrack('trk_sfx', 'A1', 'Áudio & SFX Sincronizados', 'audio');
+
+  // Camadas de Áudio SEPARADAS (v11.4): Narração PT-BR + SFX Transição/Impacto + SFX UI/Destaque + Camadas extras sem sobreposição
+  if (hasNarration) {
+    addTrack('trk_voice', 'A1', 'Narração PT-BR (Voz)', 'audio');
+  }
+
+  type PendingSfxClip = {
+    clip: Omit<StudioTimelineClip, 'trackId'>;
+    category: 'impact' | 'ui';
+  };
+  const pendingSfx: PendingSfxClip[] = [];
+
+  const classifySfxCategory = (role?: string, label?: string): 'impact' | 'ui' => {
+    const raw = `${role || ''} ${label || ''}`.toLowerCase();
+    if (
+      /whoosh|swoosh|swipe|sweep|impact|punch|slam|hit|boom|bass|riser|zoom|transition|stamp|thud|drop|cinematic|cut/.test(
+        raw
+      )
+    ) {
+      return 'impact';
+    }
+    return 'ui';
+  };
 
   model.scenes.forEach((sc, idx) => {
     const start = Number(sc.startSec || 0);
@@ -255,7 +289,7 @@ export function buildModelPreviewTimeline(
           durationSec: dur,
           sceneIndex: idx,
           propId: pb.propId,
-          variables: { propId: pb.propId, motionPreset: pb.motionPreset || 'float' },
+          variables: { propId: pb.propId, motionPreset: pb.motionPreset || 'float', transparentBackground: true },
         });
       });
     }
@@ -271,7 +305,7 @@ export function buildModelPreviewTimeline(
           durationSec: dur,
           sceneIndex: idx,
           characterId: cb.characterId,
-          variables: { characterId: cb.characterId, action: cb.action },
+          variables: { characterId: cb.characterId, action: cb.action, transparentBackground: true },
         });
       });
     }
@@ -305,6 +339,21 @@ export function buildModelPreviewTimeline(
       });
     }
 
+    if (hasNarration && sc.narrationText && sc.narrationText.trim()) {
+      clips.push({
+        id: `mdl_voice_${idx}`,
+        trackId: 'trk_voice',
+        kind: 'audio',
+        label: `🎙️ Cena ${sc.order}: ${sc.narrationText.slice(0, 38)}`,
+        startSec: Number((start + 0.08).toFixed(3)),
+        durationSec: Math.max(0.6, Number((dur - 0.16).toFixed(3))),
+        sceneIndex: idx,
+        sfxRole: 'narration-pt-br',
+        volume: 0.92,
+        variables: { narrationText: sc.narrationText, voice: 'pt-BR-ThalitaMultilingualNeural' },
+      });
+    }
+
     const fx = effectsMap.get(sc.effectId);
     const cues = fx?.audio?.sfxCues || [];
     cues.forEach((cue, qIdx) => {
@@ -312,22 +361,70 @@ export function buildModelPreviewTimeline(
         (cue.sfxAssetId && globalAudioById[cue.sfxAssetId]) ||
         globalAudioByRole[(cue.sfxRole || '').toLowerCase()] ||
         null;
-      clips.push({
-        id: `mdl_sfx_${idx}_${qIdx}`,
-        trackId: 'trk_sfx',
-        kind: 'audio',
-        label: asset?.filename || cue.label || cue.sfxRole || 'sfx',
-        startSec: Number((start + (cue.offsetSec || 0)).toFixed(3)),
-        durationSec: Math.max(0.28, Number(cue.maxDurationSec || 0.55)),
-        sceneIndex: idx,
-        assetId: cue.sfxAssetId || asset?.id,
-        audioUrl: asset?.url,
-        sfxRole: cue.sfxRole,
-        volume: cue.vol ?? 0.38,
-        variables: { sfxRole: cue.sfxRole },
+      const cueLabel = asset?.filename || cue.label || cue.sfxRole || 'sfx';
+      pendingSfx.push({
+        category: classifySfxCategory(cue.sfxRole, cueLabel),
+        clip: {
+          id: `mdl_sfx_${idx}_${qIdx}`,
+          kind: 'audio',
+          label: cueLabel,
+          startSec: Number((start + (cue.offsetSec || 0)).toFixed(3)),
+          durationSec: Math.max(0.26, Number(cue.maxDurationSec || 0.5)),
+          sceneIndex: idx,
+          assetId: cue.sfxAssetId || asset?.id,
+          audioUrl: asset?.url,
+          sfxRole: cue.sfxRole,
+          volume: cue.vol ?? 0.36,
+          variables: { sfxRole: cue.sfxRole },
+        },
       });
     });
   });
+
+  // Distribui os SFX por categoria e empacota automaticamente sem jamais sobrepor dois áudios na mesma camada
+  const packCategoryIntoLanes = (
+    items: PendingSfxClip[],
+    baseId: string,
+    baseName: string,
+    nextCodeNum: () => number
+  ) => {
+    if (items.length === 0) return;
+    const sorted = [...items].sort((a, b) => a.clip.startSec - b.clip.startSec);
+    const laneEndTimes: number[] = [];
+    const laneTrackIds: string[] = [];
+
+    for (const item of sorted) {
+      let laneIdx = laneEndTimes.findIndex((endSec) => item.clip.startSec >= endSec - 0.015);
+      if (laneIdx === -1) {
+        laneIdx = laneEndTimes.length;
+        const codeNum = nextCodeNum();
+        const tid = laneIdx === 0 ? baseId : `${baseId}_${laneIdx + 1}`;
+        const label = laneIdx === 0 ? baseName : `${baseName} (Camada ${laneIdx + 1})`;
+        addTrack(tid, `A${codeNum}`, label, 'audio');
+        laneTrackIds.push(tid);
+        laneEndTimes.push(0);
+      }
+      laneEndTimes[laneIdx] = item.clip.startSec + item.clip.durationSec;
+      clips.push({
+        ...item.clip,
+        trackId: laneTrackIds[laneIdx],
+      });
+    }
+  };
+
+  let audioCodeCursor = hasNarration ? 2 : 1;
+  const allocAudioCode = () => audioCodeCursor++;
+
+  const impactSfx = pendingSfx.filter((p) => p.category === 'impact');
+  const uiSfx = pendingSfx.filter((p) => p.category === 'ui');
+
+  packCategoryIntoLanes(impactSfx, 'trk_sfx_impact', 'SFX Transição & Impacto', allocAudioCode);
+  packCategoryIntoLanes(uiSfx, 'trk_sfx_ui', 'SFX Interface & Destaque', allocAudioCode);
+
+  // Garante pelo menos duas faixas de áudio no mínimo quando o modelo possui SFX sem divisão natural
+  if (!hasNarration && impactSfx.length === 0 && uiSfx.length === 0) {
+    addTrack('trk_sfx_impact', 'A1', 'SFX Transição & Impacto', 'audio');
+  }
 
   return {
     id: `preview-model-${model.id}`,
@@ -501,19 +598,57 @@ export function buildWorldPreviewTimeline(
   durationSec = 8
 ): StudioTimelineProject {
   const dur = Math.max(3, durationSec);
+  const pipe = resolveEnvironmentPipeline(world, normalizeEnvironmentPreset(world.preset));
+  const weatherLabel = pipe.weather.enabled && pipe.weather.kind !== 'none' ? pipe.weather.kind : 'desligado';
+  const postLabel = pipe.postProcessing.enabled ? `${pipe.postProcessing.lut} · bloom ${Math.round(pipe.postProcessing.bloom * 100)}%` : 'desligado';
   return {
     id: `preview-world-${world.id}`,
     title: world.name,
     totalDurationSec: dur,
     tracks: [
-      { id: 'w_bg', code: 'W1', name: `Cenário 2D (${world.preset})`, kind: 'world', order: 0, visible: true, locked: true, muted: false },
-      { id: 'w_cam', code: 'FX1', name: `Câmera 2D (${world.cameraMove || 'dolly-in'})`, kind: 'effect', order: 1, visible: true, locked: true, muted: false },
-      { id: 'w_pt', code: 'OB1', name: `Partículas (${world.particleKind || 'dust'})`, kind: 'object', order: 2, visible: true, locked: true, muted: false },
+      { id: 'w_bg', code: 'W1', name: `1–4 Model · Cor · Textura (${pipe.texture.kind}) · Shading`, kind: 'world', order: 0, visible: true, locked: true, muted: false },
+      { id: 'w_light', code: 'FX1', name: `5–6 Lighting (${pipe.lighting.mood}) + Fog`, kind: 'effect', order: 1, visible: true, locked: true, muted: false },
+      { id: 'w_pt', code: 'OB1', name: `7 Rain / Clima (${weatherLabel})`, kind: 'object', order: 2, visible: true, locked: true, muted: false },
+      { id: 'w_post', code: 'FX2', name: `8 Post-Processing (${pipe.postProcessing.lut})`, kind: 'effect', order: 3, visible: true, locked: true, muted: false },
     ],
     clips: [
-      { id: 'w_c1', trackId: 'w_bg', kind: 'world', label: `${world.name} · Paralaxe L0–L2`, startSec: 0, durationSec: dur, worldId: world.id, variables: {} },
-      { id: 'w_c2', trackId: 'w_cam', kind: 'effect', label: `Movimento: ${world.cameraMove || 'dolly-in'}`, startSec: 0, durationSec: dur, variables: { endPosX: 52, endScale: 1.08 } },
-      { id: 'w_c3', trackId: 'w_pt', kind: 'object', label: `Atmosfera: ${world.particleKind || 'dust'}`, startSec: 0.2, durationSec: Math.max(0.5, dur - 0.2), variables: {} },
+      {
+        id: 'w_c1',
+        trackId: 'w_bg',
+        kind: 'world',
+        label: `${world.name} · ${pipe.shading.mode} · ${world.cameraMove || 'dolly-in'}`,
+        startSec: 0,
+        durationSec: dur,
+        worldId: world.id,
+        variables: {},
+      },
+      {
+        id: 'w_c2',
+        trackId: 'w_light',
+        kind: 'effect',
+        label: `Luz ${pipe.lighting.enabled ? pipe.lighting.direction : 'OFF'} · Fog ${pipe.fog.enabled ? `${Math.round(pipe.fog.density * 100)}%` : 'OFF'}`,
+        startSec: 0,
+        durationSec: dur,
+        variables: { endPosX: 52, endScale: 1.08 },
+      },
+      {
+        id: 'w_c3',
+        trackId: 'w_pt',
+        kind: 'object',
+        label: `Clima: ${weatherLabel}${pipe.weather.floorSplashes && (pipe.weather.kind === 'rain' || pipe.weather.kind === 'heavy-rain') ? ' + respingos no piso' : ''}`,
+        startSec: 0.1,
+        durationSec: Math.max(0.5, dur - 0.1),
+        variables: {},
+      },
+      {
+        id: 'w_c4',
+        trackId: 'w_post',
+        kind: 'effect',
+        label: `Post: ${postLabel}`,
+        startSec: 0,
+        durationSec: dur,
+        variables: {},
+      },
     ],
   };
 }

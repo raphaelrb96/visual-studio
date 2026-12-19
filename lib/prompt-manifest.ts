@@ -127,10 +127,10 @@ export function buildRuntimeBriefingFromPlan(
 
   const resolvedStyle = getVisualStyleById(plan.styleId) || BUILTIN_VISUAL_STYLES[0];
 
-  return `# BRIEFING COMPILADO v7.0 (DB LIVE · BRAND MATRIX + PBR/HDRI/GLB)
+  return `# BRIEFING COMPILADO v11.6 (DB LIVE · 100% 2D · 6 PALCOS MINIMALISTAS + 2.5D IA CHÃO CALIBRADO)
 - **Marca**: ${brandName} (\`${plan.brandId}\`) | **Pronúncia TTS**: \`${ttsName}\`${brandLogo ? ` | **Logomarca Oficial**: ${brandLogo}` : ''}
-- **Tema & Estilo Visual (Capa Design System + Shader 3D)**: \`${resolvedStyle.id}\` — **${resolvedStyle.name}** (${resolvedStyle.family} · material \`${resolvedStyle.surfaceFx.material}\` · motion \`${resolvedStyle.surfaceFx.motionFeel}\`)
-- **Brand Palette Lock (Matriz v7.0)**: ${paletteLock} — *Aplica automaticamente em Textos Animados, Efeitos Visuais, Objetos 2D/3D, Estilos e Modelos; NUNCA tingir Mundos/Ambientes nem Personagens (estes preservam suas cores naturais e recebem apenas o shader/acabamento do \`styleId\`).*
+- **Tema & Estilo Visual (Capa Design System 2D Estrutural)**: \`${resolvedStyle.id}\` — **${resolvedStyle.name}** (${resolvedStyle.family} · material \`${resolvedStyle.surfaceFx.material}\` · motion \`${resolvedStyle.surfaceFx.motionFeel}\`)
+- **Brand Palette Lock (Dual-Color v11.6)**: ${paletteLock} — *Aplica prioridade à cor da marca + tons neutros limpos em Efeitos, Textos, Palcos e Modelos com contraste automático de texto; personagens e objetos mantêm partes naturais fiéis e adaptam roupas/detalhes sem logomarca automática.*
 - **Título**: ${plan.title}
 - **Ideia / Objetivo**: ${plan.idea}
 - **Estratégia**: Pilar=\`${plan.strategy?.pillar || 'Geral'}\` | Persona=\`${plan.strategy?.persona || 'Público-alvo'}\` | Funil=\`${plan.strategy?.funnel_stage || 'Topo'}\`
@@ -253,8 +253,11 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
       voice: params.plan?.production_config?.narration?.voice || params.brand?.defaultVoice || 'pt-BR-ThalitaMultilingualNeural',
       brandPaletteLock: brandPaletteObj,
       inheritanceMatrix: {
-        inheritBrandColors: ['animated_texts', 'effects', 'objects_2d_3d', 'styles', 'video_models'],
-        preserveOwnColors: ['worlds_environments', 'characters'],
+        inheritBrandColors: ['animated_texts', 'effects', 'objects_2d', 'styles', 'video_models'],
+        preserveOwnColors: ['worlds_environments', 'characters_skin_hair'],
+        transparentOverlayLayers: ['objects_2d', 'characters_2d'],
+        compositionRule:
+          'Objetos 2D e Personagens 2D possuem fundo 100% transparente (transparentBackground: true) e NUNCA devem trazer retângulo ou backdrop próprio ao sobrepor cenas; priorize a cor da marca + tons neutros com texto sempre na cor oposta de contraste.',
       },
     },
     style: {
