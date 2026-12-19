@@ -1,95 +1,352 @@
-import Link from 'next/link';
-import { Cpu, Wallet, BookOpen, Users, Activity, Layers, Flag } from 'lucide-react';
+'use client';
 
-const MODULES = [
-  {
-    title: 'IA & Custos (Gemini)',
-    description: 'Análise de tokens, latência, extrato de custos USD/BRL, logs e catálogo de modelos.',
-    href: '/admin/ia/analise',
-    icon: Cpu,
-    status: 'Fase 2',
-  },
-  {
-    title: 'Controle de Caixa',
-    description: 'Regime de caixa real, entradas, saídas, DRE SaaS e livro-caixa auditável.',
-    href: '/admin/financeiro/controle-de-caixa',
-    icon: Wallet,
-    status: 'Fase 3',
-  },
-  {
-    title: 'Data Ledger',
-    description: 'Livro-razão append-only para auditoria pública e extrato de créditos de usuários.',
-    href: '/admin/ledger',
-    icon: BookOpen,
-    status: 'Core Ativo',
-  },
-  {
-    title: 'Usuários & Planos',
-    description: 'Diretório de contas, marcas, créditos e gestão de assinaturas.',
-    href: '/admin/users',
-    icon: Users,
-    status: 'Fase 4',
-  },
-  {
-    title: 'Jobs & Workers',
-    description: 'Monitoramento da fila de renderização FFmpeg/HyperFrames e retentativas.',
-    href: '/admin/jobs',
-    icon: Activity,
-    status: 'Fase 4',
-  },
-  {
-    title: 'Catálogo v4.0',
-    description: 'Curadoria de efeitos, estilos visuais, modelos de vídeo e áudios globais.',
-    href: '/admin/catalog',
-    icon: Layers,
-    status: 'Fase 4',
-  },
-  {
-    title: 'Feature Flags',
-    description: 'Controle dinâmico de provedores, motores de render e modo manutenção.',
-    href: '/admin/flags',
-    icon: Flag,
-    status: 'Fase 5',
-  },
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity,
+  BarChart3,
+  CheckCircle2,
+  FolderOpen,
+  Layers,
+  Loader2,
+  Plug,
+  Plus,
+  RefreshCw,
+  Target,
+  Trash2,
+  Upload,
+} from 'lucide-react';
+
+interface GoalItem {
+  id: string;
+  title: string;
+  metricKey?: string;
+  current: number;
+  target: number;
+  unit: string;
+}
+
+interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+}
+
+interface OverviewPayload {
+  jobSummary: { queued: number; rendering: number; done: number; failed: number };
+  recentJobs: Array<Record<string, unknown>>;
+  goals: GoalItem[];
+  checklist: ChecklistItem[];
+  recentLedger: Array<Record<string, unknown>>;
+  health: { firestore: string; gemini: string; catalogSynced: string };
+}
+
+const QUICK_ACTIONS = [
+  { href: '/admin/catalog/models', label: 'Modelos de Vídeo', icon: Layers },
+  { href: '/admin/catalog/effects', label: 'Efeitos Visuais', icon: Layers },
+  { href: '/admin/catalog/worlds', label: 'Ambientes 2D/2.5D', icon: Layers },
+  { href: '/admin/media', label: 'Storage Explorer', icon: FolderOpen },
+  { href: '/admin/metrics', label: 'Métricas Globais', icon: BarChart3 },
+  { href: '/admin/integrations', label: 'Integrações & APIs', icon: Plug },
 ];
 
-export default function AdminOverviewPage() {
+export default function AdminOperationalDashboardPage() {
+  const [data, setData] = useState<OverviewPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [newTask, setNewTask] = useState('');
+  const [savingGoals, setSavingGoals] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/admin/overview');
+      if (res.ok) setData(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, []);
+
+  const persistGoals = async (nextGoals: GoalItem[], nextChecklist: ChecklistItem[]) => {
+    setSavingGoals(true);
+    try {
+      await fetch('/api/admin/goals', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ goals: nextGoals, checklist: nextChecklist }),
+      });
+    } finally {
+      setSavingGoals(false);
+    }
+  };
+
+  const addChecklistTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!data || !newTask.trim()) return;
+    const nextChecklist = [
+      ...data.checklist,
+      { id: `task-${Date.now().toString(36)}`, text: newTask.trim(), done: false },
+    ];
+    setData({ ...data, checklist: nextChecklist });
+    setNewTask('');
+    await persistGoals(data.goals, nextChecklist);
+  };
+
+  const toggleTask = async (id: string) => {
+    if (!data) return;
+    const nextChecklist = data.checklist.map((t) =>
+      t.id === id ? { ...t, done: !t.done } : t
+    );
+    setData({ ...data, checklist: nextChecklist });
+    await persistGoals(data.goals, nextChecklist);
+  };
+
+  const removeTask = async (id: string) => {
+    if (!data) return;
+    const nextChecklist = data.checklist.filter((t) => t.id !== id);
+    setData({ ...data, checklist: nextChecklist });
+    await persistGoals(data.goals, nextChecklist);
+  };
+
+  const updateGoalTarget = async (id: string, target: number) => {
+    if (!data) return;
+    const nextGoals = data.goals.map((g) => (g.id === id ? { ...g, target } : g));
+    setData({ ...data, goals: nextGoals });
+    await persistGoals(nextGoals, data.checklist);
+  };
+
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
-          Video Turbo — Central Administrativa
-        </h1>
-        <p className="text-sm text-zinc-400 mt-1">
-          Backoffice operacional para governança de IA, controladoria financeira, ledger imutável e infraestrutura.
-        </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-100">
+            Central Operacional — Admin Manager Studio
+          </h1>
+          <p className="text-xs text-zinc-400 mt-1">
+            Radar de trabalhos ao vivo, metas editáveis (OKRs), ações rápidas e auditoria em tempo real.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {data?.health && (
+            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px]">
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  data.health.gemini === 'ok' ? 'bg-emerald-400' : 'bg-amber-400'
+                }`}
+              />
+              <span className="text-zinc-300">
+                Gemini: {data.health.gemini === 'ok' ? 'Conectado' : 'Verificar'}
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={load}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
+            Atualizar
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {MODULES.map((mod) => {
-          const Icon = mod.icon;
+      {/* Section 1: Quick Actions */}
+      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        {QUICK_ACTIONS.map((qa) => {
+          const Icon = qa.icon;
           return (
             <Link
-              key={mod.href}
-              href={mod.href}
-              className="group rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 hover:border-emerald-500/40 hover:bg-zinc-900 transition-all"
+              key={qa.href}
+              href={qa.href}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 hover:border-emerald-500/40 hover:bg-zinc-900 p-3 flex items-center gap-2.5 transition-colors"
             >
-              <div className="flex items-center justify-between mb-3">
-                <div className="w-10 h-10 rounded-lg bg-zinc-800 group-hover:bg-emerald-500/15 flex items-center justify-center text-zinc-300 group-hover:text-emerald-400 transition-colors">
-                  <Icon className="w-5 h-5" />
-                </div>
-                <span className="text-[11px] font-medium px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-300">
-                  {mod.status}
-                </span>
+              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
+                <Icon className="w-4 h-4" />
               </div>
-              <h2 className="text-base font-semibold text-zinc-100 group-hover:text-emerald-300 transition-colors">
-                {mod.title}
-              </h2>
-              <p className="text-xs text-zinc-400 mt-1.5 leading-relaxed">{mod.description}</p>
+              <span className="text-xs font-semibold text-zinc-200 truncate">{qa.label}</span>
             </Link>
           );
         })}
       </div>
+
+      {loading && !data ? (
+        <div className="flex items-center justify-center py-20 text-xs text-zinc-400 gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando dados operacionais...
+        </div>
+      ) : data ? (
+        <>
+          {/* Section 2: Jobs Radar */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <p className="text-xs text-zinc-400">Na Fila (Queued)</p>
+              <p className="text-2xl font-bold text-amber-400 mt-1">{data.jobSummary.queued}</p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <p className="text-xs text-zinc-400">Renderizando</p>
+              <p className="text-2xl font-bold text-sky-400 mt-1">{data.jobSummary.rendering}</p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <p className="text-xs text-zinc-400">Concluídos</p>
+              <p className="text-2xl font-bold text-emerald-400 mt-1">{data.jobSummary.done}</p>
+            </div>
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+              <p className="text-xs text-zinc-400">Com Falha</p>
+              <p className="text-2xl font-bold text-rose-400 mt-1">{data.jobSummary.failed}</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Section 3: Editable Goals & Checklist */}
+            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
+                  <Target className="w-4 h-4 text-emerald-400" /> Metas & OKRs (Editáveis)
+                </h2>
+                {savingGoals && <span className="text-[11px] text-emerald-400">Salvando...</span>}
+              </div>
+
+              <div className="space-y-3">
+                {data.goals.map((g) => {
+                  const pct = g.target > 0 ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
+                  return (
+                    <div key={g.id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span className="font-semibold text-zinc-200">{g.title}</span>
+                        <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
+                          <span className="text-emerald-400 font-bold">{g.current}</span> /
+                          <input
+                            type="number"
+                            defaultValue={g.target}
+                            onBlur={(e) => updateGoalTarget(g.id, Number(e.target.value) || g.target)}
+                            className="w-20 px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-100 text-right"
+                          />
+                          <span>{g.unit}</span>
+                        </div>
+                      </div>
+                      <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full bg-emerald-500 rounded-full transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Operational Checklist */}
+              <div className="pt-3 border-t border-zinc-800 space-y-2">
+                <p className="text-xs font-semibold text-zinc-300">Checklist Operacional do ADM</p>
+                <form onSubmit={addChecklistTask} className="flex gap-2">
+                  <input
+                    value={newTask}
+                    onChange={(e) => setNewTask(e.target.value)}
+                    placeholder="Adicionar tarefa operacional..."
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100"
+                  />
+                  <button
+                    type="submit"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add
+                  </button>
+                </form>
+                <div className="space-y-1.5">
+                  {data.checklist.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-950/60 border border-zinc-800/70 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => toggleTask(t.id)}
+                        className={`flex items-center gap-2 text-left flex-1 ${
+                          t.done ? 'line-through text-zinc-500' : 'text-zinc-200'
+                        }`}
+                      >
+                        <CheckCircle2
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            t.done ? 'text-emerald-400' : 'text-zinc-600'
+                          }`}
+                        />
+                        {t.text}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeTask(t.id)}
+                        className="text-zinc-500 hover:text-rose-400"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Section 4: Recent Jobs & Ledger */}
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
+                    <Activity className="w-4 h-4 text-emerald-400" /> Trabalhos Recentes
+                  </h2>
+                  <Link href="/admin/jobs" className="text-xs text-emerald-400 hover:underline">
+                    Ver todos
+                  </Link>
+                </div>
+                <div className="space-y-2">
+                  {data.recentJobs.slice(0, 5).map((j) => (
+                    <div
+                      key={String(j.docPath || j.id)}
+                      className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                    >
+                      <span className="truncate text-zinc-200 font-medium">
+                        {String(j.title || j.topic || j.id)}
+                      </span>
+                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-zinc-800 text-emerald-300 shrink-0">
+                        {String(j.status || 'queued')}
+                      </span>
+                    </div>
+                  ))}
+                  {data.recentJobs.length === 0 && (
+                    <p className="text-xs text-zinc-500">Nenhum trabalho recente na fila.</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-zinc-100">Atividade Recente (Data Ledger)</h2>
+                  <Link href="/admin/ledger" className="text-xs text-emerald-400 hover:underline">
+                    Abrir Ledger
+                  </Link>
+                </div>
+                <div className="space-y-2">
+                  {data.recentLedger.slice(0, 6).map((ev) => (
+                    <div
+                      key={String(ev.id)}
+                      className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-zinc-800/70 last:border-0"
+                    >
+                      <span className="truncate text-zinc-300">
+                        <strong className="text-emerald-400">{String(ev.entityType)}</strong> ·{' '}
+                        {String(ev.reason || ev.action)}
+                      </span>
+                      <span className="text-[10px] text-zinc-500 shrink-0">
+                        {String(ev.timestampIso || '').slice(0, 16).replace('T', ' ')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }

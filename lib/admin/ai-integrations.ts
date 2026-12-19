@@ -1,4 +1,5 @@
 import admin, { adminDb } from '@/app/lib/firebase-admin';
+import { resolveVaultSecret } from './integrations-vault';
 
 const CONFIG_DOC_REF = () => adminDb.collection('platform_config').doc('ai_integrations');
 
@@ -20,18 +21,10 @@ export async function resolveGeminiApiKey(): Promise<string | null> {
     return keyCache.apiKey;
   }
 
-  try {
-    const snap = await CONFIG_DOC_REF().get();
-    if (snap.exists) {
-      const data = snap.data() || {};
-      const dbKey = typeof data.geminiApiKey === 'string' ? data.geminiApiKey.trim() : '';
-      if (dbKey && data.geminiEnabled !== false) {
-        keyCache = { apiKey: dbKey, expiresAt: now + CACHE_TTL_MS };
-        return dbKey;
-      }
-    }
-  } catch {
-    // Fallback to env var if Firestore read fails
+  const vaultRes = await resolveVaultSecret('gemini', 'GEMINI_API_KEY');
+  if (vaultRes.secret) {
+    keyCache = { apiKey: vaultRes.secret, expiresAt: now + CACHE_TTL_MS };
+    return vaultRes.secret;
   }
 
   const envKey = process.env.GEMINI_API_KEY?.trim() || null;

@@ -10,6 +10,7 @@ import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import type { AnimatedTextLayer, CaptionThemeId } from '@/lib/animated-text';
 import { resolveActiveSpeechAt, type SyncedWordTiming } from '@/lib/tts-viseme-sync';
 import {
+  extractSceneLightContext,
   getProceduralCharacterById,
   getProceduralObjectById,
   getProceduralWorldById,
@@ -20,6 +21,7 @@ import {
 } from '@/lib/procedural-world';
 import { getVisualStyleById, type VisualStyleRecord } from '@/lib/visual-styles';
 import {
+  hexToRgba,
   resolveStudio2DStyleProfile,
   sanitizeSvgId,
   useStyleGoogleFont,
@@ -128,6 +130,11 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       return scene.cameraMove ? { ...base, cameraMove: scene.cameraMove } : base;
     }, [scene.worldId, scene.cameraMove, model?.worlds]);
 
+    const sceneLight = useMemo(
+      () => extractSceneLightContext(resolvedWorld, brandPalette?.primary, brandPalette?.accent),
+      [resolvedWorld, brandPalette?.primary, brandPalette?.accent]
+    );
+
     const shouldRenderEffect = Boolean(
       effect && (!resolvedWorld || scene.useEffectOverlay === true)
     );
@@ -177,20 +184,56 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
     const effectiveTheme: CaptionThemeId =
       captionThemeId || model?.defaultCaptionThemeId || 'hormozi-pop';
 
-    const captionBandPx = effectiveAspect === '16:9' ? 68 : 88;
+    const captionBandPx = effectiveAspect === '16:9' ? 54 : 84;
+    const isLandscapeSplit =
+      effectiveAspect === '16:9' &&
+      (resolvedCharacters.length > 0 || resolvedProps.length > 0) &&
+      (scene.animatedTextLayers || []).some((l) => l.kind !== 'caption');
 
     const resolvedTextLayers = useMemo<AnimatedTextLayer[]>(() => {
-      const explicit = (scene.animatedTextLayers || []).map((layer) => ({
-        ...layer,
-        themeId: layer.kind === 'caption' && captionThemeId ? captionThemeId : layer.themeId,
-        position: {
-          ...layer.position,
-          maxWidthPx:
-            effectiveAspect === '16:9'
-              ? Math.min(540, Math.max(layer.position.maxWidthPx ?? 310, 420))
-              : Math.min(virtualW - 28, layer.position.maxWidthPx ?? 306),
-        },
-      }));
+      const explicit = (scene.animatedTextLayers || []).map((layer) => {
+        if (effectiveAspect === '16:9' && layer.kind !== 'caption') {
+          // Realocação responsiva horizontal em 16:9:
+          // - Se há personagem/objeto, aloca texto à direita (66%) e sujeito à esquerda (28%);
+          // - Se é cena só de texto (código/checklist), expande largura para ocupar o palco horizontal!
+          return {
+            ...layer,
+            timing: {
+              ...layer.timing,
+              endSec: Math.min(dur, Math.max(layer.timing.endSec, dur - 0.15)),
+            },
+            position: isLandscapeSplit
+              ? {
+                  ...layer.position,
+                  anchor: 'center' as const,
+                  xPct: 66,
+                  yPct: layer.kind === 'headline' ? 42 : 50,
+                  maxWidthPx: 332,
+                  align: 'left' as const,
+                }
+              : {
+                  ...layer.position,
+                  yPct: layer.kind === 'headline' ? 14 : 50,
+                  maxWidthPx: Math.min(568, Math.max(layer.position.maxWidthPx ?? 310, 500)),
+                },
+          };
+        }
+        return {
+          ...layer,
+          themeId: layer.kind === 'caption' && captionThemeId ? captionThemeId : layer.themeId,
+          timing: {
+            ...layer.timing,
+            endSec: Math.min(dur, Math.max(layer.timing.endSec, dur - 0.15)),
+          },
+          position: {
+            ...layer.position,
+            maxWidthPx:
+              effectiveAspect === '1:1'
+                ? Math.min(436, Math.max(layer.position.maxWidthPx ?? 310, 396))
+                : Math.min(virtualW - 22, layer.position.maxWidthPx ?? 312),
+          },
+        };
+      });
       const hasCaption = explicit.some((l) => l.kind === 'caption');
       if (showAutoCaption && !hasCaption && scene.narrationText?.trim()) {
         explicit.push({
@@ -199,11 +242,11 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
           text: scene.narrationText.trim(),
           position: {
             anchor: 'bottom',
-            yPct: effectiveAspect === '16:9' ? 89 : 91.5,
-            maxWidthPx: virtualW - 28,
+            yPct: effectiveAspect === '16:9' ? 91 : 91.5,
+            maxWidthPx: virtualW - 24,
             align: 'center',
           },
-          timing: { startSec: 0.08, endSec: Math.max(1.2, dur - 0.12) },
+          timing: { startSec: 0.04, endSec: Math.max(1.2, dur - 0.08) },
           animation: {
             enterFx: 'pop-spring',
             emphasisFx: 'word-pop',
@@ -217,7 +260,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
               : effectiveTheme === 'cinema-subtitle'
                 ? 11.5
                 : 13.5,
-          captionChunkSize: effectiveAspect === '16:9' ? 6 : effectiveTheme === 'cinema-subtitle' ? 6 : 4,
+          captionChunkSize: effectiveAspect === '16:9' ? 7 : effectiveTheme === 'cinema-subtitle' ? 6 : 4,
         });
       }
       return explicit;
@@ -231,6 +274,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       effectiveTheme,
       effectiveAspect,
       virtualW,
+      isLandscapeSplit,
     ]);
 
     const hasCaptionLayer = resolvedTextLayers.some((l) => l.kind === 'caption');
@@ -323,13 +367,13 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             />
           )}
 
-          {/* L2: Objetos 2D 100% Transparentes com proporção 1:1 fiel */}
+          {/* L2: Objetos 2D 100% Transparentes com proporção 1:1 fiel + realocação horizontal em 16:9 */}
           {resolvedProps.map(({ key, binding, blueprint }) => {
             if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
-            const x = binding.xPct ?? 50;
-            const y = binding.yPct ?? 46;
+            const x = isLandscapeSplit ? 28 : (binding.xPct ?? 50);
+            const y = isLandscapeSplit ? 46 : (binding.yPct ?? 46);
             const s = binding.scale ?? 0.68;
-            const basePx = effectiveAspect === '16:9' ? 148 : 176;
+            const basePx = effectiveAspect === '16:9' ? 168 : 176;
             const boxPx = Math.round(basePx * s);
             return (
               <div
@@ -347,6 +391,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                   blueprint={blueprint}
                   activeStyle={fullVisualStyle}
                   brandPalette={brandPalette}
+                  sceneLight={sceneLight}
                   standaloneStage={false}
                   mode={mode}
                   currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
@@ -355,10 +400,10 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             );
           })}
 
-          {/* L3: Personagens 2D 100% Transparentes e ANCORADOS FISICAMENTE (jamais flutuando no espaço!) */}
+          {/* L3: Personagens 2D 100% Transparentes e ANCORADOS FISICAMENTE + realocação horizontal em 16:9 */}
           {resolvedCharacters.map(({ key, binding, blueprint }) => {
             if (!isVisibleAtTime(binding.startSec, binding.endSec)) return null;
-            const x = binding.xPct ?? 50;
+            const x = isLandscapeSplit ? 27 : (binding.xPct ?? 50);
             const s = binding.scale ?? 0.85;
             const isBust = blueprint.framing === 'editorial-bust';
 
@@ -391,6 +436,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                     targetPoint={binding.targetPoint}
                     activeStyle={fullVisualStyle}
                     brandPalette={brandPalette}
+                    sceneLight={sceneLight}
                     standaloneStage={false}
                     mode={mode}
                     currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}
@@ -422,15 +468,16 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                   transform: 'translate(-50%, -100%)',
                 }}
               >
-                {/* Sombra de contato realista calibrada no piso */}
+                {/* Sombra de contato realista calibrada no piso (direção e matiz da luz do ambiente) */}
                 <div
-                  className="absolute left-1/2 -translate-x-1/2 pointer-events-none"
+                  className="absolute left-1/2 pointer-events-none"
                   style={{
                     bottom: '2%',
-                    width: '54%',
+                    width: '56%',
                     height: '13px',
                     borderRadius: '9999px',
-                    background: `radial-gradient(ellipse at center, rgba(0,0,0,${contactShadowOpacity.toFixed(2)}) 0%, rgba(0,0,0,0) 74%)`,
+                    transform: `translateX(calc(-50% + ${(sceneLight.shadowOffsetX * 0.6).toFixed(1)}px))`,
+                    background: `radial-gradient(ellipse at center, ${hexToRgba(sceneLight.shadowColor, contactShadowOpacity)} 0%, ${hexToRgba(sceneLight.shadowColor, 0)} 74%)`,
                   }}
                 />
                 <ProceduralCharacterRuntime
@@ -445,6 +492,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                   targetPoint={binding.targetPoint}
                   activeStyle={fullVisualStyle}
                   brandPalette={brandPalette}
+                  sceneLight={sceneLight}
                   standaloneStage={false}
                   mode={mode}
                   currentTimeSec={Math.max(0, currentTimeSec - (binding.startSec ?? 0))}

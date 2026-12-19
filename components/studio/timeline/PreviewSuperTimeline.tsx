@@ -8,7 +8,7 @@ import type {
   StudioTimelineProject,
   StudioTimelineTrack,
 } from '@/types/studio-timeline';
-import type { VideoModelRecord } from '@/lib/video-models';
+import { resolveSceneSfxCues, type VideoModelRecord } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import type { AnimatedTextLayer } from '@/lib/animated-text';
 import {
@@ -340,22 +340,31 @@ export function buildModelPreviewTimeline(
     }
 
     if (hasNarration && sc.narrationText && sc.narrationText.trim()) {
+      const voiceDur = sc.narrationDurationSec
+        ? Math.min(dur - 0.1, sc.narrationDurationSec)
+        : Math.max(0.6, dur - 0.16);
       clips.push({
         id: `mdl_voice_${idx}`,
         trackId: 'trk_voice',
         kind: 'audio',
         label: `🎙️ Cena ${sc.order}: ${sc.narrationText.slice(0, 38)}`,
-        startSec: Number((start + 0.08).toFixed(3)),
-        durationSec: Math.max(0.6, Number((dur - 0.16).toFixed(3))),
+        startSec: Number((start + 0.04).toFixed(3)),
+        durationSec: Math.max(0.6, Number(voiceDur.toFixed(3))),
         sceneIndex: idx,
         sfxRole: 'narration-pt-br',
-        volume: 0.92,
-        variables: { narrationText: sc.narrationText, voice: 'pt-BR-ThalitaMultilingualNeural' },
+        audioUrl: sc.narrationAudioUrl,
+        volume: 0.96,
+        variables: {
+          narrationText: sc.narrationText,
+          voice: sc.narrationVoice || 'pt-BR-FranciscaNeural',
+          modelId: model.id,
+          sceneOrder: sc.order,
+        },
       });
     }
 
     const fx = effectsMap.get(sc.effectId);
-    const cues = fx?.audio?.sfxCues || [];
+    const cues = resolveSceneSfxCues(sc, fx);
     cues.forEach((cue, qIdx) => {
       const asset =
         (cue.sfxAssetId && globalAudioById[cue.sfxAssetId]) ||

@@ -4,8 +4,8 @@ export default function AdminCatalogCharactersPage() {
   return (
     <CatalogSectionView
       collection="procedural_characters"
-      title="Catálogo v8.0 — Personagens & Rigging"
-      subtitle="Gerencie avatares GLTF, VRM com visemas e rigs 2D/3D."
+      title="Estúdio de Personagens 2D"
+      subtitle="Avatares 2D editoriais com rigging contínuo, Sistema Dual-Color, visemas PT-BR e luz da cena."
     />
   );
 }

@@ -19,11 +19,11 @@ const DEPRECATED_3D_BUILTIN_CHAR_IDS = new Set([
  * GET /api/studio/characters
  * Retorna o catálogo completo de Personagens 2D Editorial Dual-Color (com 6 Visemas PT-BR) + Avatares Reais.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const includeInactive = new URL(req.url).searchParams.get('includeInactive') === '1';
     const snap = await adminDb.collection('procedural_characters').get();
     const byId = new Map<string, CharacterBlueprint>();
-    const builtinIds = new Set(BUILTIN_PROCEDURAL_CHARACTERS.map((c) => c.id));
 
     for (const c of BUILTIN_PROCEDURAL_CHARACTERS) {
       byId.set(c.id, c);
@@ -33,12 +33,14 @@ export async function GET() {
       const data = docSnap.data() as Partial<CharacterBlueprint> & {
         source?: string;
         schemaVersion?: string;
+        isActive?: boolean;
       };
-      if (!data || !data.archetype) return;
-      if (DEPRECATED_3D_BUILTIN_CHAR_IDS.has(docSnap.id) && data.source === 'builtin') return;
-      if (builtinIds.has(docSnap.id) && data.source === 'builtin' && data.schemaVersion !== '9.0.0') {
+      if (!includeInactive && data?.isActive === false) {
+        byId.delete(docSnap.id);
         return;
       }
+      if (!data || !data.archetype) return;
+      if (DEPRECATED_3D_BUILTIN_CHAR_IDS.has(docSnap.id) && data.source === 'builtin') return;
 
       const normalizedMode =
         data.renderMode === 'ultrarealistic-photo-rig' ||
@@ -47,6 +49,7 @@ export async function GET() {
           : '2d-vector-rig';
 
       byId.set(docSnap.id, {
+        ...(byId.get(docSnap.id) || ({} as CharacterBlueprint)),
         ...(data as CharacterBlueprint),
         id: docSnap.id,
         renderMode: normalizedMode,

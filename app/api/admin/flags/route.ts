@@ -1,15 +1,20 @@
 import { NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
-import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
+import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
+import {
+  getPlatformFeatureFlags,
+  invalidateFeatureFlagsCache,
+  OFFICIAL_FLAGS_DOC,
+} from '@/lib/admin/feature-flags-server';
 
-const FLAGS_DOC = 'settings/feature_flags';
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    await requireAdmin(request);
-    const snap = await adminDb.doc(FLAGS_DOC).get();
-    return NextResponse.json({ flags: snap.exists ? snap.data() : {} });
+    await requireSuperAdmin(request);
+    const flags = await getPlatformFeatureFlags(true);
+    return NextResponse.json({ flags, docPath: OFFICIAL_FLAGS_DOC });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -20,13 +25,13 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireAdmin(request, ['superadmin', 'ops']);
+    const session = await requireSuperAdmin(request);
     const body = (await request.json()) as { key: string; value: boolean };
-    if (!body.key) {
-      return NextResponse.json({ error: 'Missing flag key' }, { status: 400 });
+    if (!body.key || typeof body.value !== 'boolean') {
+      return NextResponse.json({ error: 'Missing flag key or boolean value' }, { status: 400 });
     }
 
-    const ref = adminDb.doc(FLAGS_DOC);
+    const ref = adminDb.doc(OFFICIAL_FLAGS_DOC);
     const snap = await ref.get();
     const prev = snap.exists ? snap.data() || {} : {};
 
@@ -41,13 +46,14 @@ export async function PATCH(request: Request) {
         before: { [body.key]: prev[body.key] ?? false },
         after: { [body.key]: body.value },
         idempotencyKey: `flag:${body.key}:${body.value}:${Date.now()}`,
-        reason: `Feature flag ${body.key} set to ${body.value}`,
+        reason: `Feature flag ${body.key} definida como ${body.value}`,
       },
       (tx) => {
         tx.set(
           ref,
           {
             [body.key]: body.value,
+            updatedByAdminUid: session.uid,
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           },
           { merge: true }
@@ -55,6 +61,7 @@ export async function PATCH(request: Request) {
       }
     );
 
+    invalidateFeatureFlagsCache();
     return NextResponse.json({ key: body.key, value: body.value });
   } catch (err) {
     if (err instanceof AdminAuthError) {

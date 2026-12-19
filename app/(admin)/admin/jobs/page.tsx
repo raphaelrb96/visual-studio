@@ -1,31 +1,26 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Activity, RefreshCw, RotateCcw, XCircle, Loader2 } from 'lucide-react';
-
-interface AdminJobRow {
-  id: string;
-  title: string;
-  userId: string;
-  status: string;
-  errorMessage: string;
-  createdAtIso: string;
-}
+import { Activity, FileText, Loader2, Play, RefreshCw, X } from 'lucide-react';
+import type { AdminJobItem, AdminJobTab } from '@/app/api/admin/jobs/route';
 
 export default function AdminJobsPage() {
-  const [jobs, setJobs] = useState<AdminJobRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<AdminJobTab>('jobs');
   const [statusFilter, setStatusFilter] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [jobs, setJobs] = useState<AdminJobItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [logsDrawerJob, setLogsDrawerJob] = useState<AdminJobItem | null>(null);
+  const [logs, setLogs] = useState<Array<{ id: string; level: string; message: string; timestampIso: string }>>([]);
 
-  const loadJobs = async () => {
+  const load = async () => {
     setLoading(true);
     try {
-      const qs = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : '';
-      const res = await fetch(`/api/admin/jobs${qs}`);
+      const params = new URLSearchParams({ tab });
+      if (statusFilter) params.set('status', statusFilter);
+      const res = await fetch(`/api/admin/jobs?${params.toString()}`);
       if (res.ok) {
         const json = await res.json();
-        setJobs(Array.isArray(json.jobs) ? json.jobs : []);
+        setJobs(json.jobs || []);
       }
     } finally {
       setLoading(false);
@@ -33,21 +28,26 @@ export default function AdminJobsPage() {
   };
 
   useEffect(() => {
-    loadJobs();
+    load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [statusFilter]);
+  }, [tab, statusFilter]);
 
-  const handleAction = async (id: string, action: 'retry' | 'cancel') => {
-    setBusyId(id);
-    try {
-      const res = await fetch('/api/admin/jobs', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, action }),
-      });
-      if (res.ok) await loadJobs();
-    } finally {
-      setBusyId(null);
+  const handleAction = async (docPath: string, action: 'retry' | 'cancel' | 'priority_high') => {
+    const res = await fetch('/api/admin/jobs', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ docPath, action }),
+    });
+    if (res.ok) load();
+  };
+
+  const openLogs = async (job: AdminJobItem) => {
+    setLogsDrawerJob(job);
+    setLogs([]);
+    const res = await fetch(`/api/admin/jobs?logsFor=${encodeURIComponent(job.docPath)}`);
+    if (res.ok) {
+      const json = await res.json();
+      setLogs(json.logs || []);
     }
   };
 
@@ -57,104 +57,171 @@ export default function AdminJobsPage() {
         <div>
           <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
             <Activity className="w-5 h-5 text-emerald-400" />
-            Jobs & Workers
+            Trabalhos, Planejamentos & Workers
           </h1>
-          <p className="text-xs text-zinc-400">
-            Auditoria global de jobs, reprocessamento e cancelamento na fila.
+          <p className="text-xs text-zinc-400 mt-0.5">
+            Leitura multi-tenant real via collectionGroup (<code className="text-emerald-400">jobs / plans / videos</code>).
           </p>
         </div>
-
         <div className="flex items-center gap-2">
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-200"
+            className="px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100"
           >
             <option value="">Todos os status</option>
-            <option value="queued">queued</option>
-            <option value="rendering">rendering</option>
-            <option value="done">done</option>
-            <option value="failed">failed</option>
-            <option value="cancelled">cancelled</option>
+            <option value="queued">Na fila (queued)</option>
+            <option value="rendering">Renderizando</option>
+            <option value="done">Concluído (done)</option>
+            <option value="failed">Falhou (failed)</option>
+            <option value="ready">Pronto (plans)</option>
           </select>
-
           <button
             type="button"
-            onClick={loadJobs}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-200"
+            onClick={load}
+            className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-300 hover:bg-zinc-800"
           >
-            <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
-            Atualizar
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
         </div>
       </div>
 
+      <div className="flex gap-2 border-b border-zinc-800 pb-3">
+        {(
+          [
+            { id: 'jobs', label: 'Trabalhos (Jobs)' },
+            { id: 'plans', label: 'Planejamentos (Plans)' },
+            { id: 'videos', label: 'Vídeos Gerados' },
+          ] as const
+        ).map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => setTab(t.id)}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
+              tab === t.id
+                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                : 'bg-zinc-900 border-zinc-800 text-zinc-400'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
         <div className="flex items-center justify-center py-16 text-xs text-zinc-400 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
-          Carregando jobs...
-        </div>
-      ) : jobs.length === 0 ? (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-10 text-center text-xs text-zinc-500">
-          Nenhum job encontrado para este filtro.
+          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando {tab}...
         </div>
       ) : (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-zinc-950/90 border-b border-zinc-800 text-zinc-400 uppercase text-[10px]">
-                <tr>
-                  <th className="px-4 py-3">Título / ID</th>
-                  <th className="px-4 py-3">Usuário</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Erro</th>
-                  <th className="px-4 py-3 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/80">
-                {jobs.map((job) => (
-                  <tr key={job.id} className="hover:bg-zinc-900/70">
-                    <td className="px-4 py-3">
-                      <p className="font-bold text-white truncate max-w-xs">{job.title}</p>
-                      <p className="text-[10px] font-mono text-zinc-500">{job.id}</p>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-zinc-400">
-                      {job.userId || '—'}
-                    </td>
-                    <td className="px-4 py-3">
-                      <span className="px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-200">
-                        {job.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-[11px] text-rose-300 max-w-xs truncate">
-                      {job.errorMessage || '—'}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          disabled={busyId === job.id}
-                          onClick={() => handleAction(job.id, 'retry')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold"
-                        >
-                          <RotateCcw className="w-3 h-3" />
-                          Retry
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyId === job.id}
-                          onClick={() => handleAction(job.id, 'cancel')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-[11px] font-bold"
-                        >
-                          <XCircle className="w-3 h-3" />
-                          Cancelar
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="space-y-2.5">
+          {jobs.map((job) => (
+            <div
+              key={job.docPath}
+              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-zinc-100 truncate">{job.title}</p>
+                  <p className="text-[11px] text-zinc-400 font-mono truncate">
+                    {job.docPath} · {job.modelId || '—'} · {job.styleId || '—'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] uppercase font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-emerald-300">
+                    {job.status} ({job.progress}%)
+                  </span>
+                  {tab === 'jobs' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => openLogs(job)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-zinc-800 text-zinc-200 text-xs"
+                      >
+                        <FileText className="w-3.5 h-3.5" /> Logs
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAction(job.docPath, 'retry')}
+                        className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold"
+                      >
+                        Retry
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAction(job.docPath, 'priority_high')}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-semibold"
+                      >
+                        Prioridade Alta
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleAction(job.docPath, 'cancel')}
+                        className="px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs font-semibold"
+                      >
+                        Cancelar
+                      </button>
+                    </>
+                  )}
+                  {job.videoUrl && (
+                    <a
+                      href={job.videoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-semibold"
+                    >
+                      <Play className="w-3 h-3" /> MP4
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 rounded-full"
+                  style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }}
+                />
+              </div>
+
+              {job.errorMessage && (
+                <p className="text-[11px] text-rose-400 bg-rose-950/30 border border-rose-500/20 rounded p-2">
+                  {job.errorMessage}
+                </p>
+              )}
+            </div>
+          ))}
+          {jobs.length === 0 && (
+            <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+              Nenhum registro encontrado em {tab}.
+            </div>
+          )}
+        </div>
+      )}
+
+      {logsDrawerJob && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex justify-end">
+          <div className="w-full max-w-xl bg-zinc-950 border-l border-zinc-800 p-5 flex flex-col gap-4 overflow-y-auto">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-zinc-100">Logs do Trabalho: {logsDrawerJob.title}</h2>
+              <button type="button" onClick={() => setLogsDrawerJob(null)}>
+                <X className="w-4 h-4 text-zinc-400" />
+              </button>
+            </div>
+            {logsDrawerJob.videoUrl && (
+              <video controls src={logsDrawerJob.videoUrl} className="w-full max-h-56 rounded-xl border border-zinc-800" />
+            )}
+            <div className="space-y-1.5 font-mono text-[11px]">
+              {logs.map((l) => (
+                <div key={l.id} className="p-2 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
+                  <span className="text-zinc-500 mr-2">{l.timestampIso.slice(11, 19)}</span>
+                  <span className="text-emerald-400 mr-2">[{l.level}]</span>
+                  {l.message}
+                </div>
+              ))}
+              {logs.length === 0 && (
+                <p className="text-zinc-500">Nenhum log registrado em subcoleção logs/.</p>
+              )}
+            </div>
           </div>
         </div>
       )}

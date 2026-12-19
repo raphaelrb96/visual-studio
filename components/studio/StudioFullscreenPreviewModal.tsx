@@ -189,10 +189,10 @@ export default function StudioFullscreenPreviewModal({
     [clampedTimelineHeight, minTimelineHeight, effectiveMaxTimeline]
   );
 
-  // Calcula dimensão exata do palco mantendo a proporção sem nunca deformar ou cortar
+  // Calcula dimensão máxima exata do palco ocupando 100% do espaço útil sem margens desperdiçadas
   const ratio = aspectToNumber(aspectRatio);
-  const availW = Math.max(110, hostSize.w - 16);
-  const availH = Math.max(110, hostSize.h - 16);
+  const availW = Math.max(120, hostSize.w - 4);
+  const availH = Math.max(120, hostSize.h - 4);
   let fitW = availW;
   let fitH = fitW / ratio;
   if (fitH > availH) {
@@ -281,7 +281,7 @@ export default function StudioFullscreenPreviewModal({
           <div
             ref={stageHostRef}
             data-adaptive-stage-host="true"
-            className="flex-1 min-h-0 w-full flex items-center justify-center p-2 sm:p-4 overflow-hidden relative"
+            className="flex-1 min-h-0 w-full flex items-center justify-center p-0.5 overflow-hidden relative"
           >
             <div
               data-adaptive-stage-box="true"
@@ -290,7 +290,7 @@ export default function StudioFullscreenPreviewModal({
                 width: fittedMetrics.width,
                 height: fittedMetrics.height,
               }}
-              className="relative rounded-2xl overflow-hidden border border-zinc-800/90 bg-[#09090b] shadow-[0_24px_70px_rgba(0,0,0,0.85)] shrink-0 transition-[box-shadow] duration-150"
+              className="relative rounded-md overflow-hidden bg-[#09090b] shrink-0"
             >
               {renderStage(fittedMetrics)}
             </div>

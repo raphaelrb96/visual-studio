@@ -146,11 +146,13 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
         "tl.from('#fx-root > *',{opacity:0,y:24,scale:0.94,duration:0.45,ease:'back.out(1.5)'},0.08);";
       const isControlled = mode === 'controlled';
 
-      // Mantém coordenadas lógicas 360×640 dos efeitos intactas mesmo em 16:9 ou 1:1,
-      // preenchendo toda a viewport com --st-bg sem faixas pretas nem quebra de posição absoluta!
-      const stageBaseW = 360;
-      const stageBaseH = 640;
-      const isNonPortrait = aspectRatio !== '9:16';
+      // Palco 100% RESPONSIVO real por formato (v11.8):
+      // 9:16 = 360×640 | 16:9 = 640×360 (reorganiza cards e grids na horizontal, fundo full-bleed!) | 1:1 = 480×480
+      const stageBaseW = aspectRatio === '16:9' ? 640 : aspectRatio === '1:1' ? 480 : 360;
+      const stageBaseH = aspectRatio === '16:9' ? 360 : aspectRatio === '1:1' ? 480 : 640;
+      const isLandscape = aspectRatio === '16:9';
+      const isSquare = aspectRatio === '1:1';
+      const isNonPortrait = isLandscape || isSquare;
 
       const styleFontLink = activeStyle?.googleFontsUrl
         ? `<link href="${activeStyle.googleFontsUrl}" rel="stylesheet">`
@@ -193,9 +195,62 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
         ? `.fx-bg-media{opacity:0 !important;} .fx-media-box{background:linear-gradient(145deg,#18181B 0%,#101014 100%) !important;border-color:${hexToRgba(primaryHex, 0.36, 'rgba(212,212,216,0.28)')} !important;}`
         : '';
 
-      const aspectFillCss = isNonPortrait
-        ? `html,body,#fx-viewport{background:var(--st-bg) !important;} .fx-stage{background:transparent !important;} .fx-scrim{display:none !important;}`
-        : '';
+      const aspectFillCss = isLandscape
+        ? `
+          html,body,#fx-viewport,#fx-root{width:${stageBaseW}px !important;height:${stageBaseH}px !important;margin:0 !important;padding:0 !important;background:var(--st-bg) !important;}
+          .fx-stage{
+            width:100% !important;
+            height:100% !important;
+            min-width:100% !important;
+            min-height:100% !important;
+            padding:12px 24px !important;
+            background:var(--st-bg) !important;
+            display:flex !important;
+            flex-direction:column !important;
+            align-items:center !important;
+            justify-content:center !important;
+            gap:10px !important;
+          }
+          .fx-stage.fx-landscape-row{
+            flex-direction:row !important;
+            flex-wrap:wrap !important;
+            align-content:center !important;
+            justify-content:center !important;
+            gap:14px 20px !important;
+          }
+          .fx-stage.fx-landscape-row > .fx-pill,
+          .fx-stage.fx-landscape-row > .fx-title,
+          .fx-stage.fx-landscape-row > h1,
+          .fx-stage.fx-landscape-row > h2,
+          .fx-stage.fx-landscape-row > small,
+          .fx-stage.fx-landscape-row > p.fx-muted{
+            flex-basis:100% !important;
+            text-align:center !important;
+          }
+          .fx-stage .fx-card{max-width:560px !important;}
+          .fx-stage .ct-win, .fx-stage .tc-list, .fx-stage .ck-list, .fx-stage .todo-list, .fx-stage .lu-list{
+            width:min(548px, 90%) !important;
+            max-width:92% !important;
+          }
+          .fx-stage .tc-list, .fx-stage .ck-list, .fx-stage .todo-list, .fx-stage .lu-list{
+            display:grid !important;
+            grid-template-columns:repeat(2, minmax(0, 1fr)) !important;
+            gap:10px !important;
+          }
+          .fx-bg-media,.fx-scrim{width:100% !important;height:100% !important;inset:0 !important;}
+        `
+        : isSquare
+          ? `
+            html,body,#fx-viewport,#fx-root{width:${stageBaseW}px !important;height:${stageBaseH}px !important;margin:0 !important;padding:0 !important;background:var(--st-bg) !important;}
+            .fx-stage{width:100% !important;height:100% !important;padding:16px 20px !important;background:var(--st-bg) !important;}
+            .fx-stage .fx-card{max-width:430px !important;}
+            .fx-stage .ct-win, .fx-stage .tc-list{width:min(420px, 90%) !important;}
+            .fx-bg-media,.fx-scrim{width:100% !important;height:100% !important;inset:0 !important;}
+          `
+          : `
+            html,body,#fx-viewport,#fx-root{margin:0 !important;padding:0 !important;}
+            .fx-stage{width:100% !important;height:100% !important;padding:14px !important;}
+          `;
 
       const mediaMapJson = JSON.stringify(mediaOverrides || {});
 
@@ -230,10 +285,10 @@ ${styleFontLink}
 }
 *,*::before,*::after{box-sizing:border-box;}
 html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var(--st-text);font-family:var(--st-font-body);overflow:hidden;-webkit-font-smoothing:antialiased;}
-#fx-viewport{position:relative;width:100%;height:100%;overflow:hidden;}
+#fx-viewport{position:relative;width:100%;height:100%;overflow:hidden;margin:0;padding:0;}
 #fx-root{position:absolute;top:50%;left:50%;width:${stageBaseW}px;height:${stageBaseH}px;transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
-/* Universal v11.4 Zero-Deformation & Text-Wrap Guard Primitives */
-.fx-stage{position:relative;width:${stageBaseW}px;height:${stageBaseH}px;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:22px;}
+/* Universal v11.8 Responsive Full-Bleed & Zero-Deformation Primitives */
+.fx-stage{position:relative;width:100%;height:100%;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:14px;}
 .fx-stage,.fx-card,.fx-card-alt,.fx-title,.fx-pill,.fx-cta,.fx-muted{max-width:100%;overflow-wrap:anywhere;word-break:break-word;}
 .fx-bg-media{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.24;pointer-events:none;z-index:0;filter:saturate(0.9) contrast(1.04);}
 .fx-scrim{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%, transparent 12%, rgba(9,9,11,0.68) 100%);pointer-events:none;z-index:1;}
@@ -247,6 +302,8 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var
 .fx-title{font-family:var(--st-font-display);color:var(--st-text);letter-spacing:var(--st-letter-spacing);text-shadow:var(--st-text-shadow);}
 .fx-muted{color:var(--st-muted);}
 .fx-bar{background:linear-gradient(180deg,var(--st-accent),var(--st-primary));}
+.fx-mask-line{overflow:hidden;display:inline-block;vertical-align:bottom;}
+.fx-focal-glow{position:absolute;inset:-18%;background:radial-gradient(circle at 50% 48%, ${hexToRgba(primaryHex, 0.22, 'rgba(255,255,255,0.12)')} 0%, transparent 62%);pointer-events:none;z-index:1;mix-blend-mode:screen;}
 ${cssTemplate || ''}
 ${styleSkinCss}
 ${brandOverrideCss}
@@ -255,11 +312,19 @@ ${blankSlotsCss}
 ${aspectFillCss}
 </style>
 </head>
-<body>
-<div id="fx-viewport"><div id="fx-root">${safeHtml}</div></div>
+<body data-aspect="${aspectRatio}">
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <filter id="fx-blur-v" x="-15%" y="-25%" width="130%" height="150%"><feGaussianBlur in="SourceGraphic" stdDeviation="0 8"/></filter>
+    <filter id="fx-blur-h" x="-25%" y="-15%" width="150%" height="130%"><feGaussianBlur in="SourceGraphic" stdDeviation="10 0"/></filter>
+    <filter id="fx-blur-r" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="4.5"/></filter>
+  </defs>
+</svg>
+<div id="fx-viewport"><div id="fx-root" data-responsive-stage="v11.8" data-aspect="${aspectRatio}">${safeHtml}</div></div>
 <script>
 (function(){
   var root = document.getElementById('fx-root');
+  var ASPECT = ${JSON.stringify(aspectRatio)};
   var MEDIA_MAP = ${mediaMapJson};
   if (root && MEDIA_MAP && typeof MEDIA_MAP === 'object') {
     var imgs = root.querySelectorAll('img[data-media-slot]');
@@ -275,12 +340,63 @@ ${aspectFillCss}
       }
     });
   }
+
+  // Motor Responsivo Inteligente v11.8: realoca elementos horizontalmente em 16:9 / 1:1 e elimina transbordamento vertical
+  function applyResponsiveReflow(){
+    if (!root) return;
+    var stage = root.querySelector('.fx-stage') || root.firstElementChild;
+    if (!stage) return;
+    if (ASPECT === '16:9') {
+      var flowChildren = Array.prototype.filter.call(stage.children, function(ch){
+        if (!ch || ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') return false;
+        var cs = window.getComputedStyle(ch);
+        if (cs.position === 'absolute' || cs.position === 'fixed') return false;
+        if (ch.classList.contains('fx-bg-media') || ch.classList.contains('fx-scrim')) return false;
+        return true;
+      });
+      var cardLikeCount = flowChildren.filter(function(ch){
+        return ch.classList.contains('fx-card') || ch.classList.contains('fx-card-alt') || ch.classList.contains('fx-media-box');
+      }).length;
+      if (cardLikeCount >= 2) {
+        stage.classList.add('fx-landscape-row');
+      }
+      // Amplia cards estreitos (260-324px) para aproveitar melhor a largura 640px em 16:9
+      flowChildren.forEach(function(ch){
+        var r = ch.getBoundingClientRect();
+        if (r.width >= 240 && r.width <= 336 && cardLikeCount <= 1 && !ch.classList.contains('fx-pill')) {
+          ch.style.width = 'min(520px, 86%)';
+        }
+      });
+      // Se o conteúdo ainda exceder a altura útil em 16:9 (ex.: mockups de celular / órbitas), ajusta apenas o bloco interno mantendo fundo 100% full-bleed
+      var maxAvailH = ${stageBaseH} - 18;
+      var contentH = stage.scrollHeight;
+      if (contentH > maxAvailH + 8) {
+        var shrink = Math.max(0.62, Math.min(0.96, maxAvailH / contentH));
+        flowChildren.forEach(function(ch){
+          ch.style.zoom = String(shrink.toFixed(3));
+        });
+      }
+    } else if (ASPECT === '1:1') {
+      var maxSqH = ${stageBaseH} - 20;
+      if (stage.scrollHeight > maxSqH + 10) {
+        var sqShrink = Math.max(0.74, Math.min(0.96, maxSqH / stage.scrollHeight));
+        Array.prototype.forEach.call(stage.children, function(ch){
+          var cs = window.getComputedStyle(ch);
+          if (cs.position !== 'absolute' && !ch.classList.contains('fx-bg-media') && !ch.classList.contains('fx-scrim')) {
+            ch.style.zoom = String(sqShrink.toFixed(3));
+          }
+        });
+      }
+    }
+  }
+
   function fit(){
     if(!root) return;
     var s = Math.min(window.innerWidth / ${stageBaseW}, window.innerHeight / ${stageBaseH});
     root.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
   }
   window.addEventListener('resize', fit);
+  applyResponsiveReflow();
   fit();
 
   function boot(){
@@ -295,6 +411,36 @@ ${aspectFillCss}
       highlight: ${JSON.stringify(brandPalette?.highlight || brandPalette?.accent || '#FAFAFA')},
       pixAccent: '#A1A1AA',
       gold: '#D4D4D8'
+    };
+    window.VS_MOTION = {
+      whipSwap: function(tlObj, outSel, inSel, at, dir) {
+        var axis = dir === 'left' || dir === 'right' ? 'x' : 'y';
+        var dist = dir === 'left' ? -38 : dir === 'right' ? 38 : -34;
+        var oProps = { opacity: 0, duration: 0.28, ease: 'power3.in' }; oProps[axis] = dist;
+        var iFrom = { opacity: 0, scale: 0.96 }; iFrom[axis] = -dist;
+        var iTo = { opacity: 1, scale: 1, duration: 0.38, ease: 'expo.out' }; iTo[axis] = 0;
+        if (outSel) tlObj.to(outSel, oProps, at);
+        if (inSel) tlObj.fromTo(inSel, iFrom, iTo, at + 0.10);
+      },
+      pullBack: function(tlObj, sel, at, durSec) {
+        tlObj.fromTo(sel, { scale: 1.24, opacity: 0 }, { scale: 1, opacity: 1, duration: durSec || 0.65, ease: 'expo.out' }, at || 0);
+      },
+      maskReveal: function(tlObj, sel, at, durSec) {
+        tlObj.fromTo(sel, { yPercent: 105, opacity: 0 }, { yPercent: 0, opacity: 1, duration: durSec || 0.45, ease: 'expo.out' }, at || 0);
+      },
+      glitchSwap: function(tlObj, outSel, inSel, at) {
+        if (outSel) {
+          tlObj.to(outSel, { x: -8, skewX: 6, duration: 0.06, ease: 'steps(2)' }, at);
+          tlObj.to(outSel, { x: 8, opacity: 0, duration: 0.08, ease: 'steps(2)' }, at + 0.06);
+        }
+        if (inSel) {
+          tlObj.fromTo(inSel, { x: 10, opacity: 0 }, { x: 0, opacity: 1, duration: 0.22, ease: 'expo.out' }, at + 0.12);
+        }
+      },
+      parallaxDrift: function(tlObj, bgSel, fgSel, durSec) {
+        if (bgSel) tlObj.to(bgSel, { scale: 1.07, y: -6, duration: durSec || dur, ease: 'none' }, 0);
+        if (fgSel) tlObj.to(fgSel, { y: -4, duration: durSec || dur, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0.2);
+      }
     };
     try {
       var fn = new Function('tl','el','t0','dur','palette','gsap', ${JSON.stringify(safeGsap)});

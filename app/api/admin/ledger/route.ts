@@ -1,12 +1,14 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
-import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
+import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { DATA_LEDGER_COLLECTION } from '@/lib/ledger/appendLedgerEntry';
 import type { LedgerEntry } from '@/types/ledger';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
-    await requireAdmin(request, ['superadmin', 'ops', 'financial_analyst', 'support']);
+    await requireSuperAdmin(request);
     const { searchParams } = new URL(request.url);
     const scope = searchParams.get('scope');
     const entityType = searchParams.get('entityType');

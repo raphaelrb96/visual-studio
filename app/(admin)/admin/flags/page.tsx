@@ -1,23 +1,23 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Flag, Loader2, RefreshCw } from 'lucide-react';
+import { Flag, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 
 const KNOWN_FLAGS = [
   {
-    key: 'SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS',
-    label: 'Exibir Mundos, Objetos 2D/3D e Personagens na UI',
-    description: 'Controla a visibilidade dos módulos experimentais v8.0 na sidebar do usuário.',
-  },
-  {
     key: 'enableCloudAiPlan',
     label: 'Planejamento Automático via API Gemini',
-    description: 'Habilita os botões Criar com IA e Gerar com IA para os usuários.',
+    description: 'Habilita os fluxos Criar com IA e Gerar Roteiro/Blueprint via Gemini na nuvem.',
   },
   {
     key: 'enableAutoEffectExtract',
-    label: 'Extração Automática de Efeitos via API',
-    description: 'Permite extrair Estilos e Efeitos de vídeos de referência usando Gemini.',
+    label: 'Extração Automática de Vídeo de Referência (8-em-1)',
+    description: 'Permite extrair Estilos, Efeitos, Ambientes, Personagens e Modelos de vídeos de referência.',
+  },
+  {
+    key: 'enableAiAssetGeneration',
+    label: 'Geração de Cenários 2.5D & Ativos com IA',
+    description: 'Habilita a geração de imagens 2.5D, recortes e mídias via API de imagem no Studio.',
   },
   {
     key: 'enablePolymorphicSlots',
@@ -25,9 +25,20 @@ const KNOWN_FLAGS = [
     description: 'Permite que o motor preencha slots de mídia com imagem IA ou código animado.',
   },
   {
+    key: 'enablePublicSignups',
+    label: 'Permitir Novos Cadastros Públicos',
+    description: 'Controla se novos usuários podem criar conta na tela de registro.',
+  },
+  {
+    key: 'enableRenderQueueDispatch',
+    label: 'Despacho para Fila de Renderização (Workers)',
+    description: 'Permite que planejamentos prontos sejam enviados para os workers FFmpeg/HyperFrames.',
+  },
+  {
     key: 'maintenanceMode',
-    label: 'Modo de Manutenção',
-    description: 'Sinaliza manutenção programada na plataforma.',
+    label: 'Modo de Manutenção Global',
+    description: 'Sinaliza manutenção programada na plataforma e bloqueia novos despachos.',
+    danger: true,
   },
 ];
 
@@ -76,10 +87,10 @@ export default function AdminFlagsPage() {
         <div>
           <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
             <Flag className="w-5 h-5 text-emerald-400" />
-            Feature Flags
+            Feature Flags & Manutenção
           </h1>
-          <p className="text-xs text-zinc-400">
-            Ative ou desative recursos globais da plataforma com registro automático no Data Ledger.
+          <p className="text-xs text-zinc-400 mt-1">
+            Configuração oficial em <code className="text-emerald-400">platform_config/feature_flags</code> com auditoria automática no Data Ledger.
           </p>
         </div>
 
@@ -105,10 +116,17 @@ export default function AdminFlagsPage() {
             return (
               <div
                 key={item.key}
-                className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 flex items-center justify-between gap-4"
+                className={`rounded-2xl border p-4 flex items-center justify-between gap-4 ${
+                  item.danger && active
+                    ? 'border-rose-500/40 bg-rose-950/20'
+                    : 'border-zinc-800 bg-zinc-900/70'
+                }`}
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-white">{item.label}</p>
+                  <p className="text-sm font-bold text-white flex items-center gap-2">
+                    {item.danger && <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />}
+                    {item.label}
+                  </p>
                   <p className="text-xs text-zinc-400 mt-0.5">{item.description}</p>
                   <p className="text-[10px] font-mono text-zinc-500 mt-1">{item.key}</p>
                 </div>
@@ -118,10 +136,14 @@ export default function AdminFlagsPage() {
                   disabled={busyKey === item.key}
                   onClick={() => toggleFlag(item.key)}
                   className={`w-12 h-6 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
-                    active ? 'bg-emerald-500 justify-end' : 'bg-zinc-800 justify-start'
+                    active
+                      ? item.danger
+                        ? 'bg-rose-500 justify-end'
+                        : 'bg-emerald-500 justify-end'
+                      : 'bg-zinc-700 justify-start'
                   }`}
                 >
-                  <span className="w-5 h-5 rounded-full bg-white shadow" />
+                  <span className="w-5 h-5 rounded-full bg-white shadow block" />
                 </button>
               </div>
             );

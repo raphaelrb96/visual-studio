@@ -26,7 +26,7 @@ function loadTs(relPath) {
   modCache.set(abs, mod.exports);
 
   const req = (r) => {
-    if (r.startsWith('firebase') || r === 'react') return stub;
+    if (r.startsWith('firebase') || r === 'react' || r.includes('firebase-admin')) return stub;
     let base = null;
     if (r.startsWith('.')) base = path.resolve(path.dirname(abs), r);
     else if (r.startsWith('@/')) base = path.resolve(ROOT, r.slice(2));
@@ -57,13 +57,14 @@ async function main() {
   console.log('=== Visual Studio v10.0 — Suíte de Testes & Integridade (27 Estilos Ultra-Granulados) ===');
 
   const { BUILTIN_VISUAL_STYLES } = loadTs('lib/visual-styles.ts');
-  const { BUILTIN_VIDEO_MODELS } = loadTs('lib/video-models.ts');
+  const { BUILTIN_VIDEO_MODELS, resolveSceneSfxCues } = loadTs('lib/video-models.ts');
   const { BUILTIN_ANIMATED_TEXT_PRESETS } = loadTs('lib/animated-text.ts');
   const {
     BUILTIN_PROCEDURAL_WORLDS,
     ENVIRONMENT_LOOK_PRESETS,
     ENVIRONMENT_PASS_META,
     buildPostProcessingCssFilter,
+    extractSceneLightContext,
     renderEnvironment25dAtmosphereOverlaySvg,
     renderEnvironment2DSvg,
     getProceduralWorldById,
@@ -314,12 +315,11 @@ async function main() {
 
     const actionHeaderPages = [
       'app/(dashboard)/styles/page.tsx',
-      'app/(dashboard)/templates/page.tsx',
       'components/studio/MediaFilesVaultPanel.tsx',
     ];
     for (const rel of actionHeaderPages) {
       const src = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-      assert.ok(src.includes('ml-auto shrink-0'), `${rel} deve alinhar os botões do cabeçalho rentes à direita (ml-auto shrink-0)`);
+      assert.ok(src.includes('ml-auto shrink-0'), `${rel} deve alinhar os controles à direita (ml-auto shrink-0)`);
     }
 
     const mediaTabHeaderPages = [
@@ -424,11 +424,6 @@ async function main() {
     assert.ok(
       adminCatalogSrc.includes('ReferenceVideoExtractorModal') && adminCatalogSrc.includes('mode="admin"'),
       'Admin CatalogSectionView deve oferecer extração em modo admin (global)'
-    );
-    const templatesSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/templates/page.tsx'), 'utf8');
-    assert.ok(
-      templatesSrc.includes('ReferenceVideoExtractorModal') && templatesSrc.includes('mode="user"'),
-      '/templates deve oferecer extração em modo user (usuário e marca)'
     );
   });
 
@@ -581,11 +576,93 @@ async function main() {
     );
 
     const templatesSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/templates/page.tsx'), 'utf8');
+    const stylesSrcClean = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/styles/page.tsx'), 'utf8');
     assert.ok(
-      templatesSrc.includes('/api/studio/tts-sync') &&
+      templatesSrc.includes('activeScene?.narrationAudioUrl') &&
+        templatesSrc.includes('activeScene?.narrationWords') &&
+        templatesSrc.includes('resolveSceneSfxCues') &&
         templatesSrc.includes('mediaOverrides={null}') &&
+        !templatesSrc.includes('model-narrations-manifest') &&
+        !templatesSrc.includes('/api/studio/tts-sync') &&
+        !templatesSrc.includes('Gerando Voz PT-BR') &&
+        !templatesSrc.includes('Sincronizar Modelos no Banco') &&
+        !templatesSrc.includes('Extrair Modelo de Vídeo') &&
         !templatesSrc.includes('ensureMediaForQuery'),
-      '/templates deve reproduzir narração PT-BR ao vivo via /api/studio/tts-sync e manter slots visuais em branco (mediaOverrides={null})'
+      '/templates deve consumir narração PT-BR e words diretamente da nuvem (Firestore/Storage), garantir SFX em todas as cenas, manter mediaOverrides={null} e remover botões de sincronizar/extrair'
+    );
+    assert.ok(
+      !stylesSrcClean.includes('Sincronizar ') && !stylesSrcClean.includes('handleSeedStyles'),
+      '/styles não deve exibir botão administrativo de sincronizar no banco'
+    );
+
+    // 10. v11.9 Cloud-First ADM + Narrativa-Primeiro + SFX Garantidos + Palco Responsivo Full-Bleed
+    assert.ok(
+      !fs.existsSync(path.join(ROOT, 'lib/model-narrations-manifest.ts')) &&
+        !fs.existsSync(path.join(ROOT, 'public/audio/model-narrations')),
+      'Narrações NÃO devem ficar hardcoded no código/public local — devem viver no Firebase Storage + Firestore'
+    );
+    const cloudNarrSvcSrc = fs.readFileSync(
+      path.join(ROOT, 'lib/server/model-narration-cloud.ts'),
+      'utf8'
+    );
+    assert.ok(
+      cloudNarrSvcSrc.includes('syncModelNarrationsToCloud') &&
+        cloudNarrSvcSrc.includes('computeNarrationHash') &&
+        cloudNarrSvcSrc.includes("collection('global_audio_assets')"),
+      'model-narration-cloud.ts deve sincronizar narrações por hash no Firebase Storage + global_audio_assets'
+    );
+    const narrStreamSrc = fs.readFileSync(
+      path.join(ROOT, 'app/api/studio/narrations/[assetId]/route.ts'),
+      'utf8'
+    );
+    assert.ok(
+      narrStreamSrc.includes('Accept-Ranges') && narrStreamSrc.includes('status: 206'),
+      '/api/studio/narrations/[assetId] deve suportar HTTP Range 206 para seek instantâneo da nuvem'
+    );
+    const adminCatApiSrc = fs.readFileSync(
+      path.join(ROOT, 'app/api/admin/catalog/route.ts'),
+      'utf8'
+    );
+    assert.ok(
+      adminCatApiSrc.includes('export async function PUT') &&
+        adminCatApiSrc.includes('syncModelNarrationsToCloud'),
+      'PUT /api/admin/catalog deve salvar edições do ADM ao vivo no Firestore e sincronizar narrações automaticamente na nuvem'
+    );
+    const studioApis = [
+      'app/api/studio/models/route.ts',
+      'app/api/studio/worlds/route.ts',
+      'app/api/studio/effects/route.ts',
+      'app/api/studio/styles/route.ts',
+      'app/api/studio/objects/route.ts',
+      'app/api/studio/characters/route.ts',
+      'app/api/studio/animated-texts/route.ts',
+    ];
+    for (const rel of studioApis) {
+      const apiSrc = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+      assert.ok(
+        apiSrc.includes("dynamic = 'force-dynamic'") && apiSrc.includes('isActive === false'),
+        `${rel} deve ser force-dynamic (Firestore-first) e respeitar desativação via ADM (isActive === false)`
+      );
+    }
+
+    let totalScenesChecked = 0;
+    for (const m of BUILTIN_VIDEO_MODELS) {
+      for (const sc of m.scenes) {
+        const resolvedCues = resolveSceneSfxCues(sc, null);
+        assert.ok(resolvedCues.length >= 2, `Cena ${sc.order} de ${m.id} deve ter >= 2 SFX garantidos`);
+        totalScenesChecked++;
+      }
+    }
+    assert.ok(totalScenesChecked >= 75, `Todas as 75 cenas dos 10 modelos devem estar cobertas (atual: ${totalScenesChecked})`);
+    assert.ok(
+      fxFrameSrc.includes("aspectRatio === '16:9' ? 640") &&
+        fxFrameSrc.includes('applyResponsiveReflow') &&
+        fxFrameSrc.includes('fx-landscape-row'),
+      'EffectStageFrame deve ser 100% responsivo em 16:9 e 1:1 sem criar faixas vazias nas laterais'
+    );
+    assert.ok(
+      compSrc2.includes('isLandscapeSplit'),
+      'SceneMasterCompositor deve realocar elementos horizontalmente em 16:9'
     );
 
     // 8. v11.6 6 Palcos Minimalistas de Estúdio + Cenário 2.5D Gerado por IA + Calibração de Chão (groundPlane)
@@ -706,8 +783,83 @@ async function main() {
     assert.ok(
       pipeInspectorSrc.includes('data-environment-pipeline-inspector="v11.7"') &&
         pipeInspectorSrc.includes('Comparar 1→8') &&
+        pipeInspectorSrc.includes('dofBlur') &&
+        pipeInspectorSrc.includes('painted-toon') &&
         worldsSrc.includes('<EnvironmentPipelineInspector'),
-      '/worlds deve montar o EnvironmentPipelineInspector com modo Comparar 1→8'
+      '/worlds deve montar o EnvironmentPipelineInspector com Comparar 1→8, DoF e Painted Toon'
+    );
+
+    // 11. v11.10 Receitas cartoon-3d-short -> Skill cartoon-world-director + Painted Toon + DoF + SceneLightContext
+    assert.ok(
+      fs.existsSync(path.join(ROOT, '.agents/skills/cartoon-world-director/SKILL.md')),
+      'Skill .agents/skills/cartoon-world-director/SKILL.md deve existir'
+    );
+    const paintedDay = ENVIRONMENT_LOOK_PRESETS.find((p) => p.id === 'painted-toon-day');
+    const paintedGolden = ENVIRONMENT_LOOK_PRESETS.find((p) => p.id === 'painted-toon-golden');
+    assert.ok(
+      paintedDay && paintedGolden,
+      'ENVIRONMENT_LOOK_PRESETS deve incluir painted-toon-day e painted-toon-golden'
+    );
+    const goldenWorld = { ...cyc, renderPipeline: paintedGolden.pipeline };
+    const goldenEnvSvg = renderEnvironment2DSvg(goldenWorld, 1.0, '9:16', null, null, null, true, 8);
+    assert.ok(
+      goldenEnvSvg.includes('data-dof-plane="far"') &&
+        goldenEnvSvg.includes('-dof-blur') &&
+        goldenEnvSvg.includes('data-env-pass="painted-sky"') &&
+        goldenEnvSvg.includes('#241726') &&
+        goldenEnvSvg.includes('rgba(91,81,115'),
+      'Ambiente painted-toon-golden deve aplicar DoF seletivo no fundo, nuvens pintadas/sol, tinta plum #241726 e sombra violeta #5B5173'
+    );
+    const goldenLight = extractSceneLightContext(goldenWorld);
+    assert.strictEqual(goldenLight.mood, 'golden-hour', 'extractSceneLightContext deve detectar golden-hour');
+    assert.strictEqual(goldenLight.shadowColor, '#5B5173', 'Sombra golden-hour deve ser violeta estilizado #5B5173');
+
+    const catLitSvg = renderCharacter2DSvg(
+      getProceduralCharacterById('char-cat-mascot'),
+      0.5,
+      'walk-cycle',
+      true,
+      undefined,
+      null,
+      null,
+      null,
+      'aa',
+      false,
+      goldenLight
+    );
+    assert.ok(
+      catLitSvg.includes('data-scene-light-mood="golden-hour"') &&
+        catLitSvg.includes('#241726') &&
+        catLitSvg.includes('-plum-ink-weight') &&
+        catLitSvg.includes('-scene-shade'),
+      'Personagem 2D deve absorver SceneLightContext (rim light, sombra #5B5173 e contorno plum ponderado #241726)'
+    );
+
+    const objLitSvg = renderObject2DSvg(
+      BUILTIN_PROCEDURAL_OBJECTS[0],
+      0.5,
+      null,
+      null,
+      null,
+      false,
+      goldenLight
+    );
+    assert.ok(
+      objLitSvg.includes('data-scene-light-mood="golden-hour"') &&
+        objLitSvg.includes('#241726') &&
+        objLitSvg.includes('-plum-ink-weight'),
+      'Objeto 2D deve absorver SceneLightContext e contorno plum ponderado #241726'
+    );
+
+    assert.ok(
+      compSrc2.includes('extractSceneLightContext') &&
+        compSrc2.includes('sceneLight={sceneLight}'),
+      'SceneMasterCompositor deve extrair SceneLightContext do ambiente e passar para personagens e objetos'
+    );
+    assert.ok(
+      editorSrc.includes('extractSceneLightContext') &&
+        editorSrc.includes('sceneLight={editorSceneLight}'),
+      '/video-editor deve propagar editorSceneLight do ambiente para personagens e objetos'
     );
   });
 
@@ -718,7 +870,132 @@ async function main() {
     assert.ok(fs.existsSync(path.join(ROOT, 'app/(dashboard)/guide/page.tsx')));
   });
 
-  console.log(`\nVERIFY_STUDIO_V10_OK: ${passed} verificações passaram com 0 erros.`);
+  check('v12.0 Admin Studio: Rotas principais + 7 Editores Imersivos + Storage Explorer + Integrações', () => {
+    const requiredRoutes = [
+      'app/(admin)/admin/page.tsx',
+      'app/(admin)/admin/metrics/page.tsx',
+      'app/(admin)/admin/media/page.tsx',
+      'app/(admin)/admin/integrations/page.tsx',
+      'app/(admin)/admin/users/page.tsx',
+      'app/(admin)/admin/jobs/page.tsx',
+      'app/(admin)/admin/ledger/page.tsx',
+      'app/(admin)/admin/flags/page.tsx',
+      'app/(admin)/admin/catalog/effects/[id]/page.tsx',
+      'app/(admin)/admin/catalog/models/[id]/page.tsx',
+      'app/(admin)/admin/catalog/worlds/[id]/page.tsx',
+      'app/(admin)/admin/catalog/characters/[id]/page.tsx',
+      'app/(admin)/admin/catalog/objects/[id]/page.tsx',
+      'app/(admin)/admin/catalog/styles/[id]/page.tsx',
+      'app/(admin)/admin/catalog/animated-texts/[id]/page.tsx',
+      'components/admin/studio/AdminInteractiveTimeline.tsx',
+      'components/admin/studio/AdminAudioAssetPickerModal.tsx',
+      'components/admin/studio/AdminAssetWorkbenchShell.tsx',
+    ];
+    for (const rel of requiredRoutes) {
+      assert.ok(fs.existsSync(path.join(ROOT, rel)), `Arquivo v12 obrigatório ausente: ${rel}`);
+    }
+
+    const fbAdminSrc = fs.readFileSync(path.join(ROOT, 'app/lib/firebase-admin.ts'), 'utf8');
+    assert.ok(
+      fbAdminSrc.includes('export const adminStorage') && fbAdminSrc.includes('getAdminBucket'),
+      'app/lib/firebase-admin.ts deve exportar adminStorage e getAdminBucket'
+    );
+
+    const jobsApiSrc = fs.readFileSync(path.join(ROOT, 'app/api/admin/jobs/route.ts'), 'utf8');
+    assert.ok(
+      jobsApiSrc.includes('collectionGroup') && !jobsApiSrc.includes("adminDb.collection('videos')"),
+      'app/api/admin/jobs/route.ts deve usar collectionGroup e não collection("videos") na raiz'
+    );
+  });
+
+  check('v12.0 Admin Studio: Teste unitário bidirecional da Super Timeline (add/move/remove SFX)', () => {
+    const {
+      toEditableTimeline,
+      addSfxCueToTimeline,
+      applyTimelinePatchToAsset,
+    } = loadTs('lib/admin/studio-timeline-adapters.ts');
+
+    const sampleEffect = {
+      id: 'fx-test',
+      name: 'Efeito Teste',
+      durationSec: 4,
+      audio: {
+        sfxCues: [{ sfxAssetId: 'sfx_whoosh_1', sfxRole: 'transition', offsetSec: 0.2, maxDurationSec: 0.8, vol: 0.9 }],
+      },
+    };
+
+    const proj = toEditableTimeline('effects', sampleEffect);
+    assert.strictEqual(proj.clips.filter((c) => c.kind === 'audio').length, 1);
+
+    // Add a new SFX at 1.25s
+    const { project: withAdded, newClipId } = addSfxCueToTimeline(proj, {
+      startSec: 1.25,
+      sfxAssetId: 'sfx_impact_2',
+      sfxRole: 'impact',
+      durationSec: 0.6,
+      volume: 1.1,
+    });
+    assert.strictEqual(withAdded.clips.filter((c) => c.kind === 'audio').length, 2);
+
+    // Drag/move the added clip to 1.85s
+    const moved = {
+      ...withAdded,
+      clips: withAdded.clips.map((c) => (c.id === newClipId ? { ...c, startSec: 1.85 } : c)),
+    };
+    const patched = applyTimelinePatchToAsset('effects', sampleEffect, moved);
+    assert.strictEqual(patched.audio.sfxCues.length, 2);
+    assert.strictEqual(patched.audio.sfxCues[1].sfxAssetId, 'sfx_impact_2');
+    assert.strictEqual(patched.audio.sfxCues[1].offsetSec, 1.85);
+
+    // Remove the first SFX clip
+    const removed = {
+      ...moved,
+      clips: moved.clips.filter((c) => c.assetId !== 'sfx_whoosh_1'),
+    };
+    const patchedAfterRemove = applyTimelinePatchToAsset('effects', sampleEffect, removed);
+    assert.strictEqual(patchedAfterRemove.audio.sfxCues.length, 1);
+    assert.strictEqual(patchedAfterRemove.audio.sfxCues[0].sfxAssetId, 'sfx_impact_2');
+  });
+
+  check('v12.0 Admin Studio: Teste unitário do Cofre Criptografado AES-256-GCM', () => {
+    const {
+      encryptVaultSecret,
+      decryptVaultSecret,
+      maskVaultSecret,
+    } = loadTs('lib/admin/integrations-vault.ts');
+
+    const secret = 'AIzaSyTestKey1234567890SecretValue';
+    const enc = encryptVaultSecret(secret);
+    assert.ok(enc.startsWith('enc:v1:'), 'Segredo criptografado deve usar prefixo enc:v1:');
+    assert.notStrictEqual(enc, secret, 'Segredo não pode ser salvo em texto claro');
+    assert.strictEqual(decryptVaultSecret(enc), secret, 'Descriptografia deve restaurar o valor exato');
+    const masked = maskVaultSecret(secret);
+    assert.ok(masked.startsWith('AIzaSy') && masked.endsWith('alue') && masked.includes('••••'));
+  });
+
+  check('v12.0 Admin Studio: Zero textos obsoletos (v4.0/v8.0/HDRI 360°/GLTF/VRM) no ADM', () => {
+    const forbidden = ['Catálogo v4.0', 'Catálogo v8.0', 'HDRIs 360°', 'avatares GLTF, VRM'];
+    const walk = (dir) => {
+      if (!fs.existsSync(dir)) return;
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(full);
+        else if (entry.name.endsWith('.tsx') || entry.name.endsWith('.ts')) {
+          const content = fs.readFileSync(full, 'utf8');
+          for (const bad of forbidden) {
+            assert.ok(
+              !content.includes(bad),
+              `Texto obsoleto "${bad}" encontrado em ${path.relative(ROOT, full)}`
+            );
+          }
+        }
+      }
+    };
+    walk(path.join(ROOT, 'app/(admin)'));
+    walk(path.join(ROOT, 'components/admin'));
+  });
+
+  console.log(`\nVERIFY_STUDIO_V12_OK: ${passed} verificações passaram com 0 erros.`);
 }
 
 main().catch((err) => {

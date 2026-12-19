@@ -12,7 +12,6 @@ import {
   Layers,
   Clock,
   Sparkles,
-  Check,
   ArrowRight,
   SkipForward,
   Volume2,
@@ -21,34 +20,26 @@ import {
   Globe,
   UserRound,
   Box,
-  Wand2,
   Mic,
 } from 'lucide-react';
-import type { VideoModelRecord, VideoModelScene } from '@/lib/video-models';
+import { resolveSceneSfxCues, type VideoModelRecord, type VideoModelScene } from '@/lib/video-models';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import { CAPTION_THEMES, type CaptionThemeId } from '@/lib/animated-text';
-import type { SyncedWordTiming } from '@/lib/tts-viseme-sync';
 import type { EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
+import SceneTransitionStage from '@/components/studio/SceneTransitionStage';
+import { pickSmartSceneTransition } from '@/lib/studio-2d/motion-transitions';
 import { StyleSelectorDropdown } from '@/components/studio/StylePreviewToolbar';
 import StudioFullscreenPreviewModal, {
   type StudioPreviewAspectRatio,
 } from '@/components/studio/StudioFullscreenPreviewModal';
-import { useAuth } from '@/app/lib/AuthContext';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import PreviewSuperTimeline, {
   buildModelPreviewTimeline,
 } from '@/components/studio/timeline/PreviewSuperTimeline';
-import ReferenceVideoExtractorModal from '@/components/studio/ReferenceVideoExtractorModal';
 import type { StudioTimelineClip } from '@/types/studio-timeline';
-
-interface CachedSceneNarration {
-  audioDataUrl: string | null;
-  words: SyncedWordTiming[];
-  source: string;
-}
 
 function escapeHtmlSafe(str: string): string {
   return String(str || '')
@@ -98,7 +89,6 @@ const ACT_BADGE: Record<string, string> = {
 };
 
 export default function VideoModelsPage() {
-  const { user } = useAuth();
   const { activeBrand, effectiveBrandPalette } = useActiveBrand();
   const [models, setModels] = useState<VideoModelRecord[]>([]);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
@@ -106,8 +96,6 @@ export default function VideoModelsPage() {
   const [globalAudioById, setGlobalAudioById] = useState<Record<string, GlobalAudioAssetInfo>>({});
   const [globalAudioByRole, setGlobalAudioByRole] = useState<Record<string, GlobalAudioAssetInfo>>({});
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
-  const [showExtractor, setShowExtractor] = useState(false);
   const [durationFilter, setDurationFilter] = useState<string>('Todos');
 
   // Active Model Player State
@@ -122,11 +110,7 @@ export default function VideoModelsPage() {
   const [stageReady, setStageReady] = useState(false);
   const [selectedTimelineClipId, setSelectedTimelineClipId] = useState<string | null>(null);
 
-  // Narração PT-BR ao vivo via /api/studio/tts-sync (com cache por cena + Karaoke + Lip-Sync)
-  const [narrationLoading, setNarrationLoading] = useState(false);
-  const [activeSceneWords, setActiveSceneWords] = useState<SyncedWordTiming[] | undefined>(undefined);
-  const ttsCacheRef = useRef<Map<string, CachedSceneNarration>>(new Map());
-  const ttsPendingRef = useRef<Map<string, Promise<CachedSceneNarration | null>>>(new Map());
+  // Player único reutilizável de narração pré-gerada (.mp3 estático, latência 0ms, desbloqueado no clique do usuário!)
   const narrationAudioRef = useRef<HTMLAudioElement | null>(null);
   const activeNarrationKeyRef = useRef<string>('');
 
@@ -135,11 +119,44 @@ export default function VideoModelsPage() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const decodedCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
 
+  const ensureNarrationElement = useCallback((): HTMLAudioElement | null => {
+    if (typeof window === 'undefined') return null;
+    if (!narrationAudioRef.current) {
+      const el = new Audio();
+      el.preload = 'auto';
+      el.volume = 0.96;
+      narrationAudioRef.current = el;
+    }
+    return narrationAudioRef.current;
+  }, []);
+
+  const unlockAudioEngine = useCallback(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      if (!audioCtxRef.current) {
+        const Ctor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (Ctor) audioCtxRef.current = new Ctor();
+      }
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        void audioCtxRef.current.resume();
+      }
+      ensureNarrationElement();
+    } catch {
+      // ignore
+    }
+  }, [ensureNarrationElement]);
+
   const stopNarrationAudio = useCallback(() => {
-    if (narrationAudioRef.current) {
-      narrationAudioRef.current.pause();
-      narrationAudioRef.current.src = '';
-      narrationAudioRef.current = null;
+    const audio = narrationAudioRef.current;
+    if (audio) {
+      audio.pause();
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // ignore
+      }
     }
     activeNarrationKeyRef.current = '';
   }, []);
@@ -148,9 +165,9 @@ export default function VideoModelsPage() {
     setLoading(true);
     const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
     Promise.all([
-      fetch(`/api/studio/models${qs}`).then((r) => r.json()),
-      fetch(`/api/studio/styles${qs}`).then((r) => r.json()),
-      fetch(`/api/studio/effects${qs}`).then((r) => r.json()),
+      fetch(`/api/studio/models${qs}`, { cache: 'no-store' }).then((r) => r.json()),
+      fetch(`/api/studio/styles${qs}`, { cache: 'no-store' }).then((r) => r.json()),
+      fetch(`/api/studio/effects${qs}`, { cache: 'no-store' }).then((r) => r.json()),
     ])
       .then(([mData, sData, eData]) => {
         if (Array.isArray(mData?.models)) setModels(mData.models);
@@ -180,132 +197,100 @@ export default function VideoModelsPage() {
   );
 
   const activeScene = activeModel?.scenes[sceneIdx] || null;
+  const prevScene = activeModel && sceneIdx > 0 ? activeModel.scenes[sceneIdx - 1] : null;
+  const prevEffect = prevScene ? effectsMap.get(prevScene.effectId) || null : null;
   const activeEffect = activeScene ? effectsMap.get(activeScene.effectId) || null : null;
+  const activeTransition = useMemo(() => {
+    if (!activeScene || sceneIdx <= 0) return { id: 'cut' as const, durationSec: 0 };
+    return pickSmartSceneTransition({
+      sceneIndex: sceneIdx,
+      act: activeScene.act,
+      prevAct: prevScene?.act,
+      narrativeFormat: activeModel?.narrativeFormat,
+      explicitTransition: activeScene.transitionIn,
+      prevTransition: prevScene?.transitionIn || null,
+    });
+  }, [activeScene, prevScene, sceneIdx, activeModel?.narrativeFormat]);
 
-  const ensureSceneNarration = useCallback(
-    async (text?: string): Promise<CachedSceneNarration | null> => {
-      const clean = (text || '').trim();
-      if (!clean) return null;
-      const existing = ttsCacheRef.current.get(clean);
-      if (existing) return existing;
+  // Narração PT-BR 100% vinda da nuvem (Firestore video_models + Firebase Storage via /api/studio/narrations/[assetId])
+  const activeSceneWords = activeScene?.narrationWords;
+  const activeNarrationUrl = activeScene?.narrationAudioUrl || null;
 
-      const inflight = ttsPendingRef.current.get(clean);
-      if (inflight) return inflight;
+  const playNarrationForScene = useCallback(
+    (audioUrl: string | null, sceneKey: string, offsetSec = 0) => {
+      const audio = ensureNarrationElement();
+      if (!audio || !audioUrl) return;
+      audio.muted = muted;
+      audio.volume = 0.96;
 
-      const req = fetch('/api/studio/tts-sync', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: clean,
-          voice: 'pt-BR-ThalitaMultilingualNeural',
-          rate: '+4%',
-        }),
-      })
-        .then((r) => r.json())
-        .then((data) => {
-          const entry: CachedSceneNarration = {
-            audioDataUrl: typeof data?.audioDataUrl === 'string' ? data.audioDataUrl : null,
-            words: Array.isArray(data?.words) ? data.words : [],
-            source: String(data?.source || 'synthetic-fallback'),
-          };
-          ttsCacheRef.current.set(clean, entry);
-          return entry;
-        })
-        .catch(() => null)
-        .finally(() => {
-          ttsPendingRef.current.delete(clean);
-        });
-
-      ttsPendingRef.current.set(clean, req);
-      return req;
+      if (activeNarrationKeyRef.current !== sceneKey || !audio.src.endsWith(audioUrl)) {
+        activeNarrationKeyRef.current = sceneKey;
+        audio.src = audioUrl;
+        audio.load();
+        const seekAndPlay = () => {
+          if (offsetSec > 0.12 && Number.isFinite(audio.duration) && offsetSec < audio.duration) {
+            try {
+              audio.currentTime = offsetSec;
+            } catch {
+              // ignore
+            }
+          }
+          if (!muted) {
+            audio.play().catch(() => {
+              // retry once unlocked
+            });
+          }
+        };
+        if (offsetSec > 0.12) {
+          audio.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+        } else {
+          audio.play().catch(() => {});
+        }
+      } else if (audio.paused && !muted) {
+        audio.play().catch(() => {});
+      }
     },
-    []
+    [ensureNarrationElement, muted]
   );
 
-  // Sintetiza/pré-carrega a narração PT-BR da cena ativa + próxima cena e sincroniza o áudio com o playhead
+  // Reproduz instantaneamente a narração pré-gerada da cena ativa (e pré-aquece a próxima cena no cache HTTP)
   useEffect(() => {
     if (!activeModel || !activeScene) {
       stopNarrationAudio();
-      setActiveSceneWords(undefined);
       return;
     }
 
-    let cancelled = false;
-    const text = (activeScene.narrationText || '').trim();
-    const sceneKey = `${activeModel.id}:${sceneIdx}:${text}`;
-
-    // Pré-carrega próxima cena em segundo plano para troca instantânea sem silêncio
     const nextScene = activeModel.scenes[sceneIdx + 1];
-    if (nextScene?.narrationText) {
-      void ensureSceneNarration(nextScene.narrationText);
+    const nextUrl = nextScene?.narrationAudioUrl || null;
+    if (nextUrl && typeof window !== 'undefined') {
+      const preload = new Audio();
+      preload.preload = 'auto';
+      preload.src = nextUrl;
     }
 
-    if (!text) {
-      stopNarrationAudio();
-      setActiveSceneWords(undefined);
+    if (!activeNarrationUrl || muted || !isPlaying || !stageReady) {
+      if (muted || !isPlaying) {
+        narrationAudioRef.current?.pause();
+      }
       return;
     }
 
-    const cached = ttsCacheRef.current.get(text);
-    if (!cached) setNarrationLoading(true);
-
-    void ensureSceneNarration(text).then((entry) => {
-      if (cancelled) return;
-      setNarrationLoading(false);
-      if (!entry) return;
-      setActiveSceneWords(entry.words.length > 0 ? entry.words : undefined);
-
-      if (!entry.audioDataUrl || muted || !isPlaying || !stageReady) {
-        if (muted || !isPlaying) {
-          narrationAudioRef.current?.pause();
-        }
-        return;
-      }
-
-      if (activeNarrationKeyRef.current !== sceneKey || !narrationAudioRef.current) {
-        stopNarrationAudio();
-        const audio = new Audio(entry.audioDataUrl);
-        audio.volume = 0.92;
-        narrationAudioRef.current = audio;
-        activeNarrationKeyRef.current = sceneKey;
-        const startOffset = Math.max(0, sceneTime - 0.08);
-        audio.addEventListener(
-          'loadedmetadata',
-          () => {
-            if (startOffset > 0.15 && Number.isFinite(audio.duration) && startOffset < audio.duration) {
-              try {
-                audio.currentTime = startOffset;
-              } catch {
-                // ignore seek before decode
-              }
-            }
-          },
-          { once: true }
-        );
-        audio.play().catch(() => {
-          // autoplay policy fallback
-        });
-      } else if (narrationAudioRef.current.paused) {
-        narrationAudioRef.current.play().catch(() => {});
-      }
-    });
-
-    return () => {
-      cancelled = true;
-    };
+    const sceneKey = `${activeModel.id}:${activeScene.order}`;
+    playNarrationForScene(activeNarrationUrl, sceneKey, Math.max(0, sceneTime - 0.04));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeModel, activeScene, sceneIdx, isPlaying, muted, stageReady, ensureSceneNarration, stopNarrationAudio]);
+  }, [activeModel, activeScene, activeNarrationUrl, sceneIdx, isPlaying, muted, stageReady, playNarrationForScene, stopNarrationAudio]);
 
   // Pausa ou silencia narração instantaneamente ao alternar Pause / Mute
   useEffect(() => {
     const audio = narrationAudioRef.current;
     if (!audio) return;
+    audio.muted = muted;
     if (muted || !isPlaying) {
       audio.pause();
-    } else if (stageReady) {
+    } else if (stageReady && activeNarrationUrl) {
       audio.play().catch(() => {});
     }
-  }, [muted, isPlaying, stageReady]);
+  }, [muted, isPlaying, stageReady, activeNarrationUrl]);
 
   const playCueUrl = useCallback(
     async (url: string, vol = 0.34, maxDur?: number) => {
@@ -352,7 +337,8 @@ export default function VideoModelsPage() {
     const startMs = performance.now() - sceneTime * 1000;
     let rafId = 0;
 
-    const cues = activeEffect?.audio?.sfxCues || [];
+    const cues = resolveSceneSfxCues(activeScene, activeEffect);
+    const anyFallbackAudio = Object.values(globalAudioByRole)[0] || Object.values(globalAudioById)[0] || null;
 
     const tick = (now: number) => {
       const elapsed = (now - startMs) / 1000;
@@ -377,7 +363,8 @@ export default function VideoModelsPage() {
           firedCuesRef.current.add(idx);
           const asset =
             (cue.sfxAssetId && globalAudioById[cue.sfxAssetId]) ||
-            globalAudioByRole[(cue.sfxRole || '').toLowerCase()];
+            globalAudioByRole[(cue.sfxRole || '').toLowerCase()] ||
+            anyFallbackAudio;
           if (asset?.url) {
             void playCueUrl(asset.url, cue.vol ?? 0.34, cue.maxDurationSec);
           }
@@ -406,6 +393,7 @@ export default function VideoModelsPage() {
   }, [stopNarrationAudio]);
 
   const handleOpenModel = (m: VideoModelRecord) => {
+    unlockAudioEngine();
     stopNarrationAudio();
     setActiveModel(m);
     setSelectedStyleId(m.defaultStyleId);
@@ -416,14 +404,34 @@ export default function VideoModelsPage() {
     setSelectedTimelineClipId(null);
     setStageReady(false);
     setIsPlaying(true);
+
+    // Inicia imediatamente a narração da Cena 1 (vinda da nuvem) dentro do clique do usuário
+    const firstSc = m.scenes[0];
+    const firstUrl = firstSc?.narrationAudioUrl || null;
+    if (firstSc && firstUrl && !muted) {
+      playNarrationForScene(firstUrl, `${m.id}:${firstSc.order}`, 0);
+    }
   };
 
   const handleJumpToScene = (idx: number) => {
+    unlockAudioEngine();
     stopNarrationAudio();
-    setStageReady(false);
-    setSceneIdx(idx);
+    firedCuesRef.current = new Set();
+    if (idx !== sceneIdx) {
+      setStageReady(false);
+      setSceneIdx(idx);
+    } else {
+      stageRef.current?.seek(0);
+    }
     setSceneTime(0);
     setIsPlaying(true);
+    if (activeModel) {
+      const targetSc = activeModel.scenes[idx];
+      const url = targetSc?.narrationAudioUrl || null;
+      if (targetSc && url && !muted) {
+        playNarrationForScene(url, `${activeModel.id}:${targetSc.order}:${Date.now()}`, 0);
+      }
+    }
   };
 
   const handleSeekGlobalTime = useCallback(
@@ -473,27 +481,29 @@ export default function VideoModelsPage() {
 
   const handleTestModelAudioClip = useCallback(
     (clip: StudioTimelineClip) => {
-      if (clip.sfxRole === 'narration-pt-br' && typeof clip.variables?.narrationText === 'string') {
-        void ensureSceneNarration(clip.variables.narrationText).then((entry) => {
-          if (entry?.audioDataUrl && !muted) {
-            stopNarrationAudio();
-            const audio = new Audio(entry.audioDataUrl);
-            narrationAudioRef.current = audio;
-            audio.play().catch(() => {});
-          }
-        });
+      unlockAudioEngine();
+      if (clip.sfxRole === 'narration-pt-br') {
+        const directUrl =
+          clip.audioUrl ||
+          (activeModel && typeof clip.variables?.sceneOrder === 'number'
+            ? activeModel.scenes.find((s) => s.order === clip.variables.sceneOrder)?.narrationAudioUrl || null
+            : null);
+        if (directUrl && !muted) {
+          playNarrationForScene(directUrl, `preview:${clip.id}:${Date.now()}`, 0);
+        }
         return;
       }
       const asset =
         (clip.assetId && globalAudioById[clip.assetId]) ||
         (clip.sfxRole && globalAudioByRole[clip.sfxRole.toLowerCase()]) ||
+        Object.values(globalAudioByRole)[0] ||
         null;
       const url = clip.audioUrl || asset?.url;
       if (url) {
         void playCueUrl(url, clip.volume ?? 0.34, clip.maxDurationSec);
       }
     },
-    [ensureSceneNarration, globalAudioById, globalAudioByRole, muted, playCueUrl, stopNarrationAudio]
+    [activeModel, globalAudioById, globalAudioByRole, muted, playCueUrl, playNarrationForScene, unlockAudioEngine]
   );
 
   const handleStyleChange = (newStyleId: string) => {
@@ -502,20 +512,6 @@ export default function VideoModelsPage() {
     setSelectedStyleId(newStyleId);
     setSceneTime(0);
     setIsPlaying(true);
-  };
-
-  const handleSeedModels = async () => {
-    setSyncing(true);
-    try {
-      await fetch('/api/studio/models', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'seed_models' }),
-      });
-      loadAll();
-    } finally {
-      setSyncing(false);
-    }
   };
 
   const totalElapsedSec = activeScene ? activeScene.startSec + sceneTime : 0;
@@ -567,28 +563,8 @@ export default function VideoModelsPage() {
             Modelos de Vídeo
           </h1>
           <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
-            Cada modelo une roteiro contextual de <em>Geração de Vídeos com IA</em>, narração PT-BR sincronizada, faixas separadas de áudio na Super Timeline e cores da marca ativa com contraste oposto garantido (slots visuais em branco prontos para receber sua mídia).
+            Arquitetura Narrativa-Primeiro: cada modelo já vem com narração PT-BR pré-renderizada (0ms), duração comandada pela fala, SFX sincronizados em faixas separadas e palco responsivo para 9:16, 16:9 e 1:1.
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
-          <button
-            type="button"
-            onClick={handleSeedModels}
-            disabled={syncing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs disabled:opacity-50"
-          >
-            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
-            <span>{syncing ? 'Sincronizando...' : 'Sincronizar Modelos no Banco'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowExtractor(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black font-black text-xs shadow-lg hover:opacity-95"
-          >
-            <Wand2 className="w-3.5 h-3.5" />
-            <span>Extrair Modelo de Vídeo</span>
-          </button>
         </div>
       </div>
 
@@ -763,12 +739,8 @@ export default function VideoModelsPage() {
                 Cena {sceneIdx + 1}/{activeModel.scenes.length} · {totalElapsedSec.toFixed(1)}s
               </span>
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
-                {narrationLoading ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : (
-                  <Mic className="w-3 h-3" />
-                )}
-                <span>{muted ? 'Voz Silenciada' : narrationLoading ? 'Gerando Voz PT-BR...' : 'Narração PT-BR Ativa'}</span>
+                <Mic className="w-3 h-3" />
+                <span>{muted ? 'Voz Silenciada' : 'Narração PT-BR Pronta'}</span>
               </span>
             </>
           }
@@ -776,7 +748,10 @@ export default function VideoModelsPage() {
             <>
               <button
                 type="button"
-                onClick={() => setMuted((m) => !m)}
+                onClick={() => {
+                  unlockAudioEngine();
+                  setMuted((m) => !m);
+                }}
                 title={muted ? 'Ativar narração e SFX' : 'Silenciar narração e SFX'}
                 className="p-2 rounded-xl bg-zinc-900 text-zinc-300 hover:text-white border border-zinc-800"
               >
@@ -784,7 +759,10 @@ export default function VideoModelsPage() {
               </button>
               <button
                 type="button"
-                onClick={() => setIsPlaying((p) => !p)}
+                onClick={() => {
+                  unlockAudioEngine();
+                  setIsPlaying((p) => !p);
+                }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white"
               >
                 {isPlaying ? <Pause className="w-3.5 h-3.5 text-gold-400" /> : <Play className="w-3.5 h-3.5 text-gold-400" />}
@@ -809,27 +787,64 @@ export default function VideoModelsPage() {
             </>
           }
           renderStage={({ aspectRatio }) => (
-            <SceneMasterCompositor
-              ref={stageRef}
-              scene={activeScene}
-              model={activeModel}
-              effect={activeEffect}
-              injectedEffectHtml={injectModelSceneCopy(activeEffect?.htmlTemplate, activeScene)}
-              activeStyle={activeStyle}
-              brandPalette={effectiveBrandPalette}
-              mediaOverrides={null}
-              captionThemeId={selectedCaptionThemeId}
+            <SceneTransitionStage
+              transitionId={activeTransition.id}
+              transitionDurationSec={activeScene.transitionDurationSec ?? activeTransition.durationSec}
+              localTimeSec={sceneTime}
               aspectRatio={aspectRatio}
-              wordTimings={activeSceneWords}
-              mode="controlled"
-              currentTimeSec={sceneTime}
-              playKey={sceneIdx}
-              showAutoCaption
-              onReady={() => setStageReady(true)}
-              onTriggerSfx={(assetId) => {
-                const asset = globalAudioById[assetId];
-                if (asset?.url) void playCueUrl(asset.url, 0.34);
-              }}
+              accentColor={effectiveBrandPalette?.primary || '#F97316'}
+              accentWord={
+                activeScene.transitionAccentWord ||
+                activeScene.headline?.split(/\s+/)[0] ||
+                'MOTION'
+              }
+              uid={`tpl-${activeModel.id}-${sceneIdx}`}
+              renderOutgoing={
+                prevScene
+                  ? () => (
+                      <SceneMasterCompositor
+                        scene={prevScene}
+                        model={activeModel}
+                        effect={prevEffect}
+                        injectedEffectHtml={injectModelSceneCopy(prevEffect?.htmlTemplate, prevScene)}
+                        activeStyle={activeStyle}
+                        brandPalette={effectiveBrandPalette}
+                        mediaOverrides={null}
+                        captionThemeId={selectedCaptionThemeId}
+                        aspectRatio={aspectRatio}
+                        wordTimings={prevScene.narrationWords}
+                        mode="controlled"
+                        currentTimeSec={Math.max(0, (prevScene.durationSec || 4) - 0.12)}
+                        playKey={sceneIdx - 1}
+                        showAutoCaption={false}
+                      />
+                    )
+                  : null
+              }
+              renderIncoming={() => (
+                <SceneMasterCompositor
+                  ref={stageRef}
+                  scene={activeScene}
+                  model={activeModel}
+                  effect={activeEffect}
+                  injectedEffectHtml={injectModelSceneCopy(activeEffect?.htmlTemplate, activeScene)}
+                  activeStyle={activeStyle}
+                  brandPalette={effectiveBrandPalette}
+                  mediaOverrides={null}
+                  captionThemeId={selectedCaptionThemeId}
+                  aspectRatio={aspectRatio}
+                  wordTimings={activeSceneWords}
+                  mode="controlled"
+                  currentTimeSec={sceneTime}
+                  playKey={sceneIdx}
+                  showAutoCaption
+                  onReady={() => setStageReady(true)}
+                  onTriggerSfx={(assetId) => {
+                    const asset = globalAudioById[assetId];
+                    if (asset?.url) void playCueUrl(asset.url, 0.34);
+                  }}
+                />
+              )}
             />
           )}
           inspector={
@@ -970,25 +985,16 @@ export default function VideoModelsPage() {
               selectedClipId={selectedTimelineClipId}
               defaultZoomPxPerSec={activeModel.totalDurationSec > 45 ? 44 : 68}
               fillHeight={true}
-              subtitle={`${activeModel.scenes.length} cenas · A1 Narração + A2/A3 SFX separados`}
+              subtitle={`${activeModel.scenes.length} cenas · A1 Narração Pronta + A2/A3 SFX separados`}
               onSeek={handleSeekGlobalTime}
-              onTogglePlay={() => setIsPlaying((p) => !p)}
+              onTogglePlay={() => {
+                unlockAudioEngine();
+                setIsPlaying((p) => !p);
+              }}
               onSelectClip={setSelectedTimelineClipId}
               onTestAudioClip={handleTestModelAudioClip}
             />
           }
-        />
-      )}
-
-      {/* Modal Extrator Completo 8-em-1 (Usuário + Marca Ativa) */}
-      {showExtractor && (
-        <ReferenceVideoExtractorModal
-          mode="user"
-          uid={user?.uid}
-          brandId={activeBrand?.id}
-          brandName={activeBrand?.name}
-          onClose={() => setShowExtractor(false)}
-          onExtracted={() => loadAll()}
         />
       )}
     </div>

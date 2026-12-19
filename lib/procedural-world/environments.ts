@@ -29,6 +29,7 @@ import {
   renderArchitecturalModelPass,
   renderFogPass,
   renderLightingPass,
+  renderPaintedSkyDetailsPass,
   renderPostProcessingPass,
   renderShadingPass,
   renderTexturePass,
@@ -168,6 +169,15 @@ export interface EnvironmentBlueprint {
   videoUrl?: string;
   /** Prompt de IA para gerar cenário 2.5D contextual (neve, casa, floresta, cidade, etc.) */
   aiPrompt?: string;
+  /** Cues de SFX / áudio ambiente editáveis na Super Timeline do ADM (v12.0) */
+  audioCues?: Array<{
+    sfxAssetId: string;
+    sfxRole?: string;
+    offsetSec: number;
+    maxDurationSec?: number;
+    vol?: number;
+    label?: string;
+  }>;
 }
 
 /**
@@ -956,8 +966,9 @@ export function renderEnvironment2DSvg(
   }
   }
 
-  // Passes 1 (extensão arquitetônica), 3 (texture), 4 (shading), 5 (lighting), 6 (fog), 7 (rain/weather), 8 (post-processing)
+  // Passes 1 (extensão arquitetônica + ink creases), céu pintado 3 tons, 3 (texture), 4 (shading), 5 (lighting), 6 (fog), 7 (rain/weather), 8 (post-processing + DoF)
   const pipelineDefs = buildEnvironmentPipelineDefs(uid, w, h, horizonY, pipeline, brandPrimary, brandAccent, tt);
+  const paintedSkyPass = renderPaintedSkyDetailsPass(w, h, horizonY, pipeline, tt);
   const archModelPass = renderArchitecturalModelPass(w, h, horizonY, pipeline, isBlockoutClay, brandPrimary);
   const texturePass = renderTexturePass(uid, w, h, horizonY, pipeline);
   const shadingPass = renderShadingPass(uid, w, h, horizonY, pipeline, brandPrimary, brandAccent, tt);
@@ -965,6 +976,8 @@ export function renderEnvironment2DSvg(
   const fogPass = renderFogPass(uid, w, h, horizonY, pipeline, tt);
   const weatherPass = renderWeatherPass(pipeline, tt, w, h, horizonY, brandAccent, isPixel);
   const postPass = renderPostProcessingPass(uid, w, h, pipeline);
+  const hasDof = Boolean(pipeline.postProcessing.enabled && (pipeline.postProcessing.dofBlur ?? 0) > 0.08);
+  const dofBackdropFilter = hasDof ? `filter="url(#${uid}-dof-blur)"` : '';
 
   let lightingOverlay = '';
   if (pipeline.lighting.enabled) {
@@ -1013,8 +1026,13 @@ export function renderEnvironment2DSvg(
 
     <g id="${uid}-art" ${artFilter}>
       <g transform="translate(${(w / 2).toFixed(1)}, ${(h / 2).toFixed(1)}) scale(${zoomScale.toFixed(4)}) translate(${(-w / 2).toFixed(1)}, ${(-h / 2).toFixed(1)})">
-        ${skyMarkup}
-        ${bodyLayers}
+        <!-- Planos distantes (recebem Depth-of-Field óptico seletivo quando dofBlur > 0; piso e avatar permanecem 100% nítidos!) -->
+        <g data-dof-plane="far" ${dofBackdropFilter}>
+          ${skyMarkup}
+          ${paintedSkyPass}
+          ${bodyLayers}
+        </g>
+        <!-- Plano focal nítido: arquitetura de contato, piso, textura, shading, luz, neblina e chuva -->
         ${archModelPass}
         ${texturePass}
         ${shadingPass}

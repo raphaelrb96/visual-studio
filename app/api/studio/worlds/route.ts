@@ -25,13 +25,14 @@ const LEGACY_RETIRED_BUILTIN_WORLD_IDS = new Set<string>([
 
 /**
  * GET /api/studio/worlds
- * Retorna os 6 Palcos Minimalistas de Estúdio + Cenário 2.5D Calibrado (Globais da Plataforma + Customizados por Marca).
+ * Cloud-First (v11.9): Firestore `procedural_worlds` tem prioridade total sobre fallbacks locais,
+ * garantindo que qualquer edição feita pelo Aplicativo do ADM surta efeito imediato.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const includeInactive = new URL(req.url).searchParams.get('includeInactive') === '1';
     const snap = await adminDb.collection('procedural_worlds').get();
     const byId = new Map<string, EnvironmentBlueprint>();
-    const builtinIds = new Set(BUILTIN_PROCEDURAL_WORLDS.map((w) => w.id));
 
     for (const w of BUILTIN_PROCEDURAL_WORLDS) {
       byId.set(w.id, w);
@@ -41,17 +42,15 @@ export async function GET() {
       const data = docSnap.data() as Partial<EnvironmentBlueprint> & {
         source?: string;
         schemaVersion?: string;
+        isActive?: boolean;
       };
-      if (!data || !data.preset) return;
-
-      // Oculta ambientes builtin legados (clip-art v7/v8/v9) preservando criações customizadas do usuário
-      if (
-        data.source === 'builtin' &&
-        (LEGACY_RETIRED_BUILTIN_WORLD_IDS.has(docSnap.id) ||
-          (builtinIds.has(docSnap.id) && data.schemaVersion !== WORLD_CATALOG_VERSION))
-      ) {
+      if (!includeInactive && data?.isActive === false) {
+        byId.delete(docSnap.id);
         return;
       }
+      if (!data || !data.preset) return;
+
+      // Ignora apenas documentos legados aposentados (clip-art v7/v8/v9) que não sejam customizados
       if (LEGACY_RETIRED_BUILTIN_WORLD_IDS.has(docSnap.id) && !data.brandId && data.source !== 'custom') {
         return;
       }
@@ -64,6 +63,7 @@ export async function GET() {
           : '2d-parallax';
 
       byId.set(docSnap.id, {
+        ...(byId.get(docSnap.id) || ({} as EnvironmentBlueprint)),
         ...(data as EnvironmentBlueprint),
         id: docSnap.id,
         mode: '2d',

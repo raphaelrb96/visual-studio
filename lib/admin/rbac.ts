@@ -120,6 +120,10 @@ export async function requireSuperAdmin(request: Request): Promise<AdminSession>
   return requireAdmin(request, ['superadmin']);
 }
 
+export async function requireAdminPanelAccess(request: Request): Promise<AdminSession> {
+  return requireSuperAdmin(request);
+}
+
 export async function requireSuperAdminFromCookies(): Promise<AdminSession | null> {
   return requireAdminFromCookies(['superadmin']);
 }

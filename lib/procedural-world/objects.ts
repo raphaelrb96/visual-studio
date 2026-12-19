@@ -14,6 +14,7 @@
  * - Sistema Dual-Color: materiais físicos fiéis no modo Editorial + telas, faixas, gráficos e badges na paleta da marca.
  */
 import type { VisualStyleRecord } from '@/lib/visual-styles';
+import type { SceneLightContext } from './environment-pipeline';
 import {
   hexToRgba,
   resolveDualBrandTokens,
@@ -112,6 +113,15 @@ export interface ProceduralObjectBlueprint {
   sourceCredit?: string;
   /** Prompt de IA sugerido para gerar variações sob demanda */
   aiPrompt?: string;
+  /** Cues de SFX (pop, clique, giro, impacto) editáveis na Super Timeline do ADM (v12.0) */
+  audioCues?: Array<{
+    sfxAssetId: string;
+    sfxRole?: string;
+    offsetSec: number;
+    maxDurationSec?: number;
+    vol?: number;
+    label?: string;
+  }>;
 }
 
 const DEFAULT_PROP_CONFIG: ObjectPropConfig = {
@@ -670,7 +680,8 @@ export function renderObject2DSvg(
   brandPalette?: BrandColorInput | null,
   _brandLogoUrl?: string | null,
   activeStyle?: VisualStyleRecord | null,
-  includeStageBackdrop = true
+  includeStageBackdrop = true,
+  sceneLight?: SceneLightContext | null
 ): string {
   // Regra v11.0+: objetos globais NUNCA injetam logomarca automaticamente
   const brand = resolveDualBrandTokens(
@@ -749,16 +760,38 @@ export function renderObject2DSvg(
   const colBrandA = isOverrideMaterial ? mBrandA.stroke !== 'none' ? mBrandA.stroke : mBrandA.fill : brand.accent;
   const colOnBrand = isWireStyle ? '#FFFFFF' : isLcd ? '#0F380F' : brand.onPrimary;
 
-  const strokeInk = style.zeroInkOutline ? 'none' : mMetal.stroke !== 'none' ? mMetal.stroke : style.inkStrokeColor;
+  const lightMood = sceneLight?.mood || 'auto';
+  const lightSide = sceneLight?.lightSide || 'left';
+  const sceneShadowHex = sceneLight?.shadowColor || '#3B324C';
+  const sceneTintHex = sceneLight?.tintColor || sceneLight?.keyColor || '#FFF6E8';
+  const sceneTintStrength = sceneLight
+    ? Math.max(0, Math.min(0.32, sceneLight.tintStrength * (sceneLight.intensity || 0.72)))
+    : 0;
+  const sceneShadowOffsetX = sceneLight?.shadowOffsetX ?? 0;
+  const gradX1 = lightSide === 'right' ? '1' : '0';
+  const gradX2 = lightSide === 'right' ? '0' : '1';
+  const plumInkDx = lightSide === 'left' ? '1.4' : lightSide === 'right' ? '-1.4' : '0.6';
+  const rimLightDx = lightSide === 'left' ? '-1.4' : lightSide === 'right' ? '1.4' : '0';
+  const usePlumWeightInk = !style.zeroInkOutline && !isOverrideMaterial && !isClay && !isPixel;
+
+  const rawStrokeInk = style.zeroInkOutline ? 'none' : mMetal.stroke !== 'none' ? mMetal.stroke : style.inkStrokeColor;
+  const strokeInk =
+    !isOverrideMaterial &&
+    (rawStrokeInk === '#000000' || rawStrokeInk === '#09090B' || rawStrokeInk === '#18181B') &&
+    style.archetype !== 'comic-hq'
+      ? '#241726'
+      : rawStrokeInk;
   const strokeW = style.zeroInkOutline ? 0 : Math.min(4.2, Math.max(0.8, style.inkStrokeWidth * strokeScale));
   const strokeDash = style.inkStrokeDasharray ? `stroke-dasharray="${style.inkStrokeDasharray}"` : '';
   const contactShadowOpacity = Math.max(0, Math.min(0.65, 0.42 * shadowDepth));
-  const contactShadow = (cx: number, cy: number, rx: number, ry: number) =>
-    shadowDepth <= 0.05
-      ? ''
-      : isPixel
-        ? `<rect x="${Math.round(cx - rx * 0.85)}" y="${Math.round(cy - ry * 0.5)}" width="${Math.round(rx * 1.7)}" height="${Math.max(4, Math.round(ry * 1.2))}" fill="rgba(0,0,0,${contactShadowOpacity.toFixed(2)})"/>`
-        : `<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="rgba(0,0,0,${contactShadowOpacity.toFixed(2)})"/>`;
+  const contactShadow = (cx: number, cy: number, rx: number, ry: number) => {
+    if (shadowDepth <= 0.05) return '';
+    const shiftedCx = cx + sceneShadowOffsetX * 0.45;
+    const fillCol = hexToRgba(sceneShadowHex, contactShadowOpacity);
+    return isPixel
+      ? `<rect x="${Math.round(shiftedCx - rx * 0.85)}" y="${Math.round(cy - ry * 0.5)}" width="${Math.round(rx * 1.7)}" height="${Math.max(4, Math.round(ry * 1.2))}" fill="${fillCol}"/>`
+      : `<ellipse cx="${shiftedCx.toFixed(1)}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fillCol}"/>`;
+  };
 
   // CSS SVG estrutural cobrindo TODOS os 23 arquétipos dos 33 estilos
   let scopedSvgStyle = `#${uid}-art text { font-family: ${safeFont}, system-ui, sans-serif; }`;
@@ -806,7 +839,7 @@ export function renderObject2DSvg(
       .replace(/<\/svg>/i, '');
     const viewBoxMatch = bp.customSvgMarkup.match(/viewBox=["']([^"']+)["']/i);
     const innerVb = viewBoxMatch ? viewBoxMatch[1] : '0 0 24 24';
-    return `<svg viewBox="0 0 240 240" width="100%" height="100%" data-geometry-mode="${gMode}" data-style-archetype="${style.archetype}" shape-rendering="${style.shapeRendering}" xmlns="http://www.w3.org/2000/svg">
+    return `<svg viewBox="0 0 240 240" width="100%" height="100%" data-geometry-mode="${gMode}" data-style-archetype="${style.archetype}" data-scene-light-mood="${lightMood}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" shape-rendering="${style.shapeRendering}" xmlns="http://www.w3.org/2000/svg">
       <defs>
         <style>${scopedSvgStyle}</style>
         ${style.buildSvgDefs(uid, brand.accent, t)}
@@ -1276,28 +1309,32 @@ export function renderObject2DSvg(
     }
   }
 
-  return `<svg viewBox="0 0 240 240" width="100%" height="100%" data-geometry-mode="${gMode}" data-style-archetype="${style.archetype}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" shape-rendering="${style.shapeRendering}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="0 0 240 240" width="100%" height="100%" data-geometry-mode="${gMode}" data-style-archetype="${style.archetype}" data-scene-light-mood="${lightMood}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" shape-rendering="${style.shapeRendering}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <style>${scopedSvgStyle}</style>
       ${style.buildSvgDefs(uid, brand.accent, t)}
-      <linearGradient id="${uid}-brand" x1="0" y1="0" x2="1" y2="1">
+      <filter id="${uid}-plum-ink-weight" x="-14%" y="-14%" width="128%" height="128%">
+        <feDropShadow dx="${plumInkDx}" dy="1.9" stdDeviation="0.35" flood-color="#241726" flood-opacity="0.68"/>
+        ${sceneTintStrength > 0.01 ? `<feDropShadow dx="${rimLightDx}" dy="-1.2" stdDeviation="1.4" flood-color="${sceneTintHex}" flood-opacity="${Math.min(0.65, sceneTintStrength * 1.85).toFixed(2)}"/>` : ''}
+      </filter>
+      <linearGradient id="${uid}-brand" x1="${gradX1}" y1="0" x2="${gradX2}" y2="1">
         <stop offset="0%" stop-color="${mBrandP.highlight}"/>
         <stop offset="100%" stop-color="${mBrandP.shadow}"/>
       </linearGradient>
-      <linearGradient id="${uid}-metal" x1="0" y1="0" x2="0.8" y2="1">
+      <linearGradient id="${uid}-metal" x1="${gradX1}" y1="0" x2="${gradX2}" y2="1">
         <stop offset="0%" stop-color="${FIXED.metalLight}"/>
         <stop offset="52%" stop-color="${FIXED.metalMid}"/>
         <stop offset="100%" stop-color="${FIXED.metalDark}"/>
       </linearGradient>
-      <linearGradient id="${uid}-metal-dark" x1="0" y1="0" x2="1" y2="1">
+      <linearGradient id="${uid}-metal-dark" x1="${gradX1}" y1="0" x2="${gradX2}" y2="1">
         <stop offset="0%" stop-color="${FIXED.chassisTop}"/>
         <stop offset="100%" stop-color="${FIXED.chassisDeep}"/>
       </linearGradient>
-      <linearGradient id="${uid}-wood" x1="0" y1="0" x2="1" y2="1">
+      <linearGradient id="${uid}-wood" x1="${gradX1}" y1="0" x2="${gradX2}" y2="1">
         <stop offset="0%" stop-color="${FIXED.woodLight}"/>
         <stop offset="100%" stop-color="${FIXED.woodDark}"/>
       </linearGradient>
-      <radialGradient id="${uid}-lens" cx="35%" cy="35%" r="68%">
+      <radialGradient id="${uid}-lens" cx="${lightSide === 'right' ? '65%' : '35%'}" cy="35%" r="68%">
         <stop offset="0%" stop-color="${colBrandA}"/>
         <stop offset="45%" stop-color="#1E293B"/>
         <stop offset="100%" stop-color="#020617"/>
@@ -1312,7 +1349,9 @@ export function renderObject2DSvg(
     ${includeStageBackdrop ? embellishments.back : ''}
     <g id="${uid}-art" ${artFilter}>
       <g ${subjectShadow}>
-        ${bodySvg}
+        <g ${usePlumWeightInk ? `filter="url(#${uid}-plum-ink-weight)"` : ''}>
+          ${bodySvg}
+        </g>
       </g>
     </g>
     ${includeStageBackdrop ? embellishments.front : ''}

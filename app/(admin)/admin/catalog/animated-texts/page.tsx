@@ -4,8 +4,8 @@ export default function AdminCatalogAnimatedTextsPage() {
   return (
     <CatalogSectionView
       collection="animated_texts"
-      title="Catálogo v8.0 — Textos Animados"
-      subtitle="Gerencie presets de tipografia cinética, legendas karaoke e blocos de texto."
+      title="Estúdio de Textos Animados & Legendas"
+      subtitle="10 temas de legenda Karaoke, blocos de código, checklists e sincronia palavra-a-palavra."
     />
   );
 }

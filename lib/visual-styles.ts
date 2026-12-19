@@ -61,6 +61,15 @@ export interface VisualStyleRecord {
   cssSkinOverride: string;
   previewHtml: string;
   previewCss: string;
+  /** Cues de SFX de assinatura do estilo editáveis na Super Timeline do ADM (v12.0) */
+  audioCues?: Array<{
+    sfxAssetId: string;
+    sfxRole?: string;
+    offsetSec: number;
+    maxDurationSec?: number;
+    vol?: number;
+    label?: string;
+  }>;
 }
 
 interface StyleSeed {

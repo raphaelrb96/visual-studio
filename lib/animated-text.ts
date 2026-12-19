@@ -30,7 +30,9 @@ export type TextEnterFx =
   | 'typewriter'
   | 'stamp-hit'
   | 'clip-reveal'
-  | 'word-cascade';
+  | 'word-cascade'
+  | 'mask-reveal'
+  | 'split-blur';
 
 export type TextEmphasisFx =
   | 'none'
@@ -417,6 +419,8 @@ export const TEXT_ANIMATION_PRESETS: {
     'stamp-hit': { label: 'Carimbo de Impacto', durationSec: 0.24 },
     'clip-reveal': { label: 'Cortina / Mask Reveal', durationSec: 0.40 },
     'word-cascade': { label: 'Cascata por Palavra', durationSec: 0.55 },
+    'mask-reveal': { label: 'Mask Reveal (Linha Invisível)', durationSec: 0.44 },
+    'split-blur': { label: 'Split Text (Palavra + Blur)', durationSec: 0.52 },
   },
   emphasis: {
     none: { label: 'Sem Ênfase' },
@@ -443,6 +447,15 @@ export interface AnimatedTextPresetRecord {
   defaultDurationSec: number;
   suggestedSfxAssetId: string;
   layer: AnimatedTextLayer;
+  /** Cues de SFX sincronizados editáveis na Super Timeline do ADM (v12.0) */
+  audioCues?: Array<{
+    sfxAssetId: string;
+    sfxRole?: string;
+    offsetSec: number;
+    maxDurationSec?: number;
+    vol?: number;
+    label?: string;
+  }>;
 }
 
 const SFX_IDS = {
@@ -925,6 +938,20 @@ export function computeAnimatedTextFrame(
       opacity = Math.min(1, enterP * 3);
       translateY = (1 - easeOutCubic(Math.min(1, enterP * 2))) * 10;
       break;
+    case 'mask-reveal': {
+      const e = easeOutCubic(enterP);
+      opacity = Math.min(1, enterP * 2.4);
+      translateY = (1 - e) * 28;
+      clipRightPct = 0;
+      break;
+    }
+    case 'split-blur': {
+      const e = easeOutCubic(enterP);
+      opacity = Math.min(1, enterP * 2.6);
+      blurPx = (1 - e) * 6;
+      translateY = (1 - e) * 8;
+      break;
+    }
   }
 
   // Exit transform
@@ -966,7 +993,7 @@ export function computeAnimatedTextFrame(
 
   const staggerSec = (layer.animation.staggerMs ?? 90) / 1000;
   const revealedWordCount =
-    layer.animation.enterFx === 'word-cascade'
+    layer.animation.enterFx === 'word-cascade' || layer.animation.enterFx === 'split-blur'
       ? Math.min(words.length, Math.max(1, Math.floor(localTimeSec / Math.max(0.04, staggerSec)) + 1))
       : words.length;
 
@@ -1055,8 +1082,12 @@ export function buildTextLayerGsapCode(layer: AnimatedTextLayer): string {
       break;
     case 'word-cascade':
     case 'typewriter':
+    case 'split-blur':
       lines.push(`tl.fromTo('${sel}',{opacity:0,y:10},{opacity:1,y:0,duration:0.20,ease:'power2.out'},${start.toFixed(3)});`);
       lines.push(`tl.from('${sel} .atl-word',{opacity:0,y:8,stagger:${((layer.animation.staggerMs ?? 60) / 1000).toFixed(3)},duration:0.22,ease:'back.out(1.5)'},${start.toFixed(3)});`);
+      break;
+    case 'mask-reveal':
+      lines.push(`tl.fromTo('${sel}',{clipPath:'inset(0 0 100% 0)',y:24,opacity:0},{clipPath:'inset(0 0 0% 0)',y:0,opacity:1,duration:${enterDur},ease:'expo.out'},${start.toFixed(3)});`);
       break;
   }
 

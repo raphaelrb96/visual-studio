@@ -1,14 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
+import { syncModelNarrationsToCloud } from '@/lib/server/model-narration-cloud';
 
-const BUILTIN_MODELS_CATALOG_REVISION = 'v11.6';
+export const dynamic = 'force-dynamic';
 
+/**
+ * GET /api/studio/models
+ * Cloud-First (v11.9): Firestore `video_models` é a fonte da verdade em tempo real.
+ * Qualquer edição feita no Aplicativo do ADM (texto, cena, narração, estilo, status isActive)
+ * surte efeito imediato em toda a plataforma; BUILTIN_VIDEO_MODELS atua apenas como fallback de seed inicial.
+ */
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const modelId = searchParams.get('id')?.trim();
     const brandIdFilter = searchParams.get('brandId')?.trim() || '';
+    const includeInactive = searchParams.get('includeInactive') === '1';
 
     const builtinMap = new Map<string, VideoModelRecord>(
       BUILTIN_VIDEO_MODELS.map((m) => [m.id, m])
@@ -18,10 +26,9 @@ export async function GET(req: NextRequest) {
       const builtin = builtinMap.get(modelId);
       const docSnap = await adminDb.collection('video_models').doc(modelId).get();
       if (docSnap.exists) {
-        const data = docSnap.data() as Partial<VideoModelRecord> & { catalogRevision?: string };
-        // Para modelos nativos da plataforma, sempre garante a revisão v11.4 reconstruída se o documento no banco for legado
-        if (builtin && data.catalogRevision !== BUILTIN_MODELS_CATALOG_REVISION) {
-          return NextResponse.json({ ok: true, model: builtin });
+        const data = docSnap.data() as Partial<VideoModelRecord> & { isActive?: boolean };
+        if (!includeInactive && data.isActive === false) {
+          return NextResponse.json({ error: 'Modelo de vídeo desativado.' }, { status: 404 });
         }
         return NextResponse.json({
           ok: true,
@@ -35,37 +42,48 @@ export async function GET(req: NextRequest) {
     const snap = await adminDb.collection('video_models').get();
     const merged = new Map<string, VideoModelRecord>();
     for (const m of BUILTIN_VIDEO_MODELS) merged.set(m.id, m);
+
     for (const d of snap.docs) {
       const data = d.data() as Partial<VideoModelRecord> & {
         scope?: string;
         brandId?: string | null;
-        catalogRevision?: string;
+        isActive?: boolean;
       };
+      if (!includeInactive && data.isActive === false) {
+        merged.delete(d.id);
+        continue;
+      }
       if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
         continue;
       }
       const builtin = builtinMap.get(d.id);
-      if (builtin && data.catalogRevision !== BUILTIN_MODELS_CATALOG_REVISION) {
-        merged.set(d.id, builtin);
-        continue;
-      }
       merged.set(d.id, { ...(builtin || ({} as VideoModelRecord)), ...data, id: d.id } as VideoModelRecord);
     }
 
     const models = Array.from(merged.values());
     return NextResponse.json({ ok: true, count: models.length, models });
   } catch (error) {
-    console.error('[GET /api/studio/models] Erro:', error);
-    return NextResponse.json({ error: 'Erro ao listar modelos de vídeo.' }, { status: 500 });
+    console.error('[GET /api/studio/models] fallback builtin:', error);
+    return NextResponse.json({
+      ok: true,
+      count: BUILTIN_VIDEO_MODELS.length,
+      models: BUILTIN_VIDEO_MODELS,
+    });
   }
 }
 
+/**
+ * POST /api/studio/models
+ * Salva/atualiza modelos no Cloud Firestore sincronizando automaticamente qualquer narração
+ * alterada para o Firebase Storage (`syncModelNarrationsToCloud` — Narrativa-Primeiro).
+ */
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       action?: string;
       models?: VideoModelRecord[];
       model?: VideoModelRecord;
+      forceRegenerateNarration?: boolean;
     };
 
     const list =
@@ -81,23 +99,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Nenhum modelo enviado.' }, { status: 400 });
     }
 
-    const batch = adminDb.batch();
-    for (const m of list) {
-      const ref = adminDb.collection('video_models').doc(m.id);
-      batch.set(
-        ref,
-        {
-          ...m,
-          schemaVersion: m.schemaVersion || '2.0.0',
-          catalogRevision: BUILTIN_MODELS_CATALOG_REVISION,
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-        },
-        { merge: true }
-      );
+    const savedModels: VideoModelRecord[] = [];
+    for (const rawModel of list) {
+      const synced = await syncModelNarrationsToCloud(rawModel, {
+        forceRegenerate: Boolean(body.forceRegenerateNarration),
+      });
+      await adminDb
+        .collection('video_models')
+        .doc(synced.id)
+        .set(
+          {
+            ...synced,
+            schemaVersion: synced.schemaVersion || '2.0.0',
+            isActive: true,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        );
+      savedModels.push(synced);
     }
-    await batch.commit();
 
-    return NextResponse.json({ ok: true, saved: list.length });
+    return NextResponse.json({ ok: true, saved: savedModels.length, models: savedModels });
   } catch (error) {
     console.error('[POST /api/studio/models] Erro:', error);
     return NextResponse.json({ error: 'Erro ao salvar modelos de vídeo.' }, { status: 500 });

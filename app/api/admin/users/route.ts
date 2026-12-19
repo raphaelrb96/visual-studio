@@ -1,29 +1,108 @@
 import { NextResponse } from 'next/server';
-import admin, { adminDb } from '@/app/lib/firebase-admin';
-import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
+import admin, { adminAuth, adminDb } from '@/app/lib/firebase-admin';
+import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    await requireAdmin(request, ['superadmin', 'support', 'financial_analyst']);
+    await requireSuperAdmin(request);
     const { searchParams } = new URL(request.url);
-    const limitParam = Math.min(Number(searchParams.get('limit') || '100'), 300);
+    const q = (searchParams.get('q') || '').trim().toLowerCase();
+    const planFilter = searchParams.get('plan') || '';
+    const roleFilter = searchParams.get('role') || '';
+    const statusFilter = searchParams.get('status') || '';
 
-    const snap = await adminDb.collection('users').limit(limitParam).get();
-    const users = snap.docs.map((d) => {
-      const data = d.data();
-      return {
-        uid: d.id,
-        email: data.email || '',
-        displayName: data.displayName || data.name || '',
-        role: data.role || 'user',
-        plan: data.plan || 'free',
-        creditsBalance: Number(data.creditsBalance || 0),
-        isActive: data.isActive !== false,
-      };
+    const [authList, fsSnap] = await Promise.all([
+      adminAuth.listUsers(1000).catch(() => ({ users: [] })),
+      adminDb.collection('users').limit(1000).get(),
+    ]);
+
+    const fsByUid = new Map<string, Record<string, unknown>>();
+    for (const d of fsSnap.docs) {
+      fsByUid.set(d.id, d.data() || {});
+    }
+
+    const mergedMap = new Map<
+      string,
+      {
+        uid: string;
+        email: string;
+        displayName: string;
+        role: string;
+        plan: string;
+        creditsBalance: number;
+        isActive: boolean;
+        provider: string;
+        createdAtIso: string;
+        lastSignInIso: string;
+      }
+    >();
+
+    for (const u of authList.users) {
+      const fs = fsByUid.get(u.uid) || {};
+      const claimRole = typeof u.customClaims?.role === 'string' ? u.customClaims.role : '';
+      mergedMap.set(u.uid, {
+        uid: u.uid,
+        email: u.email || String(fs.email || ''),
+        displayName: u.displayName || String(fs.displayName || fs.name || ''),
+        role: claimRole || String(fs.role || 'user'),
+        plan: String(fs.plan || 'free'),
+        creditsBalance: Number(fs.creditsBalance || 0),
+        isActive: !u.disabled && fs.isActive !== false,
+        provider: u.providerData?.[0]?.providerId || 'password',
+        createdAtIso: u.metadata?.creationTime
+          ? new Date(u.metadata.creationTime).toISOString()
+          : '',
+        lastSignInIso: u.metadata?.lastSignInTime
+          ? new Date(u.metadata.lastSignInTime).toISOString()
+          : '',
+      });
+    }
+
+    for (const [uid, fs] of fsByUid.entries()) {
+      if (mergedMap.has(uid)) continue;
+      mergedMap.set(uid, {
+        uid,
+        email: String(fs.email || ''),
+        displayName: String(fs.displayName || fs.name || ''),
+        role: String(fs.role || 'user'),
+        plan: String(fs.plan || 'free'),
+        creditsBalance: Number(fs.creditsBalance || 0),
+        isActive: fs.isActive !== false,
+        provider: 'firestore',
+        createdAtIso: '',
+        lastSignInIso: '',
+      });
+    }
+
+    let users = Array.from(mergedMap.values());
+    if (planFilter) users = users.filter((u) => u.plan === planFilter);
+    if (roleFilter) users = users.filter((u) => u.role === roleFilter);
+    if (statusFilter === 'active') users = users.filter((u) => u.isActive);
+    if (statusFilter === 'suspended') users = users.filter((u) => !u.isActive);
+    if (q) {
+      users = users.filter(
+        (u) =>
+          u.email.toLowerCase().includes(q) ||
+          u.displayName.toLowerCase().includes(q) ||
+          u.uid.toLowerCase().includes(q)
+      );
+    }
+
+    users.sort((a, b) => (b.lastSignInIso || b.createdAtIso).localeCompare(a.lastSignInIso || a.createdAtIso));
+
+    return NextResponse.json({
+      users,
+      summary: {
+        total: mergedMap.size,
+        activeCount: Array.from(mergedMap.values()).filter((u) => u.isActive).length,
+        suspendedCount: Array.from(mergedMap.values()).filter((u) => !u.isActive).length,
+        paidPlansCount: Array.from(mergedMap.values()).filter((u) => u.plan !== 'free').length,
+        totalCredits: Array.from(mergedMap.values()).reduce((a, u) => a + u.creditsBalance, 0),
+      },
     });
-
-    return NextResponse.json({ users });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -34,16 +113,25 @@ export async function GET(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const session = await requireAdmin(request, ['superadmin', 'support', 'financial_analyst']);
+    const session = await requireSuperAdmin(request);
     const body = (await request.json()) as {
       uid: string;
       isActive?: boolean;
       creditsDelta?: number;
+      plan?: string;
+      role?: string;
       reason?: string;
     };
 
     if (!body.uid) {
       return NextResponse.json({ error: 'Missing uid' }, { status: 400 });
+    }
+
+    if (body.uid === session.uid && body.role && body.role !== 'superadmin') {
+      return NextResponse.json(
+        { error: 'Não é permitido rebaixar sua própria conta superadmin.' },
+        { status: 400 }
+      );
     }
 
     const userRef = adminDb.collection('users').doc(body.uid);
@@ -82,6 +170,11 @@ export async function PATCH(request: Request) {
     }
 
     if (typeof body.isActive === 'boolean') {
+      try {
+        await adminAuth.updateUser(body.uid, { disabled: !body.isActive });
+      } catch {
+        // user may exist only in Firestore
+      }
       await appendLedgerEntry(
         {
           scope: 'user',
@@ -108,7 +201,66 @@ export async function PATCH(request: Request) {
       );
     }
 
-    return NextResponse.json({ updated: body.uid });
+    if (body.plan) {
+      await appendLedgerEntry(
+        {
+          scope: 'user',
+          ownerId: body.uid,
+          entityType: 'user_account',
+          entityId: body.uid,
+          action: 'update',
+          actor: { id: session.uid, type: 'admin', label: session.role },
+          before: { plan: prev.plan || 'free' },
+          after: { plan: body.plan },
+          idempotencyKey: `admin_plan:${body.uid}:${body.plan}:${Date.now()}`,
+          reason: `Plano alterado para ${body.plan}`,
+        },
+        (tx) => {
+          tx.set(
+            userRef,
+            {
+              plan: body.plan,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+      );
+    }
+
+    if (body.role) {
+      try {
+        await adminAuth.setCustomUserClaims(body.uid, { role: body.role });
+      } catch {
+        // user may exist only in Firestore
+      }
+      await appendLedgerEntry(
+        {
+          scope: 'user',
+          ownerId: body.uid,
+          entityType: 'user_account',
+          entityId: body.uid,
+          action: 'update',
+          actor: { id: session.uid, type: 'admin', label: session.role },
+          before: { role: prev.role || 'user' },
+          after: { role: body.role },
+          idempotencyKey: `admin_role:${body.uid}:${body.role}:${Date.now()}`,
+          reason: `Role alterada para ${body.role}`,
+        },
+        (tx) => {
+          tx.set(
+            userRef,
+            {
+              role: body.role,
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          );
+        }
+      );
+    }
+
+    return NextResponse.json({ ok: true, updated: body.uid });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

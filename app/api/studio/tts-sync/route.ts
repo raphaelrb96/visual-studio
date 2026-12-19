@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Communicate } from 'edge-tts-universal';
+import { EdgeTTS } from 'node-edge-tts';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
 import {
   buildFallbackSyncedWords,
   extractPtBrVisemes,
@@ -8,8 +11,25 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+// Polyfill defensivo para compatibilidade Webpack/bufferutil
+try {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const bu = require('bufferutil');
+  if (bu && typeof bu.mask !== 'function') {
+    bu.mask = function (source: Uint8Array, mask: Uint8Array, output: Uint8Array, offset: number, length: number) {
+      for (let i = 0; i < length; i++) output[offset + i] = source[i] ^ mask[i & 3];
+    };
+    bu.unmask = function (buffer: Uint8Array, mask: Uint8Array) {
+      for (let i = 0; i < buffer.length; i++) buffer[i] ^= mask[i & 3];
+    };
+  }
+} catch {
+  // bufferutil ausente
+}
+
 const VOICE_ALIASES: Record<string, string> = {
-  thalita: 'pt-BR-ThalitaMultilingualNeural',
+  thalita: 'pt-BR-ThalitaNeural',
+  'pt-br-thalitamultilingualneural': 'pt-BR-ThalitaNeural',
   antonio: 'pt-BR-AntonioNeural',
   francisca: 'pt-BR-FranciscaNeural',
   nicolau: 'pt-BR-NicolauNeural',
@@ -17,8 +37,10 @@ const VOICE_ALIASES: Record<string, string> = {
 
 /**
  * POST /api/studio/tts-sync
- * Sintetiza áudio neural PT-BR via Edge TTS capturando eventos reais `WordBoundary`
- * e retorna áudio MP3 (data URL base64) + `words[]` com timestamps em segundos e visemas PT-BR.
+ * Sintetiza áudio neural PT-BR via `node-edge-tts` com `saveSubtitles: true`
+ * retornando MP3 (data URL) + `words[]` reais (em segundos) e visemas PT-BR.
+ * Nota: Prévias de Modelos de Vídeo usam áudios estáticos pré-gerados (`MODEL_NARRATIONS_MANIFEST`),
+ * reservando esta rota para textos customizados no Editor / Textos Animados.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -36,50 +58,73 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawVoice = String(body.voice || 'pt-BR-ThalitaMultilingualNeural').trim();
+    const rawVoice = String(body.voice || 'pt-BR-FranciscaNeural').trim();
     const voice = VOICE_ALIASES[rawVoice.toLowerCase()] || rawVoice;
-    const rate = String(body.rate || '+0%').trim();
+    const rate = String(body.rate || '+4%').trim();
+
+    const tempBase = path.join(os.tmpdir(), `tts_sync_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp3`);
+    const tempSub = `${tempBase}.json`;
 
     try {
-      const communicate = new Communicate(text, { voice, rate });
-      const audioChunks: Buffer[] = [];
-      const words: SyncedWordTiming[] = [];
+      const tts = new EdgeTTS({
+        voice,
+        lang: 'pt-BR',
+        rate,
+        saveSubtitles: true,
+        timeout: 10000,
+      });
 
-      for await (const chunk of communicate.stream()) {
-        if (chunk.type === 'audio' && chunk.data) {
-          audioChunks.push(Buffer.from(chunk.data));
-        } else if (chunk.type === 'WordBoundary' && chunk.text) {
-          const startSec = Number(((chunk.offset || 0) / 10_000_000).toFixed(3));
-          const durSec = Math.max(0.05, Number(((chunk.duration || 0) / 10_000_000).toFixed(3)));
-          const visemeTrack = extractPtBrVisemes(chunk.text);
-          words.push({
-            word: chunk.text,
-            startSec,
-            endSec: Number((startSec + durSec).toFixed(3)),
-            viseme: visemeTrack[0] || 'aa',
-            visemeTrack,
-          });
+      await tts.ttsPromise(text, tempBase);
+
+      if (!fs.existsSync(tempBase) || fs.statSync(tempBase).size < 200) {
+        throw new Error('Áudio neural não gerado.');
+      }
+
+      const audioBuffer = fs.readFileSync(tempBase);
+      const audioDataUrl = `data:audio/mpeg;base64,${audioBuffer.toString('base64')}`;
+
+      let words: SyncedWordTiming[] = [];
+      if (fs.existsSync(tempSub)) {
+        try {
+          const parsed = JSON.parse(fs.readFileSync(tempSub, 'utf8')) as Array<{
+            part?: string;
+            start?: number;
+            end?: number;
+          }>;
+          words = parsed.reduce<SyncedWordTiming[]>((acc, item) => {
+            const word = String(item.part || '').trim();
+            if (!word) return acc;
+            const startSec = Number(((Number(item.start) || 0) / 1000).toFixed(3));
+            const endSec = Math.max(startSec + 0.06, Number(((Number(item.end) || 0) / 1000).toFixed(3)));
+            const visemeTrack = extractPtBrVisemes(word);
+            acc.push({
+              word,
+              startSec,
+              endSec,
+              viseme: visemeTrack[0] || 'aa',
+              visemeTrack,
+            });
+            return acc;
+          }, []);
+        } catch {
+          words = [];
         }
       }
 
-      if (audioChunks.length === 0) {
-        throw new Error('Nenhum chunk de áudio recebido do Edge TTS.');
-      }
-
-      const audioBuffer = Buffer.concat(audioChunks);
-      const audioDataUrl = `data:audio/mpeg;base64,${audioBuffer.toString('base64')}`;
+      const fallback = buildFallbackSyncedWords(text);
+      const finalWords = words.length > 0 ? words : fallback.words;
       const durationSec =
-        words.length > 0
-          ? Number((words[words.length - 1].endSec + 0.15).toFixed(3))
-          : buildFallbackSyncedWords(text).durationSec;
+        finalWords.length > 0
+          ? Number((finalWords[finalWords.length - 1].endSec + 0.18).toFixed(3))
+          : fallback.durationSec;
 
       return NextResponse.json({
         ok: true,
-        source: 'edge-tts-word-boundary',
+        source: 'node-edge-tts-word-boundary',
         voice,
         durationSec,
         audioDataUrl,
-        words: words.length > 0 ? words : buildFallbackSyncedWords(text).words,
+        words: finalWords,
       });
     } catch (ttsErr) {
       console.warn('[POST /api/studio/tts-sync] Fallback sintético:', ttsErr);
@@ -92,6 +137,17 @@ export async function POST(req: NextRequest) {
         audioDataUrl: null,
         words: fb.words,
       });
+    } finally {
+      try {
+        if (fs.existsSync(tempBase)) fs.unlinkSync(tempBase);
+      } catch {
+        // ignore
+      }
+      try {
+        if (fs.existsSync(tempSub)) fs.unlinkSync(tempSub);
+      } catch {
+        // ignore
+      }
     }
   } catch (err) {
     return NextResponse.json(

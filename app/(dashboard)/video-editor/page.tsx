@@ -45,6 +45,7 @@ import {
   BUILTIN_PROCEDURAL_OBJECTS,
   BUILTIN_PROCEDURAL_WORLDS,
   ENVIRONMENT_LOOK_PRESETS,
+  extractSceneLightContext,
   getProceduralCharacterById,
   getProceduralObjectById,
   getProceduralWorldById,
@@ -54,6 +55,7 @@ import {
   type ObjectMotionPreset,
   type ParticleKind,
 } from '@/lib/procedural-world';
+import { hexToRgba } from '@/lib/studio-2d';
 import EffectStageFrame, { type EffectStageFrameHandle } from '@/components/effects/EffectStageFrame';
 import ProceduralWorldRuntime from '@/components/studio/runtimes/ProceduralWorldRuntime';
 import ProceduralObjectRuntime from '@/components/studio/runtimes/ProceduralObjectRuntime';
@@ -1053,183 +1055,194 @@ function VideoEditorInner() {
             <VirtualStageCanvas aspectRatio={format}>
             <div className="relative w-full h-full overflow-hidden bg-[#09090B]">
             {/* L0: Ambiente 2D Paralaxe + Pipeline de 8 Camadas */}
-            {activeWorldClip && (() => {
-              const wId = String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-infinity-cyclorama');
-              const baseW = getProceduralWorldById(wId);
-              if (!baseW) return null;
-              const lookPresetId = String(activeWorldClip.variables?.lookPreset || '');
-              const lookMatch = lookPresetId
-                ? ENVIRONMENT_LOOK_PRESETS.find((lp) => lp.id === lookPresetId)
-                : undefined;
-              const mergedW = {
-                ...baseW,
-                cameraMove: (String(activeWorldClip.variables?.cameraMove || baseW.cameraMove || 'dolly-in') as CameraMoveKind),
-                particleKind: (String(activeWorldClip.variables?.particleKind || baseW.particleKind || 'dust') as ParticleKind),
-                fogDensity: Number(activeWorldClip.variables?.fogDensity ?? baseW.fogDensity ?? 0.055),
-                renderPipeline: lookMatch ? lookMatch.pipeline : baseW.renderPipeline,
-              };
+            {(() => {
+              const resolvedEditorWorld = (() => {
+                if (!activeWorldClip) return null;
+                const wId = String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-infinity-cyclorama');
+                const baseW = getProceduralWorldById(wId);
+                if (!baseW) return null;
+                const lookPresetId = String(activeWorldClip.variables?.lookPreset || '');
+                const lookMatch = lookPresetId
+                  ? ENVIRONMENT_LOOK_PRESETS.find((lp) => lp.id === lookPresetId)
+                  : undefined;
+                return {
+                  ...baseW,
+                  cameraMove: (String(activeWorldClip.variables?.cameraMove || baseW.cameraMove || 'dolly-in') as CameraMoveKind),
+                  particleKind: (String(activeWorldClip.variables?.particleKind || baseW.particleKind || 'dust') as ParticleKind),
+                  fogDensity: Number(activeWorldClip.variables?.fogDensity ?? baseW.fogDensity ?? 0.055),
+                  renderPipeline: lookMatch ? lookMatch.pipeline : baseW.renderPipeline,
+                };
+              })();
+              const editorSceneLight = extractSceneLightContext(
+                resolvedEditorWorld,
+                editorBrandPalette?.primary,
+                editorBrandPalette?.accent
+              );
+              const calibratedFloorY = resolvedEditorWorld?.groundPlane?.groundY ?? 80;
+              const shadowAlpha = Math.max(0, Math.min(1, resolvedEditorWorld?.groundPlane?.contactShadowOpacity ?? 0.54));
+              const perspScale = Math.max(0.7, Math.min(1.3, resolvedEditorWorld?.groundPlane?.perspectiveScale ?? 1.0));
+
               return (
-                <div className="absolute inset-0 z-0">
-                  <ProceduralWorldRuntime
-                    blueprint={mergedW}
-                    activeStyle={activeStyle}
-                    brandPalette={editorBrandPalette}
-                    includeOverlay={false}
-                    mode="controlled"
-                    currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
-                    durationSec={activeWorldClip.durationSec}
-                    aspectRatio={format}
-                  />
-                </div>
+                <>
+                  {activeWorldClip && resolvedEditorWorld && (
+                    <div className="absolute inset-0 z-0">
+                      <ProceduralWorldRuntime
+                        blueprint={resolvedEditorWorld}
+                        activeStyle={activeStyle}
+                        brandPalette={editorBrandPalette}
+                        includeOverlay={false}
+                        mode="controlled"
+                        currentTimeSec={Math.max(0, currentTime - activeWorldClip.startSec)}
+                        durationSec={activeWorldClip.durationSec}
+                        aspectRatio={format}
+                      />
+                    </div>
+                  )}
+
+                  {/* L1: Efeito Visual Atômico (COM estilo + paleta da marca) */}
+                  {activeEffectDef && (
+                    <div className="absolute inset-0 z-10">
+                      <EffectStageFrame
+                        ref={stageRef}
+                        effectId={activeEffectDef.id}
+                        name={activeEffectDef.name}
+                        durationSec={activeEffectClip?.durationSec || 4}
+                        htmlTemplate={injectClipCopy(activeEffectDef.htmlTemplate, activeEffectClip)}
+                        cssTemplate={activeEffectDef.cssTemplate}
+                        gsapTimeline={activeEffectDef.gsapTimeline}
+                        activeStyle={activeStyle}
+                        brandPalette={editorBrandPalette}
+                        brandPriorityMode={true}
+                        aspectRatio={format}
+                        mode="controlled"
+                      />
+                    </div>
+                  )}
+
+                  {/* L2: Objetos 2D 100% Transparentes (proporção 1:1 preservada + Keyframes + SceneLight) */}
+                  {activeObjectClips.map((clip) => {
+                    const pId = String(clip.variables?.propId || clip.propId || 'obj-cinema-camera');
+                    const baseO = getProceduralObjectById(pId);
+                    if (!baseO) return null;
+                    const mergedO = {
+                      ...baseO,
+                      motionPreset: String(clip.variables?.motionPreset || baseO.motionPreset || 'float') as ObjectMotionPreset,
+                    };
+                    const localT = Math.max(0, currentTime - clip.startSec);
+                    const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
+                    const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
+                    const x0 = Number(clip.variables?.posX ?? 72);
+                    const y0 = Number(clip.variables?.posY ?? 46);
+                    const s0 = Number(clip.variables?.scale ?? 0.72);
+                    const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
+                    const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
+                    const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
+                    const boxPx = Math.round((format === '16:9' ? 148 : 176) * s);
+                    return (
+                      <div
+                        key={clip.id}
+                        className="absolute pointer-events-none z-20"
+                        style={{
+                          left: `${x}%`,
+                          top: `${y}%`,
+                          width: `${boxPx}px`,
+                          height: `${boxPx}px`,
+                          transform: 'translate(-50%, -50%)',
+                        }}
+                      >
+                        <ProceduralObjectRuntime
+                          blueprint={mergedO}
+                          activeStyle={activeStyle}
+                          brandPalette={editorBrandPalette}
+                          sceneLight={editorSceneLight}
+                          standaloneStage={false}
+                          mode="controlled"
+                          currentTimeSec={localT}
+                        />
+                      </div>
+                    );
+                  })}
+
+                  {/* L3: Personagens 2D 100% Transparentes Ancorados no Chão Calibrado (`groundPlane`) + SceneLight */}
+                  {activeCharacterClips.map((clip) => {
+                    const cId = String(clip.variables?.characterId || clip.characterId || 'char-narrator-pro');
+                    const baseC = getProceduralCharacterById(cId);
+                    if (!baseC) return null;
+
+                    const mergedC = {
+                      ...baseC,
+                      expression: String(clip.variables?.expression || baseC.expression || 'happy') as CharacterExpression,
+                    };
+                    const localT = Math.max(0, currentTime - clip.startSec);
+                    const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
+                    const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
+                    const x0 = Number(clip.variables?.posX ?? 50);
+                    const rawY0 = clip.variables?.posY !== undefined ? Number(clip.variables.posY) : calibratedFloorY;
+                    const y0 = rawY0 < 66 ? calibratedFloorY : rawY0;
+                    const s0 = Number(clip.variables?.scale ?? 0.92);
+                    const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
+                    const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
+                    const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
+                    const isBust = mergedC.framing === 'editorial-bust';
+                    const wPx = Math.round(
+                      (format === '16:9' ? (isBust ? 190 : 168) : (isBust ? 228 : 204)) *
+                        s *
+                        (isBust ? 1 : perspScale)
+                    );
+                    const hPx = Math.round(wPx * (isBust ? 0.94 : 1.2));
+                    return (
+                      <div
+                        key={clip.id}
+                        data-character-anchor={isBust ? 'bottom-bust' : 'floor'}
+                        className="absolute pointer-events-none z-20"
+                        style={
+                          isBust
+                            ? {
+                                left: `${x}%`,
+                                bottom: 0,
+                                width: `${wPx}px`,
+                                height: `${hPx}px`,
+                                transform: 'translateX(-50%)',
+                              }
+                            : {
+                                left: `${x}%`,
+                                top: `${Math.max(66, Math.min(92, y))}%`,
+                                width: `${wPx}px`,
+                                height: `${hPx}px`,
+                                transform: 'translate(-50%, -100%)',
+                              }
+                        }
+                      >
+                        {!isBust && (
+                          <div
+                            className="absolute left-1/2 pointer-events-none"
+                            style={{
+                              bottom: '2%',
+                              width: '56%',
+                              height: '13px',
+                              borderRadius: '9999px',
+                              transform: `translateX(calc(-50% + ${(editorSceneLight.shadowOffsetX * 0.6).toFixed(1)}px))`,
+                              background: `radial-gradient(ellipse at center, ${hexToRgba(editorSceneLight.shadowColor, shadowAlpha)} 0%, ${hexToRgba(editorSceneLight.shadowColor, 0)} 74%)`,
+                            }}
+                          />
+                        )}
+                        <ProceduralCharacterRuntime
+                          blueprint={mergedC}
+                          action={String(clip.variables?.action || baseC.defaultAction || 'talk-gesture') as CharacterActionKind}
+                          isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
+                          activeStyle={activeStyle}
+                          brandPalette={editorBrandPalette}
+                          sceneLight={editorSceneLight}
+                          standaloneStage={false}
+                          mode="controlled"
+                          currentTimeSec={localT}
+                        />
+                      </div>
+                    );
+                  })}
+                </>
               );
             })()}
-
-            {/* L1: Efeito Visual Atômico (COM estilo + paleta da marca) */}
-            {activeEffectDef && (
-              <div className="absolute inset-0 z-10">
-                <EffectStageFrame
-                  ref={stageRef}
-                  effectId={activeEffectDef.id}
-                  name={activeEffectDef.name}
-                  durationSec={activeEffectClip?.durationSec || 4}
-                  htmlTemplate={injectClipCopy(activeEffectDef.htmlTemplate, activeEffectClip)}
-                  cssTemplate={activeEffectDef.cssTemplate}
-                  gsapTimeline={activeEffectDef.gsapTimeline}
-                  activeStyle={activeStyle}
-                  brandPalette={editorBrandPalette}
-                  brandPriorityMode={true}
-                  aspectRatio={format}
-                  mode="controlled"
-                />
-              </div>
-            )}
-
-            {/* L2: Objetos 2D 100% Transparentes (proporção 1:1 preservada + Keyframes) */}
-            {activeObjectClips.map((clip) => {
-              const pId = String(clip.variables?.propId || clip.propId || 'obj-cinema-camera');
-              const baseO = getProceduralObjectById(pId);
-              if (!baseO) return null;
-              const mergedO = {
-                ...baseO,
-                motionPreset: String(clip.variables?.motionPreset || baseO.motionPreset || 'float') as ObjectMotionPreset,
-              };
-              const localT = Math.max(0, currentTime - clip.startSec);
-              const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
-              const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
-              const x0 = Number(clip.variables?.posX ?? 72);
-              const y0 = Number(clip.variables?.posY ?? 46);
-              const s0 = Number(clip.variables?.scale ?? 0.72);
-              const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
-              const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
-              const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
-              const boxPx = Math.round((format === '16:9' ? 148 : 176) * s);
-              return (
-                <div
-                  key={clip.id}
-                  className="absolute pointer-events-none z-20"
-                  style={{
-                    left: `${x}%`,
-                    top: `${y}%`,
-                    width: `${boxPx}px`,
-                    height: `${boxPx}px`,
-                    transform: 'translate(-50%, -50%)',
-                  }}
-                >
-                  <ProceduralObjectRuntime
-                    blueprint={mergedO}
-                    activeStyle={activeStyle}
-                    brandPalette={editorBrandPalette}
-                    standaloneStage={false}
-                    mode="controlled"
-                    currentTimeSec={localT}
-                  />
-                </div>
-              );
-            })}
-
-            {/* L3: Personagens 2D 100% Transparentes Ancorados no Chão Calibrado (`groundPlane`) / Base */}
-            {activeCharacterClips.map((clip) => {
-              const cId = String(clip.variables?.characterId || clip.characterId || 'char-narrator-pro');
-              const baseC = getProceduralCharacterById(cId);
-              if (!baseC) return null;
-              const activeWorldBp = activeWorldClip
-                ? getProceduralWorldById(
-                    String(activeWorldClip.variables?.worldId || activeWorldClip.worldId || 'world-infinity-cyclorama')
-                  )
-                : null;
-              const calibratedFloorY = activeWorldBp?.groundPlane?.groundY ?? 80;
-              const shadowAlpha = Math.max(0, Math.min(1, activeWorldBp?.groundPlane?.contactShadowOpacity ?? 0.54));
-              const perspScale = Math.max(0.7, Math.min(1.3, activeWorldBp?.groundPlane?.perspectiveScale ?? 1.0));
-
-              const mergedC = {
-                ...baseC,
-                expression: String(clip.variables?.expression || baseC.expression || 'happy') as CharacterExpression,
-              };
-              const localT = Math.max(0, currentTime - clip.startSec);
-              const kp = Math.max(0, Math.min(1, localT / Math.max(0.1, clip.durationSec)));
-              const ease = kp < 0.5 ? 4 * kp * kp * kp : 1 - Math.pow(-2 * kp + 2, 3) / 2;
-              const x0 = Number(clip.variables?.posX ?? 50);
-              const rawY0 = clip.variables?.posY !== undefined ? Number(clip.variables.posY) : calibratedFloorY;
-              const y0 = rawY0 < 66 ? calibratedFloorY : rawY0;
-              const s0 = Number(clip.variables?.scale ?? 0.92);
-              const x = clip.variables?.endPosX !== undefined ? x0 + (Number(clip.variables.endPosX) - x0) * ease : x0;
-              const y = clip.variables?.endPosY !== undefined ? y0 + (Number(clip.variables.endPosY) - y0) * ease : y0;
-              const s = clip.variables?.endScale !== undefined ? s0 + (Number(clip.variables.endScale) - s0) * ease : s0;
-              const isBust = mergedC.framing === 'editorial-bust';
-              const wPx = Math.round(
-                (format === '16:9' ? (isBust ? 190 : 168) : (isBust ? 228 : 204)) *
-                  s *
-                  (isBust ? 1 : perspScale)
-              );
-              const hPx = Math.round(wPx * (isBust ? 0.94 : 1.2));
-              return (
-                <div
-                  key={clip.id}
-                  data-character-anchor={isBust ? 'bottom-bust' : 'floor'}
-                  className="absolute pointer-events-none z-20"
-                  style={
-                    isBust
-                      ? {
-                          left: `${x}%`,
-                          bottom: 0,
-                          width: `${wPx}px`,
-                          height: `${hPx}px`,
-                          transform: 'translateX(-50%)',
-                        }
-                      : {
-                          left: `${x}%`,
-                          top: `${Math.max(66, Math.min(92, y))}%`,
-                          width: `${wPx}px`,
-                          height: `${hPx}px`,
-                          transform: 'translate(-50%, -100%)',
-                        }
-                  }
-                >
-                  {!isBust && (
-                    <div
-                      className="absolute left-1/2 -translate-x-1/2 pointer-events-none"
-                      style={{
-                        bottom: '2%',
-                        width: '54%',
-                        height: '13px',
-                        borderRadius: '9999px',
-                        background: `radial-gradient(ellipse at center, rgba(0,0,0,${shadowAlpha.toFixed(2)}) 0%, rgba(0,0,0,0) 74%)`,
-                      }}
-                    />
-                  )}
-                  <ProceduralCharacterRuntime
-                    blueprint={mergedC}
-                    action={String(clip.variables?.action || baseC.defaultAction || 'talk-gesture') as CharacterActionKind}
-                    isSpeaking={Boolean(clip.variables?.isSpeaking ?? true)}
-                    activeStyle={activeStyle}
-                    brandPalette={editorBrandPalette}
-                    standaloneStage={false}
-                    mode="controlled"
-                    currentTimeSec={localT}
-                  />
-                </div>
-              );
-            })}
 
             {/* L4: Camadas de Texto Animado + Legendas Karaoke (escalam proporcionalmente no VirtualStageCanvas!) */}
             {activeTextClips.map((clip) => {

@@ -1,4 +1,9 @@
 import type { AnimatedTextLayer, CaptionThemeId } from './animated-text';
+import type { SyncedWordTiming } from './tts-viseme-sync';
+import {
+  pickSmartSceneTransition,
+  type SceneTransitionId,
+} from './studio-2d/motion-transitions';
 import type {
   CameraMoveKind,
   CharacterActionKind,
@@ -8,6 +13,15 @@ import type {
   ObjectMotionPreset,
   ProceduralObjectBlueprint,
 } from './procedural-world';
+
+export interface SceneSfxCue {
+  offsetSec: number;
+  sfxRole: string;
+  sfxAssetId?: string;
+  label?: string;
+  vol?: number;
+  maxDurationSec?: number;
+}
 
 export type VideoModelAct = 'hook' | 'tension' | 'demo' | 'proof' | 'climax' | 'cta';
 
@@ -54,6 +68,24 @@ export interface VideoModelScene {
   headline: string;
   caption?: string;
   narrationText: string;
+  /** ID do ativo de narração na nuvem (`global_audio_assets/{narrationAssetId}`) */
+  narrationAssetId?: string;
+  /** URL de streaming da narração pré-gerada na nuvem (`/api/studio/narrations/{assetId}`) */
+  narrationAudioUrl?: string;
+  /** Caminho no Firebase Storage (`global/model-narrations/<modelId>/s<order>-<hash>.mp3`) */
+  narrationStoragePath?: string;
+  /** Hash SHA-1 de `narrationVoice|narrationText` para regerar na nuvem apenas cenas alteradas no ADM */
+  narrationTextHash?: string;
+  /** Duração exata medida do áudio de narração na nuvem que comanda a cena (Narrativa-Primeiro) */
+  narrationDurationSec?: number;
+  /** Voz neural PT-BR usada na narração na nuvem */
+  narrationVoice?: string;
+  /** Timestamps palavra-a-palavra + visemas PT-BR salvos no Firestore para Karaoke + Lip-Sync */
+  narrationWords?: SyncedWordTiming[];
+  /** Fallback garantido de SFX coerentes com o ato/cena caso o efeito não traga cues próprios */
+  fallbackSfxCues?: SceneSfxCue[];
+  /** Override explícito de SFX definidos pelo ADM na Super Timeline v12.0 */
+  customSfxCues?: SceneSfxCue[];
   mediaQuery?: string;
   /** Ambiente 2D Paralaxe da cena (L0) */
   worldId?: string;
@@ -66,6 +98,12 @@ export interface VideoModelScene {
   animatedTextLayers?: AnimatedTextLayer[];
   /** Se false e worldId existir, renderiza cena 2D narrativa sem sobrepor EffectStageFrame */
   useEffectOverlay?: boolean;
+  /** Transição cinematográfica de entrada da cena (v12.0) */
+  transitionIn?: SceneTransitionId;
+  /** Duração da transição em segundos (0.35s–0.70s) */
+  transitionDurationSec?: number;
+  /** Palavra de destaque para transição `track-matte-zoom` */
+  transitionAccentWord?: string;
 }
 
 export function resolveModelSceneMediaQuery(scene: VideoModelScene): string {
@@ -167,27 +205,147 @@ function makeTopHeadline(
   };
 }
 
-function applyDynamicModelPacing(rawModels: VideoModelRecord[]): VideoModelRecord[] {
+export function buildGuaranteedSceneSfxCues(sc: VideoModelScene, dur: number): SceneSfxCue[] {
+  const mid = Number(Math.min(Math.max(0.65, dur * 0.42), Math.max(0.8, dur - 0.9)).toFixed(2));
+  const late = Number(Math.min(Math.max(1.25, dur * 0.72), Math.max(1.3, dur - 0.55)).toFixed(2));
+
+  if (sc.effectId === 'code-typewriter-card') {
+    return [
+      { offsetSec: 0.12, sfxRole: 'whoosh', label: 'Entrada Terminal', vol: 0.32, maxDurationSec: 0.45 },
+      { offsetSec: 0.45, sfxRole: 'typing', label: 'Digitação Código', vol: 0.34, maxDurationSec: 1.45 },
+      { offsetSec: late, sfxRole: 'confirm', label: 'Compilação OK', vol: 0.38, maxDurationSec: 0.55 },
+    ];
+  }
+  if (sc.effectId === 'topic-cascade-list' || sc.effectId === 'ig-06-checklist' || sc.effectId === 'todo') {
+    return [
+      { offsetSec: 0.14, sfxRole: 'paper', label: 'Entrada Lista', vol: 0.32, maxDurationSec: 0.42 },
+      { offsetSec: mid, sfxRole: 'pop', label: 'Item Destaque', vol: 0.34, maxDurationSec: 0.38 },
+      { offsetSec: late, sfxRole: 'confirm', label: 'Checklist OK', vol: 0.38, maxDurationSec: 0.55 },
+    ];
+  }
+
+  switch (sc.act) {
+    case 'hook':
+      return [
+        { offsetSec: 0.12, sfxRole: 'whoosh', label: 'Abertura Dinâmica', vol: 0.34, maxDurationSec: 0.45 },
+        { offsetSec: mid, sfxRole: 'impact', label: 'Impacto do Gancho', vol: 0.38, maxDurationSec: 0.55 },
+      ];
+    case 'tension':
+      return [
+        { offsetSec: 0.14, sfxRole: 'whoosh', label: 'Corte de Tensão', vol: 0.32, maxDurationSec: 0.45 },
+        { offsetSec: mid, sfxRole: 'pop', label: 'Ênfase Visual', vol: 0.32, maxDurationSec: 0.36 },
+      ];
+    case 'proof':
+      return [
+        { offsetSec: 0.14, sfxRole: 'whoosh', label: 'Entrada Prova', vol: 0.30, maxDurationSec: 0.42 },
+        { offsetSec: mid, sfxRole: 'confirm', label: 'Indicador Confirmado', vol: 0.36, maxDurationSec: 0.50 },
+      ];
+    case 'climax':
+      return [
+        { offsetSec: 0.14, sfxRole: 'whoosh', label: 'Transição Clímax', vol: 0.34, maxDurationSec: 0.45 },
+        { offsetSec: mid, sfxRole: 'impact', label: 'Destaque Principal', vol: 0.38, maxDurationSec: 0.55 },
+        { offsetSec: late, sfxRole: 'confirm', label: 'Fechamento de Impacto', vol: 0.34, maxDurationSec: 0.48 },
+      ];
+    case 'cta':
+      return [
+        { offsetSec: 0.14, sfxRole: 'whoosh', label: 'Entrada CTA', vol: 0.32, maxDurationSec: 0.42 },
+        { offsetSec: mid, sfxRole: 'confirm', label: 'Chamada Final', vol: 0.40, maxDurationSec: 0.55 },
+      ];
+    case 'demo':
+    default:
+      return [
+        { offsetSec: 0.14, sfxRole: 'whoosh', label: 'Entrada Cena', vol: 0.30, maxDurationSec: 0.42 },
+        { offsetSec: mid, sfxRole: 'pop', label: 'Interação UI', vol: 0.34, maxDurationSec: 0.38 },
+      ];
+  }
+}
+
+/**
+ * Resolve os SFX de uma cena garantindo 100% de cobertura sonora:
+ * usa os `sfxCues` do efeito quando disponíveis, ou o fallback coerente da cena (adaptado à duração da narrativa).
+ */
+export function resolveSceneSfxCues(
+  scene: VideoModelScene,
+  effect?: { audio?: { sfxCues?: SceneSfxCue[] } } | null
+): SceneSfxCue[] {
+  const dur = Math.max(1.5, scene.durationSec || 4.5);
+  const raw =
+    effect?.audio?.sfxCues && effect.audio.sfxCues.length > 0
+      ? effect.audio.sfxCues
+      : scene.fallbackSfxCues && scene.fallbackSfxCues.length > 0
+        ? scene.fallbackSfxCues
+        : buildGuaranteedSceneSfxCues(scene, dur);
+
+  return raw
+    .filter((c) => typeof c.offsetSec === 'number' && c.offsetSec >= 0)
+    .map((c) => ({
+      ...c,
+      offsetSec: Number(Math.min(Math.max(0.05, c.offsetSec), Math.max(0.2, dur - 0.25)).toFixed(3)),
+    }));
+}
+
+/**
+ * Arquitetura NARRATIVA-PRIMEIRO 100% NUVEM (v11.9):
+ * A duração real da narração (vinda do Firestore/Storage em `sc.narrationDurationSec`, ou estimada pela contagem
+ * de palavras no seed inicial) comanda `scene.durationSec`, `startSec`, textos animados, efeitos e janelas de SFX.
+ */
+function applyNarrationFirstPacing(rawModels: VideoModelRecord[]): VideoModelRecord[] {
   return rawModels.map((m) => {
     let cursor = 0;
-    const scenes = m.scenes.map((sc) => {
-      const naturalDur = EFFECT_NATURAL_DURATION[sc.effectId] || sc.durationSec || 4.2;
-      const startSec = Math.round(cursor * 10) / 10;
-      cursor += naturalDur;
-      return {
+    let prevTransition: SceneTransitionId | null = null;
+    let prevAct: string | undefined;
+    const scenes = m.scenes.map((sc, scIdx) => {
+      const wordsCount = String(sc.narrationText || '')
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean).length;
+      const estimatedSpeechDur = wordsCount > 0 ? Number((wordsCount / 2.55 + 0.55).toFixed(2)) : 0;
+      const narrationDur = sc.narrationDurationSec || estimatedSpeechDur;
+      const baseDur = narrationDur
+        ? Number(Math.max(narrationDur + 0.45, 2.8).toFixed(2))
+        : Number((EFFECT_NATURAL_DURATION[sc.effectId] || sc.durationSec || 4.2).toFixed(2));
+      const startSec = Number(cursor.toFixed(2));
+      cursor += baseDur;
+
+      const syncedTextLayers = sc.animatedTextLayers?.map((layer) => ({
+        ...layer,
+        timing: {
+          ...layer.timing,
+          startSec: Math.min(layer.timing.startSec, Math.max(0, baseDur - 0.8)),
+          endSec: Number(Math.max(1.2, baseDur - 0.14).toFixed(2)),
+        },
+      }));
+
+      const smartTr = pickSmartSceneTransition({
+        sceneIndex: scIdx,
+        act: sc.act,
+        prevAct,
+        narrativeFormat: m.narrativeFormat,
+        explicitTransition: sc.transitionIn,
+        prevTransition,
+      });
+      prevTransition = smartTr.id;
+      prevAct = sc.act;
+
+      const nextScene: VideoModelScene = {
         ...sc,
         startSec,
-        durationSec: naturalDur,
+        durationSec: baseDur,
+        transitionIn: smartTr.id,
+        transitionDurationSec: sc.transitionDurationSec ?? smartTr.durationSec,
+        animatedTextLayers: syncedTextLayers,
       };
+      nextScene.fallbackSfxCues = buildGuaranteedSceneSfxCues(nextScene, baseDur);
+      return nextScene;
     });
     const durs = scenes.map((s) => s.durationSec);
     const minD = Math.min(...durs).toFixed(1);
     const maxD = Math.max(...durs).toFixed(1);
-    const totalSec = Math.round(cursor * 10) / 10;
+    const totalSec = Number(cursor.toFixed(1));
     return {
       ...m,
       totalDurationSec: Math.round(totalSec),
-      pacingLabel: `${scenes.length} Cenas · Dinâmico (${minD}s–${maxD}s)`,
+      pacingLabel: `${scenes.length} Cenas · Narrativa (${minD}s–${maxD}s)`,
       scenes,
     };
   });
@@ -1434,4 +1592,4 @@ const RAW_BUILTIN_VIDEO_MODELS: VideoModelRecord[] = [
   },
 ];
 
-export const BUILTIN_VIDEO_MODELS: VideoModelRecord[] = applyDynamicModelPacing(RAW_BUILTIN_VIDEO_MODELS);
+export const BUILTIN_VIDEO_MODELS: VideoModelRecord[] = applyNarrationFirstPacing(RAW_BUILTIN_VIDEO_MODELS);

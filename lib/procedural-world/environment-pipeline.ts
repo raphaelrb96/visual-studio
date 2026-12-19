@@ -33,6 +33,7 @@ export type EnvironmentGeometryDetail = 'minimal' | 'architectural' | 'scenic';
 
 export type EnvironmentTextureKind =
   | 'none'
+  | 'painted-toon'
   | 'wet-asphalt'
   | 'concrete'
   | 'editorial-paper'
@@ -80,6 +81,8 @@ export interface EnvironmentPipelineModelPass {
   geometryDetail: EnvironmentGeometryDetail;
   floorPerspective: boolean;
   depthLayers: number;
+  /** Contornos ink ameixa (#241726) nas arestas e vincos arquitetônicos (antes do blur DoF — cartoon-3d-short) */
+  inkOutlines?: boolean;
 }
 
 export interface EnvironmentPipelineBaseColourPass {
@@ -142,6 +145,26 @@ export interface EnvironmentPipelinePostPass {
   contrast: number;
   saturation: number;
   exposure: number;
+  /** Desfoque óptico Depth-of-Field aplicado apenas aos planos distantes (0 a 5px; mantém chão e avatar nítidos) */
+  dofBlur?: number;
+  /** Elevação quente do ponto preto (#231314) impedindo sombras pretas mortas (grade.md) */
+  warmBlackLift?: boolean;
+}
+
+/**
+ * Contrato de Iluminação de Cena (`cardshade.ts` da skill cartoon-3d-short):
+ * Propagado do ambiente ativo para Personagens 2D e Objetos 2D para que recebam luz,
+ * crescente lavanda na sombra e sombra de contato direcional (nunca parecendo "colados").
+ */
+export interface SceneLightContext {
+  keyColor: string;
+  shadowColor: string;
+  tintColor: string;
+  tintStrength: number;
+  lightSide: 'left' | 'right' | 'center' | 'back';
+  shadowOffsetX: number;
+  intensity: number;
+  mood: string;
 }
 
 export interface EnvironmentRenderPipeline {
@@ -263,14 +286,14 @@ export function getDefaultPipelineForPreset(
 
     case 'minimal-collage-layers':
       return {
-        model: { enabled: true, geometryDetail: 'scenic', floorPerspective: true, depthLayers: 3 },
+        model: { enabled: true, geometryDetail: 'scenic', floorPerspective: true, depthLayers: 3, inkOutlines: true },
         baseColour: { enabled: true, useBrandAccent: true },
-        texture: { enabled: true, kind: 'editorial-paper', opacity: 0.26, scale: 1.0 },
-        shading: { enabled: true, mode: 'soft-pbr', aoStrength: 0.48, floorReflectivity: 0.22, shadowContrast: 0.45 },
-        lighting: { enabled: true, mood: 'warm-studio', direction: 'top-left', intensity: 0.65, keyColor: '#FEF3C7', rimColor: '#93C5FD', volumetricBeams: true },
-        fog: { enabled: true, density: 0.3, color: '#1E273B', heightPct: 34, animatedDrift: true },
+        texture: { enabled: true, kind: 'painted-toon', opacity: 0.34, scale: 1.0 },
+        shading: { enabled: true, mode: 'soft-pbr', aoStrength: 0.48, floorReflectivity: 0.24, shadowContrast: 0.45 },
+        lighting: { enabled: true, mood: 'golden-hour', direction: 'top-right', intensity: 0.7, keyColor: '#FFD08A', rimColor: '#93C5FD', volumetricBeams: true },
+        fog: { enabled: true, density: 0.34, color: '#242D45', heightPct: 36, animatedDrift: true },
         weather: { enabled: legacyWeather !== 'none', kind: legacyWeather, intensity: legacyAtmos, windAngle: 10, floorSplashes: true },
-        postProcessing: { enabled: true, lut: 'warm-film', bloom: 0.22, vignette: 0.34, filmGrain: 0.16, chromaticAberration: 0, contrast: 1.05, saturation: 1.05, exposure: 1.0 },
+        postProcessing: { enabled: true, lut: 'warm-film', bloom: 0.26, vignette: 0.34, filmGrain: 0.1, chromaticAberration: 0, contrast: 1.06, saturation: 1.08, exposure: 1.02, dofBlur: 1.8, warmBlackLift: true },
       };
 
     case 'ai-scenic-25d':
@@ -301,6 +324,36 @@ export function getDefaultPipelineForPreset(
 }
 
 export const ENVIRONMENT_LOOK_PRESETS: EnvironmentLookPreset[] = [
+  {
+    id: 'painted-toon-day',
+    label: 'Cartoon Dia Pintado',
+    tagline: 'Receita cartoon-3d-short: céu #3e7fd2→#b8d0ec, nuvens 3 tons, ink ameixa e DoF no fundo',
+    pipeline: {
+      model: { enabled: true, geometryDetail: 'scenic', floorPerspective: true, depthLayers: 3, inkOutlines: true },
+      baseColour: { enabled: true, skyTop: '#3E7FD2', skyBottom: '#8AB8E8', floorColor: '#B49A78', accentColor: '#FFF3E0', useBrandAccent: false },
+      texture: { enabled: true, kind: 'painted-toon', opacity: 0.46, scale: 1.0 },
+      shading: { enabled: true, mode: 'cel-shaded', aoStrength: 0.42, floorReflectivity: 0.22, shadowContrast: 0.48 },
+      lighting: { enabled: true, mood: 'daylight', direction: 'top-right', intensity: 0.78, keyColor: '#FFF3E0', rimColor: '#DCEBFF', volumetricBeams: true },
+      fog: { enabled: true, density: 0.38, color: '#B8D0EC', heightPct: 36, animatedDrift: true },
+      weather: { enabled: true, kind: 'dust', intensity: 0.32, windAngle: 6, floorSplashes: false },
+      postProcessing: { enabled: true, lut: 'editorial-clean', bloom: 0.22, vignette: 0.22, filmGrain: 0, chromaticAberration: 0, contrast: 1.06, saturation: 1.14, exposure: 1.04, dofBlur: 2.2, warmBlackLift: true },
+    },
+  },
+  {
+    id: 'painted-toon-golden',
+    label: 'Cartoon Pôr do Sol',
+    tagline: 'Receita cartoon-3d-short: céu #6a4f8c→#ffd08a, sol contra-luz, sombra azul-violeta e DoF',
+    pipeline: {
+      model: { enabled: true, geometryDetail: 'scenic', floorPerspective: true, depthLayers: 3, inkOutlines: true },
+      baseColour: { enabled: true, skyTop: '#6A4F8C', skyBottom: '#D8A29C', floorColor: '#8A6A60', accentColor: '#FFCF9E', useBrandAccent: false },
+      texture: { enabled: true, kind: 'painted-toon', opacity: 0.44, scale: 1.0 },
+      shading: { enabled: true, mode: 'soft-pbr', aoStrength: 0.56, floorReflectivity: 0.44, shadowContrast: 0.58 },
+      lighting: { enabled: true, mood: 'golden-hour', direction: 'backlight', intensity: 0.9, keyColor: '#FFAB5E', rimColor: '#FFCF9E', volumetricBeams: true },
+      fog: { enabled: true, density: 0.46, color: '#EFB489', heightPct: 44, animatedDrift: true },
+      weather: { enabled: true, kind: 'dust', intensity: 0.54, windAngle: 10, floorSplashes: false },
+      postProcessing: { enabled: true, lut: 'warm-film', bloom: 0.44, vignette: 0.32, filmGrain: 0, chromaticAberration: 0, contrast: 1.08, saturation: 1.12, exposure: 1.04, dofBlur: 2.8, warmBlackLift: true },
+    },
+  },
   {
     id: 'wet-noir-rain',
     label: 'Chuva Noir Molhada',
@@ -443,6 +496,71 @@ export function resolveEnvironmentPipeline(
 }
 
 /**
+ * Extrai a luz ativa do ambiente para iluminar Personagens 2D e Objetos 2D de forma fisicamente integrada
+ * (receita `cardshade.ts` + `lights.ts` da skill cartoon-3d-short).
+ */
+export function extractSceneLightContext(
+  bp: EnvironmentBlueprint | null | undefined,
+  brandPrimary = '#E4E4E7',
+  brandAccent = '#F4F4F5'
+): SceneLightContext {
+  if (!bp) {
+    return {
+      keyColor: '#FFF3E0',
+      shadowColor: '#3B324C',
+      tintColor: '#FFF8F0',
+      tintStrength: 0.08,
+      lightSide: 'right',
+      shadowOffsetX: -7,
+      intensity: 0.55,
+      mood: 'auto',
+    };
+  }
+  const preset = (bp.preset || 'minimal-dark-studio') as MinimalEnvironmentPresetId;
+  const pipe = resolveEnvironmentPipeline(bp, preset);
+  const { keyColor, rimColor } = getLightingColors(pipe.lighting, brandPrimary, brandAccent);
+  const dir = pipe.lighting.direction;
+  const lightSide: SceneLightContext['lightSide'] =
+    dir === 'top-left'
+      ? 'left'
+      : dir === 'top-right' || dir === 'side-dramatic'
+        ? 'right'
+        : dir === 'backlight'
+          ? 'back'
+          : 'center';
+  const shadowOffsetX = lightSide === 'left' ? 11 : lightSide === 'right' ? -11 : lightSide === 'back' ? 0 : 4;
+  const mood = pipe.lighting.mood || 'auto';
+  const shadowColor =
+    mood === 'golden-hour'
+      ? '#5B5173'
+      : mood === 'neon-night'
+        ? '#2E1A47'
+        : mood === 'daylight'
+          ? '#4D4B69'
+          : '#2B2438';
+  const tintStrength = !pipe.lighting.enabled
+    ? 0
+    : mood === 'golden-hour'
+      ? 0.26
+      : mood === 'neon-night'
+        ? 0.24
+        : mood === 'daylight'
+          ? 0.1
+          : 0.15;
+
+  return {
+    keyColor,
+    shadowColor,
+    tintColor: dir === 'backlight' ? rimColor : keyColor,
+    tintStrength,
+    lightSide,
+    shadowOffsetX,
+    intensity: pipe.lighting.enabled ? clamp(pipe.lighting.intensity ?? 0.65, 0, 1) : 0,
+    mood,
+  };
+}
+
+/**
  * Converte o Pass 8 (post-processing) em filtro CSS sincronizado para o palco 2D e 2.5D.
  */
 export function buildPostProcessingCssFilter(post: EnvironmentPipelinePostPass): string {
@@ -545,7 +663,21 @@ export function buildEnvironmentPipelineDefs(
   // PASS 3: Padrões procedurais de superfície
   if (pipeline.texture.enabled && pipeline.texture.kind !== 'none') {
     const kind = pipeline.texture.kind;
-    if (kind === 'wet-asphalt' || kind === 'concrete') {
+    if (kind === 'painted-toon') {
+      // Textura pintada em campos limpos + juntas finas 3px em tinta ameixa quente (receita textures.md!)
+      const plankH = Math.max(18, Math.round(28 * texScale));
+      const plankW = Math.max(44, Math.round(76 * texScale));
+      defs.push(`
+        <pattern id="${uid}-tex-surf" width="${plankW}" height="${plankH * 2}" patternUnits="userSpaceOnUse">
+          <rect width="${plankW}" height="${plankH}" fill="rgba(255,248,236,0.06)"/>
+          <rect y="${plankH}" width="${plankW}" height="${plankH}" fill="rgba(91,81,115,0.07)"/>
+          <line x1="0" y1="${plankH}" x2="${plankW}" y2="${plankH}" stroke="rgba(36,23,38,0.34)" stroke-width="1.35"/>
+          <line x1="${(plankW * 0.5).toFixed(1)}" y1="0" x2="${(plankW * 0.5).toFixed(1)}" y2="${plankH}" stroke="rgba(36,23,38,0.28)" stroke-width="1.2"/>
+          <line x1="${(plankW * 0.18).toFixed(1)}" y1="${plankH}" x2="${(plankW * 0.18).toFixed(1)}" y2="${plankH * 2}" stroke="rgba(36,23,38,0.28)" stroke-width="1.2"/>
+          <path d="M 4 ${(plankH * 0.45).toFixed(1)} Q ${(plankW * 0.45).toFixed(1)} ${(plankH * 0.36).toFixed(1)} ${plankW - 4} ${(plankH * 0.48).toFixed(1)}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1.1"/>
+        </pattern>
+      `);
+    } else if (kind === 'wet-asphalt' || kind === 'concrete') {
       const darkDot = kind === 'wet-asphalt' ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.22)';
       const lightDot = kind === 'wet-asphalt' ? 'rgba(255,255,255,0.20)' : 'rgba(255,255,255,0.11)';
       defs.push(`
@@ -648,10 +780,18 @@ export function buildEnvironmentPipelineDefs(
     </linearGradient>
   `);
 
-  // PASS 8: Vinheta óptica, Bloom e Film Grain animado
+  // PASS 8: Vinheta óptica, Bloom, Depth-of-Field óptico seletivo (fundo) e Film Grain animado
   const vig = clamp(pipeline.postProcessing.vignette ?? 0.35, 0, 1);
+  const dofBlur = clamp(pipeline.postProcessing.dofBlur ?? 0, 0, 6);
   const grainShiftX = Math.round((t * 97) % 24);
   const grainShiftY = Math.round((t * 61) % 24);
+  if (pipeline.postProcessing.enabled && dofBlur > 0.08) {
+    defs.push(`
+      <filter id="${uid}-dof-blur" x="-8%" y="-8%" width="116%" height="116%">
+        <feGaussianBlur stdDeviation="${dofBlur.toFixed(2)}"/>
+      </filter>
+    `);
+  }
   defs.push(`
     <radialGradient id="${uid}-post-vignette" cx="50%" cy="46%" r="72%">
       <stop offset="48%" stop-color="rgba(0,0,0,0)"/>
@@ -689,19 +829,34 @@ export function renderArchitecturalModelPass(
 ): string {
   if (!pipeline.model.enabled || pipeline.model.geometryDetail === 'minimal') return '';
   const floorH = Math.max(40, h - horizonY);
+  const isWide = w > h;
+  const sideRatio = isWide ? 0.075 : 0.11;
   const wallFill = isBlockoutClay ? '#2D313B' : 'rgba(255,255,255,0.035)';
-  const edgeStroke = isBlockoutClay ? 'rgba(255,255,255,0.16)' : hexToRgba(brandPrimary, 0.18);
-  const slabStroke = isBlockoutClay ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.07)';
+  const hasInk = Boolean(pipeline.model.inkOutlines);
+  const edgeStroke = isBlockoutClay
+    ? 'rgba(255,255,255,0.16)'
+    : hasInk
+      ? '#241726'
+      : hexToRgba(brandPrimary, 0.18);
+  const edgeW = hasInk ? '2.1' : '0.9';
+  const slabStroke = isBlockoutClay
+    ? 'rgba(255,255,255,0.14)'
+    : hasInk
+      ? 'rgba(36,23,38,0.42)'
+      : 'rgba(255,255,255,0.07)';
   const vpX = w * 0.5;
+  const rayOffsets = isWide ? [-2.4, -1.5, -0.7, 0, 0.7, 1.5, 2.4] : [-1.4, -0.55, 0.55, 1.4];
 
   const sidePilasters =
     pipeline.model.geometryDetail === 'architectural'
       ? `
-        <polygon points="0,0 ${(w * 0.11).toFixed(1)},${(h * 0.06).toFixed(1)} ${(w * 0.11).toFixed(1)},${(horizonY - 4).toFixed(1)} 0,${(horizonY + 18).toFixed(1)}" fill="${wallFill}" stroke="${edgeStroke}" stroke-width="0.9"/>
-        <polygon points="${w},0 ${(w * 0.89).toFixed(1)},${(h * 0.06).toFixed(1)} ${(w * 0.89).toFixed(1)},${(horizonY - 4).toFixed(1)} ${w},${(horizonY + 18).toFixed(1)}" fill="${wallFill}" stroke="${edgeStroke}" stroke-width="0.9"/>
-        <rect x="${(w * 0.11).toFixed(1)}" y="${(horizonY - 8).toFixed(1)}" width="${(w * 0.78).toFixed(1)}" height="8" fill="${isBlockoutClay ? '#23262E' : 'rgba(0,0,0,0.34)'}" stroke="${edgeStroke}" stroke-width="0.7"/>
+        <polygon points="0,0 ${(w * sideRatio).toFixed(1)},${(h * 0.06).toFixed(1)} ${(w * sideRatio).toFixed(1)},${(horizonY - 4).toFixed(1)} 0,${(horizonY + 18).toFixed(1)}" fill="${wallFill}" stroke="${edgeStroke}" stroke-width="${edgeW}"/>
+        <polygon points="${w},0 ${(w * (1 - sideRatio)).toFixed(1)},${(h * 0.06).toFixed(1)} ${(w * (1 - sideRatio)).toFixed(1)},${(horizonY - 4).toFixed(1)} ${w},${(horizonY + 18).toFixed(1)}" fill="${wallFill}" stroke="${edgeStroke}" stroke-width="${edgeW}"/>
+        <rect x="${(w * sideRatio).toFixed(1)}" y="${(horizonY - 8).toFixed(1)}" width="${(w * (1 - sideRatio * 2)).toFixed(1)}" height="8" fill="${isBlockoutClay ? '#23262E' : 'rgba(36,23,38,0.28)'}" stroke="${edgeStroke}" stroke-width="${hasInk ? '1.8' : '0.7'}"/>
       `
-      : '';
+      : hasInk
+        ? `<line x1="0" y1="${horizonY.toFixed(1)}" x2="${w}" y2="${horizonY.toFixed(1)}" stroke="#241726" stroke-width="2.2" opacity="0.88"/>`
+        : '';
 
   const floorSlabs = pipeline.model.floorPerspective
     ? [0.22, 0.52, 0.82]
@@ -710,10 +865,10 @@ export function renderArchitecturalModelPass(
           return `<line x1="0" y1="${ly.toFixed(1)}" x2="${w}" y2="${ly.toFixed(1)}" stroke="${slabStroke}" stroke-width="${(0.8 + f * 0.6).toFixed(1)}"/>`;
         })
         .join('') +
-      [-1.4, -0.55, 0.55, 1.4]
+      rayOffsets
         .map((k) => {
-          const xt = vpX + k * (w * 0.22);
-          const xb = vpX + k * (w * 0.62);
+          const xt = vpX + k * (w * (isWide ? 0.16 : 0.22));
+          const xb = vpX + k * (w * (isWide ? 0.42 : 0.62));
           return `<line x1="${xt.toFixed(1)}" y1="${horizonY.toFixed(1)}" x2="${xb.toFixed(1)}" y2="${(h + 16).toFixed(1)}" stroke="${slabStroke}" stroke-width="0.9"/>`;
         })
         .join('')
@@ -747,6 +902,58 @@ export function renderTexturePass(
 }
 
 /**
+ * Nuvens pintadas em 3 tons (base lavanda #D6D1E8) + disco solar em contra-luz (receita textures.md + lights.ts).
+ */
+export function renderPaintedSkyDetailsPass(
+  w: number,
+  h: number,
+  horizonY: number,
+  pipeline: ResolvedEnvironmentPipeline,
+  t: number
+): string {
+  if (!pipeline.baseColour.enabled) return '';
+  const isPainted = pipeline.texture.kind === 'painted-toon';
+  const isGolden = pipeline.lighting.mood === 'golden-hour';
+  const isDay = pipeline.lighting.mood === 'daylight';
+  if (!isPainted && !isGolden) return '';
+
+  const parts: string[] = [];
+  if (isGolden && pipeline.lighting.enabled) {
+    const sunX = pipeline.lighting.direction === 'top-left' ? w * 0.25 : pipeline.lighting.direction === 'top-right' ? w * 0.75 : w * 0.5;
+    const sunY = horizonY * 0.62;
+    const r = Math.min(w, h) * 0.11;
+    parts.push(
+      `<circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="${(r * 2.1).toFixed(1)}" fill="rgba(255,207,158,0.22)"/>`,
+      `<circle cx="${sunX.toFixed(1)}" cy="${sunY.toFixed(1)}" r="${r.toFixed(1)}" fill="#FFCF9E" opacity="0.92"/>`
+    );
+  }
+
+  if (isPainted && (isDay || isGolden)) {
+    const drift = Math.sin(t * 0.16) * 18;
+    const cTop = isGolden ? '#FFE6C7' : '#FFFFFF';
+    const cMid = isGolden ? '#F3BFA3' : '#EEF4FF';
+    const cUnder = isGolden ? '#9F7AA8' : '#C9C4E4';
+    const ink = pipeline.model.inkOutlines ? 'stroke="#241726" stroke-width="1.4" stroke-opacity="0.48"' : '';
+    const clouds = [
+      { cx: w * 0.24 + drift, cy: horizonY * 0.26, s: 1.0 },
+      { cx: w * 0.76 - drift * 0.8, cy: horizonY * 0.36, s: 0.85 },
+    ];
+    for (const c of clouds) {
+      parts.push(`
+        <g transform="translate(${c.cx.toFixed(1)}, ${c.cy.toFixed(1)}) scale(${c.s})" ${ink}>
+          <ellipse cx="0" cy="6" rx="46" ry="12" fill="${cUnder}"/>
+          <ellipse cx="-16" cy="-2" rx="26" ry="15" fill="${cMid}"/>
+          <ellipse cx="14" cy="-3" rx="28" ry="16" fill="${cMid}"/>
+          <ellipse cx="0" cy="-9" rx="24" ry="14" fill="${cTop}"/>
+        </g>
+      `);
+    }
+  }
+
+  return parts.length > 0 ? `<g data-env-pass="painted-sky" pointer-events="none">${parts.join('')}</g>` : '';
+}
+
+/**
  * PASS 4: Sombreamento, Oclusão Ambiental (AO) e Reflexo Molhado / Especular no Piso
  */
 export function renderShadingPass(
@@ -766,6 +973,13 @@ export function renderShadingPass(
   const contrast = clamp(pipeline.shading.shadowContrast ?? 0.5, 0, 1);
   const floorH = Math.max(36, h - horizonY);
   const { keyColor, rimColor } = getLightingColors(pipeline.lighting, brandPrimary, brandAccent);
+  // Sombra estilizada azul-violeta (#5b5173) em Golden Hour / Cartoon em vez de preto morto (lighting.md!)
+  const shadowTint =
+    pipeline.lighting.mood === 'golden-hour'
+      ? `rgba(91,81,115,${(contrast * 0.44).toFixed(2)})`
+      : pipeline.texture.kind === 'painted-toon'
+        ? `rgba(68,62,98,${(contrast * 0.28).toFixed(2)})`
+        : `rgba(22,16,28,${(contrast * 0.34).toFixed(2)})`;
 
   // Oclusão ambiental na dobra parede–chão
   const aoBand =
@@ -773,14 +987,14 @@ export function renderShadingPass(
       ? `<rect x="0" y="${(horizonY - 26).toFixed(1)}" width="${w}" height="48" fill="url(#${uid}-ao-seam)"/>`
       : '';
 
-  // Sombra lateral direcional para volume
+  // Sombra lateral direcional para volume (preservando saturação cromática!)
   const dir = pipeline.lighting.direction;
   const shadowSideX = dir === 'top-left' ? w * 0.52 : dir === 'top-right' || dir === 'side-dramatic' ? 0 : 0;
   const sideShadow =
     contrast > 0.05 && mode !== 'flat'
       ? mode === 'cel-shaded'
-        ? `<rect x="${shadowSideX.toFixed(1)}" y="0" width="${(w * 0.48).toFixed(1)}" height="${horizonY.toFixed(1)}" fill="rgba(0,0,0,${(contrast * 0.24).toFixed(2)})"/>`
-        : `<rect x="0" y="${(horizonY + floorH * 0.56).toFixed(1)}" width="${w}" height="${(floorH * 0.48).toFixed(1)}" fill="rgba(0,0,0,${(contrast * 0.36).toFixed(2)})"/>`
+        ? `<rect x="${shadowSideX.toFixed(1)}" y="0" width="${(w * 0.48).toFixed(1)}" height="${horizonY.toFixed(1)}" fill="${shadowTint}"/>`
+        : `<rect x="0" y="${(horizonY + floorH * 0.54).toFixed(1)}" width="${w}" height="${(floorH * 0.48).toFixed(1)}" fill="${shadowTint}"/>`
       : '';
 
   // Reflexo especular / poças molhadas no piso (igual à metade direita da referência!)
@@ -892,8 +1106,9 @@ export function renderWeatherPass(
 
   if (kind === 'rain' || kind === 'heavy-rain') {
     const mult = kind === 'heavy-rain' ? 1.55 : 1.0;
-    const farCount = Math.max(12, Math.round(28 * intensity * mult));
-    const nearCount = Math.max(8, Math.round(18 * intensity * mult));
+    const widthScale = Math.max(1, w / 360);
+    const farCount = Math.max(12, Math.round(28 * intensity * mult * widthScale));
+    const nearCount = Math.max(8, Math.round(18 * intensity * mult * widthScale));
 
     // Plano distante de chuva
     for (let i = 0; i < farCount; i++) {
@@ -1066,6 +1281,11 @@ export function renderPostProcessingPass(
 
   if ((post.vignette ?? 0) > 0.02) {
     parts.push(`<rect width="${w}" height="${h}" fill="url(#${uid}-post-vignette)"/>`);
+  }
+
+  // Elevação quente do ponto preto (receita grade.md: evita pretos frios mortos!)
+  if (post.warmBlackLift) {
+    parts.push(`<rect width="${w}" height="${h}" fill="rgba(35,19,20,0.08)" style="mix-blend-mode:lighten"/>`);
   }
 
   if ((post.filmGrain ?? 0) > 0.02) {

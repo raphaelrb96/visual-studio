@@ -4,6 +4,7 @@ import { BUILTIN_VISUAL_STYLES, getVisualStyleById } from '@/lib/visual-styles';
 import { BUILTIN_VIDEO_MODELS } from '@/lib/video-models';
 import { formatCompactEffectsForPrompt } from '@/lib/compact-effects-index';
 import { formatCompactAnimatedTextsForPrompt } from '@/lib/animated-text';
+import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
 import {
   formatCompactCharactersForPrompt,
   formatCompactObjectsForPrompt,
@@ -127,10 +128,12 @@ export function buildRuntimeBriefingFromPlan(
 
   const resolvedStyle = getVisualStyleById(plan.styleId) || BUILTIN_VISUAL_STYLES[0];
 
-  return `# BRIEFING COMPILADO v11.6 (DB LIVE · 100% 2D · 6 PALCOS MINIMALISTAS + 2.5D IA CHÃO CALIBRADO)
+  return `# BRIEFING COMPILADO v11.8 (DB LIVE · 2D/2.5D · NARRATIVA-PRIMEIRO · 8 CAMADAS DE AMBIENTE)
+- **Lei Narrativa-Primeiro**: A duração real da narração (fala) SEMPRE comanda a duração de cada cena, o ritmo dos efeitos, os textos animados, os objetos, os personagens e os SFX — jamais encurtar ou cortar a fala para caber num efeito.
 - **Marca**: ${brandName} (\`${plan.brandId}\`) | **Pronúncia TTS**: \`${ttsName}\`${brandLogo ? ` | **Logomarca Oficial**: ${brandLogo}` : ''}
 - **Tema & Estilo Visual (Capa Design System 2D Estrutural)**: \`${resolvedStyle.id}\` — **${resolvedStyle.name}** (${resolvedStyle.family} · material \`${resolvedStyle.surfaceFx.material}\` · motion \`${resolvedStyle.surfaceFx.motionFeel}\`)
-- **Brand Palette Lock (Dual-Color v11.6)**: ${paletteLock} — *Aplica prioridade à cor da marca + tons neutros limpos em Efeitos, Textos, Palcos e Modelos com contraste automático de texto; personagens e objetos mantêm partes naturais fiéis e adaptam roupas/detalhes sem logomarca automática.*
+- **Ambientes 2D/2.5D (\`ProceduralWorldRuntime.tsx\` + \`environments.ts\` + \`environment-pipeline.ts\`)**: 6 Palcos Minimalistas + Cenário 2.5D IA com chão calibrado (\`groundPlane.groundY\`) e Pipeline de 8 Camadas (\`1 model → 8 post-processing\`).
+- **Brand Palette Lock (Dual-Color v11.8)**: ${paletteLock} — *Aplica prioridade à cor da marca + tons neutros limpos em Efeitos, Textos, Palcos e Modelos com contraste automático de texto; personagens e objetos mantêm partes naturais fiéis e adaptam roupas/detalhes sem logomarca automática.*
 - **Título**: ${plan.title}
 - **Ideia / Objetivo**: ${plan.idea}
 - **Estratégia**: Pilar=\`${plan.strategy?.pillar || 'Geral'}\` | Persona=\`${plan.strategy?.persona || 'Público-alvo'}\` | Funil=\`${plan.strategy?.funnel_stage || 'Topo'}\`
@@ -350,6 +353,8 @@ ${planBriefingBlock}
 
 ${compactNarrativeAssets}
 ${modelSection}
+${formatMotionCraftPromptBlock('detailed')}
+
 ## [3. MANIFESTO JSON v5.0 (MAPA DE ROTAS PÚBLICAS — ZERO URL ASSINADA)]
 \`\`\`json
 ${JSON.stringify(executionManifestJson, null, 2)}
@@ -591,6 +596,7 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
               act: 'Hook',
               effectId: chosenPresets[0] || 'cover-star',
               visual_archetype: chosenPresets[0] || 'cover-star',
+              transitionIn: 'cut',
               duration_hint_sec: sceneDur,
               headline: 'TÍTULO DE IMPACTO (MÁX 4 PALAVRAS)',
               spoken: `Fala natural de abertura dimensionada exatamente para caber em ${sceneDur} segundos de locução.`,
@@ -613,6 +619,8 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
               duration_hint_sec: sceneDur,
               effectId: chosenPresets[1] || 'ig-06-checklist',
               visual_archetype: chosenPresets[1] || 'ig-06-checklist',
+              transitionIn: 'whip-up',
+              transitionDurationSec: 0.46,
               effectStrategy: 'extend_catalog',
               selectedCustomOptionId: 'opt_1',
               headline: 'LISTA COMPLETA DE BENEFÍCIOS',
@@ -695,6 +703,9 @@ ${params.extraBriefingBlock ? `\n## [2.1. DIRETRIZES ADICIONAIS DO USUÁRIO]\n${
 4. **Planejamento de Efeitos Novos / Estendidos + 3 Opções Sugeridas**: se alguma cena exigir algo que os 45 efeitos fixos não atendem bem (ex.: lista de 20 produtos/itens, comparativo complexo ou cena com duração especial), defina \`effectStrategy: "extend_catalog" | "custom_new"\` e gere **obrigatoriamente 3 opções detalhadas em texto** em \`customEffectOptions[]\` (com \`visualConcept\`, \`motionAndCamera\`, \`sfxPlan\`, \`narrativeReason\` e 1 opção marcada com \`recommended: true\`) para o usuário decidir na interface.
 5. **Preencha \`variablesOverride\` com conteúdo 100% real da marca** e **use os SFX nativos pré-definidos de cada efeito** (nunca invente ou busque SFX externos).
 6. **Preserve todas as Mídias Essenciais em \`manifestAssets[]\`** e inclua \`selectedEffectIds[]\` + \`vault_refs.presets[]\`.
+7. **Defina \`transitionIn\` e \`transitionDurationSec\` em cada cena (a partir da Cena 2)** sem repetir transições consecutivas.
+
+${formatMotionCraftPromptBlock('compact')}
 
 ## [4. CATÁLOGO OFICIAL DE TEMAS & ESTILOS VISUAIS (\`styleId\`)]
 ${stylesCatalog}
@@ -772,6 +783,7 @@ Analise este vídeo frame a frame (via \`ffmpeg\` + contact sheets numerados com
 
 ### 2. EFEITOS VISUAIS ATÔMICOS (\`POST ${effectsUrl}\` · \`effects/{id}\` · Schema v3.1)
 - Extraia **o máximo de efeitos visuais distintos** em palco virtual \`360×640\` (margens \`24px\`, **zero sobreposição**): \`htmlTemplate\`, \`cssTemplate\`, \`gsapTimeline\` (\`tl.time(t)\`), \`timelineLayers[]\` reais e \`audio.sfxCues[]\` sincronizados.
+- **Motion Craft obrigatório**: aplique \`easing\` (\`expo.out\` / \`power4.inOut\`), motion blur direcional em trocas rápidas, \`pull-back\`/parallax em camadas e micro-movimento vivo (zero tela congelada).
 
 ### 3. EFEITOS SONOROS / SFX (${audioDestination})
 - Extraia e catalogue todos os eventos sonoros da referência (whoosh, impacto, pop, clique, câmera, riser, notificação, moeda) com \`sfxRole\`, \`offsetSec\`, \`maxDurationSec\` e registro de áudio no escopo correto (${isGlobal ? 'global' : 'usuário + marca'}).
@@ -789,7 +801,7 @@ Analise este vídeo frame a frame (via \`ffmpeg\` + contact sheets numerados com
 - Extraia apresentadores, avatares ou mascotes como \`CharacterBlueprint\` (\`renderMode: "2d-vector-rig"\`, \`archetype\`, \`framing\`, \`defaultAction\`, \`expression\`, \`accessory\`, \`traits\` numéricos, 6 visemas PT-BR, sem logomarca automática).
 
 ### 8. MODELO DE VÍDEO COMPOSTO (\`POST ${modelsUrl}\` · \`video_models/{id}\`)
-- Combine todos os ativos acima (\`defaultStyleId\`, \`defaultCaptionThemeId\`, \`scenes[]\` conectando \`worldId\`, \`effectId\`, \`characterBindings[]\`, \`propBindings[]\`, \`animatedTextLayers[]\`) com zoneamento espacial 9:16 sem sobreposição.
+- Combine todos os ativos acima (\`defaultStyleId\`, \`defaultCaptionThemeId\`, \`scenes[]\` conectando \`worldId\`, \`effectId\`, \`transitionIn\`, \`transitionDurationSec\`, \`characterBindings[]\`, \`propBindings[]\`, \`animatedTextLayers[]\`) com zoneamento espacial 9:16 sem sobreposição.
 - **REGRA UNIVERSAL DE PRÉVIA**: \`previewTopic: "Geração de Vídeos com IA"\` — todos os títulos e \`narrationText\` DEVEM falar sobre **Geração de Vídeos com IA**.
 
 ---

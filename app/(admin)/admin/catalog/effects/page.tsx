@@ -4,8 +4,8 @@ export default function AdminCatalogEffectsPage() {
   return (
     <CatalogSectionView
       collection="effects"
-      title="Catálogo v8.0 — Efeitos Visuais"
-      subtitle="Gerencie os 50 efeitos atômicos 360×640, extrações de IA e publicação."
+      title="Estúdio de Efeitos Visuais"
+      subtitle="Edição ao vivo de efeitos HTML/CSS/GSAP, slots de mídia e cues de SFX sincronizados na nuvem."
     />
   );
 }

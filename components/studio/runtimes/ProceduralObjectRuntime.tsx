@@ -5,7 +5,9 @@ import {
   renderObject2DSvg,
   type ProceduralObjectBlueprint,
 } from '@/lib/procedural-world/objects';
+import type { SceneLightContext } from '@/lib/procedural-world/environment-pipeline';
 import {
+  hexToRgba,
   resolveStudio2DStyleProfile,
   sanitizeSvgId,
   useStyleGoogleFont,
@@ -22,6 +24,8 @@ interface ProceduralObjectRuntimeProps {
   activeStyle?: VisualStyleRecord | null;
   /** Paleta da Marca Ativa Global (Dual-Color: materiais fiéis preservados + telas/faixas/botões da marca, sem logo automática) */
   brandPalette?: BrandColorInput | null;
+  /** Contexto de luz/sombra extraído do ambiente ativo (v11.10 cartoon-world-director) */
+  sceneLight?: SceneLightContext | null;
   className?: string;
 }
 
@@ -32,6 +36,7 @@ export default function ProceduralObjectRuntime({
   standaloneStage = false,
   activeStyle,
   brandPalette,
+  sceneLight = null,
   className = '',
 }: ProceduralObjectRuntimeProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -132,8 +137,16 @@ export default function ProceduralObjectRuntime({
 
   const svgMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl) return '';
-    return renderObject2DSvg(blueprint, activeTime, brandPalette, null, activeStyle, standaloneStage);
-  }, [renderMode, blueprint, activeTime, brandPalette, activeStyle, standaloneStage]);
+    return renderObject2DSvg(
+      blueprint,
+      activeTime,
+      brandPalette,
+      null,
+      activeStyle,
+      standaloneStage,
+      sceneLight
+    );
+  }, [renderMode, blueprint, activeTime, brandPalette, activeStyle, standaloneStage, sceneLight]);
 
   const stageBackdropSvg = useMemo(() => {
     if (!standaloneStage || !styleProfile.isStyled) return '';
@@ -152,7 +165,7 @@ export default function ProceduralObjectRuntime({
   const dropShadowStyle =
     shadowDepth > 0.05
       ? {
-          filter: `drop-shadow(0 ${Math.round(14 * shadowDepth)}px ${Math.round(24 * shadowDepth)}px rgba(0,0,0,${Math.min(0.85, 0.58 * shadowDepth).toFixed(2)}))`,
+          filter: `drop-shadow(${Math.round((sceneLight?.shadowOffsetX ?? 0) * 0.55)}px ${Math.round(14 * shadowDepth)}px ${Math.round(24 * shadowDepth)}px ${hexToRgba(sceneLight?.shadowColor || '#241726', Math.min(0.85, 0.58 * shadowDepth))})`,
         }
       : undefined;
 

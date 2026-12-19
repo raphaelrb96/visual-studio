@@ -296,6 +296,15 @@ export default function EnvironmentPipelineInspector({
                 Lajes de Piso 3D
               </label>
             </div>
+            <label className="flex items-center gap-2 text-[10.5px] text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(resolved.model.inkOutlines)}
+                onChange={(e) => updatePass('model', { inkOutlines: e.target.checked })}
+                className="accent-gold-400"
+              />
+              Contornos Ink Ameixa (#241726) nas arestas (cartoon-3d-short)
+            </label>
           </div>
         )}
 
@@ -371,6 +380,7 @@ export default function EnvironmentPipelineInspector({
                 className="w-full px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] text-white"
               >
                 <option value="none">Sem Textura (Liso)</option>
+                <option value="painted-toon">Pintura Toon (Cartoon 3D · Juntas Finas)</option>
                 <option value="wet-asphalt">Asfalto Molhado / Urbano</option>
                 <option value="concrete">Concreto Arquitetônico</option>
                 <option value="editorial-paper">Papel Editorial / Algodão</option>
@@ -813,6 +823,30 @@ export default function EnvironmentPipelineInspector({
                   onChange={(e) => updatePass('postProcessing', { saturation: parseFloat(e.target.value) })}
                   className="w-full accent-gold-400"
                 />
+              </label>
+              <label className="space-y-1">
+                <div className="flex justify-between text-[10px]">
+                  <span className="text-zinc-400">Desfoque Fundo (DoF)</span>
+                  <span className="font-mono text-zinc-200">{(resolved.postProcessing.dofBlur ?? 0).toFixed(1)}px</span>
+                </div>
+                <input
+                  type="range"
+                  min={0}
+                  max={5}
+                  step={0.2}
+                  value={resolved.postProcessing.dofBlur ?? 0}
+                  onChange={(e) => updatePass('postProcessing', { dofBlur: parseFloat(e.target.value) })}
+                  className="w-full accent-gold-400"
+                />
+              </label>
+              <label className="flex items-center gap-2 pt-3 text-[10.5px] text-zinc-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(resolved.postProcessing.warmBlackLift)}
+                  onChange={(e) => updatePass('postProcessing', { warmBlackLift: e.target.checked })}
+                  className="accent-gold-400"
+                />
+                Preto Quente (Warm Lift)
               </label>
             </div>
           </div>

@@ -18,11 +18,11 @@ const DEPRECATED_3D_BUILTIN_OBJECT_IDS = new Set([
  * GET /api/studio/objects
  * Retorna o catálogo completo de Objetos 2D Editorial Dual-Color + Iconify CC0 + Cutouts Reais.
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const includeInactive = new URL(req.url).searchParams.get('includeInactive') === '1';
     const snap = await adminDb.collection('procedural_objects').get();
     const byId = new Map<string, ProceduralObjectBlueprint>();
-    const builtinIds = new Set(BUILTIN_PROCEDURAL_OBJECTS.map((o) => o.id));
 
     for (const item of BUILTIN_PROCEDURAL_OBJECTS) {
       byId.set(item.id, item);
@@ -32,14 +32,17 @@ export async function GET() {
       const data = docSnap.data() as Partial<ProceduralObjectBlueprint> & {
         source?: string;
         schemaVersion?: string;
+        isActive?: boolean;
       };
-      if (!data || !data.kind) return;
-      if (DEPRECATED_3D_BUILTIN_OBJECT_IDS.has(docSnap.id) && data.source === 'builtin') return;
-      if (builtinIds.has(docSnap.id) && data.source === 'builtin' && data.schemaVersion !== '9.0.0') {
+      if (!includeInactive && data?.isActive === false) {
+        byId.delete(docSnap.id);
         return;
       }
+      if (!data || !data.kind) return;
+      if (DEPRECATED_3D_BUILTIN_OBJECT_IDS.has(docSnap.id) && data.source === 'builtin') return;
 
       byId.set(docSnap.id, {
+        ...(byId.get(docSnap.id) || ({} as ProceduralObjectBlueprint)),
         ...(data as ProceduralObjectBlueprint),
         id: docSnap.id,
         renderMode:

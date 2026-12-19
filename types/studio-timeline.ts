@@ -83,11 +83,11 @@ export const LAYER_KIND_META: Record<
 > = {
   effect: { label: 'Efeitos', prefix: 'FX', defaultTrackName: 'Camada de Efeitos' },
   text: { label: 'Textos Animados', prefix: 'T', defaultTrackName: 'Camada de Texto Animado' },
-  world: { label: 'Mundos 2D/3D', prefix: 'W', defaultTrackName: 'Camada de Mundo' },
+  world: { label: 'Ambientes 2D/2.5D', prefix: 'W', defaultTrackName: 'Camada de Ambiente' },
   character: { label: 'Personagens', prefix: 'CH', defaultTrackName: 'Camada de Personagens' },
-  object: { label: 'Objetos 2D/3D', prefix: 'OB', defaultTrackName: 'Camada de Objetos' },
+  object: { label: 'Objetos 2D', prefix: 'OB', defaultTrackName: 'Camada de Objetos' },
   media: { label: 'Imagens / Vídeos', prefix: 'M', defaultTrackName: 'Camada de Mídia' },
-  '3d': { label: 'Elementos 3D', prefix: '3D', defaultTrackName: 'Camada 3D' },
+  '3d': { label: 'Camada Extra', prefix: 'EX', defaultTrackName: 'Camada Extra' },
   audio: { label: 'Áudio / SFX', prefix: 'A', defaultTrackName: 'Camada de Áudio' },
 };
 

@@ -3,6 +3,8 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
+import SceneTransitionStage from '@/components/studio/SceneTransitionStage';
+import { pickSmartSceneTransition } from '@/lib/studio-2d/motion-transitions';
 import type { EffectStageFrameHandle, StageBrandPalette } from '@/components/effects/EffectStageFrame';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord, type VideoModelScene } from '@/lib/video-models';
@@ -13,6 +15,8 @@ import type { WorldAspectRatio } from '@/lib/procedural-world';
 
 export interface DeterministicStagePayload {
   scene: VideoModelScene;
+  prevScene?: VideoModelScene | null;
+  prevEffect?: VideoEffectItem | null;
   model?: VideoModelRecord | null;
   effect?: VideoEffectItem | null;
   styleId?: string;
@@ -152,10 +156,14 @@ function StageRenderInner() {
           : null);
       const resolvedEffect =
         nextPayload.effect || effectsMap.get(nextPayload.scene.effectId) || null;
+      const resolvedPrevEffect =
+        nextPayload.prevEffect ||
+        (nextPayload.prevScene ? effectsMap.get(nextPayload.prevScene.effectId) || null : null);
       setPayload({
         ...nextPayload,
         activeStyle: resolvedStyle,
         effect: resolvedEffect,
+        prevEffect: resolvedPrevEffect,
       });
       setCurrentTimeSec(0);
       await waitFrames(3);
@@ -216,23 +224,69 @@ function StageRenderInner() {
         }}
         className="relative overflow-hidden bg-[#09090B]"
       >
-        <SceneMasterCompositor
-          ref={compositorRef}
-          scene={payload.scene}
-          model={payload.model}
-          effect={payload.effect}
-          activeStyle={payload.activeStyle}
-          brandPalette={payload.brandPalette}
-          mediaOverrides={payload.mediaOverrides}
-          captionThemeId={payload.captionThemeId}
+        <SceneTransitionStage
+          transitionId={
+            payload.prevScene
+              ? pickSmartSceneTransition({
+                  sceneIndex: Math.max(1, (payload.scene.order || 2) - 1),
+                  act: payload.scene.act,
+                  prevAct: payload.prevScene.act,
+                  narrativeFormat: payload.model?.narrativeFormat,
+                  explicitTransition: payload.scene.transitionIn,
+                  prevTransition: payload.prevScene.transitionIn || null,
+                }).id
+              : 'cut'
+          }
+          transitionDurationSec={payload.scene.transitionDurationSec ?? 0.46}
+          localTimeSec={currentTimeSec}
           aspectRatio={aspect}
-          wordTimings={payload.wordTimings}
-          mode="controlled"
-          currentTimeSec={currentTimeSec}
-          onReady={() => {
-            effectReadyRef.current = true;
-            setEffectReady(true);
-          }}
+          accentColor={payload.brandPalette?.primary || '#F97316'}
+          accentWord={
+            payload.scene.transitionAccentWord ||
+            payload.scene.headline?.split(/\s+/)[0] ||
+            'MOTION'
+          }
+          uid={`sr-${payload.scene.order || 1}`}
+          renderOutgoing={
+            payload.prevScene
+              ? () => (
+                  <SceneMasterCompositor
+                    scene={payload.prevScene!}
+                    model={payload.model}
+                    effect={payload.prevEffect}
+                    activeStyle={payload.activeStyle}
+                    brandPalette={payload.brandPalette}
+                    mediaOverrides={payload.mediaOverrides}
+                    captionThemeId={payload.captionThemeId}
+                    aspectRatio={aspect}
+                    wordTimings={payload.prevScene!.narrationWords}
+                    mode="controlled"
+                    currentTimeSec={Math.max(0, (payload.prevScene!.durationSec || 4) - 0.12)}
+                    showAutoCaption={false}
+                  />
+                )
+              : null
+          }
+          renderIncoming={() => (
+            <SceneMasterCompositor
+              ref={compositorRef}
+              scene={payload.scene}
+              model={payload.model}
+              effect={payload.effect}
+              activeStyle={payload.activeStyle}
+              brandPalette={payload.brandPalette}
+              mediaOverrides={payload.mediaOverrides}
+              captionThemeId={payload.captionThemeId}
+              aspectRatio={aspect}
+              wordTimings={payload.wordTimings}
+              mode="controlled"
+              currentTimeSec={currentTimeSec}
+              onReady={() => {
+                effectReadyRef.current = true;
+                setEffectReady(true);
+              }}
+            />
+          )}
         />
       </div>
     </div>

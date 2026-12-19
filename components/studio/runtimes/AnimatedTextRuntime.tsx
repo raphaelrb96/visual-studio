@@ -553,9 +553,9 @@ export default function AnimatedTextRuntime({
       );
     }
 
-    // Headline / Description / Text (com suporte a word-cascade ou typewriter)
+    // Headline / Description / Text (com suporte a word-cascade, split-blur ou typewriter)
     const displayWords =
-      layer.animation.enterFx === 'word-cascade'
+      layer.animation.enterFx === 'word-cascade' || layer.animation.enterFx === 'split-blur'
         ? words.slice(0, frame.revealedWordCount)
         : words;
     const displayText =
@@ -580,7 +580,8 @@ export default function AnimatedTextRuntime({
             <span className="inline-flex flex-wrap gap-x-1.5 gap-y-0.5" style={{ justifyContent: textAlign === 'left' ? 'flex-start' : textAlign === 'right' ? 'flex-end' : 'center' }}>
               {displayWords.map((w, idx) => {
                 const isLastNew =
-                  layer.animation.enterFx === 'word-cascade' && idx === displayWords.length - 1;
+                  (layer.animation.enterFx === 'word-cascade' || layer.animation.enterFx === 'split-blur') &&
+                  idx === displayWords.length - 1;
                 return (
                   <span
                     key={`${w}-${idx}`}

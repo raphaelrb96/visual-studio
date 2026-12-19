@@ -4,8 +4,8 @@ export default function AdminCatalogWorldsPage() {
   return (
     <CatalogSectionView
       collection="procedural_worlds"
-      title="Catálogo v8.0 — Mundos & Ambientes"
-      subtitle="Gerencie cenários PBR, HDRIs 360°, fundos 2.5D e ambientes estilizados."
+      title="Estúdio de Ambientes 2D/2.5D"
+      subtitle="Palcos minimalistas de estúdio e cenários 2.5D com Pipeline Cinematográfico de 8 Camadas e chão calibrado."
     />
   );
 }

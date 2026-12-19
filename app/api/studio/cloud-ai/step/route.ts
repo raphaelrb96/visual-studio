@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { formatCompactEffectsForPrompt, getCompactEffectsIndex } from '@/lib/compact-effects-index';
 import { EFFECT_NATURAL_DURATION } from '@/lib/video-models';
+import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
 
 const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
@@ -209,13 +210,16 @@ REGRAS:
 1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
 2. NÃO procure SFX e NÃO crie código de efeito base — os 45 efeitos já possuem SFX nativos sincronizados.
 3. Escolha 1 bgmRoute da lista disponível.
+4. Defina \`transitionIn\` (whip-up, whip-left, whip-right, diagonal-wipe, match-cut-iris, track-matte-zoom, glitch-slice, pull-back-morph, zoom-through, blur-dissolve) e \`transitionDurationSec\` (0.40–0.62s) a partir da Cena 2, sem repetir consecutivo.
+
+${formatMotionCraftPromptBlock('compact')}
 
 Retorne APENAS JSON:
 {
   "bgmRoute": "${bgmRoutes[0]}",
   "fullNarration": "...",
   "scenes": [
-    { "sceneIndex": 1, "act": "hook|tension|demo|proof|climax|cta", "effectId": "id_valido", "durationSec": 4.2, "spoken": "trecho falado" }
+    { "sceneIndex": 1, "act": "hook|tension|demo|proof|climax|cta", "effectId": "id_valido", "transitionIn": "whip-up", "transitionDurationSec": 0.46, "durationSec": 4.2, "spoken": "trecho falado" }
   ]
 }`;
 

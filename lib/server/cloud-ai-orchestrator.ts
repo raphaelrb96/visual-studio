@@ -17,6 +17,12 @@ import {
   type ScenePropBinding,
   type VideoNarrativeFormat,
 } from '@/lib/video-models';
+import {
+  formatMotionCraftPromptBlock,
+  normalizeSceneTransitionId,
+  pickSmartSceneTransition,
+  type SceneTransitionId,
+} from '@/lib/studio-2d/motion-transitions';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import {
   fetchAiIntegrationsConfig,
@@ -29,6 +35,9 @@ export interface CloudAiSceneResult {
   effectId: string;
   durationSec: number;
   spoken: string;
+  transitionIn?: SceneTransitionId;
+  transitionDurationSec?: number;
+  transitionAccentWord?: string;
   variablesOverride: Record<string, string | string[]>;
   slotAssignments: Record<string, string>;
   extendedItems?: string[];
@@ -190,6 +199,7 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   const compactWorlds = formatCompactWorldsForPrompt();
   const compactObjects = formatCompactObjectsForPrompt();
   const compactChars = formatCompactCharactersForPrompt();
+  const motionCraftBlock = formatMotionCraftPromptBlock('detailed');
   const estScenes = Math.max(3, Math.round((params.durationSec || 45) / (params.sceneDurationSec || 4.3)));
 
   // Chamada 1: Etapa 2 — Roteiro Contínuo + BGM + Modelo Efêmero Narrativo v7.0
@@ -215,12 +225,15 @@ ${compactObjects}
 PERSONAGENS 2D CONTÍNUOS + 6 VISEMAS PT-BR (DUAL-COLOR: pele/cabelo fiéis + uniforme/crachá da marca):
 ${compactChars}
 
-REGRAS v9.0 (100% 2D DE ALTA SOFISTICAÇÃO):
+REGRAS v12.0 (100% 2D DE ALTA SOFISTICAÇÃO + MOTION CRAFT):
 1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
 2. NÃO procure SFX e NÃO crie código HTML/CSS: os efeitos e presets já possuem SFX nativos sincronizados.
 3. Escolha 1 bgmRoute da lista disponível (ou null), 1 narrativeFormat (viral-short|cartoon-story|documentary|short-film|feature-film|explainer) e 1 captionThemeId adequado ao estilo.
 4. Matriz Dual-Color v9.0: Ambientes 2D, Objetos 2D e Personagens 2D preservam cores naturais fiéis (pele, cabelo, céu, madeira, metal) e adaptam roupas, telões, placas e telas à Marca Ativa Global + acabamento do estilo ${params.styleId}.
 5. Para histórias, desenhos, documentários ou explicadores, combine os Ambientes 2D Paralaxe, Objetos 2D com micro-animações e Personagens 2D (char-narrator-pro, char-executive-host, char-cartoon-creator, char-robot-ai, char-teacher-mentor, char-detective-noir, char-fox-mascot) mantendo continuidade de elenco e cenários entre cenas.
+6. Para cada cena a partir da Cena 2, defina \`transitionIn\` (sem repetir consecutivo!), \`transitionDurationSec\` (0.40–0.62) e \`transitionAccentWord\` (quando usar \`track-matte-zoom\`).
+
+${motionCraftBlock}
 
 Retorne APENAS JSON:
 {
@@ -235,6 +248,9 @@ Retorne APENAS JSON:
       "effectId": "id_valido",
       "worldId": "opcional_id_mundo",
       "cameraMove": "dolly-in",
+      "transitionIn": "cut|whip-up|whip-left|whip-right|diagonal-wipe|match-cut-iris|track-matte-zoom|glitch-slice|pull-back-morph|zoom-through|blur-dissolve",
+      "transitionDurationSec": 0.48,
+      "transitionAccentWord": "OPCIONAL_1_PALAVRA",
       "spoken": "trecho falado"
     }
   ]
@@ -247,6 +263,9 @@ Retorne APENAS JSON:
     effectId?: string;
     worldId?: string;
     cameraMove?: CameraMoveKind;
+    transitionIn?: string;
+    transitionDurationSec?: number;
+    transitionAccentWord?: string;
     spoken?: string;
   }> = Array.isArray(s2.parsed?.scenes) ? s2.parsed.scenes : [];
 
@@ -269,7 +288,8 @@ REGRAS:
 1. headline <= 28 chars, subtitle <= 48 chars, kpiValue <= 12 chars.
 2. Se a fala citar mais de 3 itens, preencha extendedItems[] para extensão dinâmica do efeito.
 3. Em slotAssignments, use "brandRoute:<path>" ou "publicSearch:<query_em_ingles_fotografica>" para o slot "hero" (e "sticker" se aplicável).
-4. Opcionalmente, adicione animatedTextLayers[] (kind: caption|headline|description|topic|code-block|checklist-block; enterFx: pop-spring|slide-up|blur-in|typewriter|stamp-hit|word-cascade; sync: speech-word|sfx-cue|fixed) e proceduralAction (idle-breathe|walk-cycle|wave-hand|point-to-target|talk-gesture|jump-celebrate) para palcos 2D/3D.
+4. Opcionalmente, adicione animatedTextLayers[] (kind: caption|headline|description|topic|code-block|checklist-block; enterFx: mask-reveal|split-blur|pop-spring|slide-up|blur-in|typewriter|stamp-hit|word-cascade; sync: speech-word|sfx-cue|fixed) e proceduralAction (idle-breathe|walk-cycle|wave-hand|point-to-target|talk-gesture|jump-celebrate) para palcos 2D/3D.
+5. Se criar \`html_gsap\` em \`slotAssignments\`, use easing real (\`expo.out\`/\`power4.inOut\`), motion blur em trocas rápidas e micro-movimento contínuo (zero tela congelada).
 
 Retorne APENAS JSON:
 {
@@ -293,12 +313,31 @@ Retorne APENAS JSON:
     batch.forEach((sc, idx) => {
       const e = enrichedArr[idx] || {};
       const effId = String(sc.effectId || 'cover-star');
+      const globalIdx = start + idx;
+      const prevScene = enrichedScenes[globalIdx - 1];
+      const smartTr = pickSmartSceneTransition({
+        sceneIndex: globalIdx,
+        act: sc.act,
+        prevAct: prevScene?.act,
+        narrativeFormat: s2.parsed?.narrativeFormat,
+        explicitTransition: normalizeSceneTransitionId(sc.transitionIn),
+        prevTransition: prevScene?.transitionIn,
+      });
       enrichedScenes.push({
-        sceneIndex: start + idx + 1,
+        sceneIndex: globalIdx + 1,
         act: (sc.act as CloudAiSceneResult['act']) || 'demo',
         effectId: effId,
         durationSec: EFFECT_NATURAL_DURATION[effId] || 4.0,
         spoken: String(sc.spoken || ''),
+        transitionIn: smartTr.id,
+        transitionDurationSec:
+          typeof sc.transitionDurationSec === 'number' && sc.transitionDurationSec >= 0.25 && sc.transitionDurationSec <= 0.85
+            ? sc.transitionDurationSec
+            : smartTr.durationSec,
+        transitionAccentWord:
+          typeof sc.transitionAccentWord === 'string' && sc.transitionAccentWord.trim()
+            ? sc.transitionAccentWord.trim().slice(0, 14)
+            : undefined,
         variablesOverride: (e.variablesOverride && typeof e.variablesOverride === 'object' ? e.variablesOverride : {}) as Record<string, string | string[]>,
         slotAssignments: (e.slotAssignments && typeof e.slotAssignments === 'object' ? e.slotAssignments : {}) as Record<string, string>,
         extendedItems: Array.isArray(e.extendedItems) ? e.extendedItems : undefined,

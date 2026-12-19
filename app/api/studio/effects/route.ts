@@ -122,11 +122,14 @@ function slugifyId(raw: string): string {
   );
 }
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const category = searchParams.get('category')?.toLowerCase().trim() || '';
     const brandIdFilter = searchParams.get('brandId')?.trim() || '';
+    const includeInactive = searchParams.get('includeInactive') === '1';
 
     const [snap, audioSnap] = await Promise.all([
       adminDb.collection('effects').get(),
@@ -141,6 +144,10 @@ export async function GET(req: NextRequest) {
 
     for (const d of snap.docs) {
       const data = d.data() as Record<string, unknown>;
+      if (!includeInactive && data.isActive === false) {
+        mergedMap.delete(d.id);
+        continue;
+      }
       if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
         continue;
       }

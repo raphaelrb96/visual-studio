@@ -1,3 +1,5 @@
+> **[SUBSTITUÍDO POR `docs/PLAN_V12_ADMIN_STUDIO.md` — v12.0 IMPLEMENTADA]** Este documento histórico v8.0 foi superado pelo Plano Mestre v12.0 (`docs/PLAN_V12_ADMIN_STUDIO.md`).
+
 # Documentação de Atualização — Video Turbo Admin Manager (Arquitetura v8.0)
 
 > **Documento atualizado após varredura completa da plataforma (v8.0).** Reflete exatamente o que já foi implementado no projeto do usuário e no módulo Admin, removendo pendências já concluídas e incorporando toda a arquitetura desacoplada v8.0.

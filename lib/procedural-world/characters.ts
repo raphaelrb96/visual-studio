@@ -26,6 +26,7 @@ import {
   type BrandColorInput,
 } from '@/lib/studio-2d';
 import type { StudioAssetScope } from './objects';
+import type { SceneLightContext } from './environment-pipeline';
 
 export type LipSyncViseme = 'sil' | 'aa' | 'ih' | 'ou' | 'ee' | 'oh';
 
@@ -141,6 +142,15 @@ export interface CharacterBlueprint {
   sourceCredit?: string;
   /** Prompt de IA para gerar variações sob demanda */
   aiPrompt?: string;
+  /** Cues de SFX / áudio de passos/gestos editáveis na Super Timeline do ADM (v12.0) */
+  audioCues?: Array<{
+    sfxAssetId: string;
+    sfxRole?: string;
+    offsetSec: number;
+    maxDurationSec?: number;
+    vol?: number;
+    label?: string;
+  }>;
 }
 
 export interface RigPoseAngles {
@@ -508,8 +518,13 @@ export function poseAt(
   isSpeaking = false,
   targetPoint?: { x: number; y: number }
 ): RigPoseAngles {
-  const blinkCycle = t % 3.4;
-  const eyeBlink = blinkCycle > 3.24 ? Math.sin(((blinkCycle - 3.24) / 0.16) * Math.PI) : 0;
+  // Piscada em 4 estágios (open -> half -> shut -> half, ~1.75s, receita cartoon-3d-short)
+  const blinkCycle = t % 1.75;
+  let eyeBlink = 0;
+  if (blinkCycle > 1.59) {
+    const bpStage = (blinkCycle - 1.59) / 0.16;
+    eyeBlink = bpStage < 0.25 ? 0.48 : bpStage < 0.65 ? 1.0 : 0.45;
+  }
   const mouthOpen = isSpeaking
     ? Math.max(0.08, Math.abs(Math.sin(t * 14.5) * 0.65 + Math.sin(t * 23) * 0.35))
     : 0;
@@ -529,10 +544,10 @@ export function poseAt(
 
   switch (action) {
     case 'walk-cycle': {
-      const w = t * 5.2;
-      rootY = -Math.abs(Math.sin(w)) * 6.5;
-      torsoTilt = 4.5 + Math.sin(w * 2) * 1.4;
-      headTilt = followThroughWave(t, 5.2, 2.5, 0.08);
+      const w = t * 5.4;
+      rootY = -Math.abs(Math.sin(w)) * 8.5;
+      torsoTilt = 3.8 + Math.sin(w * 2) * 1.8;
+      headTilt = followThroughWave(t, 5.4, 2.8, 0.08);
       leftThighDeg = Math.sin(w) * 28;
       leftShinDeg = Math.max(0, -Math.cos(w) * 32);
       rightThighDeg = -Math.sin(w) * 28;
@@ -970,10 +985,11 @@ function renderPixelGridCharacterSvg(opts: {
   isFox: boolean;
   isRobot: boolean;
   includeStageBackdrop: boolean;
+  sceneLight?: SceneLightContext | null;
 }): string {
-  const { uid, bp, pose, activeViseme, framing, brand, style, t, skinBase, hairBase, isCat, isFox, isRobot, includeStageBackdrop } = opts;
+  const { uid, bp, pose, activeViseme, framing, brand, style, t, skinBase, hairBase, isCat, isFox, isRobot, includeStageBackdrop, sceneLight } = opts;
   const isLcd = style.geometryMode === 'lcd-gameboy';
-  const cOutline = isLcd ? '#0F380F' : '#09090B';
+  const cOutline = isLcd ? '#0F380F' : '#241726';
   const cSkin = isLcd ? '#8BAC0F' : skinBase;
   const cSkinDark = isLcd ? '#306230' : shadeHex(skinBase, -18);
   const cHair = isLcd ? '#0F380F' : hairBase;
@@ -1035,12 +1051,12 @@ function renderPixelGridCharacterSvg(opts: {
   const showLegs = framing === 'full-body-rig';
   const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="crispEdges" data-geometry-mode="${style.geometryMode}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="crispEdges" data-geometry-mode="${style.geometryMode}" data-scene-light-mood="${sceneLight?.mood || 'auto'}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       ${style.buildSvgDefs(uid, brand.accent, t)}
     </defs>
     ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
-    ${showLegs ? px(76, 272, 88, 10, isLcd ? '#306230' : 'rgba(0,0,0,0.45)') : ''}
+    ${showLegs ? px(76 + Math.round((sceneLight?.shadowOffsetX ?? 0) * 0.4), 272, 88, 10, isLcd ? '#306230' : hexToRgba(sceneLight?.shadowColor || '#3B324C', 0.45)) : ''}
     <g id="${uid}-art" transform="translate(0, ${stepBounce})" ${style.getArtGroupFilterAttr(uid)}>
       ${catTail}
       <!-- Pernas em blocos pixelados -->
@@ -1094,15 +1110,16 @@ function renderToyBrickCharacterSvg(opts: {
   isCat: boolean;
   isFox: boolean;
   includeStageBackdrop: boolean;
+  sceneLight?: SceneLightContext | null;
 }): string {
-  const { uid, pose, activeViseme, framing, brand, style, t, skinBase, hairBase, isCat, isFox, includeStageBackdrop } = opts;
+  const { uid, pose, activeViseme, framing, brand, style, t, skinBase, hairBase, isCat, isFox, includeStageBackdrop, sceneLight } = opts;
   const headFill = isCat || isFox ? skinBase : '#FACC15';
   const showLegs = framing === 'full-body-rig';
   const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
   const lArmRot = (pose.leftUpperArmDeg * 0.5).toFixed(1);
   const rArmRot = (pose.rightUpperArmDeg * 0.5).toFixed(1);
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" data-geometry-mode="toy-brick" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" data-geometry-mode="toy-brick" data-scene-light-mood="${sceneLight?.mood || 'auto'}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       ${style.buildSvgDefs(uid, brand.accent, t)}
       <linearGradient id="${uid}-abs-head" x1="0" y1="0" x2="1" y2="0">
@@ -1117,7 +1134,7 @@ function renderToyBrickCharacterSvg(opts: {
       </linearGradient>
     </defs>
     ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
-    ${showLegs ? `<ellipse cx="120" cy="276" rx="44" ry="8" fill="rgba(0,0,0,0.4)"/>` : ''}
+    ${showLegs ? `<ellipse cx="${(120 + (sceneLight?.shadowOffsetX ?? 0) * 0.45).toFixed(1)}" cy="276" rx="44" ry="8" fill="${hexToRgba(sceneLight?.shadowColor || '#3B324C', 0.42)}"/>` : ''}
     <g id="${uid}-art" transform="translate(${pose.rootX.toFixed(1)}, ${pose.rootY.toFixed(1)})" ${style.getSubjectShadowAttr(uid)}>
       ${
         showLegs
@@ -1182,7 +1199,8 @@ export function renderCharacter2DSvg(
   _brandLogoUrl?: string | null,
   activeStyle?: VisualStyleRecord | null,
   viseme?: LipSyncViseme,
-  includeStageBackdrop = false
+  includeStageBackdrop = false,
+  sceneLight?: SceneLightContext | null
 ): string {
   // Regra v11.0: personagens globais NUNCA injetam logomarca automaticamente
   const brand = resolveDualBrandTokens(
@@ -1227,6 +1245,7 @@ export function renderCharacter2DSvg(
       isFox,
       isRobot,
       includeStageBackdrop,
+      sceneLight,
     });
   }
 
@@ -1245,6 +1264,7 @@ export function renderCharacter2DSvg(
       isCat,
       isFox,
       includeStageBackdrop,
+      sceneLight,
     });
   }
 
@@ -1294,6 +1314,34 @@ export function renderCharacter2DSvg(
   const isComic = style.geometryMode === 'comic-cel';
   const isWatercolor = style.geometryMode === 'watercolor-wash';
   const isTin = style.geometryMode === 'tin-vintage';
+
+  // Integração de Luz da Cena v11.10 (receitas cartoon-3d-short: contorno plum #241726 ponderado,
+  // meia-lua de sombra estilizada e rim light coerente com o ambiente)
+  const lightMood = sceneLight?.mood || 'auto';
+  const lightSide = sceneLight?.lightSide || 'left';
+  const sceneShadowHex = sceneLight?.shadowColor || '#3B324C';
+  const sceneKeyHex = sceneLight?.keyColor || '#FFF6E8';
+  const sceneTintHex = sceneLight?.tintColor || sceneKeyHex;
+  const sceneTintStrength = sceneLight
+    ? Math.max(0, Math.min(0.32, sceneLight.tintStrength * (sceneLight.intensity || 0.72)))
+    : 0;
+  const sceneShadowOffsetX = sceneLight?.shadowOffsetX ?? -4;
+  const usePlumWeightInk =
+    !style.zeroInkOutline &&
+    !isWireStyle &&
+    !isClay &&
+    style.geometryMode !== 'thermal-ir' &&
+    style.geometryMode !== 'sand-silhouette';
+  const applyPaintedCrescent =
+    !isWireStyle &&
+    style.geometryMode !== 'thermal-ir' &&
+    style.geometryMode !== 'sand-silhouette';
+  const gradCxSkin = lightSide === 'right' ? '62%' : lightSide === 'center' ? '50%' : '38%';
+  const gradCxBrand = lightSide === 'right' ? '65%' : lightSide === 'center' ? '50%' : '35%';
+  const shadeX1 = lightSide === 'right' ? '1' : '0';
+  const shadeX2 = lightSide === 'right' ? '0' : '1';
+  const plumInkDx = lightSide === 'left' ? '1.5' : lightSide === 'right' ? '-1.5' : '0.7';
+  const rimLightDx = lightSide === 'left' ? '-1.4' : lightSide === 'right' ? '1.4' : '0';
 
   // Movimentos secundários (follow-through)
   const hairSway = followThroughWave(t, 2.4, 3.2, 0.14);
@@ -1403,14 +1451,23 @@ export function renderCharacter2DSvg(
     ? `<path ${partShadow} d="M 86 78 C 76 106 ${(78 + hairSway).toFixed(1)} 132 ${(86 + hairSway).toFixed(1)} 148 L ${(154 + hairSway * 0.8).toFixed(1)} 148 C ${(162 + hairSway * 0.8).toFixed(1)} 132 164 106 154 78 Z" ${matHair.attrs}/>`
     : '';
 
-  // Detalhes volumétricos extras para Claymation / Comic Cel / Tin Toy no torso
-  const torsoExtraFx = isClay
-    ? `<ellipse cx="104" cy="144" rx="10" ry="18" fill="rgba(255,255,255,0.22)" transform="rotate(-12 104 144)"/>`
-    : isComic
-      ? `<path d="M 134 128 L 152 132 L 148 196 L 128 198 Z" fill="rgba(0,0,0,0.26)"/>`
-      : isTin
-        ? `<circle cx="96" cy="136" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="144" cy="136" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="96" cy="188" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="144" cy="188" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/>`
-        : '';
+  // Detalhes volumétricos extras para Claymation / Comic Cel / Tin Toy + Meia-lua pintada de forma (v11.10)
+  const paintedTorsoCrescent = applyPaintedCrescent
+    ? `<path d="${
+        lightSide === 'right'
+          ? 'M 90 130 L 108 130 L 106 196 L 92 196 Z'
+          : 'M 134 130 L 150 130 L 148 196 L 130 196 Z'
+      }" fill="${hexToRgba(sceneShadowHex, lightMood === 'golden-hour' ? 0.3 : 0.2)}"/>`
+    : '';
+  const torsoExtraFx = `${paintedTorsoCrescent}${
+    isClay
+      ? `<ellipse cx="104" cy="144" rx="10" ry="18" fill="rgba(255,255,255,0.22)" transform="rotate(-12 104 144)"/>`
+      : isComic
+        ? `<path d="M 134 128 L 152 132 L 148 196 L 128 198 Z" fill="rgba(36,23,38,0.26)"/>`
+        : isTin
+          ? `<circle cx="96" cy="136" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="144" cy="136" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="96" cy="188" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/><circle cx="144" cy="188" r="2.2" fill="#FEF3C7" stroke="#451A03" stroke-width="0.9"/>`
+          : ''
+  }`;
 
   // Torso estrutural semântico (ZERO logomarca automática)
   let torsoSvg = '';
@@ -1507,6 +1564,7 @@ export function renderCharacter2DSvg(
       <!-- Cabeça felina/raposa com volume e material semântico -->
       <g ${partShadow}>
         <ellipse cx="120" cy="84" rx="${isClay ? '36' : '34'}" ry="${isClay ? '32' : '30'}" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${applyPaintedCrescent ? `<ellipse cx="120" cy="84" rx="${isClay ? '36' : '34'}" ry="${isClay ? '32' : '30'}" fill="url(#${uid}-scene-shade)" pointer-events="none"/>` : ''}
         ${isClay ? `<ellipse cx="106" cy="68" rx="11" ry="6" fill="rgba(255,255,255,0.28)" transform="rotate(-18 106 68)"/>` : ''}
         ${isComic ? `<path d="M 134 57 A 34 30 0 0 1 134 111 A 26 30 0 0 0 134 57 Z" fill="rgba(0,0,0,0.2)"/>` : ''}
         ${!isWireStyle && style.geometryMode !== 'thermal-ir' ? `<path d="M 90 88 Q 105 80 120 94 Q 135 80 150 88 Q 144 112 120 113 Q 96 112 90 88 Z" fill="${matPaper.fill}" opacity="${isWatercolor ? '0.76' : '0.96'}"/>` : ''}
@@ -1548,6 +1606,7 @@ export function renderCharacter2DSvg(
       <!-- Cabeça humana com material semântico e volume do estilo -->
       <g ${partShadow}>
         <rect x="90" y="50" width="60" height="68" rx="${isClay ? '30' : '28'}" fill="${skinFillExpr}" fill-opacity="${matSkin.fillOpacity}" stroke="${matSkin.stroke}" stroke-width="${matSkin.strokeWidth}" stroke-dasharray="${matSkin.strokeDasharray}"/>
+        ${applyPaintedCrescent ? `<rect x="90" y="50" width="60" height="68" rx="${isClay ? '30' : '28'}" fill="url(#${uid}-scene-shade)" pointer-events="none"/>` : ''}
         ${isClay ? `<ellipse cx="106" cy="66" rx="10" ry="6" fill="rgba(255,255,255,0.28)" transform="rotate(-16 106 66)"/>` : ''}
         ${isComic ? `<path d="M 136 53 C 146 62 150 76 150 92 C 150 108 140 118 128 118 C 138 106 140 72 136 53 Z" fill="rgba(0,0,0,0.18)"/>` : ''}
         ${!isWireStyle && style.geometryMode !== 'thermal-ir' ? `<ellipse cx="101" cy="94" rx="5.5" ry="3" fill="#E87A7A" opacity="0.22"/><ellipse cx="139" cy="94" rx="5.5" ry="3" fill="#E87A7A" opacity="0.22"/>` : ''}
@@ -1629,11 +1688,20 @@ export function renderCharacter2DSvg(
   const viewBox = framing === 'editorial-bust' ? '20 22 200 186' : '0 10 240 286';
   const showLegs = framing === 'full-body-rig';
 
-  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" data-geometry-mode="${style.geometryMode}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
+  return `<svg viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" data-geometry-mode="${style.geometryMode}" data-scene-light-mood="${lightMood}" data-transparent-overlay="${includeStageBackdrop ? 'false' : 'true'}" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <style>#${uid}-art text { font-family: ${safeFont}, system-ui, sans-serif; }</style>
       ${style.buildSvgDefs(uid, brand.accent, t)}
-      <radialGradient id="${uid}-brand-grad" cx="35%" cy="28%" r="72%">
+      <filter id="${uid}-plum-ink-weight" x="-14%" y="-14%" width="128%" height="128%">
+        <feDropShadow dx="${plumInkDx}" dy="2.1" stdDeviation="0.35" flood-color="#241726" flood-opacity="0.72"/>
+        ${sceneTintStrength > 0.01 ? `<feDropShadow dx="${rimLightDx}" dy="-1.3" stdDeviation="1.4" flood-color="${sceneTintHex}" flood-opacity="${Math.min(0.68, sceneTintStrength * 1.9).toFixed(2)}"/>` : ''}
+      </filter>
+      <linearGradient id="${uid}-scene-shade" x1="${shadeX1}" y1="0.1" x2="${shadeX2}" y2="0.9">
+        <stop offset="0%" stop-color="${hexToRgba(sceneKeyHex, sceneTintStrength > 0.01 ? Math.min(0.28, sceneTintStrength + 0.08) : 0.14)}"/>
+        <stop offset="48%" stop-color="rgba(255,255,255,0)"/>
+        <stop offset="100%" stop-color="${hexToRgba(sceneShadowHex, lightMood === 'golden-hour' ? 0.34 : 0.22)}"/>
+      </linearGradient>
+      <radialGradient id="${uid}-brand-grad" cx="${gradCxBrand}" cy="28%" r="72%">
         <stop offset="0%" stop-color="${brand.primaryLight}"/>
         <stop offset="${style.hardCelShading ? '54%' : '62%'}" stop-color="${brand.primary}"/>
         <stop offset="${style.hardCelShading ? '55%' : '100%'}" stop-color="${brand.primaryDark}"/>
@@ -1642,7 +1710,7 @@ export function renderCharacter2DSvg(
         <stop offset="0%" stop-color="${brand.accent}"/>
         <stop offset="100%" stop-color="${brand.primary}"/>
       </linearGradient>
-      <radialGradient id="${uid}-skin" cx="38%" cy="30%" r="70%">
+      <radialGradient id="${uid}-skin" cx="${gradCxSkin}" cy="30%" r="70%">
         <stop offset="0%" stop-color="${skinLight}"/>
         <stop offset="${style.hardCelShading ? '58%' : '66%'}" stop-color="${skinBase}"/>
         <stop offset="${style.hardCelShading ? '59%' : '100%'}" stop-color="${skinShadow}"/>
@@ -1656,11 +1724,12 @@ export function renderCharacter2DSvg(
 
     ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
 
-    <!-- Sombra de contato no chão (full-body) -->
-    ${showLegs && !isWireStyle ? `<ellipse cx="120" cy="276" rx="${(44 - Math.abs(pose.rootY) * 0.45).toFixed(1)}" ry="8.5" fill="${style.geometryMode === 'paper-cutout' ? 'rgba(62,39,18,0.28)' : 'rgba(0,0,0,0.4)'}"/>` : ''}
+    <!-- Sombra de contato no chão (full-body, tinta coerente com a luz do ambiente) -->
+    ${showLegs && !isWireStyle ? `<ellipse cx="${(120 + sceneShadowOffsetX * 0.45).toFixed(1)}" cy="276" rx="${(44 - Math.abs(pose.rootY) * 0.45).toFixed(1)}" ry="8.5" fill="${style.geometryMode === 'paper-cutout' ? 'rgba(62,39,18,0.28)' : hexToRgba(sceneShadowHex, 0.44)}"/>` : ''}
 
     <g id="${uid}-art" ${artFilter}>
       <g transform="translate(${pose.rootX.toFixed(1)}, ${pose.rootY.toFixed(1)})" ${subjectShadow}>
+        <g ${usePlumWeightInk ? `filter="url(#${uid}-plum-ink-weight)"` : ''}>
         ${capeSvg}
         ${tailSvg}
         ${tinWindKey}
@@ -1679,6 +1748,7 @@ export function renderCharacter2DSvg(
           <g transform="rotate(${pose.headTilt.toFixed(1)} 120 116) translate(120, 96) scale(${headScale.toFixed(3)}) translate(-120, -96)">
             ${headInnerSvg}
           </g>
+        </g>
         </g>
       </g>
       ${includeStageBackdrop ? styleCharacterHud : ''}

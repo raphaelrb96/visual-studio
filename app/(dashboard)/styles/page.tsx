@@ -48,7 +48,6 @@ export default function VisualStylesPage() {
   const [styles, setStyles] = useState<VisualStyleRecord[]>(BUILTIN_VISUAL_STYLES);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [selectedFamily, setSelectedFamily] = useState<string>('Todos');
   const [showcaseCharId, setShowcaseCharId] = useState<string>('char-cat-mascot');
   const [modalPreviewMode, setModalPreviewMode] = useState<'scene2d' | 'effect'>('scene2d');
@@ -96,20 +95,6 @@ export default function VisualStylesPage() {
     loadAll();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeBrand?.id]);
-
-  const handleSeedStyles = async () => {
-    setSyncing(true);
-    try {
-      await fetch('/api/studio/styles', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'seed_styles' }),
-      });
-      loadAll();
-    } finally {
-      setSyncing(false);
-    }
-  };
 
   const filtered = useMemo(() => {
     if (selectedFamily === 'Todos') return styles;
@@ -168,18 +153,6 @@ export default function VisualStylesPage() {
           <p className="text-xs text-zinc-400 mt-1 max-w-2xl">
             Cada estilo transforma estruturalmente geometria, materiais, contornos, volume, iluminação, tipografia e FPS em Personagens, Ambientes, Objetos, Textos e Efeitos.
           </p>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 ml-auto shrink-0">
-          <button
-            type="button"
-            onClick={handleSeedStyles}
-            disabled={syncing}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 font-bold text-xs disabled:opacity-50"
-          >
-            {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-emerald-400" />}
-            <span>{syncing ? 'Sincronizando...' : `Sincronizar ${styles.length || 33} Estilos no Banco`}</span>
-          </button>
         </div>
       </div>
 

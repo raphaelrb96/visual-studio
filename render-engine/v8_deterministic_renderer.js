@@ -239,6 +239,7 @@ async function renderManifestDeterministic(options) {
         },
         {
           scene,
+          prevScene: sIdx > 0 ? scenes[sIdx - 1] : null,
           model: manifest.model || null,
           styleId: manifest.styleId || manifest.defaultStyleId || 'cinematic-3d',
           brandPalette: manifest.brandPalette || null,

@@ -7,7 +7,9 @@ import {
   type CharacterBlueprint,
   type LipSyncViseme,
 } from '@/lib/procedural-world/characters';
+import type { SceneLightContext } from '@/lib/procedural-world/environment-pipeline';
 import {
+  hexToRgba,
   resolveStudio2DStyleProfile,
   useStyleGoogleFont,
   type BrandColorInput,
@@ -31,6 +33,8 @@ interface ProceduralCharacterRuntimeProps {
    * - Roupas, gravata, capa, headset e detalhes de uniforme adaptam-se automaticamente à marca (sem logo automática).
    */
   brandPalette?: BrandColorInput | null;
+  /** Contexto de luz/sombra extraído do ambiente ativo (v11.10 cartoon-world-director) */
+  sceneLight?: SceneLightContext | null;
   mode: 'loop' | 'controlled';
   currentTimeSec?: number;
   standaloneStage?: boolean;
@@ -45,6 +49,7 @@ export default function ProceduralCharacterRuntime({
   targetPoint,
   activeStyle = null,
   brandPalette = null,
+  sceneLight = null,
   mode,
   currentTimeSec = 0,
   standaloneStage = false,
@@ -136,7 +141,8 @@ export default function ProceduralCharacterRuntime({
       null,
       activeStyle,
       viseme,
-      standaloneStage
+      standaloneStage,
+      sceneLight
     );
   }, [
     renderMode,
@@ -149,6 +155,7 @@ export default function ProceduralCharacterRuntime({
     activeStyle,
     viseme,
     standaloneStage,
+    sceneLight,
   ]);
 
   const photoRigStyle = useMemo<React.CSSProperties>(() => {
@@ -163,10 +170,23 @@ export default function ProceduralCharacterRuntime({
     };
   }, [isStatic, activeTime, effectiveSpeaking]);
 
-  const filterWrapStyle: React.CSSProperties =
-    styleProfile.cssFilter && styleProfile.cssFilter !== 'none'
-      ? { filter: styleProfile.cssFilter }
-      : {};
+  const filterWrapStyle: React.CSSProperties = useMemo(() => {
+    const filters: string[] = [];
+    if (styleProfile.cssFilter && styleProfile.cssFilter !== 'none') {
+      filters.push(styleProfile.cssFilter);
+    }
+    if (
+      sceneLight &&
+      sceneLight.tintStrength > 0.02 &&
+      (renderMode === 'ultrarealistic-photo-rig' || renderMode === 'ultrarealistic-video-avatar')
+    ) {
+      const rimX = sceneLight.lightSide === 'left' ? -3 : sceneLight.lightSide === 'right' ? 3 : 0;
+      filters.push(
+        `drop-shadow(${rimX}px -2px 5px ${hexToRgba(sceneLight.tintColor, Math.min(0.55, sceneLight.tintStrength * 1.6))})`
+      );
+    }
+    return filters.length > 0 ? { filter: filters.join(' ') } : {};
+  }, [styleProfile.cssFilter, sceneLight, renderMode]);
 
   const innerContent =
     renderMode === 'ultrarealistic-video-avatar' && blueprint.videoUrl ? (

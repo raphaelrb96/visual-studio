@@ -14,7 +14,9 @@ export const dynamic = 'force-dynamic';
  */
 export async function GET(req: NextRequest) {
   try {
-    const brandIdFilter = new URL(req.url).searchParams.get('brandId')?.trim() || '';
+    const url = new URL(req.url);
+    const brandIdFilter = url.searchParams.get('brandId')?.trim() || '';
+    const includeInactive = url.searchParams.get('includeInactive') === '1';
     const snap = await adminDb.collection('animated_texts').get();
     const byId = new Map<string, AnimatedTextPresetRecord>();
 
@@ -22,12 +24,21 @@ export async function GET(req: NextRequest) {
       byId.set(preset.id, preset);
     }
     snap.docs.forEach((docSnap) => {
-      const data = docSnap.data() as Partial<AnimatedTextPresetRecord> & { scope?: string; brandId?: string | null };
+      const data = docSnap.data() as Partial<AnimatedTextPresetRecord> & {
+        scope?: string;
+        brandId?: string | null;
+        isActive?: boolean;
+      };
+      if (!includeInactive && data?.isActive === false) {
+        byId.delete(docSnap.id);
+        return;
+      }
       if (data.scope === 'brand' && (!brandIdFilter || data.brandId !== brandIdFilter)) {
         return;
       }
       if (data && data.layer) {
         byId.set(docSnap.id, {
+          ...(byId.get(docSnap.id) || ({} as AnimatedTextPresetRecord)),
           ...(data as AnimatedTextPresetRecord),
           id: docSnap.id,
         });

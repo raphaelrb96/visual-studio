@@ -17,6 +17,7 @@ import {
   ColorPaletteId,
 } from '@/lib/video-styles';
 import { selectContextualBroll } from '@/lib/broll-library';
+import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
 
 export const maxDuration = 60;
 
@@ -312,6 +313,8 @@ DIRETRIZ DE ARTE DO PROJETO:
 - Resolução Virtual: 1080px de largura x 1920px de altura (${aspectRatio}).
 - REGRAS ESTÉTICAS OBRIGATÓRIAS DO ESTILO:
 ${styleRule}
+
+${formatMotionCraftPromptBlock('compact')}
 
 PROIBIÇÕES CRÍTICAS (NUNCA GERE):
 1. NUNCA crie indicadores de reprodutor de vídeo, tempo decorrido (ex: "7.12s / 19.30s"), taxa de quadros ("60 FPS"), "GSAP + WebGL", aspecto ("9:16"), relógios ou botões de fechar! Isso NÃO é a interface de um app ou reprodutor, é o conteúdo visual artístico do próprio vídeo!
