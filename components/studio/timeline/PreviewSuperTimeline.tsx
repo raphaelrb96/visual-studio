@@ -1,8 +1,8 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Film } from 'lucide-react';
 import UnifiedStudioTimeline from './UnifiedStudioTimeline';
+import { useStudioTimelineDock } from '@/components/studio/StudioFullscreenPreviewModal';
 import type {
   StudioTimelineClip,
   StudioTimelineProject,
@@ -58,6 +58,7 @@ export default function PreviewSuperTimeline({
 }: PreviewSuperTimelineProps) {
   const [internalSelectedId, setInternalSelectedId] = useState<string | null>(selectedClipId);
   const [zoom, setZoom] = useState<number>(defaultZoomPxPerSec);
+  const dock = useStudioTimelineDock();
 
   useEffect(() => {
     setInternalSelectedId(selectedClipId);
@@ -82,23 +83,6 @@ export default function PreviewSuperTimeline({
           : 'w-full rounded-2xl border border-zinc-800 bg-[#050505] overflow-hidden shadow-xl flex flex-col'
       }
     >
-      <div className="shrink-0 px-4 py-1.5 bg-[#0d0d10] border-b border-zinc-800/90 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-2 min-w-0">
-          <Film className="w-3.5 h-3.5 text-gold-400 shrink-0" />
-          <span className="text-[11px] font-black uppercase tracking-wider text-white truncate">
-            Super Timeline Padronizada
-          </span>
-          {subtitle && (
-            <span className="hidden sm:inline text-[10px] font-mono text-zinc-400 truncate">
-              · {subtitle}
-            </span>
-          )}
-        </div>
-        <span className="text-[10px] font-mono text-zinc-500">
-          Réplica NLE (Somente Visualização)
-        </span>
-      </div>
-
       <div className={fillHeight ? 'flex-1 min-h-0 w-full' : `${heightClassName} w-full`}>
         <UnifiedStudioTimeline
           project={project}
@@ -107,6 +91,8 @@ export default function PreviewSuperTimeline({
           selectedClipId={internalSelectedId}
           zoomPxPerSec={zoom}
           viewOnly={true}
+          collapsed={dock?.collapsed}
+          onToggleCollapse={dock?.toggleCollapse}
           onSeek={onSeek}
           onTogglePlay={onTogglePlay}
           onSelectClip={handleSelect}

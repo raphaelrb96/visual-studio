@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(request: Request) {
   try {
     const session = await requireSuperAdmin(request);

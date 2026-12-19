@@ -141,7 +141,7 @@ export default function ProceduralCharacterRuntime({
       null,
       activeStyle,
       viseme,
-      standaloneStage,
+      false,
       sceneLight
     );
   }, [
@@ -247,20 +247,14 @@ export default function ProceduralCharacterRuntime({
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden select-none ${className}`}
       style={{
-        background: styleProfile.stageBackground,
+        backgroundColor: '#0D0E12',
+        backgroundImage:
+          'linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.03) 75%), linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.03) 75%)',
+        backgroundSize: '20px 20px',
+        backgroundPosition: '0 0, 10px 10px',
         fontFamily: styleProfile.fontDisplay,
       }}
     >
-      {!styleProfile.isStyled && (
-        <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
-            backgroundSize: '20px 20px',
-          }}
-        />
-      )}
       <div className="relative z-10 w-full h-full">{innerContent}</div>
     </div>
   );

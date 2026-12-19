@@ -36,9 +36,9 @@ export interface TestBrandPreset {
 export const TEST_BRAND_PRESETS: TestBrandPreset[] = [
   { id: 'none', label: 'Sem Marca (Neutro)', palette: null },
   {
-    id: 'emerald-tech',
-    label: 'Video Turbo (Emerald)',
-    palette: { primary: '#10b981', accent: '#34d399', secondary: '#064e3b' },
+    id: 'videoturbo-gold',
+    label: 'VideoTurbo (Gold)',
+    palette: { primary: '#d4af37', accent: '#f4e1a3', secondary: '#18181b' },
   },
   {
     id: 'luxury-gold',
@@ -285,7 +285,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-2rem)] rounded-2xl border border-zinc-800 bg-zinc-950 overflow-hidden">
+    <div className="flex flex-col h-[calc(100vh-2rem)] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden">
       {/* Topbar 52px */}
       <div className="h-13 shrink-0 px-4 py-2 border-b border-zinc-800 bg-zinc-900/90 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
@@ -300,7 +300,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
           <input
             value={String(asset.name || asset.id || '')}
             onChange={(e) => commitChange({ ...asset, name: e.target.value } as T)}
-            className="bg-transparent text-sm font-bold text-zinc-100 border-b border-transparent focus:border-emerald-500/60 focus:outline-none max-w-[220px] truncate"
+            className="bg-transparent text-sm font-bold text-zinc-100 border-b border-transparent focus:border-gold-500/60 focus:outline-none max-w-[220px] truncate"
           />
           <span className="text-[10px] font-mono text-zinc-500 hidden xl:inline">
             {String(asset.id)}
@@ -313,7 +313,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center bg-zinc-950 border border-zinc-800 rounded-lg p-0.5">
+          <div className="flex items-center bg-[#0a0a0a] border border-zinc-800 rounded-lg p-0.5">
             {(['9:16', '16:9', '1:1'] as VirtualStageAspectRatio[]).map((ar) => (
               <button
                 key={ar}
@@ -321,7 +321,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
                 onClick={() => setAspectRatio(ar)}
                 className={`px-2 py-1 rounded text-[11px] font-semibold ${
                   aspectRatio === ar
-                    ? 'bg-emerald-500 text-zinc-950'
+                    ? 'bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15'
                     : 'text-zinc-400 hover:text-zinc-100'
                 }`}
               >
@@ -333,7 +333,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
           <select
             value={testBrandId}
             onChange={(e) => setTestBrandId(e.target.value)}
-            className="px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200"
+            className="px-2 py-1.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-[11px] text-zinc-200"
             title="Marca de Teste"
           >
             {TEST_BRAND_PRESETS.map((b) => (
@@ -346,7 +346,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
           <select
             value={testStyleId}
             onChange={(e) => setTestStyleId(e.target.value)}
-            className="px-2 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200 max-w-[140px]"
+            className="px-2 py-1.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-[11px] text-zinc-200 max-w-[140px]"
             title="Estilo de Teste (33 Estilos)"
           >
             <option value="">Estilo Padrão</option>
@@ -371,7 +371,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
             onClick={() => commitChange({ ...asset, isActive: !isActive } as T)}
             className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold ${
               isActive
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                ? 'bg-gold-500/10 border-gold-500/30 text-gold-300'
                 : 'bg-zinc-900 border-zinc-700 text-zinc-400'
             }`}
           >
@@ -383,7 +383,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
             type="button"
             disabled={saving}
             onClick={handleSaveCloud}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 text-xs font-bold disabled:opacity-50"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             Salvar na Nuvem
@@ -392,7 +392,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
       </div>
 
       {saveToast && (
-        <div className="px-4 py-1.5 bg-emerald-500/10 border-b border-emerald-500/20 text-[11px] text-emerald-300 flex items-center justify-between">
+        <div className="px-4 py-1.5 bg-gold-500/10 border-b border-gold-500/20 text-[11px] text-gold-300 flex items-center justify-between">
           <span className="flex items-center gap-1.5">
             <Check className="w-3.5 h-3.5" /> {saveToast}
           </span>
@@ -405,7 +405,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
       {/* Split Main Area: Stage + Inspector */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* Live Stage */}
-        <div className="flex-1 min-w-0 bg-zinc-950/90 p-4 flex items-center justify-center relative overflow-hidden">
+        <div className="flex-1 min-w-0 bg-[#0a0a0a]/95 p-4 flex items-center justify-center relative overflow-hidden">
           <div className="w-full h-full max-w-full max-h-full flex items-center justify-center">
             <VirtualStageCanvas aspectRatio={aspectRatio} className="w-full h-full">
               {renderStage({
@@ -424,7 +424,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
         </div>
 
         {/* Right Granular Inspector */}
-        <div className="w-full lg:w-[420px] xl:w-[460px] shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800 bg-zinc-900/60 flex flex-col overflow-hidden">
+        <div className="w-full lg:w-[420px] xl:w-[460px] shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800 bg-[#111111]/75 flex flex-col overflow-hidden">
           <div className="px-3 py-2 border-b border-zinc-800 flex items-center gap-1 overflow-x-auto">
             {tabs.map((tab) => (
               <button
@@ -433,7 +433,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
                   activeTab === tab.id
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                    ? 'bg-gold-500/15 text-gold-300 border border-gold-500/30'
                     : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60'
                 }`}
               >
@@ -445,7 +445,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
               onClick={() => setActiveTab('json')}
               className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap transition-colors ${
                 activeTab === 'json'
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  ? 'bg-gold-500/15 text-gold-300 border border-gold-500/30'
                   : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/60'
               }`}
             >
@@ -470,7 +470,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
                         setJsonError(err instanceof Error ? err.message : 'JSON inválido');
                       }
                     }}
-                    className="px-2.5 py-1 rounded-md bg-emerald-500 text-zinc-950 text-[11px] font-bold"
+                    className="px-2.5 py-1 rounded-md bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 text-[11px] font-bold"
                   >
                     Aplicar JSON
                   </button>
@@ -484,7 +484,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
                   value={rawJson}
                   onChange={(e) => setRawJson(e.target.value)}
                   spellCheck={false}
-                  className="flex-1 min-h-[340px] w-full rounded-lg bg-zinc-950 border border-zinc-800 p-3 font-mono text-[11px] text-zinc-200 focus:outline-none focus:border-emerald-500/50"
+                  className="flex-1 min-h-[340px] w-full rounded-lg bg-[#0a0a0a] border border-zinc-800 p-3 font-mono text-[11px] text-zinc-200 focus:outline-none focus:border-gold-500/50"
                 />
               </div>
             ) : (
@@ -497,7 +497,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
       {/* Resizable Divider */}
       <div
         onMouseDown={startResizeTimeline}
-        className="h-1.5 bg-zinc-900 hover:bg-emerald-500/40 cursor-row-resize shrink-0 transition-colors"
+        className="h-1.5 bg-zinc-900 hover:bg-gold-500/40 cursor-row-resize shrink-0 transition-colors"
         title="Arraste para redimensionar a Super Timeline"
       />
 
@@ -521,7 +521,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
       {/* AI Edit Modal */}
       {aiModalOpen && (
         <div className="fixed inset-0 z-[75] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-zinc-950 overflow-hidden shadow-2xl">
+          <div className="w-full max-w-xl rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden shadow-2xl">
             <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
               <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-violet-400" />
@@ -545,12 +545,12 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
                 </p>
               )}
               {aiResult && (
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 space-y-2">
-                  <p className="text-xs font-semibold text-emerald-300">{aiResult.summary}</p>
+                <div className="rounded-xl border border-gold-500/30 bg-gold-500/5 p-3 space-y-2">
+                  <p className="text-xs font-semibold text-gold-300">{aiResult.summary}</p>
                   <p className="text-[11px] text-zinc-400">
                     Campos alterados: {aiResult.changedFields.join(', ') || 'nenhum'}
                   </p>
-                  <pre className="max-h-48 overflow-auto rounded bg-zinc-950 p-2.5 text-[10px] text-zinc-300 border border-zinc-800">
+                  <pre className="max-h-48 overflow-auto rounded bg-[#0a0a0a] p-2.5 text-[10px] text-zinc-300 border border-zinc-800">
                     {JSON.stringify(aiResult.proposedPatch, null, 2)}
                   </pre>
                 </div>
@@ -569,7 +569,7 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
                   <button
                     type="button"
                     onClick={applyAiPatch}
-                    className="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold"
+                    className="px-4 py-2 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 text-xs font-bold"
                   >
                     Aplicar no Editor
                   </button>

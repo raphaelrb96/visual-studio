@@ -12,7 +12,12 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const decoded = await adminAuth.verifyIdToken(token);
+    let decoded;
+    try {
+      decoded = await adminAuth.verifySessionCookie(token, true);
+    } catch {
+      decoded = await adminAuth.verifyIdToken(token);
+    }
     const userSnap = await adminDb.collection('users').doc(decoded.uid).get();
     const creditsBalance = userSnap.exists ? Number(userSnap.data()?.creditsBalance || 0) : 0;
     const plan = userSnap.exists ? String(userSnap.data()?.plan || 'free') : 'free';

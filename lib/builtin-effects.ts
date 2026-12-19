@@ -1,3 +1,5 @@
+import { OPUS_NATIVE_EFFECTS } from './opus-native-effects';
+
 export interface BuiltinSfxCue {
   offsetSec: number;
   sfxRole: string;
@@ -2877,5 +2879,6 @@ export const BUILTIN_EFFECTS: BuiltinEffectDef[] = [
     "gsapTimeline": "tl.from('.s3d-preview',{scale:0.86,opacity:0,duration:0.6,ease:'power3.out'},0);tl.from('.s3d-tag,.s3d-title',{y:18,opacity:0,stagger:0.12,duration:0.35,ease:'power2.out'},0.60);tl.to('.fx-bg-media',{scale:1.06,duration:5,ease:'none'},0);",
     "source": "builtin",
     "pacingTier": "rich-multi-step"
-  }
+  },
+  ...OPUS_NATIVE_EFFECTS,
 ];

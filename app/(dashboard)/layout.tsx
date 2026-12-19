@@ -75,14 +75,17 @@ export default function DashboardLayout({
 
     (async () => {
       try {
-        const tokenRes = await user.getIdTokenResult();
-        if (tokenRes.claims?.role === 'superadmin') {
-          if (!cancelled) {
-            setRoleStatus('superadmin');
-            router.replace('/admin');
-          }
-          return;
+        // Garante que o cookie `auth-token` do servidor esteja sincronizado com o token vivo do Firebase
+        const freshToken = await user.getIdToken();
+        if (freshToken) {
+          await fetch('/api/auth/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: freshToken }),
+          });
         }
+
+        // Só redireciona para /admin quando o servidor confirmar a sessão superadmin (impede loop infinito)
         const res = await fetch('/api/admin/session', { cache: 'no-store' });
         if (res.ok) {
           if (!cancelled) {

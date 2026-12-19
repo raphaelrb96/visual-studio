@@ -37,7 +37,7 @@ export default function AdminLedgerPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
-          <BookOpen className="w-5 h-5 text-emerald-400" />
+          <BookOpen className="w-5 h-5 text-gold-400" />
           Data Ledger (Auditoria Imutável Append-Only)
         </h1>
         <p className="text-xs text-zinc-400 mt-0.5">
@@ -99,7 +99,7 @@ export default function AdminLedgerPage() {
             key={entry.id}
             type="button"
             onClick={() => setSelected(entry)}
-            className="w-full text-left rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 hover:border-emerald-500/40 transition-colors"
+            className="w-full text-left rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 hover:border-gold-500/40 transition-colors"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -127,7 +127,7 @@ export default function AdminLedgerPage() {
           </button>
         ))}
         {filtered.length === 0 && (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+          <div className="rounded-xl border border-zinc-800 bg-[#111111]/60 p-8 text-center text-xs text-zinc-500">
             Nenhum registro encontrado para os filtros aplicados.
           </div>
         )}
@@ -136,7 +136,7 @@ export default function AdminLedgerPage() {
       {/* Side-by-side Diff Modal */}
       {selected && (
         <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
-          <div className="w-full max-w-3xl max-h-[85vh] rounded-2xl bg-zinc-950 border border-zinc-800 p-6 overflow-y-auto space-y-4 text-xs">
+          <div className="w-full max-w-3xl max-h-[85vh] rounded-2xl bg-[#0a0a0a] border border-zinc-800 p-6 overflow-y-auto space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-100">
                 Auditoria Diff — {selected.entityType}/{selected.entityId}
@@ -154,7 +154,7 @@ export default function AdminLedgerPage() {
               </p>
               <p className="text-zinc-300 col-span-2">
                 <strong>Idempotency:</strong>{' '}
-                <code className="text-emerald-400">{selected.idempotencyKey}</code>
+                <code className="text-gold-400">{selected.idempotencyKey}</code>
               </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -165,7 +165,7 @@ export default function AdminLedgerPage() {
                 </pre>
               </div>
               <div>
-                <p className="text-emerald-400 mb-1 font-semibold">AFTER</p>
+                <p className="text-gold-400 mb-1 font-semibold">AFTER</p>
                 <pre className="rounded-xl bg-zinc-900 p-3 border border-zinc-800 overflow-auto max-h-72 text-[11px] text-zinc-300">
                   {JSON.stringify(selected.after ?? null, null, 2)}
                 </pre>

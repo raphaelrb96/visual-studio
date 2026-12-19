@@ -35,6 +35,7 @@ export default function ObjectsPage() {
   const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'brand'>('all');
   const [motionFilter, setMotionFilter] = useState<'all' | 'animated' | 'static'>('all');
   const [activeObj, setActiveObj] = useState<ProceduralObjectBlueprint | null>(null);
+  const [hoveredObjId, setHoveredObjId] = useState<string | null>(null);
   const [modalAspectRatio, setModalAspectRatio] = useState<StudioPreviewAspectRatio>('1:1');
   const [transparentStageMode, setTransparentStageMode] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -117,13 +118,13 @@ export default function ObjectsPage() {
         <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <Box className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Objetos 2D Transparentes • Dual-Color (Materiais Fiéis + Telas e Detalhes da Marca)</span>
+            <span>Objetos Transparentes • Dual-Color (Materiais Fiéis + Telas e Detalhes da Marca)</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-            Objetos & Elementos 2D
+            Objetos & Elementos
           </h1>
           <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
-            Objetos 2D com fundo 100% transparente para sobreposição limpa sobre cenas e vídeos, com micro-animações reais e adaptação estrutural automática a todos os 33 estilos.
+            Objetos com fundo 100% transparente para sobreposição limpa sobre cenas e vídeos, com micro-animações reais e adaptação estrutural automática a todos os estilos.
           </p>
         </div>
 
@@ -203,7 +204,7 @@ export default function ObjectsPage() {
       {loading ? (
         <div className="py-16 flex items-center justify-center gap-2 text-zinc-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin" />
-          Carregando objetos 2D...
+          Carregando objetos...
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -211,19 +212,22 @@ export default function ObjectsPage() {
             <div
               key={obj.id}
               onClick={() => setActiveObj({ ...obj })}
+              onMouseEnter={() => setHoveredObjId(obj.id)}
+              onMouseLeave={() => setHoveredObjId((prev) => (prev === obj.id ? null : prev))}
               className="group cursor-pointer rounded-2xl border border-zinc-800 hover:border-zinc-500 bg-[#0a0a0a] overflow-hidden flex flex-col transition-all"
             >
               <div className="relative aspect-square overflow-hidden bg-zinc-950">
                 <ProceduralObjectRuntime
                   blueprint={obj}
-                  mode="loop"
+                  mode={hoveredObjId === obj.id ? 'loop' : 'controlled'}
+                  currentTimeSec={0.5}
                   standaloneStage
                   activeStyle={selectedStyle}
                   brandPalette={effectiveBrandPalette}
                 />
                 <div className="absolute top-2 left-2 flex gap-1 z-10">
                   <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-200">
-                    {obj.renderMode === 'ultrarealistic-cutout' ? 'Cutout PNG' : '2D Editorial'}
+                    {obj.renderMode === 'ultrarealistic-cutout' ? 'Cutout PNG' : 'Editorial'}
                   </span>
                   {obj.scope === 'brand' && (
                     <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-300">
@@ -255,7 +259,7 @@ export default function ObjectsPage() {
         <StudioFullscreenPreviewModal
           modalId={`object-preview-${activeObj.id}`}
           title={activeObj.name || activeObj.label}
-          subtitle="Camada 2D 100% transparente para sobreposição em cenas e vídeos"
+          subtitle="Camada 100% transparente para sobreposição em cenas e vídeos"
           aspectRatio={modalAspectRatio}
           onChangeAspectRatio={setModalAspectRatio}
           onClose={() => setActiveObj(null)}
@@ -352,7 +356,7 @@ export default function ObjectsPage() {
                     }
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                   >
-                    <option value="2d-vector">Ilustração 2D Vetorial</option>
+                    <option value="2d-vector">Ilustração Vetorial</option>
                     <option value="ultrarealistic-cutout">Produto / Cutout PNG Real</option>
                   </select>
                 </div>

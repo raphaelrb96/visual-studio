@@ -27,8 +27,8 @@ export function CashControlCharts({ entries }: { entries: CashEntry[] }) {
   const series = Array.from(byDay.values()).sort((a, b) => a.date.localeCompare(b.date));
 
   return (
-    <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
-      <h2 className="text-sm font-semibold text-zinc-200 mb-4">
+    <div className="glass-panel rounded-2xl p-5">
+      <h2 className="text-sm font-bold text-white mb-4">
         Fluxo Diário: Entradas vs. Saídas (R$)
       </h2>
       <div className="h-64">
@@ -39,14 +39,15 @@ export function CashControlCharts({ entries }: { entries: CashEntry[] }) {
             <YAxis stroke="#71717a" fontSize={11} />
             <Tooltip
               contentStyle={{
-                backgroundColor: '#09090b',
-                borderColor: '#27272a',
+                backgroundColor: '#0a0a0a',
+                borderColor: '#38260b',
                 fontSize: '12px',
+                borderRadius: '10px',
               }}
             />
             <Legend wrapperStyle={{ fontSize: '12px' }} />
-            <Bar dataKey="inflows" name="Entradas (R$)" fill="#10b981" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="outflows" name="Saídas (R$)" fill="#f43f5e" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="inflows" name="Entradas (R$)" fill="#d4af37" radius={[5, 5, 0, 0]} />
+            <Bar dataKey="outflows" name="Saídas (R$)" fill="#f43f5e" radius={[5, 5, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

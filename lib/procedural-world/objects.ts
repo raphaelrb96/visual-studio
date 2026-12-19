@@ -66,6 +66,12 @@ export type ProceduralObjectKind =
   | 'prop-lightbulb'
   | 'prop-checklist'
   | 'prop-pix-card'
+  | 'prop-dry-erase-marker'
+  | 'prop-forensic-loupe'
+  | 'prop-stopwatch-hud'
+  | 'prop-dossier-folder'
+  | 'prop-magnet-pin'
+  | 'prop-cutaway-engine'
   | 'prop-custom-svg';
 
 export interface ObjectPropConfig {
@@ -135,7 +141,7 @@ const DEFAULT_PROP_CONFIG: ObjectPropConfig = {
 export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   {
     id: 'obj-laptop-studio',
-    name: 'Laptop Editorial de Estúdio (2D)',
+    name: 'Laptop Editorial de Estúdio',
     label: 'Laptop Studio',
     category: 'Tecnologia & UI',
     description:
@@ -156,7 +162,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-smartphone-916',
-    name: 'Smartphone Vertical 9:16 (2D)',
+    name: 'Smartphone Vertical 9:16',
     label: 'Smartphone 9:16',
     category: 'Tecnologia & UI',
     description:
@@ -177,7 +183,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-cinema-camera',
-    name: 'Câmera de Cinema & Estúdio (2D)',
+    name: 'Câmera de Cinema & Estúdio',
     label: 'Câmera Cinema',
     category: 'Produção & Mídia',
     description:
@@ -198,8 +204,8 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-clapperboard',
-    name: 'Claquete Cinematográfica Animada (2D)',
-    label: 'Claquete 2D',
+    name: 'Claquete Cinematográfica Animada',
+    label: 'Claquete',
     category: 'Produção & Mídia',
     description:
       'Base grafite clássica com braço articulado batendo no ritmo do vídeo e listras adaptadas à paleta da marca.',
@@ -219,7 +225,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-microphone-pro',
-    name: 'Microfone Condensador Podcast (2D)',
+    name: 'Microfone Condensador Podcast',
     label: 'Microfone Pro',
     category: 'Produção & Mídia',
     description:
@@ -240,7 +246,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-megaphone-alert',
-    name: 'Megafone de Impacto & CTA (2D)',
+    name: 'Megafone de Impacto & CTA',
     label: 'Megafone CTA',
     category: 'Marketing & Negócios',
     description:
@@ -261,7 +267,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-chart-card',
-    name: 'Painel Analítico de Crescimento (2D)',
+    name: 'Painel Analítico de Crescimento',
     label: 'Gráfico ROI',
     category: 'Marketing & Negócios',
     description:
@@ -282,7 +288,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-trophy-silver',
-    name: 'Troféu Editorial de Conquista (2D)',
+    name: 'Troféu Editorial de Conquista',
     label: 'Troféu',
     category: 'Marketing & Negócios',
     description:
@@ -303,7 +309,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-pix-card',
-    name: 'Cartão Inteligente & Pagamento (2D)',
+    name: 'Cartão Inteligente & Pagamento',
     label: 'Cartão / Pix',
     category: 'Marketing & Negócios',
     description:
@@ -324,8 +330,8 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-checklist-board',
-    name: 'Prancheta Checklist Interativa (2D)',
-    label: 'Checklist 2D',
+    name: 'Prancheta Checklist Interativa',
+    label: 'Checklist',
     category: 'Narrativa & Educação',
     description:
       'Prancheta em madeira/papel creme fiel com itens sendo marcados em sequência na paleta da marca ativa.',
@@ -345,7 +351,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-lightbulb-idea',
-    name: 'Lâmpada de Ideia & Insight (2D)',
+    name: 'Lâmpada de Ideia & Insight',
     label: 'Ideia / Insight',
     category: 'Narrativa & Educação',
     description:
@@ -366,7 +372,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-book-story',
-    name: 'Livro Aberto de Histórias (2D)',
+    name: 'Livro Aberto de Histórias',
     label: 'Livro Aberto',
     category: 'Narrativa & Educação',
     description:
@@ -387,8 +393,8 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-rocket-orbital',
-    name: 'Foguete de Lançamento Editorial (2D)',
-    label: 'Foguete 2D',
+    name: 'Foguete de Lançamento Editorial',
+    label: 'Foguete',
     category: 'Espaço & Tecnologia',
     description:
       'Fuselagem metálica e chama quente fiéis com aletas, faixas e escotilha iluminada na paleta da marca.',
@@ -408,7 +414,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-gear-system',
-    name: 'Engrenagens de Automação (2D)',
+    name: 'Engrenagens de Automação',
     label: 'Engrenagens',
     category: 'Marketing & Negócios',
     description:
@@ -429,8 +435,8 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-planet-rings',
-    name: 'Planeta Orbital com Anéis (2D)',
-    label: 'Planeta 2D',
+    name: 'Planeta Orbital com Anéis',
+    label: 'Planeta',
     category: 'Espaço & Tecnologia',
     description:
       'Esfera atmosférica com anéis inclinados e satélite em órbita contínua + faixas energéticas na paleta da marca.',
@@ -450,7 +456,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-geometric-totem',
-    name: 'Cristal & Giroscópio Editorial (2D)',
+    name: 'Cristal & Giroscópio Editorial',
     label: 'Cristal IA',
     category: 'Abstrato & Design',
     description:
@@ -471,7 +477,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-spaceship-3d',
-    name: 'Nave Futurista Aerodinâmica (2D)',
+    name: 'Nave Futurista Aerodinâmica',
     label: 'Nave Sci-Fi',
     category: 'Espaço & Tecnologia',
     description:
@@ -492,7 +498,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-studio-desk',
-    name: 'Bancada de Estúdio com Monitor (2D)',
+    name: 'Bancada de Estúdio com Monitor',
     label: 'Mesa Estúdio',
     category: 'Produção & Mídia',
     description:
@@ -513,7 +519,7 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
   },
   {
     id: 'obj-ultrareal-camera-cutout',
-    name: 'Slot Produto / Cutout Real (PNG 2.5D)',
+    name: 'Slot Produto / Cutout Real (PNG)',
     label: 'Cutout Real',
     category: 'Ultra-Realista & Real',
     description:
@@ -532,6 +538,132 @@ export const BUILTIN_PROCEDURAL_OBJECTS: ProceduralObjectBlueprint[] = [
     scale: 1,
     propConfig: { ...DEFAULT_PROP_CONFIG },
     aiPrompt: 'Studio product photography isolated on transparent background, crisp studio rim light',
+  },
+  {
+    id: 'obj-dry-erase-marker',
+    name: 'Marcador de Quadro Branco',
+    label: 'Marcador Quadro',
+    category: 'Explicador & Aula',
+    description:
+      'Caneta marcadora flutuante com corpo branco, faixa/tampa na cor da marca e sombra projetada dinâmica.',
+    tags: ['whiteboard', 'marcador', 'caneta', 'aula', 'explicador'],
+    kind: 'prop-dry-erase-marker',
+    renderMode: '2d-vector',
+    realismTier: 'flat-2d',
+    complexity: 'simple',
+    motionBehavior: 'animated',
+    motionPreset: 'float',
+    scope: 'global',
+    primaryColor: '#2563EB',
+    accentColor: '#60A5FA',
+    surfaceColor: '#F8FAFC',
+    scale: 1,
+    propConfig: { ...DEFAULT_PROP_CONFIG },
+  },
+  {
+    id: 'obj-forensic-loupe',
+    name: 'Lupa Óptica Forense',
+    label: 'Lupa Forense',
+    category: 'Documentário & Investigação',
+    description:
+      'Lupa de inspeção com lente translúcida, brilho especular e retícula técnica para investigações visuais.',
+    tags: ['lupa', 'investigacao', 'forense', 'detalhe', 'zoom'],
+    kind: 'prop-forensic-loupe',
+    renderMode: '2d-vector',
+    realismTier: 'flat-2d',
+    complexity: 'simple',
+    motionBehavior: 'animated',
+    motionPreset: 'float',
+    scope: 'global',
+    primaryColor: '#FF4A2E',
+    accentColor: '#F8FAFC',
+    surfaceColor: '#18181B',
+    scale: 1,
+    propConfig: { ...DEFAULT_PROP_CONFIG },
+  },
+  {
+    id: 'obj-stopwatch-hud',
+    name: 'Cronômetro de Precisão HUD',
+    label: 'Cronômetro HUD',
+    category: 'Documentário & Investigação',
+    description:
+      'Cronômetro circular com ponteiro animado e arco de progresso na cor da marca para cenas sincronizadas.',
+    tags: ['cronometro', 'tempo', 'countdown', 'investigacao', 'hud'],
+    kind: 'prop-stopwatch-hud',
+    renderMode: '2d-vector',
+    realismTier: 'flat-2d',
+    complexity: 'complex',
+    motionBehavior: 'animated',
+    motionPreset: 'orbit-pulse',
+    scope: 'global',
+    primaryColor: '#FF4A2E',
+    accentColor: '#E4E4E7',
+    surfaceColor: '#18181B',
+    scale: 1,
+    propConfig: { ...DEFAULT_PROP_CONFIG },
+  },
+  {
+    id: 'obj-dossier-folder',
+    name: 'Pasta Dossiê & Evidência',
+    label: 'Pasta Dossiê',
+    category: 'Documentário & Investigação',
+    description:
+      'Pasta de arquivo parda com aba numerada, folha interna visível e selo de destaque na paleta da marca.',
+    tags: ['dossie', 'arquivo', 'documento', 'prova', 'editorial'],
+    kind: 'prop-dossier-folder',
+    renderMode: '2d-vector',
+    realismTier: 'flat-2d',
+    complexity: 'simple',
+    motionBehavior: 'animated',
+    motionPreset: 'float',
+    scope: 'global',
+    primaryColor: '#D97706',
+    accentColor: '#FF4A2E',
+    surfaceColor: '#27272A',
+    scale: 1,
+    propConfig: { ...DEFAULT_PROP_CONFIG },
+  },
+  {
+    id: 'obj-magnet-pin',
+    name: 'Ímã de Quadro & Pino',
+    label: 'Ímã Quadro',
+    category: 'Explicador & Aula',
+    description:
+      'Ímã brilhante com brilho especular e sombra de contato realista para fixar ideias em quadros brancos.',
+    tags: ['ima', 'pino', 'whiteboard', 'destaque', 'quadro'],
+    kind: 'prop-magnet-pin',
+    renderMode: '2d-vector',
+    realismTier: 'cartoon',
+    complexity: 'simple',
+    motionBehavior: 'animated',
+    motionPreset: 'bounce-pop',
+    scope: 'global',
+    primaryColor: '#2563EB',
+    accentColor: '#FFFFFF',
+    surfaceColor: '#18181B',
+    scale: 0.9,
+    propConfig: { ...DEFAULT_PROP_CONFIG },
+  },
+  {
+    id: 'obj-cutaway-engine',
+    name: 'Módulo Cutaway em Camadas',
+    label: 'Módulo Cutaway',
+    category: 'Espaço & Tecnologia',
+    description:
+      'Bloco técnico em corte explodido com 3 camadas separadas e núcleo energético pulsante na cor da marca.',
+    tags: ['teardown', 'cutaway', 'arquitetura', 'camadas', 'tech'],
+    kind: 'prop-cutaway-engine',
+    renderMode: '2d-vector',
+    realismTier: 'flat-2d',
+    complexity: 'complex',
+    motionBehavior: 'animated',
+    motionPreset: 'float',
+    scope: 'global',
+    primaryColor: '#38BDF8',
+    accentColor: '#E4E4E7',
+    surfaceColor: '#0F172A',
+    scale: 1.05,
+    propConfig: { ...DEFAULT_PROP_CONFIG },
   },
 ];
 
@@ -783,15 +915,7 @@ export function renderObject2DSvg(
       : rawStrokeInk;
   const strokeW = style.zeroInkOutline ? 0 : Math.min(4.2, Math.max(0.8, style.inkStrokeWidth * strokeScale));
   const strokeDash = style.inkStrokeDasharray ? `stroke-dasharray="${style.inkStrokeDasharray}"` : '';
-  const contactShadowOpacity = Math.max(0, Math.min(0.65, 0.42 * shadowDepth));
-  const contactShadow = (cx: number, cy: number, rx: number, ry: number) => {
-    if (shadowDepth <= 0.05) return '';
-    const shiftedCx = cx + sceneShadowOffsetX * 0.45;
-    const fillCol = hexToRgba(sceneShadowHex, contactShadowOpacity);
-    return isPixel
-      ? `<rect x="${Math.round(shiftedCx - rx * 0.85)}" y="${Math.round(cy - ry * 0.5)}" width="${Math.round(rx * 1.7)}" height="${Math.max(4, Math.round(ry * 1.2))}" fill="${fillCol}"/>`
-      : `<ellipse cx="${shiftedCx.toFixed(1)}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${fillCol}"/>`;
-  };
+  const contactShadow = (_cx: number, _cy: number, _rx: number, _ry: number) => '';
 
   // CSS SVG estrutural cobrindo TODOS os 23 arquétipos dos 33 estilos
   let scopedSvgStyle = `#${uid}-art text { font-family: ${safeFont}, system-ui, sans-serif; }`;
@@ -1272,6 +1396,101 @@ export function renderObject2DSvg(
         <path d="M 68 120 L 182 124 L 68 128 Z" fill="${colBrandA}"/>
         <ellipse cx="142" cy="118" rx="22" ry="10" fill="${FIXED.chassisDeep}" stroke="${colBrandA}" stroke-width="2"/>
         <path d="M 128 115 Q 142 110 156 115" fill="none" stroke="rgba(255,255,255,0.72)" stroke-width="2.5" stroke-linecap="round"/>
+      `;
+      break;
+    }
+
+    case 'prop-dry-erase-marker': {
+      const lift = Math.sin(t * 2.4) * 5;
+      bodySvg = `
+        ${contactShadow(120, 198, 72, 9)}
+        <g transform="translate(0, ${lift.toFixed(1)}) rotate(-32 120 120)" ${partShadow}>
+          <rect x="44" y="102" width="128" height="36" rx="${rPx(8)}" fill="#F8FAFC" ${mainStrokeAttrs}/>
+          <rect x="138" y="102" width="34" height="36" rx="${rPx(6)}" fill="${fillBrand}" ${mainStrokeAttrs}/>
+          <rect x="74" y="114" width="48" height="10" rx="4" fill="${colBrandP}" opacity="0.85"/>
+          <polygon points="44,107 24,115 24,125 44,133" fill="${FIXED.metalDark}" ${mainStrokeAttrs}/>
+          <rect x="16" y="116" width="10" height="8" rx="3" fill="${colBrandP}"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'prop-forensic-loupe': {
+      const scan = Math.sin(t * 2.1) * 6;
+      bodySvg = `
+        ${contactShadow(120, 206, 62, 9)}
+        <g transform="translate(${scan.toFixed(1)}, 0)" ${partShadow}>
+          <rect x="148" y="142" width="22" height="62" rx="${rPx(9)}" transform="rotate(-40 159 173)" fill="${fillMetalDark}" ${mainStrokeAttrs}/>
+          <circle cx="108" cy="108" r="56" fill="rgba(224,242,254,0.22)" stroke="${fillMetal}" stroke-width="10"/>
+          <circle cx="108" cy="108" r="56" fill="none" stroke="${colBrandP}" stroke-width="3" stroke-dasharray="14 6"/>
+          <path d="M 80 86 Q 100 72 126 84" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" opacity="0.72"/>
+          <path d="M 96 108 H 120 M 108 96 V 120" stroke="${colBrandP}" stroke-width="2.2" opacity="0.85"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'prop-stopwatch-hud': {
+      const handDeg = (t * 60) % 360;
+      bodySvg = `
+        ${contactShadow(120, 206, 64, 9)}
+        <g ${partShadow}>
+          <rect x="108" y="34" width="24" height="14" rx="4" fill="${fillMetal}" ${mainStrokeAttrs}/>
+          <rect x="160" y="54" width="14" height="20" rx="4" transform="rotate(38 167 64)" fill="${colBrandP}" ${mainStrokeAttrs}/>
+          <circle cx="120" cy="122" r="68" fill="${fillMetalDark}" ${mainStrokeAttrs}/>
+          <circle cx="120" cy="122" r="56" fill="${FIXED.chassisDeep}" stroke="${colBrandP}" stroke-width="3" stroke-dasharray="8 6"/>
+          <g transform="translate(120,122) rotate(${handDeg.toFixed(1)})">
+            <line x1="0" y1="8" x2="0" y2="-44" stroke="${colBrandP}" stroke-width="4" stroke-linecap="round" ${glowAttr}/>
+          </g>
+          <circle cx="120" cy="122" r="7" fill="${colBrandA}"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'prop-dossier-folder': {
+      bodySvg = `
+        ${contactShadow(120, 204, 82, 9)}
+        <g ${partShadow}>
+          <path d="M 38 72 L 94 72 L 108 86 L 202 86 L 202 184 L 38 184 Z" fill="#C9A875" ${mainStrokeAttrs}/>
+          <rect x="52" y="64" width="136" height="44" rx="${rPx(4)}" fill="#F5F1E6" stroke="#A8A29E" stroke-width="1.5"/>
+          <line x1="68" y1="78" x2="156" y2="78" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
+          <path d="M 34 94 L 206 94 L 198 186 L 42 186 Z" fill="#DFBE8B" ${mainStrokeAttrs}/>
+          <rect x="74" y="124" width="92" height="26" rx="4" fill="${colBrandP}" opacity="0.92"/>
+          <text x="120" y="141" text-anchor="middle" font-family="monospace" font-size="11" font-weight="900" fill="${colOnBrand}">DOSSIÊ #01</text>
+        </g>
+      `;
+      break;
+    }
+
+    case 'prop-magnet-pin': {
+      const bob = Math.abs(Math.sin(t * 2.8)) * -6;
+      bodySvg = `
+        ${contactShadow(120, 198, 48, 8)}
+        <g transform="translate(0, ${bob.toFixed(1)})" ${partShadow}>
+          <circle cx="120" cy="120" r="56" fill="${fillBrand}" ${mainStrokeAttrs}/>
+          <circle cx="120" cy="120" r="42" fill="none" stroke="rgba(255,255,255,0.35)" stroke-width="4"/>
+          <ellipse cx="100" cy="96" rx="18" ry="10" transform="rotate(-30 100 96)" fill="#FFFFFF" opacity="0.58"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'prop-cutaway-engine': {
+      const lift = Math.sin(t * 2.2) * 8;
+      bodySvg = `
+        ${contactShadow(120, 206, 78, 10)}
+        <g ${partShadow}>
+          <polygon points="120,136 192,162 120,188 48,162" fill="${fillMetalDark}" ${mainStrokeAttrs}/>
+          <g transform="translate(0, ${(-lift * 0.5).toFixed(1)})">
+            <polygon points="120,100 192,126 120,152 48,126" fill="${fillBrand}" opacity="0.9" ${mainStrokeAttrs}/>
+            <circle cx="120" cy="126" r="14" fill="${colBrandA}" ${glowAttr}/>
+          </g>
+          <g transform="translate(0, ${(-lift).toFixed(1)})">
+            <polygon points="120,62 192,88 120,114 48,88" fill="${fillMetal}" ${mainStrokeAttrs}/>
+            <polygon points="120,74 166,90 120,106 74,90" fill="none" stroke="${colBrandP}" stroke-width="2.5"/>
+          </g>
+        </g>
       `;
       break;
     }

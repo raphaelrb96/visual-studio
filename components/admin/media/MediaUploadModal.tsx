@@ -56,18 +56,18 @@ export function MediaUploadModal({
     <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-950 p-5 space-y-4 text-xs"
+        className="w-full max-w-md rounded-2xl border border-zinc-800 bg-[#0a0a0a] p-5 space-y-4 text-xs"
       >
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
-            <Upload className="w-4 h-4 text-emerald-400" /> Subir Mídia para o Storage
+            <Upload className="w-4 h-4 text-gold-400" /> Subir Mídia para o Storage
           </h3>
           <button type="button" onClick={onClose}>
             <X className="w-4 h-4 text-zinc-400" />
           </button>
         </div>
 
-        <p className="text-[11px] font-mono text-emerald-400 bg-zinc-900 px-2.5 py-1.5 rounded border border-zinc-800">
+        <p className="text-[11px] font-mono text-gold-400 bg-zinc-900 px-2.5 py-1.5 rounded border border-zinc-800">
           Destino: /{folderPrefix || 'global/uploads/'}
         </p>
 
@@ -114,7 +114,7 @@ export function MediaUploadModal({
         <button
           type="submit"
           disabled={uploading || !file}
-          className="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2"
+          className="w-full py-2.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 font-bold disabled:opacity-50 inline-flex items-center justify-center gap-2"
         >
           {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
           Enviar e Indexar

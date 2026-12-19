@@ -102,10 +102,10 @@ export function AdminAudioAssetPickerModal({
 
   return (
     <div className="fixed inset-0 z-[70] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl max-h-[82vh] rounded-2xl border border-zinc-800 bg-zinc-950 flex flex-col overflow-hidden shadow-2xl">
+      <div className="w-full max-w-2xl max-h-[82vh] rounded-2xl border border-zinc-800 bg-[#0a0a0a] flex flex-col overflow-hidden shadow-2xl">
         <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Volume2 className="w-4 h-4 text-emerald-400" />
+            <Volume2 className="w-4 h-4 text-gold-400" />
             <h3 className="text-sm font-bold text-zinc-100">
               Selecionar Efeito Sonoro (Biblioteca Global & Storage)
             </h3>
@@ -126,7 +126,7 @@ export function AdminAudioAssetPickerModal({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar por nome, ID ou categoria (ex: whoosh, impact, pop, typing)..."
-              className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-emerald-500/50"
+              className="w-full pl-9 pr-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-gold-500/50"
             />
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -137,7 +137,7 @@ export function AdminAudioAssetPickerModal({
                 onClick={() => setRoleFilter(rf.id)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors ${
                   roleFilter === rf.id
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                    ? 'bg-gold-500/15 border-gold-500/40 text-gold-300'
                     : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
                 }`}
               >
@@ -150,7 +150,7 @@ export function AdminAudioAssetPickerModal({
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {loading ? (
             <div className="flex items-center justify-center py-12 text-xs text-zinc-400 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+              <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
               Carregando biblioteca global de áudios...
             </div>
           ) : filtered.length === 0 ? (
@@ -166,8 +166,8 @@ export function AdminAudioAssetPickerModal({
                   key={item.id}
                   className={`rounded-xl border p-3 flex items-center justify-between gap-3 ${
                     isCurrent
-                      ? 'border-emerald-500/50 bg-emerald-500/10'
-                      : 'border-zinc-800 bg-zinc-900/60 hover:border-zinc-700'
+                      ? 'border-gold-500/50 bg-gold-500/10'
+                      : 'border-zinc-800 bg-[#111111]/75 hover:border-zinc-700'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -176,7 +176,7 @@ export function AdminAudioAssetPickerModal({
                       onClick={() => togglePreview(item)}
                       className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${
                         isPlaying
-                          ? 'bg-emerald-500 text-zinc-950'
+                          ? 'bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15'
                           : 'bg-zinc-800 text-zinc-200 hover:bg-zinc-700'
                       }`}
                       title="Ouvir preview"
@@ -194,7 +194,7 @@ export function AdminAudioAssetPickerModal({
                       if (audioRef.current) audioRef.current.pause();
                       onSelect(item);
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-[11px] font-semibold shrink-0"
+                    className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 text-[11px] font-semibold shrink-0"
                   >
                     Aplicar SFX
                   </button>

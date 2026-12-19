@@ -68,14 +68,14 @@ export default function MovimentacoesPage() {
         {filtered.map((entry) => (
           <div
             key={entry.id}
-            className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-wrap items-center justify-between gap-4"
+            className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 flex flex-wrap items-center justify-between gap-4"
           >
             <div>
               <div className="flex items-center gap-2">
                 <span
                   className={`text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase ${
                     entry.direction === 'inflow'
-                      ? 'bg-emerald-500/15 text-emerald-400'
+                      ? 'bg-gold-500/15 text-gold-400'
                       : 'bg-rose-500/15 text-rose-400'
                   }`}
                 >
@@ -90,7 +90,7 @@ export default function MovimentacoesPage() {
             <div className="flex items-center gap-3">
               <span
                 className={`text-sm font-bold ${
-                  entry.direction === 'inflow' ? 'text-emerald-400' : 'text-rose-400'
+                  entry.direction === 'inflow' ? 'text-gold-400' : 'text-rose-400'
                 }`}
               >
                 {entry.amount.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
@@ -99,7 +99,7 @@ export default function MovimentacoesPage() {
                 onClick={() => toggleStatus(entry)}
                 className={`px-2.5 py-1 rounded-md text-[11px] font-medium border ${
                   entry.status === 'paid'
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                    ? 'bg-gold-500/10 border-gold-500/30 text-gold-300'
                     : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
                 }`}
               >
@@ -116,7 +116,7 @@ export default function MovimentacoesPage() {
           </div>
         ))}
         {filtered.length === 0 && (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+          <div className="rounded-xl border border-zinc-800 bg-[#111111]/60 p-8 text-center text-xs text-zinc-500">
             Nenhuma movimentação encontrada.
           </div>
         )}

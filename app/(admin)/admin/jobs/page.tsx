@@ -56,11 +56,11 @@ export default function AdminJobsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
-            <Activity className="w-5 h-5 text-emerald-400" />
+            <Activity className="w-5 h-5 text-gold-400" />
             Trabalhos, Planejamentos & Workers
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Leitura multi-tenant real via collectionGroup (<code className="text-emerald-400">jobs / plans / videos</code>).
+            Leitura multi-tenant real via collectionGroup (<code className="text-gold-400">jobs / plans / videos</code>).
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -100,7 +100,7 @@ export default function AdminJobsPage() {
             onClick={() => setTab(t.id)}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border ${
               tab === t.id
-                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                ? 'bg-gold-500/15 border-gold-500/30 text-gold-300'
                 : 'bg-zinc-900 border-zinc-800 text-zinc-400'
             }`}
           >
@@ -111,14 +111,14 @@ export default function AdminJobsPage() {
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-xs text-zinc-400 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando {tab}...
+          <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando {tab}...
         </div>
       ) : (
         <div className="space-y-2.5">
           {jobs.map((job) => (
             <div
               key={job.docPath}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 space-y-2.5"
+              className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
@@ -128,7 +128,7 @@ export default function AdminJobsPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] uppercase font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-emerald-300">
+                  <span className="text-[11px] uppercase font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-gold-300">
                     {job.status} ({job.progress}%)
                   </span>
                   {tab === 'jobs' && (
@@ -143,7 +143,7 @@ export default function AdminJobsPage() {
                       <button
                         type="button"
                         onClick={() => handleAction(job.docPath, 'retry')}
-                        className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold"
+                        className="px-2.5 py-1 rounded-lg bg-gold-500/15 border border-gold-500/30 text-gold-300 text-xs font-semibold"
                       >
                         Retry
                       </button>
@@ -178,7 +178,7 @@ export default function AdminJobsPage() {
 
               <div className="h-1.5 rounded-full bg-zinc-800 overflow-hidden">
                 <div
-                  className="h-full bg-emerald-500 rounded-full"
+                  className="h-full bg-gold-500 rounded-full"
                   style={{ width: `${Math.min(100, Math.max(0, job.progress))}%` }}
                 />
               </div>
@@ -191,7 +191,7 @@ export default function AdminJobsPage() {
             </div>
           ))}
           {jobs.length === 0 && (
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+            <div className="rounded-xl border border-zinc-800 bg-[#111111]/60 p-8 text-center text-xs text-zinc-500">
               Nenhum registro encontrado em {tab}.
             </div>
           )}
@@ -200,7 +200,7 @@ export default function AdminJobsPage() {
 
       {logsDrawerJob && (
         <div className="fixed inset-0 z-50 bg-black/70 flex justify-end">
-          <div className="w-full max-w-xl bg-zinc-950 border-l border-zinc-800 p-5 flex flex-col gap-4 overflow-y-auto">
+          <div className="w-full max-w-xl bg-[#0a0a0a] border-l border-zinc-800 p-5 flex flex-col gap-4 overflow-y-auto">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-100">Logs do Trabalho: {logsDrawerJob.title}</h2>
               <button type="button" onClick={() => setLogsDrawerJob(null)}>
@@ -214,7 +214,7 @@ export default function AdminJobsPage() {
               {logs.map((l) => (
                 <div key={l.id} className="p-2 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
                   <span className="text-zinc-500 mr-2">{l.timestampIso.slice(11, 19)}</span>
-                  <span className="text-emerald-400 mr-2">[{l.level}]</span>
+                  <span className="text-gold-400 mr-2">[{l.level}]</span>
                   {l.message}
                 </div>
               ))}

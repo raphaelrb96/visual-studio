@@ -53,6 +53,7 @@ export default function VisualStylesPage() {
   const [modalPreviewMode, setModalPreviewMode] = useState<'scene2d' | 'effect'>('scene2d');
   const [modalAspectRatio, setModalAspectRatio] = useState<StudioPreviewAspectRatio>('9:16');
   const [activeStyle, setActiveStyle] = useState<VisualStyleRecord | null>(null);
+  const [hoveredStyleId, setHoveredStyleId] = useState<string | null>(null);
   const [testEffectId, setTestEffectId] = useState<string>('ig-01-orbit');
   const [copiedDirective, setCopiedDirective] = useState(false);
 
@@ -221,14 +222,18 @@ export default function VisualStylesPage() {
               key={st.id}
               type="button"
               onClick={() => setActiveStyle(st)}
+              onMouseEnter={() => setHoveredStyleId(st.id)}
+              onMouseLeave={() => setHoveredStyleId((prev) => (prev === st.id ? null : prev))}
               className="text-left rounded-2xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/80 hover:shadow-[0_12px_36px_rgba(251,191,36,0.18)] transition-all overflow-hidden flex flex-col group"
             >
-              {/* Prévia 100% ANIMADA 2D ao vivo (Personagem + Ambiente + Xícara transformados pelo estilo) */}
+              {/* Prévia 2D (primeiro frame estático; autoplay apenas no hover) */}
               <div className="relative aspect-[4/5] w-full overflow-hidden border-b border-zinc-800/80 bg-[#09090B]">
                 <AnimatedStyleShowcase
                   styleRecord={st}
                   character={activeShowcaseCharacter}
                   brandPalette={effectiveBrandPalette}
+                  mode={hoveredStyleId === st.id ? 'loop' : 'controlled'}
+                  currentTimeSec={1.2}
                 />
                 <div className="absolute inset-x-2.5 bottom-2.5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-30">
                   <div className="px-2.5 py-1.5 rounded-xl bg-gold-500 text-black text-[10px] font-black flex items-center justify-center gap-1.5 shadow-lg">

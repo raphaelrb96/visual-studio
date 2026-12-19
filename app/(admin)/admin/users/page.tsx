@@ -50,7 +50,7 @@ export default function AdminUsersPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
-            <Users className="w-5 h-5 text-emerald-400" />
+            <Users className="w-5 h-5 text-gold-400" />
             Usuários, Marcas & Planos (Visão 360°)
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
@@ -62,30 +62,30 @@ export default function AdminUsersPage() {
           onClick={load}
           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-200"
         >
-          <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 text-gold-400 ${loading ? 'animate-spin' : ''}`} />
           Atualizar
         </button>
       </div>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-3.5">
           <p className="text-[11px] text-zinc-400">Total Contas</p>
           <p className="text-xl font-bold text-zinc-100 mt-0.5">{summary.total}</p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-3.5">
           <p className="text-[11px] text-zinc-400">Ativos</p>
-          <p className="text-xl font-bold text-emerald-400 mt-0.5">{summary.activeCount}</p>
+          <p className="text-xl font-bold text-gold-400 mt-0.5">{summary.activeCount}</p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-3.5">
           <p className="text-[11px] text-zinc-400">Planos Pagos</p>
           <p className="text-xl font-bold text-sky-400 mt-0.5">{summary.paidPlansCount}</p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-3.5">
           <p className="text-[11px] text-zinc-400">Suspensos</p>
           <p className="text-xl font-bold text-rose-400 mt-0.5">{summary.suspendedCount}</p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3.5">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-3.5">
           <p className="text-[11px] text-zinc-400">Créditos em Carteira</p>
           <p className="text-xl font-bold text-amber-400 mt-0.5">{summary.totalCredits}</p>
         </div>
@@ -128,7 +128,7 @@ export default function AdminUsersPage() {
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-xs text-zinc-400 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando usuários...
+          <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando usuários...
         </div>
       ) : (
         <div className="space-y-2">
@@ -137,7 +137,7 @@ export default function AdminUsersPage() {
               key={u.uid}
               type="button"
               onClick={() => setSelected(u)}
-              className="w-full text-left rounded-xl border border-zinc-800 bg-zinc-900/70 hover:border-emerald-500/40 p-4 flex flex-wrap items-center justify-between gap-4 transition-colors"
+              className="w-full text-left rounded-xl border border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40 p-4 flex flex-wrap items-center justify-between gap-4 transition-colors"
             >
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-zinc-100 truncate">
@@ -151,13 +151,13 @@ export default function AdminUsersPage() {
                 <span className="px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 uppercase text-[10px]">
                   {u.role}
                 </span>
-                <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 uppercase text-[10px]">
+                <span className="px-2 py-0.5 rounded bg-gold-500/15 text-gold-300 uppercase text-[10px]">
                   {u.plan}
                 </span>
                 <span className="text-amber-400 font-semibold">{u.creditsBalance} cr</span>
                 <span
                   className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                    u.isActive ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+                    u.isActive ? 'bg-gold-500/10 text-gold-400' : 'bg-rose-500/15 text-rose-400'
                   }`}
                 >
                   {u.isActive ? 'Ativo' : 'Suspenso'}

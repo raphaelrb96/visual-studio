@@ -60,11 +60,11 @@ export function IntegrationConfigDrawer({
     <div className="fixed inset-0 z-50 bg-black/75 flex justify-end">
       <form
         onSubmit={handleSubmit}
-        className="w-full max-w-md bg-zinc-950 border-l border-zinc-800 p-6 flex flex-col gap-4 text-xs"
+        className="w-full max-w-md bg-[#0a0a0a] border-l border-zinc-800 p-6 flex flex-col gap-4 text-xs"
       >
         <div className="flex items-center justify-between">
           <h2 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
-            <Lock className="w-4 h-4 text-emerald-400" /> Configurar {item.name}
+            <Lock className="w-4 h-4 text-gold-400" /> Configurar {item.name}
           </h2>
           <button type="button" onClick={onClose}>
             <X className="w-4 h-4 text-zinc-400" />
@@ -79,7 +79,7 @@ export function IntegrationConfigDrawer({
               Chave Secreta / API Key (AES-256-GCM)
             </label>
             {item.maskedValue && (
-              <p className="text-[11px] font-mono text-emerald-400">
+              <p className="text-[11px] font-mono text-gold-400">
                 Atual ({item.source}): {item.maskedValue}
               </p>
             )}
@@ -105,7 +105,7 @@ export function IntegrationConfigDrawer({
         <button
           type="submit"
           disabled={saving}
-          className="mt-auto w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold inline-flex items-center justify-center gap-2"
+          className="mt-auto w-full py-2.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 font-bold inline-flex items-center justify-center gap-2"
         >
           {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
           Salvar no Cofre Criptografado

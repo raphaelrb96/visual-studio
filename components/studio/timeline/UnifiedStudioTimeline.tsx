@@ -5,6 +5,8 @@ import {
   ArrowDown,
   ArrowUp,
   Box,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
@@ -50,6 +52,8 @@ interface UnifiedStudioTimelineProps {
    * mas bloqueia edição/arraste/trim/divisão e não abre o modal de variáveis editáveis.
    */
   viewOnly?: boolean;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onSeek: (timeSec: number) => void;
   onTogglePlay: () => void;
   onSelectClip: (clipId: string | null) => void;
@@ -105,6 +109,8 @@ export default function UnifiedStudioTimeline({
   zoomPxPerSec = 70,
   readOnlyStructure = false,
   viewOnly = false,
+  collapsed = false,
+  onToggleCollapse,
   onSeek,
   onTogglePlay,
   onSelectClip,
@@ -281,21 +287,9 @@ export default function UnifiedStudioTimeline({
                 <span className="hidden md:inline">Variáveis</span>
               </button>
             )}
-
-            {viewOnly && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-700/80 text-[10px] font-black uppercase tracking-wider text-zinc-300">
-                <Eye className="w-3 h-3 text-gold-400" />
-                <span>Modo Visualização</span>
-              </span>
-            )}
           </div>
 
           <div className="flex items-center gap-2">
-            <span className="hidden lg:inline text-[10px] font-mono text-zinc-500">
-              {sortedTracks.length} camadas · {project.clips.length} elementos ·{' '}
-              {viewOnly ? 'Clique em um clipe ou na régua para navegar' : 'Clique para editar variáveis'}
-            </span>
-
             {onChangeZoom && (
               <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
                 <button
@@ -318,6 +312,18 @@ export default function UnifiedStudioTimeline({
                   <ZoomIn className="w-3.5 h-3.5" />
                 </button>
               </div>
+            )}
+
+            {onToggleCollapse && (
+              <button
+                type="button"
+                onClick={onToggleCollapse}
+                aria-label={collapsed ? 'Expandir timeline' : 'Recolher timeline'}
+                title={collapsed ? 'Expandir timeline' : 'Recolher timeline para micro-barra'}
+                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-gold-400 transition-colors"
+              >
+                {collapsed ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+              </button>
             )}
 
             {!effectiveReadOnlyStructure && onAddTrack && (
@@ -360,7 +366,8 @@ export default function UnifiedStudioTimeline({
           </div>
         </div>
 
-        {/* Scrollable Ruler + Multi-Track Canvas */}
+        {/* Scrollable Ruler + Multi-Track Canvas (oculto quando recolhido em micro-barra) */}
+        {!collapsed && (
         <div className="flex-1 min-h-0 overflow-auto relative">
           <div style={{ minWidth: `${totalWidthPx + 224}px` }} className="relative min-h-full">
             {/* Sticky Time Ruler */}
@@ -417,9 +424,9 @@ export default function UnifiedStudioTimeline({
                 const isAudio = track.kind === 'audio';
 
                 return (
-                  <div key={track.id} className="flex group min-h-[46px] hover:bg-zinc-950/60">
+                  <div key={track.id} className="flex group min-h-[34px] hover:bg-zinc-950/60">
                     {/* Sticky Left Track Header */}
-                    <div className="w-56 shrink-0 sticky left-0 z-20 bg-[#080808] border-r border-zinc-800/90 px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+                    <div className="w-56 shrink-0 sticky left-0 z-20 bg-[#080808] border-r border-zinc-800/90 px-2.5 py-1 flex items-center justify-between gap-1.5">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-700/80 text-[9px] font-mono font-bold text-gold-400 shrink-0">
                           {track.code}
@@ -674,6 +681,7 @@ export default function UnifiedStudioTimeline({
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* Modal de Variáveis do Elemento (somente fora de viewOnly) */}

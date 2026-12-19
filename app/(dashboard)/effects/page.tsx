@@ -32,6 +32,7 @@ export default function EffectsPage() {
   const [loading, setLoading] = useState(true);
   const [selectedCategory, setSelectedCategory] = useState<string>('Todos');
   const [activeEffect, setActiveEffect] = useState<VideoEffectItem | null>(null);
+  const [hoveredEffectId, setHoveredEffectId] = useState<string | null>(null);
 
   const loadEffects = useCallback(() => {
     const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
@@ -147,9 +148,11 @@ export default function EffectsPage() {
                 key={fx.id}
                 type="button"
                 onClick={() => handleOpenEffect(fx)}
+                onMouseEnter={() => setHoveredEffectId(fx.id)}
+                onMouseLeave={() => setHoveredEffectId((prev) => (prev === fx.id ? null : prev))}
                 className="text-left rounded-2xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/80 hover:shadow-[0_12px_36px_rgba(251,191,36,0.12)] transition-all overflow-hidden flex flex-col group"
               >
-                {/* Live 9:16 Stage Preview */}
+                {/* Live 9:16 Stage Preview (autoplay apenas no hover) */}
                 <div className="relative aspect-[9/16] w-full bg-[#09090B] border-b border-zinc-800/80 overflow-hidden">
                   <EffectStageFrame
                     effectId={fx.id}
@@ -160,7 +163,8 @@ export default function EffectsPage() {
                     gsapTimeline={fx.gsapTimeline}
                     activeStyle={activeStyle}
                     brandPalette={effectiveBrandPalette}
-                    mode="loop"
+                    mode={hoveredEffectId === fx.id ? 'loop' : 'controlled'}
+                    posterTimeSec={Number(((fx.durationSec || 5) * 0.55).toFixed(2))}
                   />
                   {/* Top floating pills */}
                   <div className="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-1.5 pointer-events-none">

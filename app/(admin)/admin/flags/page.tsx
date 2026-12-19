@@ -86,11 +86,11 @@ export default function AdminFlagsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
-            <Flag className="w-5 h-5 text-emerald-400" />
+            <Flag className="w-5 h-5 text-gold-400" />
             Feature Flags & Manutenção
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
-            Configuração oficial em <code className="text-emerald-400">platform_config/feature_flags</code> com auditoria automática no Data Ledger.
+            Configuração oficial em <code className="text-gold-400">platform_config/feature_flags</code> com auditoria automática no Data Ledger.
           </p>
         </div>
 
@@ -99,14 +99,14 @@ export default function AdminFlagsPage() {
           onClick={loadFlags}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-200"
         >
-          <RefreshCw className="w-3.5 h-3.5 text-emerald-400" />
+          <RefreshCw className="w-3.5 h-3.5 text-gold-400" />
           Atualizar
         </button>
       </div>
 
       {loading ? (
         <div className="flex items-center justify-center py-16 text-xs text-zinc-400 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" />
+          <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
           Carregando feature flags...
         </div>
       ) : (
@@ -119,7 +119,7 @@ export default function AdminFlagsPage() {
                 className={`rounded-2xl border p-4 flex items-center justify-between gap-4 ${
                   item.danger && active
                     ? 'border-rose-500/40 bg-rose-950/20'
-                    : 'border-zinc-800 bg-zinc-900/70'
+                    : 'border-zinc-800 bg-[#111111]/85'
                 }`}
               >
                 <div className="min-w-0">
@@ -139,7 +139,7 @@ export default function AdminFlagsPage() {
                     active
                       ? item.danger
                         ? 'bg-rose-500 justify-end'
-                        : 'bg-emerald-500 justify-end'
+                        : 'bg-gold-500 justify-end'
                       : 'bg-zinc-700 justify-start'
                   }`}
                 >

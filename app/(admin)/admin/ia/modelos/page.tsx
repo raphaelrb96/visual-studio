@@ -75,7 +75,7 @@ export default function AiModelsPage() {
           </button>
           <button
             onClick={() => setDrawerOpen(true)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 text-xs font-semibold hover:brightness-110"
           >
             <Plus className="w-4 h-4" /> Novo Modelo
           </button>
@@ -86,9 +86,9 @@ export default function AiModelsPage() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {models.map((m) => (
-          <div key={m.id} className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+          <div key={m.id} className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase text-emerald-400">{m.provider}</span>
+              <span className="text-xs font-semibold uppercase text-gold-400">{m.provider}</span>
               <span className="text-[11px] text-zinc-500">{m.model}</span>
             </div>
             <p className="text-sm font-bold text-zinc-100 mt-1">{m.displayName}</p>
@@ -98,7 +98,7 @@ export default function AiModelsPage() {
           </div>
         ))}
         {models.length === 0 && (
-          <div className="col-span-full rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+          <div className="col-span-full rounded-xl border border-zinc-800 bg-[#111111]/60 p-8 text-center text-xs text-zinc-500">
             Nenhum modelo cadastrado em aiPricingCatalog.
           </div>
         )}
@@ -108,7 +108,7 @@ export default function AiModelsPage() {
         <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
           <form
             onSubmit={handleSave}
-            className="w-full max-w-md bg-zinc-950 border-l border-zinc-800 p-6 space-y-4"
+            className="w-full max-w-md bg-[#0a0a0a] border-l border-zinc-800 p-6 space-y-4"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-100">Cadastrar / Editar Modelo</h2>
@@ -154,7 +154,7 @@ export default function AiModelsPage() {
             </div>
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
+              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 text-xs font-semibold hover:brightness-110"
             >
               Salvar no Catálogo
             </button>

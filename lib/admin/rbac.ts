@@ -46,22 +46,36 @@ export async function verifyAdminToken(
 
   let decoded;
   try {
-    decoded = await adminAuth.verifyIdToken(idToken);
+    // `/api/auth/token` salva um Firebase Session Cookie em `auth-token` (com fallback para ID Token).
+    // Portanto validamos primeiro como Session Cookie e, se não for, como ID Token (Bearer).
+    try {
+      decoded = await adminAuth.verifySessionCookie(idToken, true);
+    } catch {
+      decoded = await adminAuth.verifyIdToken(idToken);
+    }
   } catch {
     throw new AdminAuthError('Invalid or expired authentication token', 401);
   }
 
-  let role = decoded.role as AdminRole | undefined;
+  const normalizeRole = (raw: unknown): AdminRole | undefined => {
+    if (typeof raw !== 'string') return undefined;
+    const lower = raw.trim().toLowerCase();
+    if (lower === 'super_admin' || lower === 'superadmin') return 'superadmin';
+    if (ALL_ADMIN_ROLES.includes(lower as AdminRole)) return lower as AdminRole;
+    return undefined;
+  };
+
+  let role = normalizeRole(decoded.role);
   let name = decoded.name as string | undefined;
 
-  if (!role || !ALL_ADMIN_ROLES.includes(role)) {
+  if (!role) {
     const userSnap = await adminDb.collection('users').doc(decoded.uid).get();
     if (userSnap.exists) {
       const data = userSnap.data();
       if (data?.isActive === false) {
         throw new AdminAuthError('User account is suspended', 403);
       }
-      role = data?.role as AdminRole | undefined;
+      role = normalizeRole(data?.role);
       name = name || (data?.displayName as string | undefined) || (data?.name as string | undefined);
     }
   }

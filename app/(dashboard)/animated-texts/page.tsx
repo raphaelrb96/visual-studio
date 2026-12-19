@@ -45,6 +45,7 @@ export default function AnimatedTextsPage() {
 
   // Modal Inspector Interativo
   const [activePreset, setActivePreset] = useState<AnimatedTextPresetRecord | null>(null);
+  const [hoveredPresetId, setHoveredPresetId] = useState<string | null>(null);
   const [modalAspectRatio, setModalAspectRatio] = useState<StudioPreviewAspectRatio>('9:16');
   const [modalTime, setModalTime] = useState(0);
   const [modalPlaying, setModalPlaying] = useState(true);
@@ -327,12 +328,15 @@ export default function AnimatedTextsPage() {
                   setModalTime(0);
                   setModalPlaying(true);
                 }}
+                onMouseEnter={() => setHoveredPresetId(preset.id)}
+                onMouseLeave={() => setHoveredPresetId((prev) => (prev === preset.id ? null : prev))}
                 className="group cursor-pointer rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden hover:border-zinc-500 transition-all flex flex-col"
               >
                 <div className="relative aspect-[9/12] w-full bg-[#09090B] overflow-hidden border-b border-zinc-800/80">
                   <AnimatedTextRuntime
                     layer={previewLayer}
-                    mode="loop"
+                    mode={hoveredPresetId === preset.id ? 'loop' : 'controlled'}
+                    currentTimeSec={Number(((preset.defaultDurationSec || 4) * 0.5).toFixed(2))}
                     loopDurationSec={preset.defaultDurationSec}
                     brandPalette={effectiveBrandPalette}
                     activeStyle={activeStyle}

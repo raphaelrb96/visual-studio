@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Palette,
   RotateCcw,
@@ -99,7 +100,13 @@ export function StyleSelectorDropdown({
   const [search, setSearch] = useState('');
   const [familyFilter, setFamilyFilter] = useState<string>('Todos');
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const [popoverPos, setPopoverPos] = useState<{ top: number; left: number; width: number }>({
+    top: 80,
+    left: 16,
+    width: 520,
+  });
 
   const activeStyleObj = useMemo(
     () => styles.find((s) => s.id === selectedStyleId) || null,
@@ -108,8 +115,32 @@ export function StyleSelectorDropdown({
 
   useEffect(() => {
     if (!open) return;
+
+    const updatePosition = () => {
+      const rect = rootRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const popW = Math.min(Math.round(vw * 0.92), 540);
+      const popH = 440;
+      let left = align === 'right' ? rect.right - popW : rect.left;
+      left = Math.max(12, Math.min(vw - popW - 12, left));
+      let top = rect.bottom + 8;
+      if (top + popH > vh - 12 && rect.top - popH - 8 > 12) {
+        top = rect.top - popH - 8;
+      } else if (top + popH > vh - 12) {
+        top = Math.max(12, vh - popH - 12);
+      }
+      setPopoverPos({ top, left, width: popW });
+    };
+
+    updatePosition();
+
     const onOutside = (ev: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(ev.target as Node)) {
+      const target = ev.target as Node;
+      const inRoot = rootRef.current?.contains(target);
+      const inPop = popoverRef.current?.contains(target);
+      if (!inRoot && !inPop) {
         setOpen(false);
       }
     };
@@ -118,13 +149,17 @@ export function StyleSelectorDropdown({
     };
     document.addEventListener('mousedown', onOutside);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
     const timer = setTimeout(() => searchInputRef.current?.focus(), 20);
     return () => {
       clearTimeout(timer);
       document.removeEventListener('mousedown', onOutside);
       document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
     };
-  }, [open]);
+  }, [open, align]);
 
   const filteredStyles = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -217,14 +252,21 @@ export function StyleSelectorDropdown({
         </div>
       </button>
 
-      {/* Popover Sofisticado com Busca, Famílias, Swatches e Marcação de Estilo Implantado */}
-      {open && (
-        <div
-          role="listbox"
-          className={`absolute ${
-            align === 'right' ? 'left-0 md:left-auto md:right-0' : 'left-0'
-          } mt-2 w-[min(92vw,540px)] rounded-2xl border border-zinc-700/90 bg-[#09090c] shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden z-50`}
-        >
+      {/* Popover Sofisticado via Portal (z-[250] — nunca fica atrás da timeline ou do palco) */}
+      {open &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            role="listbox"
+            style={{
+              position: 'fixed',
+              top: popoverPos.top,
+              left: popoverPos.left,
+              width: popoverPos.width,
+            }}
+            className="rounded-2xl border border-zinc-700/90 bg-[#09090c] shadow-[0_24px_70px_rgba(0,0,0,0.92)] overflow-hidden z-[250]"
+          >
           {/* Topo: Busca + Contador */}
           <div className="p-3 border-b border-zinc-800 bg-[#0c0c10] space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -377,7 +419,8 @@ export function StyleSelectorDropdown({
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

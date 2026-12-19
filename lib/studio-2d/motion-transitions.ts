@@ -22,17 +22,23 @@ export type SceneTransitionId =
   | 'pull-back-morph'
   | 'zoom-through'
   | 'blur-dissolve'
+  | 'paper-peel'
+  | 'evidence-flash'
+  | 'ink-bloom'
+  | 'board-whip'
+  | 'crt-shutoff'
+  | 'panel-split'
   | 'cut';
 
 export interface SceneTransitionSpec {
   id: SceneTransitionId;
   name: string;
   shortLabel: string;
-  category: 'momentum' | 'geometric' | 'editorial' | 'impact';
+  category: 'momentum' | 'geometric' | 'editorial' | 'impact' | 'physical';
   description: string;
   motionTerm: string;
   defaultDurationSec: number;
-  sfxRole: 'whoosh' | 'swipe' | 'impact' | 'confirm' | 'pop';
+  sfxRole: 'whoosh' | 'swipe' | 'impact' | 'confirm' | 'pop' | 'paper' | 'camera';
   recommendedActs: string[];
   usesDirectionalBlur: 'vertical' | 'horizontal' | 'radial' | 'none';
 }
@@ -175,6 +181,84 @@ export const SCENE_TRANSITIONS: Record<SceneTransitionId, SceneTransitionSpec> =
     recommendedActs: ['demo', 'proof', 'cta'],
     usesDirectionalBlur: 'radial',
   },
+  'paper-peel': {
+    id: 'paper-peel',
+    name: 'Paper Peel · Folha Descolando em Cilindro',
+    shortLabel: 'Paper Peel',
+    category: 'physical',
+    description:
+      'A cena atual enrola e descola da direita para a esquerda como papel prensado em cilindro com sombra projetada e verso iluminado.',
+    motionTerm: 'paper peel (cilindro físico + sombra)',
+    defaultDurationSec: 0.62,
+    sfxRole: 'paper',
+    recommendedActs: ['demo', 'proof', 'climax', 'cta'],
+    usesDirectionalBlur: 'none',
+  },
+  'evidence-flash': {
+    id: 'evidence-flash',
+    name: 'Evidence Flash · Flash de Arquivo & Obturador',
+    shortLabel: 'Evidence Flash',
+    category: 'impact',
+    description:
+      'Flash branco ultra-breve de 3 quadros com corte seco tátil estilo dossiê de investigação visual e som de câmera.',
+    motionTerm: 'evidence flash (3-frame locker cut)',
+    defaultDurationSec: 0.34,
+    sfxRole: 'camera',
+    recommendedActs: ['hook', 'tension', 'proof'],
+    usesDirectionalBlur: 'none',
+  },
+  'ink-bloom': {
+    id: 'ink-bloom',
+    name: 'Ink Bloom · Expansão Orgânica de Tinta',
+    shortLabel: 'Ink Bloom',
+    category: 'physical',
+    description:
+      'Gota orgânica de tinta expande do centro com bordas fluidas de papel absorvente revelando a próxima composição.',
+    motionTerm: 'ink bloom (máscara orgânica)',
+    defaultDurationSec: 0.58,
+    sfxRole: 'whoosh',
+    recommendedActs: ['demo', 'climax', 'cta'],
+    usesDirectionalBlur: 'none',
+  },
+  'board-whip': {
+    id: 'board-whip',
+    name: 'Board Whip · Pan Contínuo de Quadro Branco',
+    shortLabel: 'Board Whip',
+    category: 'physical',
+    description:
+      'Câmera chicoteia sobre um quadro contínuo com micro-inclinação orgânica e motion blur horizontal, unindo ideias no mesmo espaço.',
+    motionTerm: 'board whip (pan espacial contínuo)',
+    defaultDurationSec: 0.48,
+    sfxRole: 'swipe',
+    recommendedActs: ['demo', 'proof', 'tension'],
+    usesDirectionalBlur: 'horizontal',
+  },
+  'crt-shutoff': {
+    id: 'crt-shutoff',
+    name: 'CRT Shutoff · Colapso de Tubo Fosforescente',
+    shortLabel: 'CRT Shutoff',
+    category: 'physical',
+    description:
+      'A tela colapsa verticalmente numa linha fosforescente brilhante e reabre instantaneamente na cena seguinte com pulso retro-tech.',
+    motionTerm: 'crt shutoff (colapso de tubo)',
+    defaultDurationSec: 0.44,
+    sfxRole: 'impact',
+    recommendedActs: ['tension', 'climax', 'demo'],
+    usesDirectionalBlur: 'vertical',
+  },
+  'panel-split': {
+    id: 'panel-split',
+    name: 'Panel Split · Divisão de Quadros HQ / Mangá',
+    shortLabel: 'Panel Split',
+    category: 'geometric',
+    description:
+      'A tela se parte em faixas diagonais de quadrinho deslizando em sentidos opostos com filete de tinta revelando a cena B.',
+    motionTerm: 'panel split (divisão de quadros)',
+    defaultDurationSec: 0.50,
+    sfxRole: 'swipe',
+    recommendedActs: ['hook', 'tension', 'climax'],
+    usesDirectionalBlur: 'none',
+  },
   cut: {
     id: 'cut',
     name: 'Corte Seco · Hard Cut',
@@ -201,6 +285,12 @@ export function normalizeSceneTransitionId(raw?: string | null): SceneTransition
   if (VALID_SCENE_TRANSITION_IDS.has(clean as SceneTransitionId)) {
     return clean as SceneTransitionId;
   }
+  if (clean.includes('peel') || clean.includes('paper') || clean.includes('curl') || clean.includes('page')) return 'paper-peel';
+  if (clean.includes('evidence') || clean.includes('flash') || clean.includes('shutter')) return 'evidence-flash';
+  if (clean.includes('ink') || clean.includes('bloom') || clean.includes('wash')) return 'ink-bloom';
+  if (clean.includes('board') || clean.includes('chalk')) return 'board-whip';
+  if (clean.includes('crt') || clean.includes('shutoff') || clean.includes('tube')) return 'crt-shutoff';
+  if (clean.includes('panel') || clean.includes('split') || clean.includes('manga')) return 'panel-split';
   if (clean.includes('whip') && (clean.includes('left') || clean.includes('horiz'))) return 'whip-left';
   if (clean.includes('whip') && clean.includes('right')) return 'whip-right';
   if (clean.includes('whip') || clean.includes('push') || clean.includes('slide')) return 'whip-up';
@@ -673,6 +763,196 @@ export function computeSceneTransitionFrame(params: {
       break;
     }
 
+    case 'paper-peel': {
+      // Inspirado em lemo-opuscar/styles/woodcut/demo/trans.js (peelState + dobra cilíndrica com sombra + rim brilhante)
+      const e = p < 0.22 ? 0.12 * Math.pow(p / 0.22, 2) : 0.12 + 0.88 * (1 - Math.pow(1 - (p - 0.22) / 0.78, 2.2));
+      const foldPct = Math.max(0, Math.min(100, (1 - e) * 100));
+      const rollW = Math.max(4, Math.min(stageW * 0.22, stageW * 0.18 * Math.pow(Math.sin(Math.PI * Math.min(1, p * 1.04)), 0.7)));
+      const foldX = (foldPct / 100) * stageW;
+
+      // Cena A fica acima e vai sendo "descascada" da direita para esquerda
+      outgoingStyle = {
+        ...outgoingStyle,
+        zIndex: 3,
+        clipPath: `inset(0% ${(100 - foldPct).toFixed(2)}% 0% 0%)`,
+      };
+      // Cena B está por baixo já pronta e levemente ampliando ao ser revelada
+      incomingStyle = {
+        ...incomingStyle,
+        zIndex: 1,
+        transform: `scale(${(1.03 - e * 0.03).toFixed(4)})`,
+        filter: `brightness(${(0.86 + e * 0.14).toFixed(3)})`,
+      };
+
+      if (p > 0.01 && p < 0.99) {
+        const gradId = `${uid}-peel-g`;
+        const shId = `${uid}-peel-sh`;
+        overlayMarkup = `
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#181512" stop-opacity="0.72"/>
+              <stop offset="35%" stop-color="#F5EFE4" stop-opacity="0.96"/>
+              <stop offset="72%" stop-color="#DDD3C2" stop-opacity="0.92"/>
+              <stop offset="100%" stop-color="#261F18" stop-opacity="0.65"/>
+            </linearGradient>
+            <linearGradient id="${shId}" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stop-color="#000000" stop-opacity="0.46"/>
+              <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <rect x="${foldX.toFixed(1)}" y="0" width="${(rollW * 1.35).toFixed(1)}" height="${stageH}" fill="url(#${shId})" />
+          <rect x="${Math.max(0, foldX - rollW).toFixed(1)}" y="0" width="${rollW.toFixed(1)}" height="${stageH}" fill="url(#${gradId})" />
+          <line x1="${foldX.toFixed(1)}" y1="0" x2="${foldX.toFixed(1)}" y2="${stageH}" stroke="#FFFDF5" stroke-width="2" opacity="0.75" />
+        `;
+      }
+      break;
+    }
+
+    case 'evidence-flash': {
+      // Inspirado em lemo-opuscar/styles/visual-investigation (flash branco 3 frames + corte seco tátil)
+      const swap = p >= 0.42;
+      const flashAlpha = p < 0.42 ? Math.pow(p / 0.42, 1.8) * 0.92 : Math.pow(1 - (p - 0.42) / 0.58, 2.2) * 0.92;
+      outgoingStyle = {
+        ...outgoingStyle,
+        opacity: swap ? 0 : 1,
+        transform: `scale(${(1 + p * 0.025).toFixed(4)})`,
+      };
+      incomingStyle = {
+        ...incomingStyle,
+        opacity: swap ? 1 : 0,
+        transform: `scale(${(1.02 - easeOutExpo(clamp01((p - 0.42) / 0.58)) * 0.02).toFixed(4)})`,
+      };
+      if (flashAlpha > 0.02) {
+        overlayMarkup = `
+          <rect width="${stageW}" height="${stageH}" fill="#F8FAFC" opacity="${flashAlpha.toFixed(3)}" />
+          <rect x="14" y="14" width="${stageW - 28}" height="${stageH - 28}" fill="none" stroke="${accent}" stroke-width="2" opacity="${(flashAlpha * 0.7).toFixed(3)}" />
+        `;
+      }
+      break;
+    }
+
+    case 'ink-bloom': {
+      // Inspirado em ink-wash + watercolor: gota orgânica expandindo com borda turbulenta
+      const e = easeOutExpo(p);
+      const radiusPct = e * 140;
+      const cx = stageW * 0.5;
+      const cy = stageH * 0.5;
+      const maxR = Math.hypot(stageW, stageH) * 0.58;
+      const rPx = Math.max(6, e * maxR);
+
+      outgoingStyle = {
+        ...outgoingStyle,
+        transform: `scale(${(1 - e * 0.05).toFixed(4)})`,
+        filter: `saturate(${(1 - e * 0.45).toFixed(2)})`,
+      };
+      incomingStyle = {
+        ...incomingStyle,
+        clipPath: `circle(${radiusPct.toFixed(2)}% at 50% 50%)`,
+        transform: `scale(${(1.08 - e * 0.08).toFixed(4)})`,
+      };
+      if (p > 0.02 && p < 0.96) {
+        const turbId = `${uid}-ink-f`;
+        const ringAlpha = Math.sin(Math.PI * p) * 0.78;
+        overlayMarkup = `
+          <defs>
+            <filter id="${turbId}" x="-20%" y="-20%" width="140%" height="140%">
+              <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="7" result="noise"/>
+              <feDisplacementMap in="SourceGraphic" in2="noise" scale="18" />
+            </filter>
+          </defs>
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${rPx.toFixed(1)}" fill="none" stroke="#111114" stroke-width="14" opacity="${ringAlpha.toFixed(3)}" filter="url(#${turbId})" />
+          <circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${(rPx * 0.96).toFixed(1)}" fill="none" stroke="${accent}" stroke-width="3" opacity="${(ringAlpha * 0.65).toFixed(3)}" filter="url(#${turbId})" />
+        `;
+      }
+      break;
+    }
+
+    case 'board-whip': {
+      // Inspirado em whiteboard/chalkboard: câmera chicoteia sobre quadro contínuo com tilt orgânico + blur horizontal
+      const e = easeInOutQuart(p);
+      blurX = Number((vel * 22).toFixed(2));
+      const tiltDeg = Math.sin(Math.PI * p) * -1.8;
+      const outX = -e * 100;
+      const inX = (1 - e) * 100;
+      const filterStr = blurX > 0.35 ? `url(#${blurFilterId})` : undefined;
+
+      outgoingStyle = {
+        ...outgoingStyle,
+        transform: `translate3d(${outX.toFixed(2)}%, 0, 0) rotate(${tiltDeg.toFixed(2)}deg) scale(${(1 - vel * 0.03).toFixed(4)})`,
+        filter: filterStr,
+      };
+      incomingStyle = {
+        ...incomingStyle,
+        transform: `translate3d(${inX.toFixed(2)}%, 0, 0) rotate(${tiltDeg.toFixed(2)}deg) scale(${(1 - vel * 0.03).toFixed(4)})`,
+        filter: filterStr,
+      };
+      const guideY = stageH * 0.5;
+      if (vel > 0.14) {
+        overlayMarkup = `<line x1="0" y1="${guideY.toFixed(1)}" x2="${stageW}" y2="${guideY.toFixed(1)}" stroke="${accent}" stroke-width="2.5" stroke-dasharray="14 10" opacity="${(vel * 0.55).toFixed(3)}" />`;
+      }
+      break;
+    }
+
+    case 'crt-shutoff': {
+      // Inspirado em ascii-crt: colapso vertical de tubo CRT em linha fosforescente -> reabertura na cena B
+      const closeP = clamp01(p / 0.46);
+      const openP = clamp01((p - 0.50) / 0.50);
+      const closeE = easeInExpo(closeP);
+      const openE = easeOutExpo(openP);
+      const isSecondHalf = p >= 0.48;
+
+      outgoingStyle = {
+        ...outgoingStyle,
+        opacity: isSecondHalf ? 0 : 1,
+        transform: `scale(${(1 + closeE * 0.14).toFixed(4)}, ${Math.max(0.015, 1 - closeE * 0.985).toFixed(4)})`,
+        filter: `brightness(${(1 + closeE * 1.4).toFixed(2)})`,
+      };
+      incomingStyle = {
+        ...incomingStyle,
+        opacity: isSecondHalf ? 1 : 0,
+        transform: `scale(${(1.08 - openE * 0.08).toFixed(4)}, ${Math.max(0.02, openE).toFixed(4)})`,
+        filter: `brightness(${(1 + (1 - openE) * 1.1).toFixed(2)})`,
+      };
+      const beamAlpha = Math.pow(Math.sin(Math.PI * p), 1.4);
+      if (beamAlpha > 0.08) {
+        const cy = stageH * 0.5;
+        overlayMarkup = `
+          <rect x="0" y="${(cy - 3).toFixed(1)}" width="${stageW}" height="6" fill="${accent}" opacity="${(beamAlpha * 0.72).toFixed(3)}" />
+          <rect x="0" y="${(cy - 1).toFixed(1)}" width="${stageW}" height="2" fill="#FFFFFF" opacity="${(beamAlpha * 0.95).toFixed(3)}" />
+          <circle cx="${(stageW * 0.5).toFixed(1)}" cy="${cy.toFixed(1)}" r="${(8 + beamAlpha * 14).toFixed(1)}" fill="#FFFFFF" opacity="${(beamAlpha * 0.65).toFixed(3)}" />
+        `;
+      }
+      break;
+    }
+
+    case 'panel-split': {
+      // Inspirado em manga-panels: quadro divide-se em 2 metades diagonais deslizando em direções opostas
+      const e = easeInOutExpo(p);
+      const shiftPct = e * 105;
+      outgoingStyle = {
+        ...outgoingStyle,
+        zIndex: 3,
+        clipPath: `polygon(0% 0%, 100% 0%, 100% 42%, 0% 58%)`,
+        transform: `translate3d(${(-shiftPct).toFixed(2)}%, ${(-shiftPct * 0.12).toFixed(2)}%, 0)`,
+        opacity: p > 0.92 ? (1 - p) / 0.08 : 1,
+      };
+      incomingStyle = {
+        ...incomingStyle,
+        zIndex: 1,
+        transform: `scale(${(1.06 - easeOutExpo(p) * 0.06).toFixed(4)})`,
+      };
+      if (p > 0.02 && p < 0.96) {
+        const yLeft = stageH * 0.58;
+        const yRight = stageH * 0.42;
+        const seamAlpha = Math.sin(Math.PI * p);
+        overlayMarkup = `
+          <line x1="-10" y1="${yLeft.toFixed(1)}" x2="${stageW + 10}" y2="${yRight.toFixed(1)}" stroke="#09090B" stroke-width="10" opacity="${(seamAlpha * 0.9).toFixed(3)}" />
+          <line x1="-10" y1="${yLeft.toFixed(1)}" x2="${stageW + 10}" y2="${yRight.toFixed(1)}" stroke="${accent}" stroke-width="3" opacity="${(seamAlpha * 0.95).toFixed(3)}" />
+        `;
+      }
+      break;
+    }
+
     case 'cut':
     default: {
       outgoingStyle = { ...outgoingStyle, opacity: 0, display: 'none' };
@@ -818,33 +1098,39 @@ export function formatMotionCraftPromptBlock(mode: 'compact' | 'detailed' = 'det
     .join(' | ');
 
   if (mode === 'compact') {
-    return `DIREÇÃO DE MOTION CRAFT & TRANSIÇÕES (OBRIGATÓRIO v12.0):
-- Movimento interno: use Easing real ('expo.out'/'power4.inOut'/'back.out(1.4)', ZERO linear), Motion Blur direcional em movimentos rápidos, Pull Back (macro→todo) e Parallax em camadas (nunca deixe a tela congelada após 1.5s).
-- Transições entre cenas (\`transitionIn\`, sem repetir em sequência): ${transitionIds}. Duração ideal \`transitionDurationSec\`: 0.40–0.62s. Para \`track-matte-zoom\`, informe \`transitionAccentWord\` (1 palavra forte, ex.: "ESCALA").
+    return `DIREÇÃO DE MOTION CRAFT, CINEMA & TRANSIÇÕES (OBRIGATÓRIO v12.0):
+- Direção de Cinema: abra com hook nos primeiros 3s, varie o ritmo (alterne rápido e respiro), use >=4 movimentos de câmera distintos, reserve 1 "Native Move" marcante no clímax e use J-cut/L-cut de áudio (\`audioCutStyle\`) em pelo menos 2 cortes.
+- Tempo de Leitura (readcheck): toda headline/texto permanece legível por >= max(1.8s, caracteres/15 + 1.5s).
+- Movimento interno: use Easing real ('expo.out'/'power4.inOut'/'back.out(1.4)'/'spring', ZERO linear), Motion Blur direcional em movimentos rápidos, Pull Back (macro→todo) e Parallax em camadas (nunca deixe a tela congelada após 1.5s).
+- Transições entre cenas (\`transitionIn\`, sem repetir em sequência): ${transitionIds}. Duração ideal \`transitionDurationSec\`: 0.34–0.62s. Para \`track-matte-zoom\`, informe \`transitionAccentWord\` (1 palavra forte, ex.: "ESCALA").
 - Textos animados: prefira \`enterFx: "mask-reveal"\` (palavra sobe de trás da linha) em headlines e \`enterFx: "split-blur"\` (cada palavra entra no ritmo da voz) em legendas/chamadas.
-- Acabamento: Film Grain sutil + Focal Glow + SFX (whoosh/swipe/impact/pop) sincronizado a cada transição e micro-movimento.`;
+- Acabamento: Film Grain sutil + Focal Glow + SFX (whoosh/swipe/impact/pop/paper/camera) sincronizado a cada transição e micro-movimento.`;
   }
 
-  return `## [DIRETRIZES DE MOTION CRAFT, TRANSIÇÕES & ACABAMENTO DE ESTÚDIO (v12.0 — OBRIGATÓRIO)]
-Para que nenhum vídeo, cena ou efeito pareça genérico ou estático, aplique obrigatoriamente estes 12 termos técnicos de Motion Design:
+  return `## [DIRETRIZES DE DIREÇÃO DE CINEMA, MOTION CRAFT & TRANSIÇÕES (v12.0 — OBRIGATÓRIO)]
+Para que nenhum vídeo, cena ou efeito pareça genérico ou estático, aplique obrigatoriamente estes fundamentos (Motion Terms + Lemo Director Grammar):
+
+0. **LEIS DE DIREÇÃO DE CINEMA (OBRIGATÓRIAS EM TODOS OS VÍDEOS)**:
+   - **Hook em <=3s + Arco claro** (setup → virada → encerramento que ecoa a abertura).
+   - **Variação de Ritmo**: nunca mantenha velocidade uniforme; alterne batidas rápidas com pelo menos 1 respiro/silêncio breve antes da virada ou clímax.
+   - **1 Native Move no Clímax**: escolha um momento assinatura (ex.: *Freeze + Circle + Loupe*, *Paper Peel*, *Track Matte Zoom*, *Exploded Teardown* ou *Snap Bento*).
+   - **Câmera com Propósito**: varie pelo menos 4 movimentos/enquadramentos distintos (\`dolly-in\`, \`pull-back\`, \`pan-parallax\`, \`tracking-shot\`, \`crane-up\`).
+   - **Áudio J-Cut / L-Cut (\`audioCutStyle\`)**: use \`"j-cut"\` (áudio da próxima cena entra 0.3s antes do corte) ou \`"l-cut"\` em pelo menos 2 cortes para fluidez de cinema.
+   - **Tempo de Leitura (\`readcheck\`)**: nunca corte um texto antes de \`max(1.8s, chars/15 + 1.5s)\`.
 
 1. **MOVIMENTO INTERNO DOS EFEITOS (DENTRO DA CENA)**:
-   - **Easing**: movimento sai devagar, acelera e freia antes de parar (\`expo.out\`, \`power4.inOut\`, \`back.out(1.4)\` — PROIBIDO \`ease: "none"\` em cards/UI/textos).
+   - **Easing & Física**: movimento sai devagar, acelera e freia antes de parar (\`expo.out\`, \`power4.inOut\`, \`back.out(1.4)\`, \`VS_MOTION.spring\`, \`VS_MOTION.monotone\` — PROIBIDO \`ease: "none"\` em cards/UI/textos e PROIBIDO \`Math.random()\` sem seed; use \`VS_MOTION.mulberry(seed)\`).
    - **Motion Blur Direcional**: aplique borrão direcional no pico de velocidade de trocas rápidas (\`VS_MOTION.whipSwap(tl, outEl, inEl, t, 'up'|'left')\` ou filtros SVG \`#fx-blur-v\` / \`#fx-blur-h\`).
    - **Pull Back**: comece fechado num detalhe macro e afaste a câmera até mostrar o todo (\`VS_MOTION.pullBack(tl, '.hero', t)\`).
    - **Parallax**: anime camadas em ritmos distintos (fundo ~0.3x, sujeito 1.0x, destaque frontal 1.25x) e mantenha micro-movimento vivo durante toda a cena (zero tempo morto congelado).
 
-2. **TRANSIÇÕES ENTRE CENAS (\`transitionIn\` — PROIBIDO CORTE SECO GENÉRICO OU REPETIÇÃO CONSECUTIVA)**:
-   - Escolha 1 \`transitionIn\` intencional por cena (a partir da Cena 2) com \`transitionDurationSec\` entre \`0.40\` e \`0.62\`:
-     - \`whip-up\` (0.46s): chicote vertical com motion blur direcional — ritmo viral/editorial.
-     - \`whip-left\` / \`whip-right\` (0.44s): empurrão horizontal rápido — progressões e etapas.
-     - \`diagonal-wipe\` (0.50s): cena entra varrendo a outra em corte diagonal 14° com fio luminoso — demonstrações e comparativos.
-     - \`match-cut-iris\` (0.54s): forma circular fecha a cena anterior e abre a próxima em continuidade — viradas e CTAs.
-     - \`track-matte-zoom\` (0.62s + \`transitionAccentWord\`): a palavra vira uma janela recortada e a próxima cena passa por dentro — ganchos e clímax.
-     - \`glitch-slice\` (0.40s): falha proposital em fatias + flash cromático — quebra de padrão / tensão.
-     - \`pull-back-morph\` (0.56s): nova cena nasce em macro e recua revelando o todo — revelações e provas.
-     - \`zoom-through\` (0.48s): mergulho de lente com blur radial — aceleração narrativa.
-     - \`blur-dissolve\` (0.52s): focus pull óptico suave — documentários e storytelling.
+2. **TRANSIÇÕES ENTRE CENAS (\`transitionIn\` — 15 TRANSIÇÕES CINEMATOGRÁFICAS, PROIBIDO REPETIR EM SEQUÊNCIA)**:
+   - Escolha 1 \`transitionIn\` coerente com o gênero/ato (a partir da Cena 2) com \`transitionDurationSec\` entre \`0.34\` e \`0.62\`:
+     - **Momentum**: \`whip-up\` (0.46s), \`whip-left\` / \`whip-right\` (0.44s), \`zoom-through\` (0.48s)
+     - **Geométricas**: \`diagonal-wipe\` (0.50s), \`match-cut-iris\` (0.54s), \`panel-split\` (0.50s · HQ/Mangá)
+     - **Impacto**: \`track-matte-zoom\` (0.62s + \`transitionAccentWord\`), \`glitch-slice\` (0.40s), \`evidence-flash\` (0.34s · flash 3 quadros de investigação/arquivo)
+     - **Físicas de Mídia**: \`paper-peel\` (0.62s · folha enrolando em cilindro), \`ink-bloom\` (0.58s · mancha orgânica de tinta), \`board-whip\` (0.48s · pan contínuo de quadro branco), \`crt-shutoff\` (0.44s · colapso de tubo CRT)
+     - **Editoriais**: \`pull-back-morph\` (0.56s), \`blur-dissolve\` (0.52s)
 
 3. **TEXTOS ANIMADOS (CINETICIDADE EDITORIAL)**:
    - **Mask Reveal** (\`enterFx: "mask-reveal"\` ou \`VS_MOTION.maskReveal()\`): a palavra sobe limpa de trás de uma linha invisível.
@@ -853,5 +1139,5 @@ Para que nenhum vídeo, cena ou efeito pareça genérico ou estático, aplique o
 4. **ACABAMENTO CINEMATOGRÁFICO (GRAIN + GLOW + SOM)**:
    - **Grain**: textura de grão fino sutil para remover o aspecto liso/plástico de vetores.
    - **Glow**: halo radial atrás do ponto focal para guiar o olhar do espectador.
-   - **Som (SFX)**: dê peso físico a cada movimento e transição (whoosh, swipe, pop, impact, confirm alinhados ao frame exato).`;
+   - **Som (SFX)**: dê peso físico a cada movimento e transição (whoosh, swipe, pop, impact, confirm, paper, camera alinhados ao frame exato).`;
 }

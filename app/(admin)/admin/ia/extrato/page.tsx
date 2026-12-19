@@ -29,7 +29,7 @@ export default function AiExtratoPage() {
           return (
             <div
               key={day.date}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-wrap items-center justify-between gap-4"
+              className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 flex flex-wrap items-center justify-between gap-4"
             >
               <div>
                 <p className="text-sm font-semibold text-zinc-100">{day.date}</p>
@@ -38,7 +38,7 @@ export default function AiExtratoPage() {
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-sm font-bold text-emerald-400">R$ {range.base.toFixed(2)}</p>
+                <p className="text-sm font-bold text-gold-400">R$ {range.base.toFixed(2)}</p>
                 <p className="text-[11px] text-zinc-500">
                   Faixa R$ {range.min.toFixed(2)} – R$ {range.max.toFixed(2)} · US${' '}
                   {day.costUsd.toFixed(4)}
@@ -48,7 +48,7 @@ export default function AiExtratoPage() {
           );
         })}
         {(data?.byDay || []).length === 0 && (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+          <div className="rounded-xl border border-zinc-800 bg-[#111111]/60 p-8 text-center text-xs text-zinc-500">
             Nenhuma movimentação de IA registrada nos últimos 90 dias.
           </div>
         )}

@@ -56,6 +56,9 @@ export type CharacterArchetype =
   | 'creative-designer'
   | 'fox-mascot'
   | 'minimal-mascot'
+  | 'stick-explainer'
+  | 'blob-agent'
+  | 'shadow-artisan'
   // Aliases legados
   | 'humanoid-flat'
   | 'robot-cute'
@@ -200,7 +203,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-narrator-pro',
-    name: 'Apresentador Editorial (2D)',
+    name: 'Apresentador Editorial',
     category: 'Apresentadores & Negócios',
     description:
       'Narrador universal com pele e cabelo fiéis, blazer e gravata na cor da marca ativa e lip-sync PT-BR com 6 visemas.',
@@ -221,7 +224,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-executive-host',
-    name: 'Apresentadora Executiva (2D)',
+    name: 'Apresentadora Executiva',
     category: 'Apresentadores & Negócios',
     description:
       'Host versátil de cabelo longo com movimento fluido, pele natural fiel, terninho e broche com logomarca na cor da marca.',
@@ -242,7 +245,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-cartoon-creator',
-    name: 'Criador de Conteúdo & Reels (2D)',
+    name: 'Criador de Conteúdo & Reels',
     category: 'Criadores & Educação',
     description:
       'Personagem jovem e dinâmico com moletom, headphones com LED na cor da marca e gestos expressivos para Reels e Shorts.',
@@ -263,7 +266,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-robot-ai',
-    name: 'Assistente Robô de IA (2D)',
+    name: 'Assistente Robô de IA',
     category: 'Tecnologia & Mascotes',
     description:
       'Robô editorial com chassi metálico fiel, visor de olhos expressivos, detalhes e emblema frontal na cor + logo da marca.',
@@ -284,7 +287,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-teacher-mentor',
-    name: 'Mentor & Professor Didático (2D)',
+    name: 'Mentor & Professor Didático',
     category: 'Criadores & Educação',
     description:
       'Personagem educativo com óculos, cabelo grisalho fiel, blazer na cor da marca e braço com IK para apontar gráficos e quadros.',
@@ -305,7 +308,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-cyber-hacker',
-    name: 'Especialista Tech / Dev (2D)',
+    name: 'Especialista Tech / Dev',
     category: 'Tecnologia & Mascotes',
     description:
       'Engenheiro de software com jaqueta tech e headset iluminado na paleta da marca — ideal para demos de apps, IA e SaaS.',
@@ -326,7 +329,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-creative-designer',
-    name: 'Diretora Criativa / Storytelling (2D)',
+    name: 'Diretora Criativa / Storytelling',
     category: 'Criadores & Educação',
     description:
       'Personagem contemporânea com óculos redondos, suéter editorial na cor da marca e postura expressiva para histórias e design.',
@@ -347,7 +350,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-detective-noir',
-    name: 'Investigador Documentário (2D)',
+    name: 'Investigador Documentário',
     category: 'Histórias & Documentários',
     description:
       'Personagem narrativo de chapéu fedora e sobretudo com lapela na cor da marca — perfeito para documentários, investigações e curtas.',
@@ -368,7 +371,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-astronaut-3d',
-    name: 'Explorador Espacial (2D)',
+    name: 'Explorador Espacial',
     category: 'Histórias & Documentários',
     description:
       'Astronauta em traje branco-prata fiel com capacete reflexivo + faixas, visor e emblema oficial da marca no peito.',
@@ -389,7 +392,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-fox-mascot',
-    name: 'Mascote Raposa Editorial (2D)',
+    name: 'Mascote Raposa Editorial',
     category: 'Tecnologia & Mascotes',
     description:
       'Mascote carismático com pelagem natural fiel (laranja e creme imutáveis) vestindo cachecol e medalha na cor + logo da marca.',
@@ -410,7 +413,7 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
   },
   {
     id: 'char-minimal-mascot-3d',
-    name: 'Mascote Estúdio com Capa (2D)',
+    name: 'Mascote Estúdio com Capa',
     category: 'Tecnologia & Mascotes',
     description:
       'Mascote geométrico universal com capa fluida animada e brasão oficial da marca — veste qualquer nicho em segundos.',
@@ -451,6 +454,72 @@ export const BUILTIN_PROCEDURAL_CHARACTERS: CharacterBlueprint[] = [
     expression: 'neutral',
     aiPrompt:
       'Studio portrait of a charismatic creative presenter wearing tailored blazer, crisp studio lighting, transparent PNG cutout',
+  },
+  {
+    id: 'char-stick-explainer',
+    name: 'Explicador Stick-Figure',
+    category: 'Explicador & Aula',
+    description:
+      'Personagem de linha limpa e expressiva com braços contínuos Bézier, ideal para quadros brancos, aulas rápidas e explicadores virais.',
+    tags: ['stick', 'whiteboard', 'explicador', 'aula', 'minimal', '2d'],
+    archetype: 'stick-explainer',
+    renderMode: '2d-vector-rig',
+    framing: 'full-body-rig',
+    realismTier: 'flat-2d',
+    motionBehavior: 'animated',
+    defaultAction: 'present-board',
+    scope: 'global',
+    primaryColor: '#2563EB',
+    accentColor: '#1E293B',
+    skinColor: '#FAF8F5',
+    hairColor: '#1E293B',
+    accessory: 'none',
+    expression: 'happy',
+    traits: { headScale: 1.08, shoulderWidth: 0.84, eyeScale: 1.15, outlineWeight: 1.2, proportionPreset: 'editorial' },
+  },
+  {
+    id: 'char-blob-agent',
+    name: 'Agente Blob Simulação',
+    category: 'Dados & Mascotes',
+    description:
+      'Mascote minimalista de simulação com squash-and-stretch elástico e expressão nítida — perfeito para explicadores de dados, mercado e sistemas.',
+    tags: ['blob', 'simulacao', 'dados', 'mascote', 'economia', '2d'],
+    archetype: 'blob-agent',
+    renderMode: '2d-vector-rig',
+    framing: 'full-body-rig',
+    realismTier: 'cartoon',
+    motionBehavior: 'animated',
+    defaultAction: 'jump-celebrate',
+    scope: 'global',
+    primaryColor: '#10B981',
+    accentColor: '#F4F4F5',
+    skinColor: '#E2E8F0',
+    hairColor: '#0F172A',
+    accessory: 'none',
+    expression: 'excited',
+    traits: { headScale: 1.24, shoulderWidth: 1.1, eyeScale: 1.25, outlineWeight: 1.1, proportionPreset: 'chibi' },
+  },
+  {
+    id: 'char-shadow-artisan',
+    name: 'Artesão Teatro de Sombras',
+    category: 'Histórias & Documentários',
+    description:
+      'Silhueta articulada estilizada com contorno retroiluminado e detalhes na cor da marca para fábulas, histórias de origem e curtas dramáticos.',
+    tags: ['sombra', 'fabula', 'historia', 'teatro', 'silhueta', '2d'],
+    archetype: 'shadow-artisan',
+    renderMode: '2d-vector-rig',
+    framing: 'full-body-rig',
+    realismTier: 'flat-2d',
+    motionBehavior: 'animated',
+    defaultAction: 'talk-gesture',
+    scope: 'global',
+    primaryColor: '#F59E0B',
+    accentColor: '#FEF3C7',
+    skinColor: '#1C1917',
+    hairColor: '#0C0A09',
+    accessory: 'cape',
+    expression: 'focused',
+    traits: { headScale: 0.96, shoulderWidth: 0.95, eyeScale: 0.95, outlineWeight: 1.35, proportionPreset: 'tall-anime' },
   },
 ];
 
@@ -1723,9 +1792,6 @@ export function renderCharacter2DSvg(
     </defs>
 
     ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : ''}
-
-    <!-- Sombra de contato no chão (full-body, tinta coerente com a luz do ambiente) -->
-    ${showLegs && !isWireStyle ? `<ellipse cx="${(120 + sceneShadowOffsetX * 0.45).toFixed(1)}" cy="276" rx="${(44 - Math.abs(pose.rootY) * 0.45).toFixed(1)}" ry="8.5" fill="${style.geometryMode === 'paper-cutout' ? 'rgba(62,39,18,0.28)' : hexToRgba(sceneShadowHex, 0.44)}"/>` : ''}
 
     <g id="${uid}-art" ${artFilter}>
       <g transform="translate(${pose.rootX.toFixed(1)}, ${pose.rootY.toFixed(1)})" ${subjectShadow}>

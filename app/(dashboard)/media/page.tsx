@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   FolderOpen,
   Layers,
+  ArrowLeftRight,
   Type,
   Globe,
   Box,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { MediaHubProvider } from '@/components/studio/MediaHubContext';
 import MediaFilesVaultPanel from '@/components/studio/MediaFilesVaultPanel';
+import MediaTransitionsPanel from '@/components/studio/MediaTransitionsPanel';
 import EffectsPage from '@/app/(dashboard)/effects/page';
 import AnimatedTextsPage from '@/app/(dashboard)/animated-texts/page';
 import WorldsPage from '@/app/(dashboard)/worlds/page';
@@ -23,6 +25,7 @@ import CharactersPage from '@/app/(dashboard)/characters/page';
 export type MediaHubTabId =
   | 'files'
   | 'effects'
+  | 'transitions'
   | 'animated-texts'
   | 'worlds'
   | 'objects'
@@ -42,39 +45,47 @@ const HUB_TABS: HubTabItem[] = [
     id: 'effects',
     label: 'Efeitos Visuais',
     subtitle: 'Motion + SFX sincronizado',
-    badge: '50',
+    badge: '64',
     icon: Layers,
+    group: 'pieces',
+  },
+  {
+    id: 'transitions',
+    label: 'Transições',
+    subtitle: 'Whip, Peel, Matte, Wipe & Blur',
+    badge: '16',
+    icon: ArrowLeftRight,
     group: 'pieces',
   },
   {
     id: 'animated-texts',
     label: 'Textos Animados',
     subtitle: 'Legendas, títulos e TTS',
-    badge: '14',
+    badge: '18',
     icon: Type,
     group: 'pieces',
   },
   {
     id: 'worlds',
-    label: 'Ambientes 2D',
+    label: 'Ambientes',
     subtitle: 'Cenários paralaxe & IA',
-    badge: '12+',
+    badge: '12',
     icon: Globe,
     group: 'pieces',
   },
   {
     id: 'objects',
-    label: 'Objetos 2D',
+    label: 'Objetos',
     subtitle: 'Ilustrações + 200k CC0',
-    badge: '19+',
+    badge: '25+',
     icon: Box,
     group: 'pieces',
   },
   {
     id: 'characters',
-    label: 'Personagens 2D',
+    label: 'Personagens',
     subtitle: 'Elenco + 6 visemas PT-BR',
-    badge: '13+',
+    badge: '16+',
     icon: UserRound,
     group: 'pieces',
   },
@@ -238,6 +249,7 @@ function MediaHubInner() {
                 <EffectsPage />
               </div>
             )}
+            {activeTab === 'transitions' && <MediaTransitionsPanel />}
             {activeTab === 'animated-texts' && (
               <div className="embedded-panel">
                 <AnimatedTextsPage />

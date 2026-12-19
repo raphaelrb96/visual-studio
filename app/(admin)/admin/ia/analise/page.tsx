@@ -46,7 +46,7 @@ export default function AiAnalyticsPage() {
               onClick={() => setDays(d)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${
                 days === d
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                  ? 'bg-gold-500/15 border-gold-500/30 text-gold-300'
                   : 'bg-zinc-900 border-zinc-800 text-zinc-400'
               }`}
             >
@@ -66,7 +66,7 @@ export default function AiAnalyticsPage() {
       <AiModuleNav />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Gasto Total Estimado</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">
             R$ {brlRange.base.toFixed(2)}
@@ -77,7 +77,7 @@ export default function AiAnalyticsPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Custo Médio / Execução</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">
             R$ {(data?.avgCostBrl || 0).toFixed(4)}
@@ -87,15 +87,15 @@ export default function AiAnalyticsPage() {
           </p>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Chamadas & Sucesso</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">{data?.totalCalls || 0}</p>
-          <p className="text-[11px] text-emerald-400 mt-1">
+          <p className="text-[11px] text-gold-400 mt-1">
             {(data?.successRate ?? 100).toFixed(1)}% sucesso ({data?.errorCalls || 0} erros)
           </p>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Tokens & Latência Média</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">
             {(data?.totalTokens || 0).toLocaleString('pt-BR')}
@@ -107,7 +107,7 @@ export default function AiAnalyticsPage() {
       <AiAnalyticsCharts data={data} />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-5">
           <h2 className="text-sm font-semibold text-zinc-200 mb-3">Custo por Atividade</h2>
           <div className="space-y-2">
             {Object.entries(data?.byCategory || {}).map(([cat, val]) => (
@@ -127,7 +127,7 @@ export default function AiAnalyticsPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5 flex flex-col justify-between">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-5 flex flex-col justify-between">
           <div>
             <h2 className="text-sm font-semibold text-zinc-200 mb-3">Consolidado Mensal</h2>
             <div className="space-y-2">
@@ -149,7 +149,7 @@ export default function AiAnalyticsPage() {
           </div>
           <Link
             href="/admin/ia/extrato"
-            className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-emerald-400 hover:text-emerald-300"
+            className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-gold-400 hover:text-gold-300"
           >
             Abrir Extrato Histórico Completo <ArrowRight className="w-3.5 h-3.5" />
           </Link>

@@ -51,7 +51,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-xs text-zinc-400 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando editor de personagem...
+        <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando editor de personagem...
       </div>
     );
   }
@@ -97,7 +97,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                   <select
                     value={previewAction}
                     onChange={(e) => setPreviewAction(e.target.value as CharacterActionKind)}
-                    className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     {ACTIONS.map((a) => (
                       <option key={a} value={a}>
@@ -111,7 +111,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                   <select
                     value={char.expression || 'happy'}
                     onChange={(e) => setAsset({ ...asset, expression: e.target.value })}
-                    className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     {EXPRESSIONS.map((ex) => (
                       <option key={ex} value={ex}>
@@ -136,7 +136,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                 <select
                   value={bgWorldId}
                   onChange={(e) => setBgWorldId(e.target.value)}
-                  className="w-full px-2.5 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-2.5 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 >
                   {BUILTIN_PROCEDURAL_WORLDS.map((w) => (
                     <option key={w.id} value={w.id}>
@@ -153,7 +153,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                     type="color"
                     value={char.skinColor || '#f2c7a5'}
                     onChange={(e) => setAsset({ ...asset, skinColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -162,7 +162,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                     type="color"
                     value={char.hairColor || '#2b1e1a'}
                     onChange={(e) => setAsset({ ...asset, hairColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -171,16 +171,16 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                     type="color"
                     value={char.primaryColor || '#3f3f46'}
                     onChange={(e) => setAsset({ ...asset, primaryColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
                 <label className="block space-y-1">
                   <span className="text-zinc-400">Destaque (Fallback Marca)</span>
                   <input
                     type="color"
-                    value={char.accentColor || '#10b981'}
+                    value={char.accentColor || '#d4af37'}
                     onChange={(e) => setAsset({ ...asset, accentColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
               </div>
@@ -203,7 +203,7 @@ export function CharacterAdminEditor({ id }: { id: string }) {
                     onChange={(e) =>
                       updateTrait('proportionPreset', e.target.value as CharacterProportionPreset)
                     }
-                    className="w-full px-2.5 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     <option value="editorial">Editorial</option>
                     <option value="chibi">Chibi</option>

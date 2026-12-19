@@ -135,7 +135,7 @@ export default function AdminOperationalDashboardPage() {
             <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px]">
               <span
                 className={`w-2 h-2 rounded-full ${
-                  data.health.gemini === 'ok' ? 'bg-emerald-400' : 'bg-amber-400'
+                  data.health.gemini === 'ok' ? 'bg-gold-400' : 'bg-amber-400'
                 }`}
               />
               <span className="text-zinc-300">
@@ -148,7 +148,7 @@ export default function AdminOperationalDashboardPage() {
             onClick={load}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
           >
-            <RefreshCw className={`w-3.5 h-3.5 text-emerald-400 ${loading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 text-gold-400 ${loading ? 'animate-spin' : ''}`} />
             Atualizar
           </button>
         </div>
@@ -162,9 +162,9 @@ export default function AdminOperationalDashboardPage() {
             <Link
               key={qa.href}
               href={qa.href}
-              className="rounded-xl border border-zinc-800 bg-zinc-900/70 hover:border-emerald-500/40 hover:bg-zinc-900 p-3 flex items-center gap-2.5 transition-colors"
+              className="rounded-xl border border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40 hover:bg-zinc-900 p-3 flex items-center gap-2.5 transition-colors"
             >
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
+              <div className="w-8 h-8 rounded-lg bg-gold-500/10 text-gold-400 flex items-center justify-center shrink-0">
                 <Icon className="w-4 h-4" />
               </div>
               <span className="text-xs font-semibold text-zinc-200 truncate">{qa.label}</span>
@@ -175,25 +175,25 @@ export default function AdminOperationalDashboardPage() {
 
       {loading && !data ? (
         <div className="flex items-center justify-center py-20 text-xs text-zinc-400 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando dados operacionais...
+          <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando dados operacionais...
         </div>
       ) : data ? (
         <>
           {/* Section 2: Jobs Radar */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+            <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
               <p className="text-xs text-zinc-400">Na Fila (Queued)</p>
               <p className="text-2xl font-bold text-amber-400 mt-1">{data.jobSummary.queued}</p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+            <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
               <p className="text-xs text-zinc-400">Renderizando</p>
               <p className="text-2xl font-bold text-sky-400 mt-1">{data.jobSummary.rendering}</p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+            <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
               <p className="text-xs text-zinc-400">Concluídos</p>
-              <p className="text-2xl font-bold text-emerald-400 mt-1">{data.jobSummary.done}</p>
+              <p className="text-2xl font-bold text-gold-400 mt-1">{data.jobSummary.done}</p>
             </div>
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+            <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
               <p className="text-xs text-zinc-400">Com Falha</p>
               <p className="text-2xl font-bold text-rose-400 mt-1">{data.jobSummary.failed}</p>
             </div>
@@ -201,23 +201,23 @@ export default function AdminOperationalDashboardPage() {
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Section 3: Editable Goals & Checklist */}
-            <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-4">
+            <div className="rounded-2xl border border-zinc-800 bg-[#111111]/85 p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
-                  <Target className="w-4 h-4 text-emerald-400" /> Metas & OKRs (Editáveis)
+                  <Target className="w-4 h-4 text-gold-400" /> Metas & OKRs (Editáveis)
                 </h2>
-                {savingGoals && <span className="text-[11px] text-emerald-400">Salvando...</span>}
+                {savingGoals && <span className="text-[11px] text-gold-400">Salvando...</span>}
               </div>
 
               <div className="space-y-3">
                 {data.goals.map((g) => {
                   const pct = g.target > 0 ? Math.min(100, Math.round((g.current / g.target) * 100)) : 0;
                   return (
-                    <div key={g.id} className="rounded-xl border border-zinc-800 bg-zinc-950/70 p-3 space-y-2">
+                    <div key={g.id} className="rounded-xl border border-zinc-800 bg-[#0a0a0a]/80 p-3 space-y-2">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-semibold text-zinc-200">{g.title}</span>
                         <div className="flex items-center gap-1.5 text-[11px] text-zinc-400">
-                          <span className="text-emerald-400 font-bold">{g.current}</span> /
+                          <span className="text-gold-400 font-bold">{g.current}</span> /
                           <input
                             type="number"
                             defaultValue={g.target}
@@ -229,7 +229,7 @@ export default function AdminOperationalDashboardPage() {
                       </div>
                       <div className="h-2 rounded-full bg-zinc-800 overflow-hidden">
                         <div
-                          className="h-full bg-emerald-500 rounded-full transition-all"
+                          className="h-full bg-gold-500 rounded-full transition-all"
                           style={{ width: `${pct}%` }}
                         />
                       </div>
@@ -246,11 +246,11 @@ export default function AdminOperationalDashboardPage() {
                     value={newTask}
                     onChange={(e) => setNewTask(e.target.value)}
                     placeholder="Adicionar tarefa operacional..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100"
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-xs text-zinc-100"
                   />
                   <button
                     type="submit"
-                    className="px-3 py-1.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-bold inline-flex items-center gap-1"
+                    className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 text-xs font-bold inline-flex items-center gap-1"
                   >
                     <Plus className="w-3.5 h-3.5" /> Add
                   </button>
@@ -259,7 +259,7 @@ export default function AdminOperationalDashboardPage() {
                   {data.checklist.map((t) => (
                     <div
                       key={t.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-950/60 border border-zinc-800/70 text-xs"
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-[#0a0a0a]/70 border border-zinc-800/70 text-xs"
                     >
                       <button
                         type="button"
@@ -270,7 +270,7 @@ export default function AdminOperationalDashboardPage() {
                       >
                         <CheckCircle2
                           className={`w-3.5 h-3.5 shrink-0 ${
-                            t.done ? 'text-emerald-400' : 'text-zinc-600'
+                            t.done ? 'text-gold-400' : 'text-zinc-600'
                           }`}
                         />
                         {t.text}
@@ -290,12 +290,12 @@ export default function AdminOperationalDashboardPage() {
 
             {/* Section 4: Recent Jobs & Ledger */}
             <div className="space-y-4">
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-3">
+              <div className="rounded-2xl border border-zinc-800 bg-[#111111]/85 p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-zinc-100 flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-emerald-400" /> Trabalhos Recentes
+                    <Activity className="w-4 h-4 text-gold-400" /> Trabalhos Recentes
                   </h2>
-                  <Link href="/admin/jobs" className="text-xs text-emerald-400 hover:underline">
+                  <Link href="/admin/jobs" className="text-xs text-gold-400 hover:underline">
                     Ver todos
                   </Link>
                 </div>
@@ -303,12 +303,12 @@ export default function AdminOperationalDashboardPage() {
                   {data.recentJobs.slice(0, 5).map((j) => (
                     <div
                       key={String(j.docPath || j.id)}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950/60 px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                      className="rounded-lg border border-zinc-800 bg-[#0a0a0a]/70 px-3 py-2 flex items-center justify-between gap-2 text-xs"
                     >
                       <span className="truncate text-zinc-200 font-medium">
                         {String(j.title || j.topic || j.id)}
                       </span>
-                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-zinc-800 text-emerald-300 shrink-0">
+                      <span className="text-[10px] uppercase px-2 py-0.5 rounded-full bg-zinc-800 text-gold-300 shrink-0">
                         {String(j.status || 'queued')}
                       </span>
                     </div>
@@ -319,10 +319,10 @@ export default function AdminOperationalDashboardPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 space-y-3">
+              <div className="rounded-2xl border border-zinc-800 bg-[#111111]/85 p-5 space-y-3">
                 <div className="flex items-center justify-between">
                   <h2 className="text-sm font-bold text-zinc-100">Atividade Recente (Data Ledger)</h2>
-                  <Link href="/admin/ledger" className="text-xs text-emerald-400 hover:underline">
+                  <Link href="/admin/ledger" className="text-xs text-gold-400 hover:underline">
                     Abrir Ledger
                   </Link>
                 </div>
@@ -333,7 +333,7 @@ export default function AdminOperationalDashboardPage() {
                       className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-zinc-800/70 last:border-0"
                     >
                       <span className="truncate text-zinc-300">
-                        <strong className="text-emerald-400">{String(ev.entityType)}</strong> ·{' '}
+                        <strong className="text-gold-400">{String(ev.entityType)}</strong> ·{' '}
                         {String(ev.reason || ev.action)}
                       </span>
                       <span className="text-[10px] text-zinc-500 shrink-0">

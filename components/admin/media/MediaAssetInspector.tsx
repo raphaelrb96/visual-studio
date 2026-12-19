@@ -54,7 +54,7 @@ export function MediaAssetInspector({
 
   if (!file) {
     return (
-      <div className="w-80 xl:w-96 shrink-0 border-l border-zinc-800 bg-zinc-950/60 p-6 flex items-center justify-center text-xs text-zinc-500 text-center">
+      <div className="w-80 xl:w-96 shrink-0 border-l border-zinc-800 bg-[#0a0a0a]/70 p-6 flex items-center justify-center text-xs text-zinc-500 text-center">
         Selecione um arquivo para inspecionar, ouvir/visualizar ou editar título e metadados.
       </div>
     );
@@ -109,7 +109,7 @@ export function MediaAssetInspector({
   return (
     <form
       onSubmit={handleSave}
-      className="w-80 xl:w-96 shrink-0 border-l border-zinc-800 bg-zinc-950/80 p-4 overflow-y-auto space-y-4 text-xs"
+      className="w-80 xl:w-96 shrink-0 border-l border-zinc-800 bg-[#0a0a0a]/90 p-4 overflow-y-auto space-y-4 text-xs"
     >
       <div>
         <p className="text-sm font-bold text-zinc-100 truncate">{file.name}</p>
@@ -120,14 +120,14 @@ export function MediaAssetInspector({
       </div>
 
       {/* Inline Media Preview */}
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-3">
+      <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-3">
         {isAudio && <audio key={file.streamUrl} controls src={file.streamUrl} className="w-full h-9" />}
         {isImage && (
           // eslint-disable-next-line @next/next/no-img-element
           <img
             src={file.streamUrl}
             alt={file.name}
-            className="w-full max-h-44 object-contain rounded-lg bg-zinc-950"
+            className="w-full max-h-44 object-contain rounded-lg bg-[#0a0a0a]"
           />
         )}
         {isVideo && (
@@ -200,7 +200,7 @@ export function MediaAssetInspector({
         <button
           type="submit"
           disabled={saving}
-          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-bold"
+          className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 font-bold"
         >
           {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           Salvar Metadados

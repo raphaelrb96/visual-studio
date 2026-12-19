@@ -47,7 +47,12 @@ export type MinimalEnvironmentPresetId =
   | 'infinity-cyclorama'
   | 'cinema-bokeh'
   | 'minimal-collage-layers'
-  | 'ai-scenic-25d';
+  | 'ai-scenic-25d'
+  | 'whiteboard-glossy'
+  | 'chalkboard-studio'
+  | 'archive-lighttable'
+  | 'crt-phosphor-grid'
+  | 'paper-lightbox';
 
 export type EnvironmentPresetId =
   | MinimalEnvironmentPresetId
@@ -424,6 +429,176 @@ export const BUILTIN_PROCEDURAL_WORLDS: EnvironmentBlueprint[] = [
       hasFixedFloor: true,
     },
   },
+  {
+    id: 'world-whiteboard-glossy',
+    name: 'Quadro Branco Glossy · Explicador',
+    category: 'Explicador & Aula',
+    description:
+      'Quadro branco quente com marcas fantasmas sutis, reflexo diagonal de janela em paralaxe 0.35x e base limpa — ideal para explicadores, aulas e diagramas traço-a-traço.',
+    tags: ['whiteboard', 'quadro-branco', 'aula', 'explicador', 'marcador'],
+    preset: 'whiteboard-glossy',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#FCFBF7',
+    skyBottomColor: '#F3F1E9',
+    horizonColor: '#E5E1D5',
+    accentColor: '#2563EB',
+    cameraMove: 'pan-parallax',
+    particleKind: 'none',
+    sceneConfig: {
+      parallaxDepth: 0.45,
+      horizonPct: 84,
+      cameraZoom: 1.0,
+      atmosphereDensity: 0.25,
+      strokeScale: 1.0,
+      lightingMood: 'daylight',
+    },
+    groundPlane: {
+      groundY: 84,
+      contactShadowOpacity: 0.28,
+      perspectiveScale: 1.0,
+      hasFixedFloor: true,
+    },
+  },
+  {
+    id: 'world-chalkboard-studio',
+    name: 'Lousa de Giz · Aula & Mitos',
+    category: 'Explicador & Aula',
+    description:
+      'Lousa verde-ardósia com textura sutil de pó de giz apagado, moldura de madeira quente nas bordas e luz lateral suave.',
+    tags: ['chalkboard', 'lousa', 'giz', 'educacao', 'aula'],
+    preset: 'chalkboard-studio',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#1C2E28',
+    skyBottomColor: '#14231E',
+    horizonColor: '#0E1915',
+    accentColor: '#FBBF24',
+    cameraMove: 'dolly-in',
+    particleKind: 'dust',
+    sceneConfig: {
+      parallaxDepth: 0.5,
+      horizonPct: 82,
+      cameraZoom: 1.0,
+      atmosphereDensity: 0.35,
+      strokeScale: 1.0,
+      lightingMood: 'auto',
+    },
+    groundPlane: {
+      groundY: 82,
+      contactShadowOpacity: 0.42,
+      perspectiveScale: 1.0,
+      hasFixedFloor: true,
+    },
+  },
+  {
+    id: 'world-archive-lighttable',
+    name: 'Mesa de Luz · Investigação Forense',
+    category: 'Documentário & Investigação',
+    description:
+      'Bancada escura #0B0C0E de investigação visual com grade óptica milimetrada, retículas de medição e foco frio central.',
+    tags: ['investigacao', 'forense', 'arquivo', 'documentario', 'lighttable'],
+    preset: 'archive-lighttable',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#0E1014',
+    skyBottomColor: '#090A0D',
+    horizonColor: '#050608',
+    accentColor: '#FF4A2E',
+    cameraMove: 'dolly-in',
+    particleKind: 'none',
+    sceneConfig: {
+      parallaxDepth: 0.55,
+      horizonPct: 80,
+      cameraZoom: 1.0,
+      atmosphereDensity: 0.35,
+      strokeScale: 1.0,
+      lightingMood: 'dramatic',
+    },
+    groundPlane: {
+      groundY: 80,
+      contactShadowOpacity: 0.55,
+      perspectiveScale: 1.0,
+      hasFixedFloor: false,
+    },
+  },
+  {
+    id: 'world-crt-phosphor-grid',
+    name: 'Monitor CRT · Grade Osciloscópio',
+    category: 'Técnico & Código',
+    description:
+      'Tela escura de tubo CRT / osciloscópio com linhas fosforescentes calibradas, scanlines discretas e brilho radial central.',
+    tags: ['crt', 'osciloscopio', 'codigo', 'retro', 'tech'],
+    preset: 'crt-phosphor-grid',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#071411',
+    skyBottomColor: '#040B09',
+    horizonColor: '#020605',
+    accentColor: '#10B981',
+    cameraMove: 'dolly-in',
+    particleKind: 'none',
+    sceneConfig: {
+      parallaxDepth: 0.6,
+      horizonPct: 78,
+      cameraZoom: 1.0,
+      atmosphereDensity: 0.4,
+      strokeScale: 1.0,
+      lightingMood: 'dramatic',
+    },
+    groundPlane: {
+      groundY: 80,
+      contactShadowOpacity: 0.48,
+      perspectiveScale: 1.0,
+      hasFixedFloor: false,
+    },
+  },
+  {
+    id: 'world-paper-lightbox',
+    name: 'Caixa de Luz · Teatro de Papel 2D',
+    category: 'Histórias & Artesanal',
+    description:
+      'Camadas recortadas de papel iluminadas por trás (backlight quente) com sombras suaves entre planos — estilo lanterna de papel e teatro de sombras.',
+    tags: ['papel', 'lightbox', 'teatro', 'historia', 'artesanal'],
+    preset: 'paper-lightbox',
+    mode: '2d',
+    renderMode: '2d-parallax',
+    realismTier: 'editorial-2d',
+    motionBehavior: 'animated',
+    scope: 'global',
+    skyTopColor: '#2B1B17',
+    skyBottomColor: '#18100E',
+    horizonColor: '#120C0A',
+    accentColor: '#F59E0B',
+    cameraMove: 'pan-parallax',
+    particleKind: 'fireflies',
+    sceneConfig: {
+      parallaxDepth: 0.9,
+      horizonPct: 78,
+      cameraZoom: 1.0,
+      atmosphereDensity: 0.55,
+      strokeScale: 1.0,
+      lightingMood: 'dramatic',
+    },
+    groundPlane: {
+      groundY: 80,
+      contactShadowOpacity: 0.52,
+      perspectiveScale: 1.0,
+      hasFixedFloor: true,
+    },
+  },
 ];
 
 const LEGACY_WORLD_ID_MAP: Record<string, string> = {
@@ -465,6 +640,11 @@ export function normalizeEnvironmentPreset(preset?: EnvironmentPresetId | string
     'cinema-bokeh',
     'minimal-collage-layers',
     'ai-scenic-25d',
+    'whiteboard-glossy',
+    'chalkboard-studio',
+    'archive-lighttable',
+    'crt-phosphor-grid',
+    'paper-lightbox',
   ];
   return valid.includes(preset as MinimalEnvironmentPresetId)
     ? (preset as MinimalEnvironmentPresetId)
@@ -896,6 +1076,103 @@ export function renderEnvironment2DSvg(
           <!-- Linha de horizonte do ciclorama + foco de luz no chão onde o avatar pisa -->
           <line x1="-20" y1="${floorY.toFixed(1)}" x2="${w + 20}" y2="${floorY.toFixed(1)}" stroke="${hexToRgba(brandPrimary, isLightCyc ? 0.36 : 0.58)}" stroke-width="${isPixel ? 2 : 1.5}"/>
           <ellipse cx="${vpX.toFixed(1)}" cy="${(floorY + (h - floorY) * 0.24).toFixed(1)}" rx="${(w * 0.36).toFixed(1)}" ry="${Math.max(14, (h - floorY) * 0.16).toFixed(1)}" fill="${hexToRgba(brandPrimary, isLightCyc ? 0.12 : 0.18)}"/>
+        </g>
+      `;
+      break;
+    }
+
+    case 'whiteboard-glossy': {
+      const sheenX = (w * 0.25 + Math.sin(tt * 0.35) * w * 0.14).toFixed(1);
+      bodyLayers = `
+        <rect x="-30" y="-30" width="${w + 60}" height="${h + 60}" fill="#FAF8F2"/>
+        <!-- Marcas fantasmas sutis de aulas anteriores -->
+        <g opacity="0.065" stroke="#64748B" fill="none" stroke-width="2" transform="${layerTransform(0.3)}">
+          <circle cx="${(w * 0.22).toFixed(1)}" cy="${(h * 0.24).toFixed(1)}" r="34"/>
+          <path d="M ${(w * 0.62).toFixed(1)} ${(h * 0.2).toFixed(1)} L ${(w * 0.84).toFixed(1)} ${(h * 0.28).toFixed(1)}"/>
+          <rect x="${(w * 0.16).toFixed(1)}" y="${(h * 0.62).toFixed(1)}" width="92" height="44" rx="8"/>
+        </g>
+        <!-- Reflexo diagonal de janela (vende o brilho glossy do quadro branco) -->
+        <polygon points="${sheenX},-20 ${(Number(sheenX) + w * 0.28).toFixed(1)},-20 ${(Number(sheenX) - w * 0.06).toFixed(1)},${h + 20} ${(Number(sheenX) - w * 0.34).toFixed(1)},${h + 20}" fill="#FFFFFF" opacity="0.32"/>
+        <!-- Bandeja inferior discreta -->
+        <rect x="0" y="${(h * 0.88).toFixed(1)}" width="${w}" height="${(h * 0.14).toFixed(1)}" fill="#E7E3D7"/>
+        <line x1="0" y1="${(h * 0.88).toFixed(1)}" x2="${w}" y2="${(h * 0.88).toFixed(1)}" stroke="#CBD5E1" stroke-width="2"/>
+      `;
+      break;
+    }
+
+    case 'chalkboard-studio': {
+      bodyLayers = `
+        <rect x="-30" y="-30" width="${w + 60}" height="${h + 60}" fill="#172722"/>
+        <ellipse cx="${(w * 0.5).toFixed(1)}" cy="${(h * 0.42).toFixed(1)}" rx="${(w * 0.52).toFixed(1)}" ry="${(h * 0.36).toFixed(1)}" fill="#264037" opacity="0.55"/>
+        <!-- Resíduos sutis de giz apagado -->
+        <g opacity="0.08" stroke="#E2E8F0" fill="none" stroke-width="3" stroke-linecap="round">
+          <path d="M ${(w * 0.14).toFixed(1)} ${(h * 0.3).toFixed(1)} Q ${(w * 0.4).toFixed(1)} ${(h * 0.24).toFixed(1)} ${(w * 0.72).toFixed(1)} ${(h * 0.34).toFixed(1)}"/>
+          <path d="M ${(w * 0.2).toFixed(1)} ${(h * 0.68).toFixed(1)} Q ${(w * 0.55).toFixed(1)} ${(h * 0.62).toFixed(1)} ${(w * 0.84).toFixed(1)} ${(h * 0.72).toFixed(1)}"/>
+        </g>
+        <!-- Moldura de madeira nas bordas -->
+        <rect x="4" y="4" width="${w - 8}" height="${h - 8}" fill="none" stroke="#5C3D28" stroke-width="8"/>
+        <rect x="9" y="9" width="${w - 18}" height="${h - 18}" fill="none" stroke="#85583A" stroke-width="1.5" opacity="0.6"/>
+      `;
+      break;
+    }
+
+    case 'archive-lighttable': {
+      const step = 36;
+      const lines: string[] = [];
+      for (let x = 0; x <= w; x += step) {
+        lines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="#2E3238" stroke-width="${x % (step * 4) === 0 ? 1.1 : 0.6}" opacity="0.55"/>`);
+      }
+      for (let y = 0; y <= h; y += step) {
+        lines.push(`<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="#2E3238" stroke-width="${y % (step * 4) === 0 ? 1.1 : 0.6}" opacity="0.55"/>`);
+      }
+      bodyLayers = `
+        <rect x="-20" y="-20" width="${w + 40}" height="${h + 40}" fill="#0B0C0E"/>
+        <g transform="${layerTransform(0.35)}">${lines.join('')}</g>
+        <rect x="16" y="16" width="${w - 32}" height="${h - 32}" fill="none" stroke="#2E3238" stroke-width="1.2"/>
+        <path d="M 16 36 V 16 H 36 M ${w - 36} 16 H ${w - 16} V 36 M 16 ${h - 36} V ${h - 16} H 36 M ${w - 36} ${h - 16} H ${w - 16} V ${h - 36}" fill="none" stroke="${brandPrimary}" stroke-width="2" opacity="0.8"/>
+        <ellipse cx="${(w * 0.5).toFixed(1)}" cy="${(h * 0.45).toFixed(1)}" rx="${(w * 0.48).toFixed(1)}" ry="${(h * 0.34).toFixed(1)}" fill="${hexToRgba(brandPrimary, 0.10)}"/>
+      `;
+      break;
+    }
+
+    case 'crt-phosphor-grid': {
+      const step = 32;
+      const gridLines: string[] = [];
+      for (let x = 0; x <= w; x += step) {
+        gridLines.push(`<line x1="${x}" y1="0" x2="${x}" y2="${h}" stroke="${hexToRgba(brandPrimary, 0.16)}" stroke-width="0.8"/>`);
+      }
+      for (let y = 0; y <= h; y += step) {
+        gridLines.push(`<line x1="0" y1="${y}" x2="${w}" y2="${y}" stroke="${hexToRgba(brandPrimary, 0.16)}" stroke-width="0.8"/>`);
+      }
+      const wavePts = Array.from({ length: 32 }, (_, i) => {
+        const px = (i / 31) * w;
+        const py = h * 0.5 + Math.sin(i * 0.45 + tt * 2.4) * 28 * Math.sin((i / 31) * Math.PI);
+        return `${px.toFixed(1)},${py.toFixed(1)}`;
+      }).join(' ');
+      bodyLayers = `
+        <rect x="-20" y="-20" width="${w + 40}" height="${h + 40}" fill="#040B09"/>
+        <g transform="${layerTransform(0.3)}">${gridLines.join('')}</g>
+        <polyline points="${wavePts}" fill="none" stroke="${brandPrimary}" stroke-width="2" opacity="0.42" ${glowFilter}/>
+        <ellipse cx="${(w * 0.5).toFixed(1)}" cy="${(h * 0.5).toFixed(1)}" rx="${(w * 0.5).toFixed(1)}" ry="${(h * 0.42).toFixed(1)}" fill="${hexToRgba(brandPrimary, 0.12)}"/>
+      `;
+      break;
+    }
+
+    case 'paper-lightbox': {
+      bodyLayers = `
+        <rect x="-20" y="-20" width="${w + 40}" height="${h + 40}" fill="#1E1310"/>
+        <!-- Luz traseira quente de lanterna de papel -->
+        <ellipse cx="${(w * 0.5).toFixed(1)}" cy="${(h * 0.34).toFixed(1)}" rx="${(w * 0.52).toFixed(1)}" ry="${(h * 0.32).toFixed(1)}" fill="${hexToRgba(brandPrimary, 0.34)}" ${glowFilter}/>
+        <circle cx="${(w * 0.5).toFixed(1)}" cy="${(h * 0.32).toFixed(1)}" r="${(Math.min(w, h) * 0.18).toFixed(1)}" fill="#FEF3C7" opacity="0.85"/>
+        <!-- 3 silhuetas recortadas em paralaxe -->
+        <g transform="${layerTransform(0.25)}">
+          <path d="M -30 ${(h * 0.62).toFixed(1)} Q ${(w * 0.28).toFixed(1)} ${(h * 0.50).toFixed(1)} ${(w * 0.55).toFixed(1)} ${(h * 0.58).toFixed(1)} T ${w + 30} ${(h * 0.54).toFixed(1)} L ${w + 30} ${h + 30} L -30 ${h + 30} Z" fill="#3D261F"/>
+        </g>
+        <g transform="${layerTransform(0.55)}">
+          <path d="M -30 ${(h * 0.72).toFixed(1)} Q ${(w * 0.32).toFixed(1)} ${(h * 0.64).toFixed(1)} ${(w * 0.68).toFixed(1)} ${(h * 0.72).toFixed(1)} T ${w + 30} ${(h * 0.68).toFixed(1)} L ${w + 30} ${h + 30} L -30 ${h + 30} Z" fill="#271713"/>
+        </g>
+        <g transform="${layerTransform(0.85)}">
+          <path d="M -30 ${(h * 0.82).toFixed(1)} Q ${(w * 0.5).toFixed(1)} ${(h * 0.78).toFixed(1)} ${w + 30} ${(h * 0.83).toFixed(1)} L ${w + 30} ${h + 30} L -30 ${h + 30} Z" fill="#140C0A"/>
         </g>
       `;
       break;

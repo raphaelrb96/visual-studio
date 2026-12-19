@@ -43,7 +43,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (u: any) => {
       setUser(u);
-      if (!u) {
+      if (u) {
+        try {
+          const freshToken = await u.getIdToken();
+          if (freshToken) {
+            await fetch('/api/auth/token', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ token: freshToken }),
+            });
+          }
+        } catch {
+          // ignore transient refresh errors
+        }
+      } else {
         // Limpa cookie antigo/inválido caso não haja usuário autenticado no Firebase atual
         fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
       }

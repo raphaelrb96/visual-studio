@@ -167,6 +167,10 @@ export function getDefaultVariablesForKind(
             { label: 'Comic Sticker', value: 'comic-burst' },
             { label: 'Documentário Serif', value: 'editorial-serif' },
             { label: 'Tarja Minimal', value: 'minimal-bar' },
+            { label: 'Forensic Tag · Investigação', value: 'forensic-tag' },
+            { label: 'Letterpress · Xilogravura', value: 'letterpress-margin' },
+            { label: 'Swiss Grid · Modernista', value: 'swiss-grid-type' },
+            { label: 'Whiteboard · Marcador', value: 'handwritten-board' },
           ],
         },
         {
@@ -181,6 +185,8 @@ export function getDefaultVariablesForKind(
             { label: 'Máquina de Escrever', value: 'typewriter' },
             { label: 'Carimbo de Impacto', value: 'stamp-hit' },
             { label: 'Cascata por Palavra', value: 'word-cascade' },
+            { label: 'Mask Reveal (Linha Invisível)', value: 'mask-reveal' },
+            { label: 'Split Text (Palavra + Blur)', value: 'split-blur' },
           ],
         },
         {

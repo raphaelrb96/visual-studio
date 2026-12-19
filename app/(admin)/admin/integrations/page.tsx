@@ -94,11 +94,11 @@ export default function AdminIntegrationsPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-zinc-100 flex items-center gap-2">
-            <Plug className="w-5 h-5 text-emerald-400" />
+            <Plug className="w-5 h-5 text-gold-400" />
             Central de Integrações & Cofre de APIs
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
-            Segredos criptografados com AES-256-GCM em <code className="text-emerald-400">platform_config/integrations_vault</code> + diagnóstico ao vivo.
+            Segredos criptografados com AES-256-GCM em <code className="text-gold-400">platform_config/integrations_vault</code> + diagnóstico ao vivo.
           </p>
         </div>
 
@@ -106,7 +106,7 @@ export default function AdminIntegrationsPage() {
           type="button"
           disabled={testingAll}
           onClick={() => runHealth()}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-bold disabled:opacity-50"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 text-xs font-bold disabled:opacity-50"
         >
           {testingAll ? <Loader2 className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" />}
           Testar Todas as Integrações
@@ -115,7 +115,7 @@ export default function AdminIntegrationsPage() {
 
       {loading && items.length === 0 ? (
         <div className="flex items-center justify-center py-20 text-xs text-zinc-400 gap-2">
-          <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando cofre de integrações...
+          <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando cofre de integrações...
         </div>
       ) : (
         categories.map((cat) => (
@@ -127,7 +127,7 @@ export default function AdminIntegrationsPage() {
                 .map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col justify-between gap-3"
+                    className="rounded-2xl border border-zinc-800 bg-[#111111]/85 p-4 flex flex-col justify-between gap-3"
                   >
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
@@ -135,7 +135,7 @@ export default function AdminIntegrationsPage() {
                         <span
                           className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                             item.lastTestStatus === 'ok'
-                              ? 'bg-emerald-500/15 text-emerald-300'
+                              ? 'bg-gold-500/15 text-gold-300'
                               : item.lastTestStatus === 'error'
                                 ? 'bg-rose-500/15 text-rose-300'
                                 : item.source !== 'none'
@@ -156,7 +156,7 @@ export default function AdminIntegrationsPage() {
                       </div>
                       <p className="text-xs text-zinc-400 leading-relaxed">{item.description}</p>
                       {item.maskedValue && (
-                        <p className="text-[10px] font-mono text-emerald-400 flex items-center gap-1">
+                        <p className="text-[10px] font-mono text-gold-400 flex items-center gap-1">
                           <Lock className="w-3 h-3" /> {item.maskedValue}
                         </p>
                       )}
@@ -177,7 +177,7 @@ export default function AdminIntegrationsPage() {
                         type="button"
                         disabled={testingId === item.id}
                         onClick={() => runHealth(item.id)}
-                        className="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-semibold"
+                        className="px-3 py-1.5 rounded-lg bg-gold-500/15 border border-gold-500/30 text-gold-300 text-xs font-semibold"
                       >
                         {testingId === item.id ? 'Testando...' : 'Testar Conexão'}
                       </button>

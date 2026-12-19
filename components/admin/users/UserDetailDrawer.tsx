@@ -67,7 +67,7 @@ export function UserDetailDrawer({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/75 flex justify-end">
-      <div className="w-full max-w-xl bg-zinc-950 border-l border-zinc-800 flex flex-col overflow-hidden">
+      <div className="w-full max-w-xl bg-[#0a0a0a] border-l border-zinc-800 flex flex-col overflow-hidden">
         <div className="p-5 border-b border-zinc-800 flex items-center justify-between">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-zinc-100 truncate">
@@ -95,7 +95,7 @@ export function UserDetailDrawer({
               onClick={() => setTab(t.id)}
               className={`px-2.5 py-1.5 rounded-lg font-semibold ${
                 tab === t.id
-                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                  ? 'bg-gold-500/15 text-gold-300 border border-gold-500/30'
                   : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
@@ -107,11 +107,11 @@ export function UserDetailDrawer({
         <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
           {loading ? (
             <div className="flex items-center justify-center py-12 text-zinc-400 gap-2">
-              <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando raio-X 360°...
+              <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando raio-X 360°...
             </div>
           ) : tab === 'controls' ? (
             <>
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
+              <div className="rounded-xl border border-zinc-800 bg-[#111111]/75 p-4 space-y-3">
                 <p className="font-bold text-zinc-200">Ajustar Créditos (Ledger Atômica)</p>
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -119,13 +119,13 @@ export function UserDetailDrawer({
                     value={creditsDelta}
                     onChange={(e) => setCreditsDelta(e.target.value)}
                     placeholder="+100 ou -50"
-                    className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   />
                   <input
                     value={creditReason}
                     onChange={(e) => setCreditReason(e.target.value)}
                     placeholder="Motivo obrigatório"
-                    className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   />
                 </div>
                 <button
@@ -134,19 +134,19 @@ export function UserDetailDrawer({
                   onClick={() =>
                     patchUser({ creditsDelta: Number(creditsDelta), reason: creditReason })
                   }
-                  className="px-3.5 py-2 rounded-lg bg-emerald-500 text-zinc-950 font-bold"
+                  className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 font-bold"
                 >
                   Aplicar Créditos (Saldo atual: {user.creditsBalance})
                 </button>
               </div>
 
-              <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4 space-y-3">
+              <div className="rounded-xl border border-zinc-800 bg-[#111111]/75 p-4 space-y-3">
                 <p className="font-bold text-zinc-200">Plano & Permissão (Custom Claims)</p>
                 <div className="grid grid-cols-2 gap-2">
                   <select
                     value={plan}
                     onChange={(e) => setPlan(e.target.value)}
-                    className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     <option value="free">Free</option>
                     <option value="starter">Starter</option>
@@ -157,7 +157,7 @@ export function UserDetailDrawer({
                   <select
                     value={role}
                     onChange={(e) => setRole(e.target.value)}
-                    className="px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     <option value="user">user</option>
                     <option value="support">support</option>
@@ -183,7 +183,7 @@ export function UserDetailDrawer({
                     className={`px-3.5 py-2 rounded-lg font-bold border ${
                       user.isActive
                         ? 'bg-rose-500/15 border-rose-500/30 text-rose-300'
-                        : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                        : 'bg-gold-500/15 border-gold-500/30 text-gold-300'
                     }`}
                   >
                     {user.isActive ? 'Suspender Conta' : 'Reativar Conta'}
@@ -209,7 +209,7 @@ export function UserDetailDrawer({
                   className="rounded-xl border border-zinc-800 bg-zinc-900 p-3 flex justify-between"
                 >
                   <span className="text-zinc-200 truncate">{String(j.title || j.id)}</span>
-                  <span className="text-emerald-400 uppercase">{String(j.status || 'queued')}</span>
+                  <span className="text-gold-400 uppercase">{String(j.status || 'queued')}</span>
                 </div>
               ))}
               {jobs.length === 0 && <p className="text-zinc-500">Nenhum job encontrado.</p>}
@@ -222,7 +222,7 @@ export function UserDetailDrawer({
                   className="rounded-xl border border-zinc-800 bg-zinc-900 p-3 flex justify-between gap-2"
                 >
                   <span className="text-zinc-300 truncate">{String(l.reason || l.action)}</span>
-                  <span className="font-mono text-emerald-400 shrink-0">
+                  <span className="font-mono text-gold-400 shrink-0">
                     {l.amount !== undefined ? `${l.amount} ${l.currency || ''}` : String(l.action)}
                   </span>
                 </div>

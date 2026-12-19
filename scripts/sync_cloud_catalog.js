@@ -108,6 +108,12 @@ const VOICE_BY_MODEL = {
   'model-doc-3d-ai-cinema': 'pt-BR-AntonioNeural',
   'model-shortfilm-hybrid-ai': 'pt-BR-FranciscaNeural',
   'model-kinetic-code-ai-explainer': 'pt-BR-AntonioNeural',
+  'model-visual-investigation-ai': 'pt-BR-AntonioNeural',
+  'model-dark-keynote-launch': 'pt-BR-FranciscaNeural',
+  'model-whiteboard-explainer-ai': 'pt-BR-ThalitaNeural',
+  'model-teardown-anatomy-ai': 'pt-BR-AntonioNeural',
+  'model-data-story-finance-ai': 'pt-BR-FranciscaNeural',
+  'model-craft-fable-woodcut': 'pt-BR-AntonioNeural',
 };
 
 const RETIRED_WORLD_IDS = [
@@ -213,6 +219,7 @@ async function main() {
   const { BUILTIN_PROCEDURAL_CHARACTERS } = loadTs('lib/procedural-world/characters.ts');
   const { BUILTIN_VISUAL_STYLES } = loadTs('lib/visual-styles.ts');
   const { BUILTIN_ANIMATED_TEXT_PRESETS } = loadTs('lib/animated-text.ts');
+  const { OPUS_NATIVE_EFFECTS } = loadTs('lib/opus-native-effects.ts');
   const { extractPtBrVisemes, buildFallbackSyncedWords } = loadTs('lib/tts-viseme-sync.ts');
 
   // Reaproveita os 75 MP3s e timestamps já sintetizados se ainda estiverem em disco antes da remoção
@@ -466,8 +473,26 @@ async function main() {
       );
     }
     await b2.commit();
+
+    // Sincroniza os 14 novos Efeitos Atômicos Native Moves (v12.0) em effects/{id}
+    const b3 = adminDb.batch();
+    for (const fx of OPUS_NATIVE_EFFECTS) {
+      b3.set(
+        adminDb.collection('effects').doc(fx.id),
+        stripUndefinedDeep({
+          ...fx,
+          schemaVersion: '3.1.0',
+          source: 'builtin',
+          scope: 'global',
+          isActive: true,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        }),
+        { merge: true }
+      );
+    }
+    await b3.commit();
     console.log(
-      `  [CLOUD CATALOG] ${BUILTIN_PROCEDURAL_OBJECTS.length} objetos, ${BUILTIN_PROCEDURAL_CHARACTERS.length} personagens, ${BUILTIN_ANIMATED_TEXT_PRESETS.length} textos e ${BUILTIN_VISUAL_STYLES.length} estilos sincronizados.`
+      `  [CLOUD CATALOG] ${BUILTIN_PROCEDURAL_OBJECTS.length} objetos, ${BUILTIN_PROCEDURAL_CHARACTERS.length} personagens, ${BUILTIN_ANIMATED_TEXT_PRESETS.length} textos, ${BUILTIN_VISUAL_STYLES.length} estilos e ${OPUS_NATIVE_EFFECTS.length} efeitos Native Moves sincronizados.`
     );
   }
 

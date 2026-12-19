@@ -26,7 +26,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-xs text-zinc-400 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando editor de efeito...
+        <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando editor de efeito...
       </div>
     );
   }
@@ -77,7 +77,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                 <input
                   value={String(asset.name || '')}
                   onChange={(e) => updateField('name', e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
               <div className="grid grid-cols-2 gap-3">
@@ -86,7 +86,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                   <input
                     value={String(asset.category || '')}
                     onChange={(e) => updateField('category', e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -97,7 +97,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                     min="1"
                     value={Number(asset.durationSec || 4)}
                     onChange={(e) => updateField('durationSec', Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   />
                 </label>
               </div>
@@ -107,7 +107,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                   rows={3}
                   value={String(asset.description || '')}
                   onChange={(e) => updateField('description', e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
               <label className="flex items-center gap-2 text-zinc-300 pt-1">
@@ -130,7 +130,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                 <button
                   type="button"
                   onClick={() => setPlayKey((k) => k + 1)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-semibold"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gold-500/15 border border-gold-500/30 text-gold-300 font-semibold"
                 >
                   <RefreshCw className="w-3.5 h-3.5" /> Recarregar Palco
                 </button>
@@ -141,7 +141,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                   rows={6}
                   value={String(asset.htmlTemplate || '')}
                   onChange={(e) => updateField('htmlTemplate', e.target.value)}
-                  className="w-full p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 font-mono text-[11px] text-zinc-200"
+                  className="w-full p-2.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 font-mono text-[11px] text-zinc-200"
                 />
               </label>
               <label className="block space-y-1">
@@ -150,7 +150,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                   rows={6}
                   value={String(asset.cssTemplate || '')}
                   onChange={(e) => updateField('cssTemplate', e.target.value)}
-                  className="w-full p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 font-mono text-[11px] text-zinc-200"
+                  className="w-full p-2.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 font-mono text-[11px] text-zinc-200"
                 />
               </label>
               <label className="block space-y-1">
@@ -159,7 +159,7 @@ export function EffectAdminEditor({ id }: { id: string }) {
                   rows={6}
                   value={String(asset.gsapTimeline || '')}
                   onChange={(e) => updateField('gsapTimeline', e.target.value)}
-                  className="w-full p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 font-mono text-[11px] text-zinc-200"
+                  className="w-full p-2.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 font-mono text-[11px] text-zinc-200"
                 />
               </label>
             </div>

@@ -349,6 +349,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 aspectRatio={effectiveAspect}
                 mediaOverrides={mediaOverrides}
                 mode={mode}
+                posterTimeSec={mode === 'controlled' ? currentTimeSec : undefined}
                 playKey={playKey}
                 onReady={onReady}
               />

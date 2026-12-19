@@ -31,7 +31,7 @@ export function WorldAdminEditor({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-xs text-zinc-400 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando editor de ambiente...
+        <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando editor de ambiente...
       </div>
     );
   }
@@ -154,7 +154,7 @@ export function WorldAdminEditor({ id }: { id: string }) {
                   value={String(asset.mediaUrl || '')}
                   onChange={(e) => setAsset({ ...asset, mediaUrl: e.target.value })}
                   placeholder="https://... ou /api/admin/storage/stream?path=..."
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
               <label className="block space-y-1">
@@ -163,7 +163,7 @@ export function WorldAdminEditor({ id }: { id: string }) {
                   rows={3}
                   value={String(asset.aiPrompt || '')}
                   onChange={(e) => setAsset({ ...asset, aiPrompt: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
             </div>

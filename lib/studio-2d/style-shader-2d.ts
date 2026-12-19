@@ -46,7 +46,15 @@ export type Studio2DStyleArchetype =
   | 'thermal-ir'
   | 'matrix-ascii'
   | 'pixel-retro'
-  | 'lcd-gameboy';
+  | 'lcd-gameboy'
+  | 'woodcut-relief'
+  | 'risograph-ink'
+  | 'sumi-ink-wash'
+  | 'ukiyoe-woodblock'
+  | 'swiss-editorial'
+  | 'art-deco-gold'
+  | 'stained-glass'
+  | 'one-bit-dither';
 
 export type Studio2DGeometryMode =
   | 'editorial'
@@ -209,6 +217,30 @@ function classifyArchetype(style?: VisualStyleRecord | null): {
   const id = (style.id || '').toLowerCase();
   const mat = (style.surfaceFx?.material || '').toLowerCase();
 
+  if (id === 'woodcut-print' || mat.includes('woodcut')) {
+    return { archetype: 'woodcut-relief', geometryMode: 'comic-cel', mode: 'cel-ink' };
+  }
+  if (id === 'risograph-zine' || mat.includes('risograph')) {
+    return { archetype: 'risograph-ink', geometryMode: 'paper-cutout', mode: 'tactile-paper' };
+  }
+  if (id === 'chinese-ink-wash' || mat.includes('ink-wash')) {
+    return { archetype: 'sumi-ink-wash', geometryMode: 'watercolor-wash', mode: 'tactile-paper' };
+  }
+  if (id === 'ukiyoe-woodblock' || mat.includes('washi')) {
+    return { archetype: 'ukiyoe-woodblock', geometryMode: 'comic-cel', mode: 'cel-ink' };
+  }
+  if (id === 'swiss-editorial' || mat.includes('swiss')) {
+    return { archetype: 'swiss-editorial', geometryMode: 'comic-cel', mode: 'cel-ink' };
+  }
+  if (id === 'art-deco-gold' || mat.includes('gilded')) {
+    return { archetype: 'art-deco-gold', geometryMode: 'editorial', mode: 'cel-ink' };
+  }
+  if (id === 'stained-glass-glow' || mat.includes('stained-glass')) {
+    return { archetype: 'stained-glass', geometryMode: 'comic-cel', mode: 'neon-glow' };
+  }
+  if (id === 'one-bit-dither' || mat.includes('one-bit')) {
+    return { archetype: 'one-bit-dither', geometryMode: 'pixel-grid', mode: 'retro-pixel' };
+  }
   if (id === 'hologram-scifi' || mat.includes('hologram')) {
     return { archetype: 'hologram-scifi', geometryMode: 'hologram-mesh', mode: 'neon-glow' };
   }
@@ -767,6 +799,174 @@ export function resolveStudio2DStyleProfile(
         partFilterAttr: `filter="url(#${uid}-wash)"`,
         highlight: shadeHex(baseHex, 24),
         shadow: shadeHex(baseHex, -18),
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.1 XILOGRAVURA (Woodcut Print): tinta preta densa + pele papel creme + corte branco + 1 cor cobre queimada
+    if (archetype === 'woodcut-relief') {
+      const isAccent = role === 'outfit-accent' || role === 'emissive';
+      const isLight = role === 'skin' || role === 'paper';
+      const fill = isAccent ? '#C84B24' : isLight ? '#F5EFE3' : '#161311';
+      const stroke = isLight ? '#161311' : '#F5EFE3';
+      const m = {
+        fill,
+        fillOpacity: 1,
+        stroke,
+        strokeWidth: sw(2.3),
+        strokeDasharray: '',
+        partFilterAttr: '',
+        highlight: '#F5EFE3',
+        shadow: '#0D0B0A',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.2 RISOGRAFIA & ZINE: 2 tintas chapadas vibrantes (coral + azul cobalto) com transparência multiply
+    if (archetype === 'risograph-ink') {
+      const isCoral = role === 'outfit-accent' || role === 'emissive' || role === 'hair';
+      const isPaper = role === 'skin' || role === 'paper';
+      const fill = isCoral ? '#FF4B6E' : isPaper ? '#FFF6E8' : '#1D4ED8';
+      const m = {
+        fill,
+        fillOpacity: isPaper ? 0.96 : 0.86,
+        stroke: '#1E3A8A',
+        strokeWidth: sw(2.0),
+        strokeDasharray: '',
+        partFilterAttr: '',
+        highlight: '#FFE4E6',
+        shadow: '#172554',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.3 NANQUIM & PAPEL DE ARROZ (Sumi-e): tons de tinta preta diluída + único selo carmim
+    if (archetype === 'sumi-ink-wash') {
+      const isSeal = role === 'outfit-accent' || role === 'emissive';
+      const isPaper = role === 'skin' || role === 'paper';
+      const fill = isSeal ? '#B91C1C' : isPaper ? '#F5F1E8' : role === 'hair' || role === 'structure' ? '#18181B' : '#3F3F46';
+      const m = {
+        fill,
+        fillOpacity: isPaper ? 0.95 : 0.82,
+        stroke: '#18181B',
+        strokeWidth: sw(1.8),
+        strokeDasharray: '',
+        partFilterAttr: `filter="url(#${uid}-wash)"`,
+        highlight: '#F5F1E8',
+        shadow: '#09090B',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.4 UKIYO-E: pigmentos minerais (azul da Prússia, vermelhão, ocre, papel washi) + contorno de pincel índigo
+    if (archetype === 'ukiyoe-woodblock') {
+      const fill =
+        role === 'skin' || role === 'paper'
+          ? '#F2E7D3'
+          : role === 'outfit-accent' || role === 'emissive'
+            ? '#C84B31'
+            : role === 'metal' || role === 'wood'
+              ? '#D97706'
+              : '#1E4E79';
+      const m = {
+        fill,
+        fillOpacity: 0.96,
+        stroke: '#1E293B',
+        strokeWidth: sw(2.2),
+        strokeDasharray: '',
+        partFilterAttr: '',
+        highlight: '#FEF3C7',
+        shadow: '#0F172A',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.5 DESIGN SUÍÇO MODERNISTA: preto absoluto, branco nítido e vermelho sinalização
+    if (archetype === 'swiss-editorial') {
+      const fill =
+        role === 'outfit-accent' || role === 'emissive'
+          ? '#E11D48'
+          : role === 'skin' || role === 'paper' || role === 'glass'
+            ? '#FFFFFF'
+            : role === 'outfit-primary'
+              ? '#2563EB'
+              : '#0A0A0A';
+      const m = {
+        fill,
+        fillOpacity: 1,
+        stroke: '#0A0A0A',
+        strokeWidth: sw(2.4),
+        strokeDasharray: '',
+        partFilterAttr: '',
+        highlight: '#FFFFFF',
+        shadow: '#000000',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.6 ART DÉCO ÔNIX & OURO: superfícies escuras ônix com filetes dourados luminosos
+    if (archetype === 'art-deco-gold') {
+      const isGold = role === 'outfit-accent' || role === 'emissive' || role === 'metal';
+      const fill = isGold ? '#D4AF37' : role === 'skin' ? '#E8D5B7' : '#12100C';
+      const m = {
+        fill,
+        fillOpacity: 1,
+        stroke: '#D4AF37',
+        strokeWidth: sw(2.2),
+        strokeDasharray: '',
+        partFilterAttr: '',
+        highlight: '#F5E1A4',
+        shadow: '#090806',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.7 VITRAL RETROILUMINADO: facetas translúcidas em cores de joia separadas por chumbo preto grosso
+    if (archetype === 'stained-glass') {
+      const fill =
+        role === 'skin' || role === 'paper'
+          ? '#FDE68A'
+          : role === 'outfit-primary'
+            ? '#2563EB'
+            : role === 'outfit-accent' || role === 'emissive'
+              ? '#F59E0B'
+              : role === 'hair'
+                ? '#EC4899'
+                : '#10B981';
+      const m = {
+        fill,
+        fillOpacity: 0.9,
+        stroke: '#09090B',
+        strokeWidth: sw(3.4),
+        strokeDasharray: '',
+        partFilterAttr: `filter="url(#${uid}-neontube)"`,
+        highlight: '#FFFBEB',
+        shadow: '#09090B',
+        isWireframe: false,
+      };
+      return { ...m, attrs: buildAttrs(m) };
+    }
+
+    // 8.8 1-BIT DITHER: contraste absoluto preto e branco off-white com contorno nítido
+    if (archetype === 'one-bit-dither') {
+      const isLight = role === 'skin' || role === 'paper' || role === 'emissive' || role === 'outfit-accent';
+      const fill = isLight ? '#F4F4F0' : '#09090B';
+      const m = {
+        fill,
+        fillOpacity: 1,
+        stroke: isLight ? '#09090B' : '#F4F4F0',
+        strokeWidth: sw(2.2),
+        strokeDasharray: '',
+        partFilterAttr: '',
+        highlight: '#FFFFFF',
+        shadow: '#000000',
         isWireframe: false,
       };
       return { ...m, attrs: buildAttrs(m) };

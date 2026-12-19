@@ -17,9 +17,9 @@ export default async function AdminLayout({
 
   return (
     <AdminAuthGuard>
-      <div className="min-h-screen flex bg-zinc-950 text-zinc-100">
+      <div className="h-screen w-screen overflow-hidden flex bg-[#050505] text-zinc-100 selection:bg-gold-500 selection:text-black">
         <AdminSidebar
-          adminName={session.name || session.email || 'Admin'}
+          adminName={session.name || session.email || 'Super Admin'}
           adminRole={session.role}
         />
         <AdminMainWrapper>{children}</AdminMainWrapper>

@@ -56,6 +56,7 @@ export default function WorldsPage() {
   const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'brand'>('all');
   const [aspectRatio, setAspectRatio] = useState<WorldAspectRatio>('9:16');
   const [activeWorld, setActiveWorld] = useState<EnvironmentBlueprint | null>(null);
+  const [hoveredWorldId, setHoveredWorldId] = useState<string | null>(null);
   const [showFloorGuide, setShowFloorGuide] = useState(true);
   const [previewStageLimit, setPreviewStageLimit] = useState<number | null>(null);
   const [generatingScenic, setGeneratingScenic] = useState(false);
@@ -281,12 +282,15 @@ export default function WorldsPage() {
                   setPreviewStageLimit(null);
                   setActiveWorld({ ...world });
                 }}
+                onMouseEnter={() => setHoveredWorldId(world.id)}
+                onMouseLeave={() => setHoveredWorldId((prev) => (prev === world.id ? null : prev))}
                 className="group cursor-pointer rounded-2xl border border-zinc-800 hover:border-zinc-500 bg-[#0a0a0a] overflow-hidden flex flex-col transition-all"
               >
                 <div className={`relative w-full ${aspectClass} overflow-hidden bg-zinc-950`}>
                   <ProceduralWorldRuntime
                     blueprint={world}
-                    mode="loop"
+                    mode={hoveredWorldId === world.id ? 'loop' : 'controlled'}
+                    currentTimeSec={0.5}
                     aspectRatio={aspectRatio}
                     activeStyle={selectedStyle}
                     brandPalette={effectiveBrandPalette}

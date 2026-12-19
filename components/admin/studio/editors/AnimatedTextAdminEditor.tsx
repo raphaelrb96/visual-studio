@@ -39,7 +39,7 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-xs text-zinc-400 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando editor de texto animado...
+        <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando editor de texto animado...
       </div>
     );
   }
@@ -61,7 +61,7 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
       asset={asset}
       onChangeAsset={setAsset}
       renderStage={({ currentTimeSec, testStyle, testBrandPalette }) => (
-        <div className="w-full h-full bg-zinc-950 relative">
+        <div className="w-full h-full bg-[#0a0a0a] relative">
           <AnimatedTextRuntime
             layer={layer}
             mode="controlled"
@@ -83,7 +83,7 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
                   rows={3}
                   value={layer.text || ''}
                   onChange={(e) => updateLayer({ text: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
               <label className="block space-y-1">
@@ -91,7 +91,7 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
                 <input
                   value={layer.badge || ''}
                   onChange={(e) => updateLayer({ badge: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
               <div className="grid grid-cols-2 gap-2">
@@ -100,7 +100,7 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
                   <select
                     value={layer.themeId || 'hormozi-pop'}
                     onChange={(e) => updateLayer({ themeId: e.target.value as CaptionThemeId })}
-                    className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     {Object.keys(CAPTION_THEMES).map((tid) => (
                       <option key={tid} value={tid}>
@@ -125,7 +125,7 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
                         },
                       })
                     }
-                    className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   >
                     {ENTER_FX.map((fx) => (
                       <option key={fx} value={fx}>

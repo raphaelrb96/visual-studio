@@ -5,11 +5,9 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Activity,
-  ArrowLeft,
   BarChart3,
   BookOpen,
   Box,
-  ChevronLeft,
   ChevronRight,
   Cpu,
   Film,
@@ -17,6 +15,7 @@ import {
   FolderOpen,
   Globe,
   LayoutDashboard,
+  LogOut,
   Palette,
   PanelLeftClose,
   Plug,
@@ -26,8 +25,10 @@ import {
   UserRound,
   Users,
   Wallet,
+  Zap,
 } from 'lucide-react';
 import type { AdminRole } from '@/lib/admin/rbac';
+import { useAuth } from '@/app/lib/AuthContext';
 
 interface AdminSidebarProps {
   adminName: string;
@@ -44,7 +45,7 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Estúdio & Catálogo (v12)',
+    label: 'Estúdio & Catálogo',
     items: [
       { href: '/admin/catalog/models', label: 'Modelos de Vídeo', icon: Film, prefix: '/admin/catalog/models' },
       { href: '/admin/catalog/effects', label: 'Efeitos Visuais', icon: Sparkles, prefix: '/admin/catalog/effects' },
@@ -76,43 +77,48 @@ const NAV_GROUPS = [
 
 export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
   const pathname = usePathname();
+  const { signOut } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
 
   return (
     <aside
       className={`${
-        collapsed ? 'w-16' : 'w-64'
-      } shrink-0 border-r border-zinc-800 bg-zinc-950 text-zinc-100 flex flex-col min-h-screen transition-all duration-200`}
+        collapsed ? 'w-20' : 'w-64'
+      } h-screen shrink-0 sticky top-0 z-30 bg-[#0a0a0a]/95 backdrop-blur-xl border-r border-zinc-800/80 text-zinc-100 flex flex-col overflow-hidden transition-all duration-300`}
     >
-      <div className="p-4 border-b border-zinc-800 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
-            <ShieldCheck className="w-4 h-4" />
+      {/* Header Fixo */}
+      <div className="p-4 border-b border-zinc-800/80 flex items-center justify-between gap-2 shrink-0">
+        <Link href="/admin" className="flex items-center gap-3 min-w-0 group">
+          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30 shrink-0 group-hover:scale-105 transition-transform">
+            <Zap className="w-5 h-5 text-black fill-black" />
           </div>
           {!collapsed && (
             <div className="min-w-0">
-              <p className="text-sm font-bold tracking-tight truncate">Video Turbo</p>
-              <p className="text-[10px] text-emerald-400 font-semibold uppercase tracking-wider">
-                Admin Studio v12
-              </p>
+              <span className="font-black text-base tracking-tight text-white block leading-none truncate">
+                VideoTurbo
+              </span>
+              <span className="text-[10px] uppercase font-bold tracking-widest text-gold-400 mt-1 block truncate">
+                Admin Studio
+              </span>
             </div>
           )}
-        </div>
+        </Link>
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
-          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 shrink-0"
+          className="p-1.5 rounded-lg text-zinc-400 hover:text-gold-400 hover:bg-zinc-900/90 border border-transparent hover:border-gold-500/20 shrink-0 transition-colors"
           title={collapsed ? 'Expandir menu' : 'Recolher menu'}
         >
           {collapsed ? <ChevronRight className="w-4 h-4" /> : <PanelLeftClose className="w-4 h-4" />}
         </button>
       </div>
 
-      <nav className="flex-1 p-2.5 space-y-4 overflow-y-auto">
+      {/* Navegação com Scroll Interno Independente */}
+      <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 space-y-5">
         {NAV_GROUPS.map((group) => (
           <div key={group.label} className="space-y-1">
             {!collapsed && (
-              <p className="px-2.5 text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500 mb-1.5">
                 {group.label}
               </p>
             )}
@@ -128,13 +134,19 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
                   key={item.href}
                   href={item.href}
                   title={collapsed ? item.label : undefined}
-                  className={`flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-xs font-medium transition-colors ${
+                  className={`flex items-center ${
+                    collapsed ? 'justify-center px-2' : 'gap-3 px-3'
+                  } py-2.5 rounded-xl text-xs font-semibold transition-all ${
                     isActive
-                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/25'
-                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
+                      ? 'bg-gradient-to-r from-gold-600/20 to-gold-500/10 text-gold-300 border border-gold-500/30 shadow-inner'
+                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900/70 border border-transparent'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      isActive ? 'text-gold-400' : 'text-zinc-500'
+                    }`}
+                  />
                   {!collapsed && <span className="truncate">{item.label}</span>}
                 </Link>
               );
@@ -143,21 +155,31 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
         ))}
       </nav>
 
-      <div className="p-3 border-t border-zinc-800 space-y-2">
-        {!collapsed && (
-          <div className="px-2">
-            <p className="text-xs font-medium text-zinc-200 truncate">{adminName}</p>
-            <p className="text-[10px] text-zinc-500 uppercase tracking-wider">{adminRole}</p>
-          </div>
-        )}
-        <Link
-          href="/dashboard"
-          className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 transition-colors"
-          title="Voltar ao Studio"
-        >
-          <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
-          {!collapsed && <span>Voltar ao Studio</span>}
-        </Link>
+      {/* Rodapé Fixo */}
+      <div className="p-3.5 border-t border-zinc-800/80 bg-[#080808] shrink-0">
+        <div className={`flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}>
+          {!collapsed && (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-gold-500/10 border border-gold-500/25 flex items-center justify-center text-gold-400 shrink-0">
+                <ShieldCheck className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-zinc-100 truncate">{adminName}</p>
+                <p className="text-[10px] font-bold text-gold-400/90 uppercase tracking-wider truncate">
+                  {adminRole}
+                </p>
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={() => signOut()}
+            title="Sair da conta"
+            className="p-2 rounded-lg text-zinc-400 hover:text-gold-400 hover:bg-zinc-900 border border-transparent hover:border-gold-500/20 transition-colors shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        </div>
       </div>
     </aside>
   );

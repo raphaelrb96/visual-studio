@@ -181,14 +181,14 @@ export function AdminInteractiveTimeline({
   }, [currentTimeSec, onRedo, onSaveShortcut, onSeek, onTogglePlay, onUndo, project, selectedClipId]);
 
   return (
-    <div className="flex flex-col h-full bg-zinc-950 border-t border-zinc-800">
+    <div className="flex flex-col h-full bg-[#0a0a0a] border-t border-zinc-800">
       {/* Admin Timeline Action Bar */}
       <div className="px-3 py-1.5 border-b border-zinc-800 bg-zinc-900/80 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setPickerMode('add')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-semibold text-[11px]"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 hover:brightness-110 text-black shadow-lg shadow-gold-600/20 font-semibold text-[11px]"
           >
             <Plus className="w-3.5 h-3.5" />
             Adicionar SFX no Playhead ({currentTimeSec.toFixed(2)}s)
@@ -199,7 +199,7 @@ export function AdminInteractiveTimeline({
             <select
               value={snapSec}
               onChange={(e) => setSnapSec(Number(e.target.value))}
-              className="bg-zinc-950 border border-zinc-800 rounded px-1.5 py-0.5 text-[11px] text-zinc-200"
+              className="bg-[#0a0a0a] border border-zinc-800 rounded px-1.5 py-0.5 text-[11px] text-zinc-200"
             >
               {SNAP_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -233,8 +233,8 @@ export function AdminInteractiveTimeline({
 
         {/* Contextual Clip Inspector Strip */}
         {selectedClip && (
-          <div className="flex flex-wrap items-center gap-2 bg-zinc-950 border border-emerald-500/30 rounded-lg px-2.5 py-1">
-            <span className="text-[11px] font-semibold text-emerald-300 max-w-[140px] truncate">
+          <div className="flex flex-wrap items-center gap-2 bg-[#0a0a0a] border border-gold-500/30 rounded-lg px-2.5 py-1">
+            <span className="text-[11px] font-semibold text-gold-300 max-w-[140px] truncate">
               {selectedClip.label}
             </span>
 
@@ -298,7 +298,7 @@ export function AdminInteractiveTimeline({
                 <button
                   type="button"
                   onClick={() => setPickerMode('replace')}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-emerald-300 text-[11px] font-medium"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-gold-300 text-[11px] font-medium"
                 >
                   <Volume2 className="w-3 h-3" /> Trocar SFX
                 </button>
@@ -306,7 +306,7 @@ export function AdminInteractiveTimeline({
                 <button
                   type="button"
                   onClick={() => testSingleClip(selectedClip)}
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-[11px]"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-gold-500/20 hover:bg-gold-500/30 text-gold-300 text-[11px]"
                   title="Ouvir clipe isolado"
                 >
                   <Play className="w-3 h-3" /> Ouvir

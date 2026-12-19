@@ -58,6 +58,7 @@ export default function CharactersPage() {
   const [selectedCategory, setSelectedCategory] = useState('Todos');
   const [scopeFilter, setScopeFilter] = useState<'all' | 'global' | 'brand'>('all');
   const [activeChar, setActiveChar] = useState<CharacterBlueprint | null>(null);
+  const [hoveredCharId, setHoveredCharId] = useState<string | null>(null);
   const [modalAspectRatio, setModalAspectRatio] = useState<StudioPreviewAspectRatio>('9:16');
   const [transparentStageMode, setTransparentStageMode] = useState(true);
   const [previewAction, setPreviewAction] = useState<CharacterActionKind>('talk-gesture');
@@ -221,10 +222,10 @@ export default function CharactersPage() {
         <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold mb-2">
             <UserRound className="w-3.5 h-3.5 text-zinc-300" />
-            <span>Personagens 2D Transparentes • Pele & Cabelo Fiéis + Roupas na Paleta da Marca + 6 Visemas PT-BR</span>
+            <span>Personagens Transparentes • Pele & Cabelo Fiéis + Roupas na Paleta da Marca + 6 Visemas PT-BR</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-            Personagens & Avatares 2D
+            Personagens & Avatares
           </h1>
           <p className="text-zinc-400 text-xs md:text-sm mt-1 max-w-2xl">
             Elenco universal com fundo 100% transparente para sobreposição limpa sobre cenas e efeitos: pele, cabelo e olhos preservados enquanto roupas e acessórios vestem a paleta da marca ativa.
@@ -284,7 +285,7 @@ export default function CharactersPage() {
       {loading ? (
         <div className="py-16 flex items-center justify-center gap-2 text-zinc-400 text-sm">
           <Loader2 className="w-5 h-5 animate-spin" />
-          Carregando personagens 2D...
+          Carregando personagens...
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -296,21 +297,24 @@ export default function CharactersPage() {
                 setActiveChar({ ...ch });
                 setPreviewAction(ch.defaultAction || 'talk-gesture');
               }}
+              onMouseEnter={() => setHoveredCharId(ch.id)}
+              onMouseLeave={() => setHoveredCharId((prev) => (prev === ch.id ? null : prev))}
               className="group cursor-pointer rounded-2xl border border-zinc-800 hover:border-zinc-500 bg-[#0a0a0a] overflow-hidden flex flex-col transition-all"
             >
               <div className="relative aspect-[4/5] overflow-hidden bg-zinc-950">
                 <ProceduralCharacterRuntime
                   blueprint={ch}
                   action={ch.defaultAction || 'talk-gesture'}
-                  isSpeaking={ch.defaultAction === 'talk-gesture'}
+                  isSpeaking={hoveredCharId === ch.id && ch.defaultAction === 'talk-gesture'}
                   activeStyle={selectedStyle}
                   brandPalette={effectiveBrandPalette}
-                  mode="loop"
+                  mode={hoveredCharId === ch.id ? 'loop' : 'controlled'}
+                  currentTimeSec={0.5}
                   standaloneStage
                 />
                 <div className="absolute top-2 left-2 flex flex-wrap gap-1 z-10">
                   <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-200">
-                    {ch.framing === 'editorial-bust' ? 'Busto 2D' : 'Corpo Inteiro 2D'}
+                    {ch.framing === 'editorial-bust' ? 'Busto' : 'Corpo Inteiro'}
                   </span>
                   {ch.scope === 'brand' && (
                     <span className="px-2 py-0.5 rounded-full bg-black/75 border border-white/15 text-[10px] font-bold text-zinc-300">
@@ -342,7 +346,7 @@ export default function CharactersPage() {
         <StudioFullscreenPreviewModal
           modalId={`character-preview-${activeChar.id}`}
           title={activeChar.name}
-          subtitle="Personagem 2D 100% transparente + 6 visemas PT-BR + micro-atributos anatômicos"
+          subtitle="Personagem 100% transparente + 6 visemas PT-BR + micro-atributos anatômicos"
           aspectRatio={modalAspectRatio}
           onChangeAspectRatio={setModalAspectRatio}
           onClose={() => {
@@ -467,7 +471,7 @@ export default function CharactersPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-zinc-400 font-semibold block mb-1">Enquadramento 2D</label>
+                  <label className="text-zinc-400 font-semibold block mb-1">Enquadramento</label>
                   <select
                     value={activeChar.framing || 'full-body-rig'}
                     onChange={(e) =>
@@ -711,7 +715,7 @@ export default function CharactersPage() {
                     }
                     className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
                   >
-                    <option value="2d-vector-rig">Personagem 2D Vetorial</option>
+                    <option value="2d-vector-rig">Personagem Vetorial</option>
                     <option value="ultrarealistic-photo-rig">Foto Cutout Real 2.5D</option>
                     <option value="ultrarealistic-video-avatar">Avatar Vídeo Real (.MP4)</option>
                   </select>

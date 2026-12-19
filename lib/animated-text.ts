@@ -56,7 +56,11 @@ export type CaptionThemeId =
   | 'cinema-subtitle'
   | 'comic-burst'
   | 'editorial-serif'
-  | 'minimal-bar';
+  | 'minimal-bar'
+  | 'forensic-tag'
+  | 'letterpress-margin'
+  | 'swiss-grid-type'
+  | 'handwritten-board';
 
 export interface ChecklistTextItem {
   label: string;
@@ -400,6 +404,111 @@ export const CAPTION_THEMES: Record<CaptionThemeId, CaptionThemeSpec> = {
       background: '#E4E4E7',
       padding: '1px 7px',
       borderRadius: '999px',
+    },
+  },
+  'forensic-tag': {
+    id: 'forensic-tag',
+    name: 'Forensic Tag · Investigação',
+    category: 'editorial',
+    description: 'Etiqueta investigativa com barra lateral de destaque e metadado técnico mono (inspirado em visual-investigation).',
+    recommendedFor: ['caption', 'headline', 'description', 'topic'],
+    containerCss:
+      'background:rgba(11,12,14,0.92);color:#ECEAE4;border:1px solid #2E3238;border-left:4px solid var(--st-primary, #FF4A2E);border-radius:4px;padding:9px 14px;font-weight:700;',
+    activeWordCss:
+      'color:#FFFFFF;background:var(--st-primary, #FF4A2E);padding:1px 6px;border-radius:3px;font-weight:900;',
+    containerStyle: {
+      background: 'rgba(11,12,14,0.92)',
+      color: '#ECEAE4',
+      border: '1px solid #2E3238',
+      borderLeft: '4px solid var(--st-primary, #FF4A2E)',
+      borderRadius: '4px',
+      padding: '9px 14px',
+      fontWeight: 700,
+      letterSpacing: '0.01em',
+      boxShadow: '0 10px 26px rgba(0,0,0,0.6)',
+    },
+    activeWordStyle: {
+      color: '#FFFFFF',
+      background: 'var(--st-primary, #FF4A2E)',
+      padding: '1px 6px',
+      borderRadius: '3px',
+    },
+  },
+  'letterpress-margin': {
+    id: 'letterpress-margin',
+    name: 'Letterpress · Margem Xilogravura',
+    category: 'cinema',
+    description: 'Tipografia serifada clássica de prensa tipográfica com alto contraste editorial para histórias e fábulas.',
+    recommendedFor: ['caption', 'headline', 'description'],
+    containerCss:
+      'background:rgba(244,238,225,0.96);color:#171412;border-top:2px solid #171412;border-bottom:1px solid rgba(23,20,18,0.45);border-radius:2px;padding:10px 16px;font-family:Georgia,serif;font-weight:700;',
+    activeWordCss:
+      'color:var(--st-primary, #C2410C);font-style:italic;text-decoration:underline;',
+    containerStyle: {
+      background: 'rgba(244,238,225,0.96)',
+      color: '#171412',
+      border: '1px solid rgba(23,20,18,0.45)',
+      borderRadius: '2px',
+      padding: '10px 16px',
+      fontWeight: 700,
+      fontFamily: 'Georgia, Cambria, "Times New Roman", serif',
+      letterSpacing: '0.01em',
+      boxShadow: '0 8px 22px rgba(0,0,0,0.38)',
+    },
+    activeWordStyle: {
+      color: 'var(--st-primary, #C2410C)',
+      textDecoration: 'underline',
+    },
+  },
+  'swiss-grid-type': {
+    id: 'swiss-grid-type',
+    name: 'Swiss Grid · Modernista',
+    category: 'editorial',
+    description: 'Grade tipográfica suíça de contraste extremo sem sombras moles, travada no grid e na batida.',
+    recommendedFor: ['headline', 'topic', 'caption'],
+    containerCss:
+      'background:#F7F6F2;color:#0A0A0A;border:2px solid #0A0A0A;border-radius:0px;padding:10px 14px;font-weight:900;text-transform:uppercase;letter-spacing:-0.03em;',
+    activeWordCss:
+      'background:var(--st-primary, #E11D48);color:#FFFFFF;padding:1px 6px;',
+    containerStyle: {
+      background: '#F7F6F2',
+      color: '#0A0A0A',
+      border: '2px solid #0A0A0A',
+      borderRadius: '0px',
+      padding: '10px 14px',
+      fontWeight: 900,
+      textTransform: 'uppercase',
+      letterSpacing: '-0.03em',
+    },
+    activeWordStyle: {
+      background: 'var(--st-primary, #E11D48)',
+      color: '#FFFFFF',
+      padding: '1px 6px',
+      borderRadius: '0px',
+    },
+  },
+  'handwritten-board': {
+    id: 'handwritten-board',
+    name: 'Whiteboard · Traço Marcador',
+    category: 'editorial',
+    description: 'Etiqueta clara translúcida estilo quadro branco com traço marcador e sublinhado de destaque.',
+    recommendedFor: ['caption', 'headline', 'topic'],
+    containerCss:
+      'background:rgba(252,251,247,0.94);color:#1E242B;border:1.5px solid rgba(30,36,43,0.22);border-radius:10px;padding:9px 14px;font-weight:800;',
+    activeWordCss:
+      'color:var(--st-primary, #2563EB);border-bottom:3px solid var(--st-primary, #2563EB);',
+    containerStyle: {
+      background: 'rgba(252,251,247,0.94)',
+      color: '#1E242B',
+      border: '1.5px solid rgba(30,36,43,0.22)',
+      borderRadius: '10px',
+      padding: '9px 14px',
+      fontWeight: 800,
+      boxShadow: '0 6px 18px rgba(0,0,0,0.14)',
+    },
+    activeWordStyle: {
+      color: 'var(--st-primary, #2563EB)',
+      textDecoration: 'underline',
     },
   },
 };
@@ -770,7 +879,114 @@ export const BUILTIN_ANIMATED_TEXT_PRESETS: AnimatedTextPresetRecord[] = [
       fontSizePx: 12.5,
     },
   },
+  {
+    id: 'txt-mask-reveal-editorial',
+    name: 'Mask Reveal · Sobe da Linha',
+    category: 'Headline',
+    description: 'Headline limpa subindo de trás de uma linha invisível com curva expo.out (padrão Motion Craft).',
+    tags: ['headline', 'mask-reveal', 'swiss', 'editorial'],
+    defaultDurationSec: 4.0,
+    suggestedSfxAssetId: SFX_IDS.WHOOSH,
+    layer: {
+      id: 'preset-mask-reveal-editorial',
+      kind: 'headline',
+      badge: 'MOTION CRAFT',
+      text: 'CADA FRAME COM INTENÇÃO',
+      position: { anchor: 'center', yPct: 48, maxWidthPx: 316, align: 'center' },
+      timing: { startSec: 0.14, endSec: 3.85 },
+      animation: { enterFx: 'mask-reveal', emphasisFx: 'none', exitFx: 'fade-out' },
+      sync: { mode: 'sfx-cue', sfxAssetId: SFX_IDS.WHOOSH },
+      themeId: 'swiss-grid-type',
+      fontSizePx: 20,
+    },
+  },
+  {
+    id: 'txt-split-blur-caption',
+    name: 'Split Text · Ritmo da Voz + Blur',
+    category: 'Legendas',
+    description: 'Cada palavra entra escalonada no ritmo da narração com micro-desfoque de aterrissagem.',
+    tags: ['caption', 'split-text', 'blur', 'voz'],
+    defaultDurationSec: 4.4,
+    suggestedSfxAssetId: SFX_IDS.POP,
+    layer: {
+      id: 'preset-split-blur-caption',
+      kind: 'caption',
+      text: 'Cada palavra entra no ritmo exato da voz com acabamento cinematográfico',
+      position: { anchor: 'bottom', yPct: 84, maxWidthPx: 320, align: 'center' },
+      timing: { startSec: 0.08, endSec: 4.25 },
+      animation: { enterFx: 'split-blur', emphasisFx: 'word-pop', exitFx: 'blur-out', staggerMs: 110 },
+      sync: { mode: 'speech-word' },
+      themeId: 'glass-minimal',
+      fontSizePx: 15,
+      captionChunkSize: 4,
+    },
+  },
+  {
+    id: 'txt-evidence-lower-third',
+    name: 'Lower-Third · Investigação Forense',
+    category: 'Documentário',
+    description: 'Etiqueta de evidência com barra lateral de acento e código de fonte mono.',
+    tags: ['documentary', 'forensic', 'lower-third', 'news'],
+    defaultDurationSec: 4.6,
+    suggestedSfxAssetId: SFX_IDS.WHOOSH,
+    layer: {
+      id: 'preset-evidence-lower-third',
+      kind: 'description',
+      badge: 'EVIDÊNCIA · 01',
+      text: 'Análise quadro a quadro da retenção nos primeiros 3 segundos',
+      position: { anchor: 'bottom', yPct: 78, maxWidthPx: 322, align: 'left' },
+      timing: { startSec: 0.12, endSec: 4.4 },
+      animation: { enterFx: 'mask-reveal', emphasisFx: 'none', exitFx: 'fade-out' },
+      sync: { mode: 'sfx-cue', sfxAssetId: SFX_IDS.WHOOSH },
+      themeId: 'forensic-tag',
+      fontSizePx: 13.5,
+    },
+  },
+  {
+    id: 'txt-silent-intertitle',
+    name: 'Cartela Editorial · Prensa Tipográfica',
+    category: 'Cinema',
+    description: 'Cartela serifada estilo prensa/cinema mudo para abertura de capítulo ou fábula.',
+    tags: ['cinema', 'letterpress', 'woodcut', 'chapter'],
+    defaultDurationSec: 4.2,
+    suggestedSfxAssetId: SFX_IDS.WHOOSH,
+    layer: {
+      id: 'preset-silent-intertitle',
+      kind: 'headline',
+      badge: 'CAPÍTULO I',
+      text: 'Do papel prensado à direção de vídeos com IA',
+      position: { anchor: 'center', yPct: 50, maxWidthPx: 306, align: 'center' },
+      timing: { startSec: 0.15, endSec: 4.0 },
+      animation: { enterFx: 'blur-in', emphasisFx: 'none', exitFx: 'fade-out' },
+      sync: { mode: 'fixed' },
+      themeId: 'letterpress-margin',
+      fontSizePx: 18,
+    },
+  },
 ];
+
+/**
+ * Validador determinístico de tempo mínimo de leitura (`readcheck`, inspirado em lemo-opuscar):
+ * garante que nenhum texto/headline fique em tela por menos que `max(1.8s, chars / 15 + 1.5s)`.
+ */
+export function computeMinimumReadingSec(text: string, minFloorSec = 1.8): number {
+  const nonSpaceChars = String(text || '').replace(/\s+/g, '').length;
+  return Number(Math.max(minFloorSec, nonSpaceChars / 15 + 1.5).toFixed(2));
+}
+
+export function validateTextReadingDuration(
+  text: string,
+  actualDurationSec: number
+): { ok: boolean; minRequiredSec: number; actualDurationSec: number; deficitSec: number } {
+  const minRequiredSec = computeMinimumReadingSec(text);
+  const deficitSec = Number(Math.max(0, minRequiredSec - actualDurationSec).toFixed(2));
+  return {
+    ok: deficitSec === 0,
+    minRequiredSec,
+    actualDurationSec: Number(actualDurationSec.toFixed(2)),
+    deficitSec,
+  };
+}
 
 export function getAnimatedTextPresetById(id: string): AnimatedTextPresetRecord | undefined {
   return BUILTIN_ANIMATED_TEXT_PRESETS.find((p) => p.id === id);

@@ -89,7 +89,7 @@ export default function ControleDeCaixaPage() {
               onClick={() => setDays(d)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${
                 days === d
-                  ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                  ? 'bg-gold-500/15 border-gold-500/30 text-gold-300'
                   : 'bg-zinc-900 border-zinc-800 text-zinc-400'
               }`}
             >
@@ -98,7 +98,7 @@ export default function ControleDeCaixaPage() {
           ))}
           <button
             onClick={() => openDrawer('inflow')}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 text-xs font-semibold hover:brightness-110"
           >
             <Plus className="w-3.5 h-3.5" /> Registrar Entrada
           </button>
@@ -112,16 +112,16 @@ export default function ControleDeCaixaPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Entradas Reais em Caixa</p>
-          <p className="text-2xl font-bold text-emerald-400 mt-1">
+          <p className="text-2xl font-bold text-gold-400 mt-1">
             {fmt(metrics?.totalCashInflows)}
           </p>
           <p className="text-[11px] text-zinc-500 mt-1">
             Operacionais: {fmt(metrics?.operationalInflows)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Saídas Pagas</p>
           <p className="text-2xl font-bold text-rose-400 mt-1">
             {fmt(metrics?.totalOutflowsPaid)}
@@ -130,7 +130,7 @@ export default function ControleDeCaixaPage() {
             Pendentes: {fmt(metrics?.totalOutflowsPending)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Saldo Fluxo de Caixa Real</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">
             {fmt(metrics?.cashFlowBalance)}
@@ -139,26 +139,26 @@ export default function ControleDeCaixaPage() {
             Lucro Líquido (DRE): {fmt(metrics?.netProfit)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Investimentos (IA & Ads)</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">
             {fmt(metrics?.totalInvestments)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">
           <p className="text-xs text-zinc-400">Despesas Estruturais</p>
           <p className="text-2xl font-bold text-zinc-100 mt-1">
             {fmt(metrics?.totalExpenses)}
           </p>
         </div>
-        <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 flex flex-col justify-between">
+        <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 flex flex-col justify-between">
           <div>
             <p className="text-xs text-zinc-400">Movimentações no Período</p>
             <p className="text-2xl font-bold text-zinc-100 mt-1">{entries.length}</p>
           </div>
           <Link
             href="/admin/financeiro/movimentacoes"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-400 hover:text-emerald-300 mt-2"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-gold-400 hover:text-gold-300 mt-2"
           >
             Abrir Livro-Caixa Completo <ArrowRight className="w-3.5 h-3.5" />
           </Link>
@@ -171,7 +171,7 @@ export default function ControleDeCaixaPage() {
         <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
           <form
             onSubmit={handleSubmit}
-            className="w-full max-w-md bg-zinc-950 border-l border-zinc-800 p-6 space-y-4 overflow-y-auto"
+            className="w-full max-w-md bg-[#0a0a0a] border-l border-zinc-800 p-6 space-y-4 overflow-y-auto"
           >
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-100">
@@ -242,7 +242,7 @@ export default function ControleDeCaixaPage() {
 
             <button
               type="submit"
-              className="w-full py-2.5 rounded-lg bg-emerald-500 text-zinc-950 text-xs font-semibold hover:bg-emerald-400"
+              className="w-full py-2.5 rounded-lg bg-gradient-to-r from-gold-600 via-gold-500 to-gold-400 text-black font-bold shadow-md shadow-gold-600/15 text-xs font-semibold hover:brightness-110"
             >
               Salvar Lançamento
             </button>

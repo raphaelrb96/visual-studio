@@ -2,7 +2,13 @@ import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { formatCompactEffectsForPrompt, getCompactEffectsIndex } from '@/lib/compact-effects-index';
 import { EFFECT_NATURAL_DURATION } from '@/lib/video-models';
-import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
+import {
+  formatMotionCraftPromptBlock,
+  normalizeSceneTransitionId,
+  pickSmartSceneTransition,
+  type SceneTransitionId,
+} from '@/lib/studio-2d/motion-transitions';
+import { validateTextReadingDuration } from '@/lib/animated-text';
 
 const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
@@ -321,6 +327,7 @@ Retorne APENAS JSON:
 
       const warnings: string[] = [];
       let prevId: string | null = null;
+      let prevTransition: SceneTransitionId | null = null;
       const sanitizedScenes = inputScenes.map((rawSc: any, idx: number) => {
         const sc = { ...rawSc };
         if (!sc.effectId || !validSet.has(sc.effectId)) {
@@ -334,6 +341,36 @@ Retorne APENAS JSON:
           sc.effectId = alt;
         }
         prevId = sc.effectId;
+
+        // Valida transição sem repetição consecutiva
+        const resolvedTr = pickSmartSceneTransition({
+          sceneIndex: idx,
+          act: sc.act,
+          explicitTransition: normalizeSceneTransitionId(sc.transitionIn),
+          prevTransition,
+        });
+        if (idx > 0 && sc.transitionIn && sc.transitionIn === prevTransition) {
+          warnings.push(`Cena ${idx + 1}: transição repetida "${sc.transitionIn}" ajustada para "${resolvedTr.id}".`);
+        }
+        sc.transitionIn = resolvedTr.id;
+        sc.transitionDurationSec =
+          typeof sc.transitionDurationSec === 'number' && sc.transitionDurationSec >= 0.25 && sc.transitionDurationSec <= 0.85
+            ? sc.transitionDurationSec
+            : resolvedTr.durationSec;
+        prevTransition = resolvedTr.id;
+
+        // Validador readcheck (lemo-opuscar): garante tempo mínimo de leitura da headline/fala
+        const headlineText = String(sc.variablesOverride?.headline || sc.headline || '');
+        const sceneDur = Number(sc.durationSec || EFFECT_NATURAL_DURATION[sc.effectId] || 4.0);
+        if (headlineText) {
+          const readCheck = validateTextReadingDuration(headlineText, sceneDur);
+          if (!readCheck.ok) {
+            sc.durationSec = readCheck.minRequiredSec;
+            warnings.push(
+              `Cena ${idx + 1}: duração ampliada de ${sceneDur}s para ${readCheck.minRequiredSec}s para garantir leitura confortável (readcheck).`
+            );
+          }
+        }
 
         if (sc.variablesOverride && typeof sc.variablesOverride === 'object') {
           const ov = { ...sc.variablesOverride };

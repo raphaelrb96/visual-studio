@@ -62,14 +62,14 @@ export default function AiLogsPage() {
           <button
             key={log.id}
             onClick={() => setSelected(log)}
-            className="w-full text-left rounded-xl border border-zinc-800 bg-zinc-900/70 p-4 hover:border-emerald-500/40 transition-colors"
+            className="w-full text-left rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 hover:border-gold-500/40 transition-colors"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
                   className={`text-[10px] font-semibold px-2 py-0.5 rounded-full uppercase ${
                     log.status === 'success'
-                      ? 'bg-emerald-500/15 text-emerald-400'
+                      ? 'bg-gold-500/15 text-gold-400'
                       : 'bg-rose-500/15 text-rose-400'
                   }`}
                 >
@@ -86,7 +86,7 @@ export default function AiLogsPage() {
           </button>
         ))}
         {filtered.length === 0 && (
-          <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-8 text-center text-xs text-zinc-500">
+          <div className="rounded-xl border border-zinc-800 bg-[#111111]/60 p-8 text-center text-xs text-zinc-500">
             Nenhum registro encontrado.
           </div>
         )}
@@ -94,7 +94,7 @@ export default function AiLogsPage() {
 
       {selected && (
         <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
-          <div className="w-full max-w-lg bg-zinc-950 border-l border-zinc-800 p-6 overflow-y-auto">
+          <div className="w-full max-w-lg bg-[#0a0a0a] border-l border-zinc-800 p-6 overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-bold text-zinc-100">Detalhes da Execução</h2>
               <button onClick={() => setSelected(null)} className="text-zinc-400 hover:text-zinc-100">

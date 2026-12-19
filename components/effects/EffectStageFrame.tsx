@@ -60,6 +60,10 @@ interface EffectStageFrameProps {
   aspectRatio?: '9:16' | '16:9' | '1:1';
   mediaOverrides?: Record<string, string> | null;
   mode: 'loop' | 'controlled';
+  /** Tempo em segundos do frame representativo (thumbnail) quando em modo 'controlled' antes de qualquer seek */
+  posterTimeSec?: number;
+  /** Monta o iframe sob demanda ao entrar no viewport (padrão: true quando onReady não é passado) */
+  lazy?: boolean;
   playKey?: number;
   onReady?: (info: { timelineDuration: number }) => void;
   className?: string;
@@ -82,15 +86,50 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       aspectRatio = '9:16',
       mediaOverrides,
       mode,
+      posterTimeSec,
+      lazy,
       playKey = 0,
       onReady,
       className = '',
     },
     ref
   ) {
+    const shouldLazy = lazy ?? !onReady;
     const containerRef = useRef<HTMLDivElement | null>(null);
     const iframeRef = useRef<HTMLIFrameElement | null>(null);
-    const [inView, setInView] = useState(mode === 'controlled');
+    const [inView, setInView] = useState(!shouldLazy);
+
+    // Refs para valores dinâmicos que atualizam o iframe ao vivo via postMessage (sem recriar o iframe)
+    const activeStyleRef = useRef(activeStyle);
+    activeStyleRef.current = activeStyle;
+    const modeRef = useRef(mode);
+    modeRef.current = mode;
+    const posterTimeRef = useRef(posterTimeSec);
+    posterTimeRef.current = posterTimeSec;
+
+    const postStyleToIframe = (styleObj: StageSkinStyle | null | undefined) => {
+      iframeRef.current?.contentWindow?.postMessage(
+        {
+          type: 'FX_SET_STYLE',
+          effectId,
+          cssSkinOverride: styleObj?.cssSkinOverride || '',
+          googleFontsUrl: styleObj?.googleFontsUrl || '',
+        },
+        '*'
+      );
+    };
+
+    const postModeToIframe = (nextMode: 'loop' | 'controlled', nextPosterTime?: number) => {
+      iframeRef.current?.contentWindow?.postMessage(
+        {
+          type: 'FX_SET_MODE',
+          effectId,
+          mode: nextMode,
+          posterTimeSec: typeof nextPosterTime === 'number' && Number.isFinite(nextPosterTime) ? nextPosterTime : 0,
+        },
+        '*'
+      );
+    };
 
     useImperativeHandle(ref, () => ({
       seek(timeSec: number) {
@@ -103,7 +142,7 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
 
     // Lazy-mount grid previews only when near/inside viewport
     useEffect(() => {
-      if (mode === 'controlled') {
+      if (!shouldLazy) {
         setInView(true);
         return;
       }
@@ -115,27 +154,51 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       const obs = new IntersectionObserver(
         (entries) => {
           for (const entry of entries) {
-            setInView(entry.isIntersecting);
+            if (entry.isIntersecting) {
+              setInView(true);
+            } else {
+              setInView(false);
+            }
           }
         },
-        { rootMargin: '220px 0px' }
+        { rootMargin: '240px 0px' }
       );
       obs.observe(node);
       return () => obs.disconnect();
-    }, [mode]);
+    }, [shouldLazy]);
 
-    // Listen for FX_READY handshake in controlled mode
+    // Sincroniza estilo em tempo real sem desmontar o iframe (evita tela em branco ao trocar Tema & Estilo)
     useEffect(() => {
-      if (mode !== 'controlled' || !onReady) return;
+      if (!inView) return;
+      postStyleToIframe(activeStyle);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [inView, effectId, activeStyle?.id, activeStyle?.cssSkinOverride, activeStyle?.googleFontsUrl]);
+
+    // Sincroniza modo (thumbnail pausada ↔ autoplay no hover) em tempo real sem recarregar o iframe
+    useEffect(() => {
+      if (!inView) return;
+      postModeToIframe(mode, posterTimeSec);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [inView, effectId, mode]);
+
+    // Listen for FX_READY handshake (re-sincroniza estilo/modo atuais e notifica modal/timeline)
+    useEffect(() => {
+      if (!inView) return;
       const handler = (ev: MessageEvent) => {
+        if (iframeRef.current && ev.source !== iframeRef.current.contentWindow) return;
         const d = ev.data;
         if (d && d.type === 'FX_READY' && d.effectId === effectId) {
-          onReady({ timelineDuration: Number(d.timelineDuration || durationSec) });
+          postStyleToIframe(activeStyleRef.current);
+          postModeToIframe(modeRef.current, posterTimeRef.current);
+          if (onReady) {
+            onReady({ timelineDuration: Number(d.timelineDuration || durationSec) });
+          }
         }
       };
       window.addEventListener('message', handler);
       return () => window.removeEventListener('message', handler);
-    }, [mode, effectId, durationSec, onReady]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [inView, effectId, durationSec, onReady]);
 
     const srcDoc = useMemo(() => {
       const safeHtml =
@@ -144,7 +207,9 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       const safeGsap =
         gsapTimeline ||
         "tl.from('#fx-root > *',{opacity:0,y:24,scale:0.94,duration:0.45,ease:'back.out(1.5)'},0.08);";
-      const isControlled = mode === 'controlled';
+      const initialStyle = activeStyleRef.current;
+      const isControlled = modeRef.current === 'controlled';
+      const initialPosterT = posterTimeRef.current;
 
       // Palco 100% RESPONSIVO real por formato (v11.8):
       // 9:16 = 360×640 | 16:9 = 640×360 (reorganiza cards e grids na horizontal, fundo full-bleed!) | 1:1 = 480×480
@@ -152,12 +217,11 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       const stageBaseH = aspectRatio === '16:9' ? 360 : aspectRatio === '1:1' ? 480 : 640;
       const isLandscape = aspectRatio === '16:9';
       const isSquare = aspectRatio === '1:1';
-      const isNonPortrait = isLandscape || isSquare;
 
-      const styleFontLink = activeStyle?.googleFontsUrl
-        ? `<link href="${activeStyle.googleFontsUrl}" rel="stylesheet">`
-        : '';
-      const styleSkinCss = activeStyle?.cssSkinOverride || '';
+      const styleFontLink = initialStyle?.googleFontsUrl
+        ? `<link id="fx-style-font" href="${initialStyle.googleFontsUrl}" rel="stylesheet" media="print" onload="this.media='all'">`
+        : '<link id="fx-style-font" rel="stylesheet" media="print" onload="this.media=\'all\'">';
+      const styleSkinCss = initialStyle?.cssSkinOverride || '';
 
       const primaryHex = brandPalette?.primary || '#E4E4E7';
       const accentHex = brandPalette?.accent || brandPalette?.primary || '#FAFAFA';
@@ -258,10 +322,7 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
 <html>
 <head>
 <meta charset="UTF-8">
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
-${styleFontLink}
-<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<style>
+<style id="fx-base-css">
 :root{
   --st-bg:radial-gradient(circle at 50% 35%, #27272A 0%, #09090B 78%);
   --st-surface:rgba(24, 24, 27, 0.94);
@@ -305,12 +366,19 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var
 .fx-mask-line{overflow:hidden;display:inline-block;vertical-align:bottom;}
 .fx-focal-glow{position:absolute;inset:-18%;background:radial-gradient(circle at 50% 48%, ${hexToRgba(primaryHex, 0.22, 'rgba(255,255,255,0.12)')} 0%, transparent 62%);pointer-events:none;z-index:1;mix-blend-mode:screen;}
 ${cssTemplate || ''}
+</style>
+<style id="fx-style-skin">
 ${styleSkinCss}
+</style>
+<style id="fx-overrides-css">
 ${brandOverrideCss}
 ${captionFooterGuardCss}
 ${blankSlotsCss}
 ${aspectFillCss}
 </style>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+${styleFontLink}
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
 </head>
 <body data-aspect="${aspectRatio}">
 <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
@@ -399,12 +467,73 @@ ${aspectFillCss}
   applyResponsiveReflow();
   fit();
 
+  var tl = null;
+  var dur = ${Number(durationSec) || 5};
+  var currentMode = ${isControlled ? "'controlled'" : "'loop'"};
+  var currentPosterT = ${typeof initialPosterT === 'number' && Number.isFinite(initialPosterT) ? `Math.max(0, Math.min(${Number(durationSec) || 5}, ${initialPosterT}))` : '0'};
+  var pendingSeek = null;
+
+  function applyLiveStyle(cssText, fontUrl){
+    var skinEl = document.getElementById('fx-style-skin');
+    if (skinEl) skinEl.textContent = cssText || '';
+    var fontEl = document.getElementById('fx-style-font');
+    if (fontEl) {
+      if (fontUrl) {
+        if (fontEl.getAttribute('href') !== fontUrl) {
+          fontEl.setAttribute('media', 'print');
+          fontEl.setAttribute('href', fontUrl);
+        }
+      } else {
+        fontEl.removeAttribute('href');
+      }
+    }
+    fit();
+  }
+
+  function applyLiveMode(nextMode, nextPosterT){
+    currentMode = nextMode === 'loop' ? 'loop' : 'controlled';
+    if (typeof nextPosterT === 'number' && isFinite(nextPosterT)) {
+      currentPosterT = Math.max(0, Math.min(dur, nextPosterT));
+    }
+    if (!tl) return;
+    if (currentMode === 'loop') {
+      tl.repeat(-1);
+      tl.repeatDelay(0.30);
+      tl.play(0);
+    } else {
+      tl.repeat(0);
+      tl.pause();
+      tl.time(currentPosterT, true);
+    }
+  }
+
+  window.addEventListener('message', function(ev){
+    var d = ev.data;
+    if (!d || typeof d !== 'object') return;
+    if (d.effectId && d.effectId !== ${JSON.stringify(effectId)}) return;
+    if (d.type === 'FX_SET_STYLE') {
+      applyLiveStyle(d.cssSkinOverride || '', d.googleFontsUrl || '');
+      return;
+    }
+    if (d.type === 'FX_SET_MODE') {
+      applyLiveMode(d.mode, d.posterTimeSec);
+      return;
+    }
+    if (d.type === 'FX_SEEK') {
+      var t = Math.max(0, Math.min(dur, Number(d.time) || 0));
+      if (tl) {
+        tl.pause();
+        tl.time(t, false);
+      } else {
+        pendingSeek = t;
+      }
+    }
+  });
+
   function boot(){
     if(typeof gsap === 'undefined'){ setTimeout(boot, 25); return; }
     fit();
-    var isControlled = ${isControlled ? 'true' : 'false'};
-    var dur = ${Number(durationSec) || 5};
-    var tl = gsap.timeline(isControlled ? { paused: true } : { repeat: -1, repeatDelay: 0.30 });
+    tl = gsap.timeline({ paused: true });
     var palette = {
       primary: ${JSON.stringify(brandPalette?.primary || '#D4D4D8')},
       accent: ${JSON.stringify(brandPalette?.accent || '#E4E4E7')},
@@ -440,6 +569,23 @@ ${aspectFillCss}
       parallaxDrift: function(tlObj, bgSel, fgSel, durSec) {
         if (bgSel) tlObj.to(bgSel, { scale: 1.07, y: -6, duration: durSec || dur, ease: 'none' }, 0);
         if (fgSel) tlObj.to(fgSel, { y: -4, duration: durSec || dur, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0.2);
+      },
+      spring: function(t, k, z) {
+        var x = Math.max(0, t || 0), st = k || 7, dp = z || 0.35;
+        return 1 - Math.exp(-dp * st * x) * Math.cos(st * Math.sqrt(1 - dp * dp) * x * 1.6);
+      },
+      mulberry: function(seed) {
+        var s = (seed || 1) | 0;
+        return function() {
+          s = (s + 0x6D2B79F5) | 0;
+          var t = Math.imul(s ^ (s >>> 15), 1 | s);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      },
+      env: function(t, a, b, fi, fo) {
+        var c = function(v){ return Math.max(0, Math.min(1, v)); };
+        return Math.min(c((t - a) / (fi || 0.3)), 1 - c((t - (b - (fo || 0.3))) / (fo || 0.3)));
       }
     };
     try {
@@ -452,34 +598,26 @@ ${aspectFillCss}
       console.error('[EffectStageFrame]', e);
     }
 
-    if (isControlled) {
-      tl.time(0, true);
-      window.addEventListener('message', function(ev){
-        var d = ev.data;
-        if (d && d.type === 'FX_SEEK') {
-          var t = Math.max(0, Math.min(dur, Number(d.time) || 0));
-          tl.time(t, false);
-        }
-      });
-      var notify = function(){
-        fit();
-        window.parent.postMessage({ type: 'FX_READY', effectId: ${JSON.stringify(effectId)}, timelineDuration: tl.totalDuration() }, '*');
-      };
-      if (document.fonts && document.fonts.ready) {
-        var sent = false;
-        var timer = setTimeout(function(){ if(!sent){ sent = true; notify(); } }, 220);
-        document.fonts.ready.then(function(){ if(!sent){ sent = true; clearTimeout(timer); notify(); } });
-      } else {
-        notify();
-      }
+    if (pendingSeek !== null) {
+      tl.pause();
+      tl.time(pendingSeek, false);
+      pendingSeek = null;
+    } else {
+      applyLiveMode(currentMode, currentPosterT);
     }
+
+    var notify = function(){
+      fit();
+      window.parent.postMessage({ type: 'FX_READY', effectId: ${JSON.stringify(effectId)}, timelineDuration: tl.totalDuration() }, '*');
+    };
+    notify();
   }
   boot();
 })();
 </script>
 </body>
 </html>`;
-    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, activeStyle, brandPalette, brandPriorityMode, reserveCaptionFooter, blankMediaSlots, aspectRatio, mediaOverrides, mode]);
+    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, brandPalette, brandPriorityMode, reserveCaptionFooter, blankMediaSlots, aspectRatio, mediaOverrides]);
 
     return (
       <div
@@ -489,10 +627,14 @@ ${aspectFillCss}
         {inView ? (
           <iframe
             ref={iframeRef}
-            key={`${effectId}_${activeStyle?.id || 'base'}_${aspectRatio}_${brandPriorityMode ? 'bp' : 'std'}_${mode}_${playKey}`}
+            key={`${effectId}_${aspectRatio}_${brandPriorityMode ? 'bp' : 'std'}_${playKey}`}
             title={name}
             sandbox="allow-scripts"
-            className={`w-full h-full border-0 ${mode === 'loop' ? 'pointer-events-none' : ''}`}
+            onLoad={() => {
+              postStyleToIframe(activeStyleRef.current);
+              postModeToIframe(modeRef.current, posterTimeRef.current);
+            }}
+            className="w-full h-full border-0 pointer-events-none"
             srcDoc={srcDoc}
           />
         ) : (

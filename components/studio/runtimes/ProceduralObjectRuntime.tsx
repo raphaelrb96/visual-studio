@@ -143,7 +143,7 @@ export default function ProceduralObjectRuntime({
       brandPalette,
       null,
       activeStyle,
-      standaloneStage,
+      false,
       sceneLight
     );
   }, [renderMode, blueprint, activeTime, brandPalette, activeStyle, standaloneStage, sceneLight]);
@@ -163,7 +163,7 @@ export default function ProceduralObjectRuntime({
 
   const shadowDepth = Math.max(0, Math.min(1.5, blueprint.propConfig?.shadowDepth ?? 1.0));
   const dropShadowStyle =
-    shadowDepth > 0.05
+    !standaloneStage && shadowDepth > 0.05
       ? {
           filter: `drop-shadow(${Math.round((sceneLight?.shadowOffsetX ?? 0) * 0.55)}px ${Math.round(14 * shadowDepth)}px ${Math.round(24 * shadowDepth)}px ${hexToRgba(sceneLight?.shadowColor || '#241726', Math.min(0.85, 0.58 * shadowDepth))})`,
         }
@@ -210,32 +210,19 @@ export default function ProceduralObjectRuntime({
     );
   }
 
-  const stageBg = styleProfile.stageBackground;
-
   return (
     <div
       ref={containerRef}
       className={`relative w-full h-full overflow-hidden select-none ${className}`}
       style={{
-        background: stageBg,
+        backgroundColor: '#0D0E12',
+        backgroundImage:
+          'linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.03) 75%), linear-gradient(45deg, rgba(255,255,255,0.03) 25%, transparent 25%, transparent 75%, rgba(255,255,255,0.03) 75%)',
+        backgroundSize: '20px 20px',
+        backgroundPosition: '0 0, 10px 10px',
         fontFamily: styleProfile.fontDisplay,
       }}
     >
-      {stageBackdropSvg ? (
-        <div
-          className="absolute inset-0 z-0 pointer-events-none [&>svg]:w-full [&>svg]:h-full"
-          dangerouslySetInnerHTML={{ __html: stageBackdropSvg }}
-        />
-      ) : (
-        <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 1px 1px, rgba(212, 212, 216, 0.35) 1px, transparent 0)',
-            backgroundSize: '20px 20px',
-          }}
-        />
-      )}
       <div className="relative z-10 w-full h-full">{innerContent}</div>
     </div>
   );

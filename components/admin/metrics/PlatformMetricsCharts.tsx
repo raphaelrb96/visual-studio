@@ -30,8 +30,8 @@ export function PlatformMetricsCharts({
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-        <h2 className="text-sm font-bold text-zinc-100 mb-4">Volumetria do Banco (Top Coleções)</h2>
+      <div className="glass-panel rounded-2xl p-5">
+        <h2 className="text-sm font-bold text-white mb-4">Volumetria do Banco (Top Coleções)</h2>
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={dbSeries}>
@@ -39,16 +39,16 @@ export function PlatformMetricsCharts({
               <XAxis dataKey="name" stroke="#71717a" fontSize={10} />
               <YAxis stroke="#71717a" fontSize={11} />
               <Tooltip
-                contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', fontSize: '12px' }}
+                contentStyle={{ backgroundColor: '#0a0a0a', borderColor: '#38260b', fontSize: '12px', borderRadius: '10px' }}
               />
-              <Bar dataKey="count" name="Documentos" fill="#10b981" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="count" name="Documentos" fill="#d4af37" radius={[5, 5, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5">
-        <h2 className="text-sm font-bold text-zinc-100 mb-4">Eventos do Data Ledger por Entidade</h2>
+      <div className="glass-panel rounded-2xl p-5">
+        <h2 className="text-sm font-bold text-white mb-4">Eventos do Data Ledger por Entidade</h2>
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={ledgerSeries}>
@@ -56,9 +56,9 @@ export function PlatformMetricsCharts({
               <XAxis dataKey="entity" stroke="#71717a" fontSize={10} />
               <YAxis stroke="#71717a" fontSize={11} />
               <Tooltip
-                contentStyle={{ backgroundColor: '#09090b', borderColor: '#27272a', fontSize: '12px' }}
+                contentStyle={{ backgroundColor: '#0a0a0a', borderColor: '#38260b', fontSize: '12px', borderRadius: '10px' }}
               />
-              <Bar dataKey="events" name="Eventos" fill="#38bdf8" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="events" name="Eventos" fill="#f4e1a3" radius={[5, 5, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

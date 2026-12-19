@@ -102,6 +102,7 @@ export default function VideoModelsPage() {
   const [activeModel, setActiveModel] = useState<VideoModelRecord | null>(null);
   const [selectedStyleId, setSelectedStyleId] = useState<string>('neon-line');
   const [selectedCaptionThemeId, setSelectedCaptionThemeId] = useState<CaptionThemeId>('hormozi-pop');
+  const [hoveredModelId, setHoveredModelId] = useState<string | null>(null);
   const [modalAspectRatio, setModalAspectRatio] = useState<StudioPreviewAspectRatio>('9:16');
   const [sceneIdx, setSceneIdx] = useState(0);
   const [sceneTime, setSceneTime] = useState(0);
@@ -603,10 +604,12 @@ export default function VideoModelsPage() {
                 key={m.id}
                 className="rounded-3xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/70 transition-all overflow-hidden grid grid-cols-1 sm:grid-cols-[200px_1fr]"
               >
-                {/* Preview Ao Vivo da Cena 1 (slots de mídia intencionalmente em branco; apenas variáveis de texto preenchidas) */}
+                {/* Thumbnail representativa no ponto médio/clímax da cena (autoplay apenas no hover e no modal) */}
                 <button
                   type="button"
                   onClick={() => handleOpenModel(m)}
+                  onMouseEnter={() => setHoveredModelId(m.id)}
+                  onMouseLeave={() => setHoveredModelId((prev) => (prev === m.id ? null : prev))}
                   className="relative aspect-[9/16] sm:aspect-auto sm:h-full min-h-[290px] bg-[#09090B] border-b sm:border-b-0 sm:border-r border-zinc-800 overflow-hidden group"
                 >
                   {firstScene ? (
@@ -619,12 +622,13 @@ export default function VideoModelsPage() {
                       brandPalette={effectiveBrandPalette}
                       mediaOverrides={null}
                       captionThemeId={m.defaultCaptionThemeId}
-                      mode="loop"
+                      mode={hoveredModelId === m.id ? 'loop' : 'controlled'}
+                      currentTimeSec={Number(((firstScene.durationSec || 5) * 0.55).toFixed(2))}
                       showAutoCaption={false}
                     />
                   ) : null}
-                  <div className="absolute inset-x-3 bottom-3 z-30">
-                    <div className="px-3 py-2 rounded-xl bg-gold-500 text-black text-[11px] font-black flex items-center justify-center gap-1.5 shadow-xl group-hover:scale-[1.02] transition-transform">
+                  <div className="absolute inset-x-3 bottom-3 z-30 opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="px-3 py-2 rounded-xl bg-gold-500 text-black text-[11px] font-black flex items-center justify-center gap-1.5 shadow-xl">
                       <Play className="w-3.5 h-3.5 fill-black" />
                       <span>Assistir Prévia {m.totalDurationSec}s</span>
                     </div>

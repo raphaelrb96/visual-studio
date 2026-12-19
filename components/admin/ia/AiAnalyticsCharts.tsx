@@ -24,8 +24,8 @@ export function AiAnalyticsCharts({ data }: { data: AiAnalyticsResult | null }) 
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
-        <h2 className="text-sm font-semibold text-zinc-200 mb-4">Evolução Diária de Custo (R$)</h2>
+      <div className="glass-panel rounded-2xl p-5">
+        <h2 className="text-sm font-bold text-white mb-4">Evolução Diária de Custo (R$)</h2>
         <div className="h-60">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data.byDay}>
@@ -34,26 +34,27 @@ export function AiAnalyticsCharts({ data }: { data: AiAnalyticsResult | null }) 
               <YAxis stroke="#71717a" fontSize={11} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#09090b',
-                  borderColor: '#27272a',
+                  backgroundColor: '#0a0a0a',
+                  borderColor: '#38260b',
                   fontSize: '12px',
+                  borderRadius: '10px',
                 }}
               />
               <Area
                 type="monotone"
                 dataKey="costBrl"
                 name="Custo (R$)"
-                stroke="#10b981"
-                fill="#10b981"
-                fillOpacity={0.2}
+                stroke="#d4af37"
+                fill="#d4af37"
+                fillOpacity={0.22}
               />
             </AreaChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      <div className="rounded-xl border border-zinc-800 bg-zinc-900/70 p-5">
-        <h2 className="text-sm font-semibold text-zinc-200 mb-4">Custo por Atividade (R$)</h2>
+      <div className="glass-panel rounded-2xl p-5">
+        <h2 className="text-sm font-bold text-white mb-4">Custo por Atividade (R$)</h2>
         <div className="h-60">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={categoryData}>
@@ -62,12 +63,13 @@ export function AiAnalyticsCharts({ data }: { data: AiAnalyticsResult | null }) 
               <YAxis stroke="#71717a" fontSize={11} />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: '#09090b',
-                  borderColor: '#27272a',
+                  backgroundColor: '#0a0a0a',
+                  borderColor: '#38260b',
                   fontSize: '12px',
+                  borderRadius: '10px',
                 }}
               />
-              <Bar dataKey="costBrl" name="Custo (R$)" fill="#34d399" radius={[4, 4, 0, 0]} />
+              <Bar dataKey="costBrl" name="Custo (R$)" fill="#e5be45" radius={[5, 5, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </div>

@@ -35,7 +35,7 @@ export function ObjectAdminEditor({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-xs text-zinc-400 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando editor de objeto...
+        <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando editor de objeto...
       </div>
     );
   }
@@ -80,7 +80,7 @@ export function ObjectAdminEditor({ id }: { id: string }) {
                 <select
                   value={obj.motionPreset || 'float'}
                   onChange={(e) => setAsset({ ...asset, motionPreset: e.target.value })}
-                  className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 >
                   {MOTION_PRESETS.map((m) => (
                     <option key={m} value={m}>
@@ -97,16 +97,16 @@ export function ObjectAdminEditor({ id }: { id: string }) {
                     type="color"
                     value={obj.primaryColor || '#3f3f46'}
                     onChange={(e) => setAsset({ ...asset, primaryColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
                 <label className="block space-y-1">
                   <span className="text-zinc-400">Destaque</span>
                   <input
                     type="color"
-                    value={obj.accentColor || '#10b981'}
+                    value={obj.accentColor || '#d4af37'}
                     onChange={(e) => setAsset({ ...asset, accentColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -115,7 +115,7 @@ export function ObjectAdminEditor({ id }: { id: string }) {
                     type="color"
                     value={obj.surfaceColor || '#f4f4f5'}
                     onChange={(e) => setAsset({ ...asset, surfaceColor: e.target.value })}
-                    className="w-full h-8 rounded bg-zinc-950 border border-zinc-800"
+                    className="w-full h-8 rounded bg-[#0a0a0a] border border-zinc-800"
                   />
                 </label>
               </div>
@@ -157,7 +157,7 @@ export function ObjectAdminEditor({ id }: { id: string }) {
                 <input
                   value={String(asset.mediaUrl || '')}
                   onChange={(e) => setAsset({ ...asset, mediaUrl: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
               <label className="block space-y-1">
@@ -166,7 +166,7 @@ export function ObjectAdminEditor({ id }: { id: string }) {
                   rows={8}
                   value={String(asset.customSvgMarkup || '')}
                   onChange={(e) => setAsset({ ...asset, customSvgMarkup: e.target.value })}
-                  className="w-full p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 font-mono text-[11px] text-zinc-200"
+                  className="w-full p-2.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 font-mono text-[11px] text-zinc-200"
                 />
               </label>
             </div>

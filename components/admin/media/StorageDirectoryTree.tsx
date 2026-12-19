@@ -29,10 +29,10 @@ export function StorageDirectoryTree({
   onCreateFolder: () => void;
 }) {
   return (
-    <aside className="w-64 shrink-0 border-r border-zinc-800 bg-zinc-950/80 p-3 flex flex-col gap-4 overflow-y-auto">
+    <aside className="w-64 shrink-0 border-r border-zinc-800 bg-[#0a0a0a]/90 p-3 flex flex-col gap-4 overflow-y-auto">
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-          <HardDrive className="w-3.5 h-3.5 text-emerald-400" /> Diretórios
+          <HardDrive className="w-3.5 h-3.5 text-gold-400" /> Diretórios
         </span>
         <button
           type="button"
@@ -53,7 +53,7 @@ export function StorageDirectoryTree({
             onClick={() => onNavigate(r.prefix)}
             className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs flex items-center gap-2 transition-colors ${
               currentPrefix === r.prefix
-                ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                ? 'bg-gold-500/15 text-gold-300 border border-gold-500/30'
                 : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'
             }`}
           >
@@ -73,7 +73,7 @@ export function StorageDirectoryTree({
               key={f.prefix}
               type="button"
               onClick={() => onNavigate(f.prefix)}
-              className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-emerald-300 hover:bg-zinc-900 flex items-center gap-2"
+              className="w-full text-left px-2.5 py-1.5 rounded-lg text-xs text-zinc-300 hover:text-gold-300 hover:bg-zinc-900 flex items-center gap-2"
             >
               <Folder className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span className="truncate font-mono text-[11px]">{f.name}/</span>

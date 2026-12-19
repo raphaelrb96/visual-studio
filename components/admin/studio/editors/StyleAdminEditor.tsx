@@ -22,7 +22,7 @@ export function StyleAdminEditor({ id }: { id: string }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-24 text-xs text-zinc-400 gap-2">
-        <Loader2 className="w-4 h-4 animate-spin text-emerald-400" /> Carregando editor de estilo...
+        <Loader2 className="w-4 h-4 animate-spin text-gold-400" /> Carregando editor de estilo...
       </div>
     );
   }
@@ -72,12 +72,12 @@ export function StyleAdminEditor({ id }: { id: string }) {
                           type="color"
                           value={tokens[tk] || '#18181b'}
                           onChange={(e) => updateToken(tk, e.target.value)}
-                          className="w-8 h-8 rounded bg-zinc-950 border border-zinc-800 shrink-0"
+                          className="w-8 h-8 rounded bg-[#0a0a0a] border border-zinc-800 shrink-0"
                         />
                         <input
                           value={tokens[tk] || ''}
                           onChange={(e) => updateToken(tk, e.target.value)}
-                          className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 font-mono text-[11px] text-zinc-100"
+                          className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 font-mono text-[11px] text-zinc-100"
                         />
                       </div>
                     </label>
@@ -90,7 +90,7 @@ export function StyleAdminEditor({ id }: { id: string }) {
                   <input
                     value={tokens.fontDisplay || ''}
                     onChange={(e) => updateToken('fontDisplay', e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   />
                 </label>
                 <label className="block space-y-1">
@@ -99,7 +99,7 @@ export function StyleAdminEditor({ id }: { id: string }) {
                     type="number"
                     value={tokens.radiusPx ?? 12}
                     onChange={(e) => updateToken('radiusPx', Number(e.target.value))}
-                    className="w-full px-2.5 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-zinc-100"
+                    className="w-full px-2.5 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                   />
                 </label>
               </div>
@@ -116,7 +116,7 @@ export function StyleAdminEditor({ id }: { id: string }) {
                 <select
                   value={surfaceFx.motionFeel || 'smooth-cinema'}
                   onChange={(e) => updateSurface('motionFeel', e.target.value)}
-                  className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-zinc-100"
+                  className="w-full px-2.5 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 >
                   <option value="smooth-cinema">Smooth Cinema</option>
                   <option value="snappy-pop">Snappy Pop</option>
@@ -131,7 +131,7 @@ export function StyleAdminEditor({ id }: { id: string }) {
                   rows={8}
                   value={String(asset.cssSkinOverride || '')}
                   onChange={(e) => setAsset({ ...asset, cssSkinOverride: e.target.value })}
-                  className="w-full p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 font-mono text-[11px] text-zinc-200"
+                  className="w-full p-2.5 rounded-lg bg-[#0a0a0a] border border-zinc-800 font-mono text-[11px] text-zinc-200"
                 />
               </label>
             </div>

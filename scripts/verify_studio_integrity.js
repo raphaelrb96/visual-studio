@@ -58,7 +58,10 @@ async function main() {
 
   const { BUILTIN_VISUAL_STYLES } = loadTs('lib/visual-styles.ts');
   const { BUILTIN_VIDEO_MODELS, resolveSceneSfxCues } = loadTs('lib/video-models.ts');
-  const { BUILTIN_ANIMATED_TEXT_PRESETS } = loadTs('lib/animated-text.ts');
+  const { BUILTIN_ANIMATED_TEXT_PRESETS, validateTextReadingDuration } = loadTs('lib/animated-text.ts');
+  const { SCENE_TRANSITION_LIST, computeSceneTransitionFrame } = loadTs('lib/studio-2d/motion-transitions.ts');
+  const { monotone, springEase, mulberry32 } = loadTs('lib/studio-2d/motion-principles.ts');
+  const { getCompactEffectsIndex } = loadTs('lib/compact-effects-index.ts');
   const {
     BUILTIN_PROCEDURAL_WORLDS,
     ENVIRONMENT_LOOK_PRESETS,
@@ -82,19 +85,33 @@ async function main() {
   );
   const { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } = loadTs('lib/feature-flags.ts');
 
-  check('Catálogos carregados com contagem oficial v11.6 (33 estilos + 6 Palcos Minimalistas + 1 Cenário 2.5D IA)', () => {
+  check('Catálogos carregados com contagem oficial v12.0 (41 estilos + 12 Ambientes + 16 Modelos + 64 Efeitos + 16 Transições)', () => {
     assert.strictEqual(SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS, true, 'Feature flag 2D deve estar ativa');
-    assert.strictEqual(BUILTIN_VISUAL_STYLES.length, 33, 'Deve haver 33 estilos (27 + 6 do vídeo de referência)');
-    assert.ok(BUILTIN_VIDEO_MODELS.length >= 10, 'Deve haver >= 10 modelos');
-    assert.ok(BUILTIN_ANIMATED_TEXT_PRESETS.length >= 14, 'Deve haver >= 14 textos animados');
+    assert.strictEqual(BUILTIN_VISUAL_STYLES.length, 41, 'Deve haver 41 estilos (33 + 8 novos curados do Lemo)');
+    assert.ok(BUILTIN_VIDEO_MODELS.length >= 16, 'Deve haver >= 16 modelos');
+    assert.ok(BUILTIN_ANIMATED_TEXT_PRESETS.length >= 18, 'Deve haver >= 18 textos animados');
     assert.strictEqual(
       BUILTIN_PROCEDURAL_WORLDS.length,
-      7,
-      'Deve haver exatamente 7 ambientes oficiais (6 Palcos Minimalistas de Estúdio + 1 Cenário 2.5D IA)'
+      12,
+      'Deve haver exatamente 12 ambientes oficiais (7 anteriores + 5 novos palcos 2D)'
     );
-    assert.ok(BUILTIN_PROCEDURAL_OBJECTS.length >= 19, 'Deve haver >= 19 objetos 2D');
-    assert.ok(BUILTIN_PROCEDURAL_CHARACTERS.length >= 13, 'Deve haver >= 13 personagens 2D');
+    assert.ok(BUILTIN_PROCEDURAL_OBJECTS.length >= 25, 'Deve haver >= 25 objetos 2D');
+    assert.ok(BUILTIN_PROCEDURAL_CHARACTERS.length >= 16, 'Deve haver >= 16 personagens 2D');
+    assert.ok(getCompactEffectsIndex().length >= 64, 'Deve haver >= 64 efeitos no índice compacto');
+    assert.ok(SCENE_TRANSITION_LIST.length >= 16, 'Deve haver >= 16 transições oficiais');
     assert.ok(getProceduralCharacterById('char-cat-mascot'), 'Gato Curioso (char-cat-mascot) deve existir no catálogo global');
+    assert.ok(getProceduralCharacterById('char-stick-explainer'), 'Stick Explainer deve existir no catálogo global');
+
+    // Validação de matemática determinística + readcheck + transições v12.0
+    const rngA = mulberry32(42);
+    const rngB = mulberry32(42);
+    assert.strictEqual(rngA(), rngB(), 'mulberry32 deve ser 100% determinístico');
+    const curve = monotone([[0, 0], [0.5, 0.5], [1, 1]]);
+    assert.ok(curve(0.5) >= 0.49 && curve(0.5) <= 0.51, 'monotone() deve interpolar suavemente');
+    assert.ok(springEase(1) > 0.85, 'springEase() deve assentar próximo de 1');
+    assert.strictEqual(validateTextReadingDuration('Teste rápido', 1.0).ok, false, 'readcheck deve detectar texto curto demais');
+    const peel = computeSceneTransitionFrame({ transitionId: 'paper-peel', progress01: 0.5, stageW: 360, stageH: 640, uid: 'test' });
+    assert.ok(peel.overlayMarkup.includes('peel-g'), 'Transição paper-peel deve gerar dobra cilíndrica');
   });
 
   check('Integridade referencial 100% em todos os Modelos de Vídeo', () => {
@@ -993,6 +1010,22 @@ async function main() {
     };
     walk(path.join(ROOT, 'app/(admin)'));
     walk(path.join(ROOT, 'components/admin'));
+  });
+
+  check('v12.0 Admin Studio: Design System Obsidian & Gold unificado + Sidebar fixa com scroll interno', () => {
+    const layoutSrc = fs.readFileSync(path.join(ROOT, 'app/(admin)/admin/layout.tsx'), 'utf8');
+    const sidebarSrc = fs.readFileSync(path.join(ROOT, 'components/admin/AdminSidebar.tsx'), 'utf8');
+    assert.ok(
+      layoutSrc.includes('h-screen') && layoutSrc.includes('overflow-hidden') && layoutSrc.includes('bg-[#050505]'),
+      'AdminLayout deve travar viewport (h-screen overflow-hidden) e usar bg-[#050505]'
+    );
+    assert.ok(
+      sidebarSrc.includes('h-screen') &&
+        sidebarSrc.includes('overflow-y-auto') &&
+        sidebarSrc.includes('from-gold-600') &&
+        !sidebarSrc.includes('emerald-'),
+      'AdminSidebar deve ser fixa (h-screen), scroll interno em nav e 100% paleta Obsidian & Gold'
+    );
   });
 
   console.log(`\nVERIFY_STUDIO_V12_OK: ${passed} verificações passaram com 0 erros.`);

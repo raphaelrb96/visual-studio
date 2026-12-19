@@ -1,7 +1,18 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { GripHorizontal, Monitor, Smartphone, Square, X } from 'lucide-react';
+
+export interface StudioTimelineDockState {
+  collapsed: boolean;
+  toggleCollapse: () => void;
+}
+
+const StudioTimelineDockContext = createContext<StudioTimelineDockState | null>(null);
+
+export function useStudioTimelineDock(): StudioTimelineDockState | null {
+  return useContext(StudioTimelineDockContext);
+}
 
 export type StudioPreviewAspectRatio = '9:16' | '16:9' | '1:1';
 
@@ -102,7 +113,12 @@ export default function StudioFullscreenPreviewModal({
     typeof window !== 'undefined' ? window.innerHeight : 900
   );
   const [timelineHeight, setTimelineHeight] = useState<number>(initialTimelineHeight);
+  const [timelineCollapsed, setTimelineCollapsed] = useState<boolean>(false);
   const [isDraggingSplitter, setIsDraggingSplitter] = useState(false);
+
+  const toggleTimelineCollapse = useCallback(() => {
+    setTimelineCollapsed((prev) => !prev);
+  }, []);
 
   const effectiveMaxTimeline = Math.max(
     minTimelineHeight + 24,
@@ -311,40 +327,44 @@ export default function StudioFullscreenPreviewModal({
         </aside>
       </div>
 
-      {/* 3. DIVISOR ARRASTÁVEL + SUPER TIMELINE SEMPRE VISÍVEL NO RODAPÉ */}
-      <div
-        data-resizable-timeline-dock="true"
-        className="shrink-0 flex flex-col bg-[#050505] border-t border-zinc-800 select-none"
+      {/* 3. DIVISOR ARRASTÁVEL + SUPER TIMELINE SEMPRE VISÍVEL NO RODAPÉ (OU MICRO-BARRA QUANDO RECOLHIDA) */}
+      <StudioTimelineDockContext.Provider
+        value={{ collapsed: timelineCollapsed, toggleCollapse: toggleTimelineCollapse }}
       >
         <div
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Redimensionar altura da timeline"
-          data-timeline-resizer="true"
-          onPointerDown={handleStartDrag}
-          onDoubleClick={() => setTimelineHeight(initialTimelineHeight)}
-          title="Arraste para cima ou para baixo para ajustar a altura da Super Timeline (duplo clique restaura)"
-          className={`h-3.5 w-full cursor-row-resize flex items-center justify-center gap-2 transition-colors border-b border-zinc-800/80 ${
-            isDraggingSplitter
-              ? 'bg-gold-500/25 text-gold-300'
-              : 'bg-[#0e0e12] hover:bg-gold-500/15 text-zinc-500 hover:text-gold-300'
-          }`}
+          data-resizable-timeline-dock="true"
+          data-timeline-collapsed={timelineCollapsed ? 'true' : 'false'}
+          className="shrink-0 flex flex-col bg-[#050505] border-t border-zinc-800 select-none"
         >
-          <span className="w-10 h-1 rounded-full bg-current opacity-60" />
-          <GripHorizontal className="w-3.5 h-3.5 opacity-80" />
-          <span className="text-[9px] font-mono uppercase tracking-wider opacity-75">
-            Timeline · {clampedTimelineHeight}px
-          </span>
-          <span className="w-10 h-1 rounded-full bg-current opacity-60" />
-        </div>
+          {!timelineCollapsed && (
+            <div
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Redimensionar altura da timeline"
+              data-timeline-resizer="true"
+              onPointerDown={handleStartDrag}
+              onDoubleClick={() => setTimelineHeight(initialTimelineHeight)}
+              title="Arraste para cima ou para baixo para ajustar a altura da Timeline (duplo clique restaura)"
+              className={`h-3 w-full cursor-row-resize flex items-center justify-center gap-2 transition-colors border-b border-zinc-800/80 ${
+                isDraggingSplitter
+                  ? 'bg-gold-500/25 text-gold-300'
+                  : 'bg-[#0e0e12] hover:bg-gold-500/15 text-zinc-500 hover:text-gold-300'
+              }`}
+            >
+              <span className="w-10 h-1 rounded-full bg-current opacity-60" />
+              <GripHorizontal className="w-3.5 h-3.5 opacity-80" />
+              <span className="w-10 h-1 rounded-full bg-current opacity-60" />
+            </div>
+          )}
 
-        <div
-          style={{ height: clampedTimelineHeight }}
-          className="w-full min-h-0 flex flex-col overflow-hidden"
-        >
-          {timeline}
+          <div
+            style={{ height: timelineCollapsed ? 44 : clampedTimelineHeight }}
+            className="w-full min-h-0 flex flex-col overflow-hidden transition-[height] duration-150"
+          >
+            {timeline}
+          </div>
         </div>
-      </div>
+      </StudioTimelineDockContext.Provider>
     </div>
   );
 }

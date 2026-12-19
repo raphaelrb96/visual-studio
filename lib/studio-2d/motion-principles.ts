@@ -1,6 +1,31 @@
 /**
- * Visual Studio v9.0 — Princípios de Animação 2D de Estúdio (Curvas Bézier Contínuas, Follow-Through & Slots de Logo)
+ * Visual Studio v12.0 — Princípios de Animação 2D de Estúdio
+ * (Curvas Bézier Contínuas, Follow-Through, Física de Mola, Interpolação Monotônica & Random Determinístico)
  */
+
+export function clampVal(x: number, a = 0, b = 1): number {
+  return Math.max(a, Math.min(b, x));
+}
+
+export function lerpVal(a: number, b: number, t: number): number {
+  return a + (b - a) * t;
+}
+
+/** Normaliza `t` para `[0, 1]` dentro do segmento `[a, b]` */
+export function seg(t: number, a: number, b: number): number {
+  if (b <= a) return t >= b ? 1 : 0;
+  return clampVal((t - a) / (b - a));
+}
+
+/** Envelope suave `0 -> 1 -> 0` sobre `[a, b]` com fade-in `fi` e fade-out `fo` */
+export function env(t: number, a: number, b: number, fi = 0.3, fo = 0.3): number {
+  return Math.min(seg(t, a, a + fi), 1 - seg(t, b - fo, b));
+}
+
+export function smoothstep(t: number): number {
+  const c = clampVal(t);
+  return c * c * (3 - 2 * c);
+}
 
 export function easeInOutCubic(x: number): number {
   const t = Math.max(0, Math.min(1, x));
@@ -12,6 +37,106 @@ export function easeOutBack(x: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+/**
+ * Física de mola amortecida determinística (`0 -> 1` com 1–2 rebotes controlados).
+ * Inspirada em `lemo-opuscar/core/lib.js`.
+ */
+export function springEase(t: number, stiffness = 7, damping = 0.35): number {
+  const x = Math.max(0, t);
+  const z = Math.max(0.05, Math.min(0.99, damping));
+  return 1 - Math.exp(-z * stiffness * x) * Math.cos(stiffness * Math.sqrt(1 - z * z) * x * 1.6);
+}
+
+/** PRNG determinístico com seed fixa (Mulberry32) — garante frames idênticos em qualquer ordem */
+export function mulberry32(seed: number): () => number {
+  let s = seed | 0;
+  return function next() {
+    s = (s + 0x6d2b79f5) | 0;
+    let t = Math.imul(s ^ (s >>> 15), 1 | s);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Hash determinístico contínuo [0, 1) a partir de um número */
+export function deterministicHash(n: number): number {
+  const v = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** Ruído suave 1D determinístico (value noise) para line boil, vento, flicker e câmera orgânica */
+export function vnoise(x: number): number {
+  const i = Math.floor(x);
+  const f = x - i;
+  const u = f * f * (3 - 2 * f);
+  return lerpVal(deterministicHash(i), deterministicHash(i + 1), u);
+}
+
+/**
+ * Interpolação cúbica monotônica (Fritsch–Carlson):
+ * percorre keyframes `[[t0, y0], [t1, y1], ...]` com curva orgânica SEM overshoot artificial.
+ */
+export function monotone(keys: Array<[number, number]>): (t: number) => number {
+  const n = keys.length;
+  if (n === 0) return () => 0;
+  if (n === 1) return () => keys[0][1];
+  const xs = keys.map((k) => k[0]);
+  const ys = keys.map((k) => k[1]);
+  const d: number[] = [];
+  const m = new Array<number>(n).fill(0);
+  for (let i = 0; i < n - 1; i++) {
+    const dx = xs[i + 1] - xs[i];
+    d.push(dx !== 0 ? (ys[i + 1] - ys[i]) / dx : 0);
+  }
+  m[0] = d[0];
+  m[n - 1] = d[n - 2];
+  for (let i = 1; i < n - 1; i++) {
+    m[i] = d[i - 1] * d[i] <= 0 ? 0 : (d[i - 1] + d[i]) / 2;
+  }
+  for (let i = 0; i < n - 1; i++) {
+    if (d[i] === 0) {
+      m[i] = 0;
+      m[i + 1] = 0;
+      continue;
+    }
+    const a = m[i] / d[i];
+    const b = m[i + 1] / d[i];
+    const s = a * a + b * b;
+    if (s > 9) {
+      const k = 3 / Math.sqrt(s);
+      m[i] = k * a * d[i];
+      m[i + 1] = k * b * d[i];
+    }
+  }
+  return (t: number) => {
+    if (t <= xs[0]) return ys[0];
+    if (t >= xs[n - 1]) return ys[n - 1];
+    let i = 0;
+    while (i < n - 2 && t > xs[i + 1]) i++;
+    const h = xs[i + 1] - xs[i] || 1;
+    const u = (t - xs[i]) / h;
+    const u2 = u * u;
+    const u3 = u2 * u;
+    return (
+      (2 * u3 - 3 * u2 + 1) * ys[i] +
+      (u3 - 2 * u2 + u) * h * m[i] +
+      (-2 * u3 + 3 * u2) * ys[i + 1] +
+      (u3 - u2) * h * m[i + 1]
+    );
+  };
+}
+
+/** Keyframes multi-dimensionais com interpolação monotônica: `[[t, [x, y, scale]], ...] -> t => [x, y, scale]` */
+export function keyframeTrack(keys: Array<[number, number[]]>): (t: number) => number[] {
+  if (keys.length === 0) return () => [];
+  const dim = keys[0][1].length;
+  const fns: Array<(t: number) => number> = [];
+  for (let j = 0; j < dim; j++) {
+    fns.push(monotone(keys.map((k) => [k[0], k[1][j]])));
+  }
+  return (t: number) => fns.map((f) => f(t));
 }
 
 /**
