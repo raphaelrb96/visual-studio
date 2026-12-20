@@ -495,12 +495,33 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
       : ['#E4E4E7', '#A1A1AA', '#52525B'];
 
   const essentialList = params.brand.essentialAssets || [];
+  const favoriteList = params.brand.favoriteAssets || [];
+  const favoriteAudioList = params.brand.favoriteAudioIds || [];
   const essentialManifestSample = essentialList.map((e) => ({
     name: e.filename,
     storageUrl: e.url || e.storage_path || '',
     localPath: e.relative_path || `brands/${params.brand.id}/assets/${e.filename}`,
     required: true,
   }));
+
+  const brandAssetsCatalogBlock = [
+    `- **Mídias Essenciais Obrigatórias (Prioridade 1 — ${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => `\`${e.filename}\``).join(', ') : 'Nenhuma marcada'}`,
+    `- **Mídias Favoritas da Marca (Prioridade 2 — ${favoriteList.length})**: ${favoriteList.length > 0 ? favoriteList.map((f) => `\`${f.filename}\``).join(', ') : 'Nenhuma marcada'}`,
+    `- **Áudios/SFX Favoritos da Marca (${favoriteAudioList.length})**: ${favoriteAudioList.length > 0 ? favoriteAudioList.map((id) => `\`${id}\``).join(', ') : 'Nenhum marcado'}`,
+  ].join('\n');
+
+  const charactersCatalog = formatCompactCharactersForPrompt();
+  const worldsCatalog = formatCompactWorldsForPrompt();
+  const objectsCatalog = formatCompactObjectsForPrompt();
+  const sfxRolesCatalog = [
+    '- `whoosh` / `swoosh`: Transições rápidas de entrada e saída de elementos',
+    '- `impact` / `slam`: Batidas fortes de título, virada de gancho ou números gigantes',
+    '- `pop` / `click`: Aparição de cards, tópicos de lista, badges e cliques de interface',
+    '- `confirm` / `ding`: Conclusão de checklist, selo de aprovação e CTA final',
+    '- `camera`: Flash, recorte fotográfico e congelamento de quadro',
+    '- `paper`: Recortes editoriais, documentos e colagens',
+    '- `riser`: Construção de tensão antes do clímax',
+  ].join('\n');
 
   const stylesCatalog = BUILTIN_VISUAL_STYLES.map(
     (s) => `- \`${s.id}\` (**${s.name}** · ${s.family} · material \`${s.surfaceFx.material}\`): ${s.whenToUse}`
@@ -550,6 +571,8 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
         {
           schema_version: '5.0.0',
           brandId: params.brand.id,
+          fullNarration:
+            'Texto completo e contínuo da locução em PT-BR (sem cortes artificiais), dimensionado para a duração-alvo do vídeo.',
           styleId: chosenStyleId,
           modelId: params.preferredModelId || undefined,
           videoModelId: chosenModelId,
@@ -590,16 +613,20 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
             presets: chosenPresets,
           },
           manifestAssets: essentialManifestSample,
-          beats: [
+          scenes: [
             {
               id: 'scene_01',
               act: 'Hook',
               effectId: chosenPresets[0] || 'cover-star',
+              characterIds: [],
+              worldId: 'world-minimal-dark-studio',
+              propIds: [],
+              sfxRoles: ['whoosh', 'impact'],
               visual_archetype: chosenPresets[0] || 'cover-star',
               transitionIn: 'cut',
               duration_hint_sec: sceneDur,
               headline: 'TÍTULO DE IMPACTO (MÁX 4 PALAVRAS)',
-              spoken: `Fala natural de abertura dimensionada exatamente para caber em ${sceneDur} segundos de locução.`,
+              spoken: `Trecho da narração contínua correspondente a esta cena (~${sceneDur}s).`,
               caption: 'Legenda curta de apoio',
               variablesOverride: { headline: 'TÍTULO DE IMPACTO', badge: 'NOVO MÉTODO' },
               slotAssignments: allowPolymorphic
@@ -696,19 +723,34 @@ Crie **${params.count} planejamento(s) inédito(s) e ultra-detalhado(s)** no pad
 ${preselectedHints.length > 0 ? `${preselectedHints.join('\n')}` : ''}
 ${params.extraBriefingBlock ? `\n## [2.1. DIRETRIZES ADICIONAIS DO USUÁRIO]\n${params.extraBriefingBlock}` : ''}
 
-## [3. ARQUITETURA v5.0 — EFEITO + ESTILO + SLOTS + FALA DIMENSIONADA]
-1. **Escolha 1 Tema & Estilo Visual (\`styleId\`) por plano** a partir do catálogo oficial abaixo (${params.preferredStyleId && params.preferredStyleId !== 'automatico' ? `preferência do usuário: \`${params.preferredStyleId}\`` : 'nunca repita o mesmo `styleId` em múltiplos planos; nunca use estilos legados'}).
-2. **Opcionalmente vincule 1 Modelo de Vídeo (\`modelId\` / \`videoModelId\`)** ou monte uma sequência inédita de **${totalScenes} cenas** em \`beats[]\`.
-3. **Escolha 1 \`effectId\` distinto por cena** a partir do catálogo de 45 efeitos abaixo (sem repetir o mesmo efeito em sequência!), defina a janela exata **\`startSec\` → \`endSec\`** (tempo variável conforme a necessidade narrativa) e **escreva \`spoken\` no tamanho exato da duração da cena (\`~${Math.round(sceneDur * 2.4)}–${Math.round(sceneDur * 2.8)} palavras\` para \`${sceneDur}s\`)**.
-4. **Planejamento de Efeitos Novos / Estendidos + 3 Opções Sugeridas**: se alguma cena exigir algo que os 45 efeitos fixos não atendem bem (ex.: lista de 20 produtos/itens, comparativo complexo ou cena com duração especial), defina \`effectStrategy: "extend_catalog" | "custom_new"\` e gere **obrigatoriamente 3 opções detalhadas em texto** em \`customEffectOptions[]\` (com \`visualConcept\`, \`motionAndCamera\`, \`sfxPlan\`, \`narrativeReason\` e 1 opção marcada com \`recommended: true\`) para o usuário decidir na interface.
-5. **Preencha \`variablesOverride\` com conteúdo 100% real da marca** e **use os SFX nativos pré-definidos de cada efeito** (nunca invente ou busque SFX externos).
+## [3. ARQUITETURA v5.0 — REGRAS DE PRIORIDADE, ESTILO ÚNICO E CENAS CONCEITUAIS]
+1. **Regra de Prioridade de Assets**: Ao escolher qualquer asset ou referência, siga estritamente esta ordem: **(1º) Essencial da Marca** → **(2º) Favorito da Marca** → **(3º) Escolha livre da IA** no catálogo global.
+2. **Estilo & Tema ÚNICO para o Vídeo Todo (\`styleId\`)**: Escolha **apenas 1 \`styleId\`** para o vídeo inteiro (consultando a marca para priorizar o estilo oficial da marca, se houver). **NUNCA** gere ou varie \`styleId\` por cena individual — o tema/estilo cobre o vídeo todo de forma uniforme.
+3. **Lista de Cenas Conceituais (\`scenes[]\`)**: Primeiro analise frame a frame quaisquer imagens/vídeos anexados, escreva **\`fullNarration\`** (locução contínua em PT-BR, sem cortes) e monte \`scenes[]\` com durações livres e variadas (ex.: 3s, 7s, 10s, 15s). **Cada cena deve mapear**: \`effectId\` (efeito visual), \`characterIds\` (personagens 2D), \`worldId\` (ambiente 2D/2.5D), \`propIds\` (objetos 2D) e \`sfxRoles\` (efeitos sonoros) — **exceto \`styleId\`**.
+4. **Sugestões de Geração em Tempo de Execução (\`customOptions\`, até 3 por categoria)**: Quando o roteiro exigir algo que o catálogo atual não cobre bem, a IA pode sugerir **até 3 opções** para gerar/criar em tempo de execução usando IA: **Efeitos Visuais** (\`customEffectOptions\` / \`customOptions.effects\`), **Efeitos Sonoros** (\`customOptions.sfx\`), **Objetos** (\`customOptions.objects\`), **Ambientes** (\`customOptions.worlds\`) e **Personagens** (\`customOptions.characters\`).
+5. **Preencha \`variablesOverride\` com conteúdo 100% real da marca** e **use os SFX nativos pré-definidos** ou do catálogo abaixo.
 6. **Preserve todas as Mídias Essenciais em \`manifestAssets[]\`** e inclua \`selectedEffectIds[]\` + \`vault_refs.presets[]\`.
 7. **Defina \`transitionIn\` e \`transitionDurationSec\` em cada cena (a partir da Cena 2)** sem repetir transições consecutivas.
 
 ${formatMotionCraftPromptBlock('compact')}
 
-## [4. CATÁLOGO OFICIAL DE TEMAS & ESTILOS VISUAIS (\`styleId\`)]
+## [3.1. CATÁLOGO DE ASSETS DA MARCA (PRIORIZAR ESSENCIAIS E FAVORITOS)]
+${brandAssetsCatalogBlock}
+
+## [4. CATÁLOGO OFICIAL DE TEMAS & ESTILOS VISUAIS (\`styleId\` — APENAS 1 PARA O VÍDEO TODO)]
 ${stylesCatalog}
+
+## [4.1. CATÁLOGO DE PERSONAGENS 2D (\`characterIds\`)]
+${charactersCatalog}
+
+## [4.2. CATÁLOGO DE AMBIENTES 2D / 2.5D (\`worldId\`)]
+${worldsCatalog}
+
+## [4.3. CATÁLOGO DE OBJETOS 2D (\`propIds\`)]
+${objectsCatalog}
+
+## [4.4. CATÁLOGO DE SONS & SFX (\`sfxRoles\`)]
+${sfxRolesCatalog}
 
 ## [5. CATÁLOGO OFICIAL DE 45 EFEITOS VISUAIS (\`effectId\` / \`visual_archetype\`)]
 ${effectsCatalog}

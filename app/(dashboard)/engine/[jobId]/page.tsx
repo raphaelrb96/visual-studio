@@ -209,9 +209,34 @@ export default function JobDetailsPage() {
     };
   }, [job?.id, job?.brandId, job?.jobToken, job?.promptText, user?.uid]);
 
+  const fetchUniversalWorkerPrompt = async (): Promise<string> => {
+    if (!job) return '';
+    try {
+      const res = await fetch('/api/studio/prompts/build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'worker_job',
+          params: {
+            title: job.title,
+            idea: job.title,
+            styleId: job.styleId,
+          },
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.prompt) return String(json.prompt);
+      }
+    } catch {
+      // Fallback para prompt pré-carregado do job
+    }
+    return preloadedPrompt || job.promptText || '';
+  };
+
   const handleCopyJobPrompt = async () => {
     if (!job) return;
-    const text = preloadedPrompt || job.promptText || '';
+    const text = await fetchUniversalWorkerPrompt();
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -231,12 +256,13 @@ export default function JobDetailsPage() {
 
   const handleOpenPromptPreview = async () => {
     if (!job) return;
-    if (preloadedPrompt) {
-      setPromptPreview(preloadedPrompt);
-      return;
-    }
     setLoadingPrompt(true);
     try {
+      const text = await fetchUniversalWorkerPrompt();
+      if (text) {
+        setPromptPreview(text);
+        return;
+      }
       const res = await fetch(
         `/api/studio/jobs/next?uid=${encodeURIComponent(user?.uid || job.uid)}&brandId=${encodeURIComponent(job.brandId)}&jobId=${encodeURIComponent(job.id)}&token=${encodeURIComponent(job.jobToken)}`
       );

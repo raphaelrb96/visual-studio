@@ -497,16 +497,17 @@ export default function PlanningPage() {
   };
 
   const handleSelectBeatOption = async (beatIdx: number, optionId: string) => {
-    if (!user?.uid || !selectedItem || !Array.isArray(selectedItem.beats)) return;
-    const nextBeats = selectedItem.beats.map((b, i) =>
+    const currentScenes = selectedItem?.scenes || selectedItem?.beats;
+    if (!user?.uid || !selectedItem || !Array.isArray(currentScenes)) return;
+    const nextScenes = currentScenes.map((b, i) =>
       i === beatIdx ? { ...b, selectedCustomOptionId: optionId } : b
     );
-    setSelectedItem({ ...selectedItem, beats: nextBeats });
+    setSelectedItem({ ...selectedItem, scenes: nextScenes, beats: nextScenes });
     await updatePlannedJob(
       user.uid,
       selectedItem.brandId,
       selectedItem.id,
-      { beats: nextBeats },
+      { scenes: nextScenes, beats: nextScenes },
       selectedItem.sourceCollection
     );
   };
@@ -1028,15 +1029,28 @@ export default function PlanningPage() {
                 </div>
               )}
 
-              {/* Beats (Cenas) */}
-              {selectedItem.beats && selectedItem.beats.length > 0 && (
+              {/* Narração Completa (Narrativa-Primeiro) */}
+              {selectedItem.fullNarration && (
+                <div className="p-4 rounded-2xl bg-[#111111] border border-emerald-500/30 space-y-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                    Narração Completa (Sem Cortes)
+                  </h3>
+                  <p className="text-xs text-zinc-200 leading-relaxed whitespace-pre-wrap">
+                    &ldquo;{selectedItem.fullNarration}&rdquo;
+                  </p>
+                </div>
+              )}
+
+              {/* Cenas */}
+              {(selectedItem.scenes || selectedItem.beats) &&
+                (selectedItem.scenes || selectedItem.beats)!.length > 0 && (
                 <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-gold-300 flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5" />
-                    Beats ({selectedItem.beats.length} cenas)
+                    Cenas ({(selectedItem.scenes || selectedItem.beats)!.length})
                   </h3>
                   <div className="space-y-2.5">
-                    {selectedItem.beats.map((beat, idx) => (
+                    {(selectedItem.scenes || selectedItem.beats)!.map((beat, idx) => (
                       <div
                         key={beat.id || idx}
                         className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800/80 space-y-1 text-xs"
@@ -1054,6 +1068,11 @@ export default function PlanningPage() {
                                 {beat.effectId || beat.visual_archetype}
                               </span>
                             )}
+                            {beat.worldId && (
+                              <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300">
+                                {beat.worldId}
+                              </span>
+                            )}
                             {typeof beat.startSec === 'number' && typeof beat.endSec === 'number' ? (
                               <span>
                                 • {beat.startSec}s→{beat.endSec}s
@@ -1063,6 +1082,25 @@ export default function PlanningPage() {
                             )}
                           </div>
                         </div>
+                        {(beat.characterIds?.length || beat.propIds?.length || beat.sfxRoles?.length) ? (
+                          <div className="flex flex-wrap gap-1 pt-0.5 text-[10px] font-mono text-zinc-400">
+                            {beat.characterIds?.map((cid) => (
+                              <span key={cid} className="px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-300">
+                                Personagem: {cid}
+                              </span>
+                            ))}
+                            {beat.propIds?.map((pid) => (
+                              <span key={pid} className="px-1.5 py-0.5 rounded bg-zinc-800/80 text-zinc-300">
+                                Objeto: {pid}
+                              </span>
+                            ))}
+                            {beat.sfxRoles?.map((sr) => (
+                              <span key={sr} className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300">
+                                Som: {sr}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                         {beat.spoken && (
                           <p className="text-zinc-200">&ldquo;{beat.spoken}&rdquo;</p>
                         )}

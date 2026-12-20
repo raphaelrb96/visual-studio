@@ -232,6 +232,23 @@ function deriveTimelineLayers(fx: VideoEffectItem, duration: number): TimelineLa
   if (Array.isArray(fx.timelineLayers) && fx.timelineLayers.length > 0) {
     return fx.timelineLayers;
   }
+  const snap30 = (sec: number) => Math.max(0, Math.round(sec * 30) / 30);
+  const html = fx.htmlTemplate || '';
+  const gsapCode = fx.gsapTimeline || '';
+
+  const findEnter = (selectors: string[], fallbackAt: number) => {
+    for (const sel of selectors) {
+      const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const rx = new RegExp(`tl\\.(?:fromTo|from|to)\\([^)]*${esc}[^)]*\\)\\s*(?:,\\s*([0-9.]+))?`, 'i');
+      const m = gsapCode.match(rx);
+      if (m && m[1] !== undefined) {
+        const val = Number(m[1]);
+        if (Number.isFinite(val)) return snap30(Math.min(duration - 0.25, val));
+      }
+    }
+    return snap30(Math.min(duration - 0.25, fallbackAt));
+  };
+
   const layers: TimelineLayerItem[] = [
     {
       id: 'cam',
@@ -242,6 +259,69 @@ function deriveTimelineLayers(fx: VideoEffectItem, duration: number): TimelineLa
       detail: fx.camera?.easing || 'power2.out',
     },
   ];
+
+  // Elementos de Imagem / Mídia simultâneos no DOM
+  const slotRx = /data-media-slot=["']([^"']+)["']/gi;
+  const slots = new Set<string>();
+  let sm: RegExpExecArray | null;
+  while ((sm = slotRx.exec(html)) !== null) slots.add(sm[1]);
+  if (slots.size === 0 && /fx-media-box|fx-bg-media|<img/i.test(html)) slots.add('hero');
+  let sIdx = 0;
+  slots.forEach((slot) => {
+    const at = slot === 'bg' ? 0 : findEnter([`[data-media-slot="${slot}"]`, '.fx-media-box', '.fx-sticker'], 0.08 + sIdx * 0.08);
+    layers.push({
+      id: `media-${slot}`,
+      label: slot === 'bg' ? 'Imagem · Fundo (bg)' : `Imagem · Capa (${slot})`,
+      kind: slot === 'bg' ? 'backdrop' : 'overlay',
+      startSec: at,
+      endSec: duration,
+      detail: 'slot de mídia',
+    });
+    sIdx++;
+  });
+
+  // Elementos de Texto simultâneos no DOM (Gancho, Título, Subtítulo, CTA)
+  if (/<[^>]*class=["'][^"']*(?:fx-pill|fx-badge)[^"']*["']|<small/i.test(html)) {
+    layers.push({
+      id: 'txt-hook',
+      label: 'Texto · Gancho / Pill',
+      kind: 'typography',
+      startSec: findEnter(['.fx-pill', '.fx-badge', 'small'], 0.05),
+      endSec: duration,
+      detail: 'gancho',
+    });
+  }
+  if (/<h1|<h2|class=["'][^"']*fx-title[^"']*["']/i.test(html)) {
+    layers.push({
+      id: 'txt-title',
+      label: 'Texto · Título Principal',
+      kind: 'typography',
+      startSec: findEnter(['.fx-title', 'h1', 'h2'], 0.12),
+      endSec: duration,
+      detail: 'título',
+    });
+  }
+  if (/<p[\s>]|class=["'][^"']*fx-muted[^"']*["']/i.test(html)) {
+    layers.push({
+      id: 'txt-sub',
+      label: 'Texto · Subtítulo',
+      kind: 'typography',
+      startSec: findEnter(['.fx-muted', 'p'], 0.22),
+      endSec: duration,
+      detail: 'subtítulo',
+    });
+  }
+  if (/class=["'][^"']*(?:fx-cta|fx-btn)[^"']*["']/i.test(html)) {
+    layers.push({
+      id: 'txt-cta',
+      label: 'Texto · Botão CTA',
+      kind: 'typography',
+      startSec: findEnter(['.fx-cta', '.fx-btn'], 0.34),
+      endSec: duration,
+      detail: 'cta',
+    });
+  }
+
   const zLayers = fx.motion?.zLayers || ['L0:backdrop', 'L1:lighting', 'L2:subject'];
   zLayers.forEach((raw, idx) => {
     const lower = raw.toLowerCase();
@@ -251,7 +331,7 @@ function deriveTimelineLayers(fx: VideoEffectItem, duration: number): TimelineLa
     else if (lower.includes('word') || lower.includes('type') || lower.includes('title') || lower.includes('pill') || lower.includes('tag')) kind = 'typography';
     else if (lower.includes('overlay') || lower.includes('cursor') || lower.includes('reticle') || lower.includes('tape')) kind = 'overlay';
 
-    const start = idx === 0 ? 0 : Math.min(duration - 0.8, Number((0.1 + idx * 0.22).toFixed(2)));
+    const start = idx === 0 ? 0 : Math.min(duration - 0.8, snap30(0.1 + idx * 0.22));
     layers.push({
       id: `z-${idx}`,
       label: raw.replace(':', ' · '),

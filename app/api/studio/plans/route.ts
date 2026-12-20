@@ -43,7 +43,11 @@ function sanitizePlanPayload(raw: Record<string, unknown>, uid: string, brandId:
     .map((p) => String(p).replace(/^\//, '').trim())
     .filter((id) => VALID_PRESET_IDS.has(id));
 
-  const beats = Array.isArray(raw.beats) ? raw.beats : [];
+  const scenes = Array.isArray(raw.scenes)
+    ? raw.scenes
+    : Array.isArray(raw.beats)
+      ? raw.beats
+      : [];
   const rawSelectedEffects = Array.isArray(raw.selectedEffectIds)
     ? raw.selectedEffectIds.map((x) => String(x).replace(/^\//, '').trim()).filter(Boolean)
     : [];
@@ -52,7 +56,7 @@ function sanitizePlanPayload(raw: Record<string, unknown>, uid: string, brandId:
     : null;
 
   return {
-    schema_version: '5.0.0',
+    schema_version: '5.3.0',
     uid,
     userId: uid,
     brandId: String(raw.brandId || brandId),
@@ -61,6 +65,7 @@ function sanitizePlanPayload(raw: Record<string, unknown>, uid: string, brandId:
     selectedEffectIds: rawSelectedEffects.length > 0 ? rawSelectedEffects : validPresets,
     title: String(raw.title || 'Novo Planejamento IA').trim(),
     idea: String(raw.idea || raw.briefing || raw.title || '').trim(),
+    fullNarration: String(raw.fullNarration || '').trim(),
     generatedPrompt: String(raw.generatedPrompt || ''),
     priority: raw.priority === 'high' || raw.priority === 'low' ? raw.priority : 'normal',
     order: typeof raw.order === 'number' ? raw.order : Date.now(),
@@ -82,7 +87,11 @@ function sanitizePlanPayload(raw: Record<string, unknown>, uid: string, brandId:
       presets: validPresets.length > 0 ? validPresets : ['glass-widgets', 'todo', 'split-headline'],
     },
     manifestAssets: Array.isArray(raw.manifestAssets) ? raw.manifestAssets : [],
-    beats,
+    attachments: Array.isArray(raw.attachments) ? raw.attachments : [],
+    customOptions:
+      raw.customOptions && typeof raw.customOptions === 'object' ? raw.customOptions : null,
+    scenes,
+    beats: scenes,
     sourceCollection: 'plans',
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   };

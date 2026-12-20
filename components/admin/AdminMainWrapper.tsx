@@ -12,7 +12,7 @@ export function AdminMainWrapper({ children }: { children: React.ReactNode }) {
 
   if (isImmersiveEditor) {
     return (
-      <main className="flex-1 min-w-0 h-screen overflow-hidden bg-[#050505] p-3">
+      <main className="flex-1 min-w-0 h-screen overflow-hidden bg-[#050505] p-0">
         {children}
       </main>
     );

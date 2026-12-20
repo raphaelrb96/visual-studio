@@ -1028,6 +1028,107 @@ async function main() {
     );
   });
 
+  check('v12.1 Cloud-First Snapshot: mergeCloudCollection respeita edições do ADM, isActive:false e filtra legados/brand', () => {
+    const {
+      mergeCloudCollection,
+      formatSnapshotEffects,
+      formatSnapshotModels,
+    } = loadTs('lib/server/cloud-catalog-snapshot.ts');
+
+    const mergedEffects = mergeCloudCollection({
+      collection: 'effects',
+      builtins: [
+        { id: 'fx-a', name: 'Efeito A', category: 'motion', durationSec: 4 },
+        { id: 'fx-b', name: 'Efeito B', category: 'motion', durationSec: 5 },
+      ],
+      firestoreDocs: [
+        // ADM editou fx-a
+        { id: 'fx-a', name: 'Efeito A Editado ADM', durationSec: 6, audio: { sfxCues: [{ sfxAssetId: 'sfx_1', offsetSec: 0.2 }] } },
+        // ADM ocultou fx-b
+        { id: 'fx-b', isActive: false },
+        // Ativo privado de marca não entra no catálogo global
+        { id: 'fx-brand', name: 'Privado Marca', scope: 'brand' },
+        // ADM criou novo efeito global
+        { id: 'fx-cloud-new', name: 'Novo Cloud', category: 'cinema', durationSec: 3 },
+      ],
+    });
+
+    assert.strictEqual(mergedEffects.length, 2, 'Deve conter apenas fx-a (editado) e fx-cloud-new (criado)');
+    assert.strictEqual(mergedEffects[0].name, 'Efeito A Editado ADM');
+    assert.strictEqual(mergedEffects[0].durationSec, 6);
+    assert.ok(mergedEffects.some((e) => e.id === 'fx-cloud-new'));
+    assert.ok(!mergedEffects.some((e) => e.id === 'fx-b'), 'Item isActive:false deve ser ocultado');
+    assert.ok(!mergedEffects.some((e) => e.id === 'fx-brand'), 'Item scope:brand não deve entrar no global');
+
+    const formattedFx = formatSnapshotEffects({
+      fetchedAtIso: new Date().toISOString(),
+      models: [],
+      effects: mergedEffects,
+      styles: [],
+      animatedTexts: [],
+      worlds: [],
+      objects: [],
+      characters: [],
+      audioAssets: [],
+      globalSettings: {},
+    });
+    assert.ok(formattedFx.includes('fx-a') && formattedFx.includes('1 SFX') && formattedFx.includes('fx-cloud-new'));
+
+    const formattedModels = formatSnapshotModels({
+      fetchedAtIso: new Date().toISOString(),
+      models: BUILTIN_VIDEO_MODELS.slice(0, 1),
+      effects: [],
+      styles: [],
+      animatedTexts: [],
+      worlds: [],
+      objects: [],
+      characters: [],
+      audioAssets: [],
+      globalSettings: {},
+    });
+    assert.ok(formattedModels.includes(BUILTIN_VIDEO_MODELS[0].id));
+  });
+
+  check('v12.2 Motor Universal de Prompts: 11 tipos + 15 tópicos + Override Manual ADM + Schema JSON obrigatório', () => {
+    const {
+      PROMPT_KIND_REGISTRY,
+      ALL_PROMPT_TOPICS,
+      buildUniversalPrompt,
+    } = loadTs('lib/prompts/universal-prompt-engine.ts');
+
+    assert.strictEqual(Object.keys(PROMPT_KIND_REGISTRY).length, 11, 'Deve haver 11 tipos de prompt universais');
+    assert.strictEqual(ALL_PROMPT_TOPICS.length, 15, 'Deve haver 15 tópicos modulares');
+
+    const built = buildUniversalPrompt({
+      kind: 'planning',
+      params: { brandName: 'VideoTurbo', title: 'Teste Cloud', idea: 'Vídeo curto viral', durationSec: 30 },
+      snapshot: {
+        fetchedAtIso: new Date().toISOString(),
+        models: BUILTIN_VIDEO_MODELS.slice(0, 2),
+        effects: [{ id: 'fx-cloud-1', category: 'motion', durationSec: 4, whenToUse: 'Hook forte' }],
+        styles: BUILTIN_VISUAL_STYLES.slice(0, 2),
+        animatedTexts: BUILTIN_ANIMATED_TEXT_PRESETS.slice(0, 2),
+        worlds: BUILTIN_PROCEDURAL_WORLDS.slice(0, 2),
+        objects: BUILTIN_PROCEDURAL_OBJECTS.slice(0, 2),
+        characters: BUILTIN_PROCEDURAL_CHARACTERS.slice(0, 2),
+        audioAssets: [{ id: 'sfx-whoosh-cloud', title: 'Whoosh Cloud', category: 'sfx', role: 'transition', storagePath: 'global/sfx.ogg', isActive: true }],
+        globalSettings: {},
+      },
+      override: {
+        kind: 'planning',
+        extraInstructions: 'REGRA_CUSTOM_ADM_GLOBAL_123',
+        negativeRules: 'PROIBICAO_ADM_456',
+      },
+    });
+
+    assert.ok(built.prompt.includes('fx-cloud-1'), 'Prompt deve incluir efeitos vivos do Snapshot Cloud');
+    assert.ok(built.prompt.includes('sfx-whoosh-cloud'), 'Prompt deve incluir SFX vivos do Snapshot Cloud');
+    assert.ok(built.prompt.includes('REGRA_CUSTOM_ADM_GLOBAL_123'), 'Prompt deve injetar diretrizes manuais do ADM');
+    assert.ok(built.prompt.includes('PROIBICAO_ADM_456'), 'Prompt deve injetar regras negativas do ADM');
+    assert.ok(built.prompt.includes('SCHEMA JSON ESTRITO DE RETORNO'), 'Prompt deve exigir Schema JSON de retorno');
+    assert.ok(built.estimatedTokens > 100);
+  });
+
   console.log(`\nVERIFY_STUDIO_V12_OK: ${passed} verificações passaram com 0 erros.`);
 }
 

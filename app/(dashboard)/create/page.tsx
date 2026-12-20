@@ -959,6 +959,15 @@ export default function VideoPlanningPage() {
       const title =
         brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Planejamento';
       const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
+      const selectedAttachments = (loadedPlan?.attachments || []).concat(
+        planAssets
+          .filter((a) => Boolean(a.storageUrl))
+          .map((a) => ({
+            url: a.storageUrl,
+            mimeType: /\.(mp4|mov|webm)$/i.test(a.name) ? 'video/mp4' : 'image/jpeg',
+            filename: a.name,
+          }))
+      );
       const res = await fetch('/api/studio/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -978,6 +987,7 @@ export default function VideoPlanningPage() {
           aspectRatio,
           fps: parseInt(fps, 10) || 30,
           includeBgm,
+          attachments: selectedAttachments,
         }),
       });
       const data = await res.json();

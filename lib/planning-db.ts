@@ -113,9 +113,12 @@ export interface PlanBeat {
   duration_hint_sec?: number;
   micro_scenes_1s?: MicroScene1s[];
   visual_cuts_2s?: Array<{ t: string; shot: string }>;
-  /** Campos narrativos v6.1 */
+  /** Campos narrativos v6.1+ */
   worldId?: string;
   cameraMove?: CameraMoveKind;
+  characterIds?: string[];
+  propIds?: string[];
+  sfxRoles?: string[];
   characterBindings?: SceneCharacterBinding[];
   propBindings?: ScenePropBinding[];
   animatedTextLayers?: AnimatedTextLayer[];
@@ -168,6 +171,7 @@ export interface PlannedJobRecord {
   selectedEffectIds?: string[];
   title: string;
   idea: string;
+  fullNarration?: string;
   generatedPrompt: string;
   priority: JobPriority;
   order: number;
@@ -180,7 +184,10 @@ export interface PlannedJobRecord {
   production_config?: PlanProductionConfig;
   preflight?: PlanPreflight;
   manifestAssets?: JobManifestAsset[];
+  attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
+  customOptions?: Record<string, unknown>;
   vault_refs?: Record<string, unknown>;
+  scenes?: PlanBeat[];
   beats?: PlanBeat[];
   rawDoc?: Record<string, unknown>;
   createdAt?: unknown;
@@ -311,11 +318,17 @@ function normalizePlanDoc(
     status = 'draft';
   }
 
+  const resolvedScenes = Array.isArray(raw.scenes)
+    ? (raw.scenes as PlanBeat[])
+    : Array.isArray(raw.beats)
+      ? (raw.beats as PlanBeat[])
+      : undefined;
+
   return {
     id,
     uid,
     brandId: String(raw.brandId || raw.brand_id || meta.brand_id || brandId),
-    styleId: String(raw.styleId || raw.style_id || vis.style_id || 'spatial-3d-editorial-ui'),
+    styleId: String(raw.styleId || raw.style_id || vis.style_id || 'neon-line'),
     modelId: (raw.modelId || raw.model_id) ? String(raw.modelId || raw.model_id) : undefined,
     selectedEffectIds: Array.isArray(raw.selectedEffectIds || raw.effect_ids)
       ? ((raw.selectedEffectIds || raw.effect_ids) as unknown[]).map((x) => String(x)).filter(Boolean)
@@ -331,6 +344,7 @@ function normalizePlanDoc(
         (typeof raw.prompt === 'string' ? raw.prompt : '') ||
         ''
     ),
+    fullNarration: typeof raw.fullNarration === 'string' ? raw.fullNarration : undefined,
     generatedPrompt: String(
       raw.generatedPrompt || raw.promptText || (typeof raw.prompt === 'string' ? raw.prompt : '') || ''
     ),
@@ -347,8 +361,16 @@ function normalizePlanDoc(
     manifestAssets: Array.isArray(raw.manifestAssets)
       ? (raw.manifestAssets as JobManifestAsset[])
       : undefined,
+    attachments: Array.isArray(raw.attachments)
+      ? (raw.attachments as Array<{ url: string; mimeType?: string; filename?: string }>)
+      : undefined,
+    customOptions:
+      raw.customOptions && typeof raw.customOptions === 'object'
+        ? (raw.customOptions as Record<string, unknown>)
+        : undefined,
     vault_refs: (raw.vault_refs as Record<string, unknown>) || undefined,
-    beats: Array.isArray(raw.beats) ? (raw.beats as PlanBeat[]) : undefined,
+    scenes: resolvedScenes,
+    beats: resolvedScenes,
     rawDoc: raw,
     createdAt: raw.createdAt || raw.created_at,
     updatedAt: raw.updatedAt || raw.updated_at,

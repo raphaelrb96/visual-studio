@@ -121,11 +121,35 @@ export default function AdminJobsPage() {
               className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-zinc-100 truncate">{job.title}</p>
-                  <p className="text-[11px] text-zinc-400 font-mono truncate">
-                    {job.docPath} · {job.modelId || '—'} · {job.styleId || '—'}
-                  </p>
+                <div className="flex items-center gap-3 min-w-0">
+                  {job.videoUrl && (
+                    <a
+                      href={job.videoUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-14 h-20 rounded-lg bg-black border border-zinc-800 overflow-hidden shrink-0 block"
+                      title="Prévia MP4 (passe o cursor para reproduzir)"
+                    >
+                      <video
+                        src={job.videoUrl}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
+                        onMouseLeave={(e) => {
+                          e.currentTarget.pause();
+                          e.currentTarget.currentTime = 0;
+                        }}
+                        className="w-full h-full object-cover"
+                      />
+                    </a>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-zinc-100 truncate">{job.title}</p>
+                    <p className="text-[11px] text-zinc-400 font-mono truncate">
+                      {job.docPath} · {job.modelId || '—'} · {job.styleId || '—'}
+                    </p>
+                  </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[11px] uppercase font-bold px-2.5 py-0.5 rounded-full bg-zinc-800 text-gold-300">

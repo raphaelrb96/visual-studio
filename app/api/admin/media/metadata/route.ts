@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import admin, { adminDb, getAdminBucket, getDefaultStorageBucketName } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
+import { invalidateCloudCatalogCache } from '@/lib/server/cloud-catalog-snapshot';
 
 export const dynamic = 'force-dynamic';
 
@@ -81,6 +82,7 @@ export async function PATCH(request: Request) {
       }
     );
 
+    invalidateCloudCatalogCache();
     return NextResponse.json({ ok: true, docId, collection: col, storagePath: finalPath });
   } catch (err) {
     if (err instanceof AdminAuthError) {

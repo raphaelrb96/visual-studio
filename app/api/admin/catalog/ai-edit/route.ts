@@ -2,10 +2,26 @@ import { NextResponse } from 'next/server';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { resolveGeminiApiKey } from '@/lib/admin/ai-integrations';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
+import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
+import {
+  buildUniversalPrompt,
+  type UniversalPromptKind,
+} from '@/lib/prompts/universal-prompt-engine';
 
 export const dynamic = 'force-dynamic';
 
 const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+
+const COLLECTION_TO_PROMPT_KIND: Record<string, UniversalPromptKind> = {
+  effects: 'effect_create_edit',
+  video_models: 'model_create_edit',
+  procedural_worlds: 'world_create_edit',
+  procedural_characters: 'character_create_edit',
+  procedural_objects: 'object_create_edit',
+  styles: 'style_create_edit',
+  animated_texts: 'animated_text_create_edit',
+};
 
 export async function POST(request: Request) {
   try {
@@ -32,20 +48,20 @@ export async function POST(request: Request) {
     }
 
     const startedAt = Date.now();
-    const prompt = `Você é o Diretor Técnico de Catálogo do Visual Studio v12.0 (100% 2D/2.5D, sem Three.js/WebGL/GLB/VRM, tinta plum #241726, sombras violeta #5B5173, zero logomarca automática em ativos globais).
-
-COLEÇÃO: ${body.collection}
-INSTRUÇÃO DO ADMIN: ${body.instruction}
-
-JSON ATUAL DO ATIVO:
-${JSON.stringify(body.currentItem, null, 2).slice(0, 18000)}
-
-Retorne APENAS um JSON válido com:
-{
-  "summary": "Resumo curto em PT-BR do que foi alterado",
-  "changedFields": ["campo1", "campo2"],
-  "proposedPatch": { ...apenas os campos alterados ou adicionados para fazer merge no ativo... }
-}`;
+    const promptKind = COLLECTION_TO_PROMPT_KIND[body.collection] || 'effect_create_edit';
+    const [snapshot, override] = await Promise.all([
+      getLiveCloudCatalogSnapshot(),
+      getPromptTemplateOverride(promptKind),
+    ]);
+    const { prompt } = buildUniversalPrompt({
+      kind: promptKind,
+      params: {
+        currentItem: body.currentItem,
+        instruction: body.instruction,
+      },
+      snapshot,
+      override,
+    });
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       DEFAULT_MODEL

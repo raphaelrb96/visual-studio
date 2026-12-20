@@ -1,18 +1,10 @@
 import Link from 'next/link';
 import {
-  Sparkles,
   ArrowRight,
-  Play,
-  CheckCircle2,
-  ChevronRight,
-  Zap,
-  Star,
-  Film,
-  Bot,
   Check,
-  Volume2,
-  Wand2,
+  Film,
 } from 'lucide-react';
+import { InteractiveOnboarding } from '@/components/landing/InteractiveOnboarding';
 
 export default function Home() {
   return (
@@ -63,59 +55,9 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Hero Section */}
-      <section className="relative pt-16 pb-20 sm:pt-24 sm:pb-32 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto text-center">
-        <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-gold-500/10 via-gold-400/10 to-gold-500/10 border border-gold-500/30 text-gold-300 text-xs sm:text-sm font-medium mb-8 backdrop-blur-md">
-          <Sparkles className="w-4 h-4 text-gold-400" />
-          <span>Voz Neural Real + Legendas Dinâmicas + B-Roll em 1 Clique</span>
-          <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
-        </div>
-
-        <h1 className="text-4xl sm:text-6xl lg:text-7xl font-black tracking-tight text-white max-w-5xl mx-auto leading-[1.12]">
-          Digite uma frase e receba seu{' '}
-          <span className="bg-gradient-to-r from-gold-400 via-gold-200 to-gold-400 bg-clip-text text-transparent">
-            vídeo pronto para postar
-          </span>{' '}
-          em segundos.
-        </h1>
-
-        <p className="mt-6 text-base sm:text-xl text-zinc-300 max-w-3xl mx-auto leading-relaxed">
-          Sem timelines complicadas e sem perder horas editando. Nossa plataforma cria o <strong className="text-white">roteiro persuasivo, a locução em português, o fundo cinematográfico e as legendas palavra por palavra</strong> automaticamente.
-        </p>
-
-        <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-6">
-          <Link
-            href="/register"
-            className="w-full sm:w-auto px-8 py-4 sm:px-10 sm:py-4.5 rounded-2xl bg-gradient-to-r from-gold-600 via-gold-500 to-gold-500 hover:from-gold-500 hover:to-gold-400 text-black font-extrabold text-base flex items-center justify-center gap-3 shadow-2xl shadow-gold-600/40 hover:shadow-gold-500/60 transition-all hover:scale-[1.02] active:scale-[0.98]"
-          >
-            <Wand2 className="w-5 h-5 text-black" />
-            <span>Criar Meu Primeiro Vídeo Grátis</span>
-            <ArrowRight className="w-4 h-4" />
-          </Link>
-
-          <Link
-            href="/login"
-            className="w-full sm:w-auto px-8 py-4 sm:px-9 sm:py-4.5 rounded-2xl bg-zinc-900/90 hover:bg-zinc-800/90 border border-zinc-700/80 hover:border-zinc-500 text-zinc-100 font-bold text-base flex items-center justify-center gap-3 backdrop-blur-xl transition-all hover:scale-[1.02]"
-          >
-            <Play className="w-4 h-4 text-gold-400 fill-gold-400" />
-            <span>Acessar o Estúdio</span>
-          </Link>
-        </div>
-
-        <div className="mt-8 text-xs text-zinc-400 flex flex-wrap items-center justify-center gap-4 sm:gap-8">
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-gold-400" />
-            3 vídeos grátis para testar agora
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-gold-400" />
-            Voz em Português e Efeitos Sonoros inclusos
-          </span>
-          <span className="flex items-center gap-1.5">
-            <CheckCircle2 className="w-3.5 h-3.5 text-gold-400" />
-            Pronto para Reels, TikTok e Shorts
-          </span>
-        </div>
+      {/* Hero Section — Onboarding Interativo */}
+      <section className="relative pt-12 pb-20 sm:pt-20 sm:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <InteractiveOnboarding />
 
         {/* Passo a passo em 1 clique */}
         <div id="como-funciona" className="mt-16 sm:mt-20 relative max-w-5xl mx-auto rounded-3xl p-3 sm:p-5 bg-gradient-to-b from-zinc-700/40 via-zinc-900/40 to-zinc-950/80 border border-white/10 shadow-2xl backdrop-blur-2xl">

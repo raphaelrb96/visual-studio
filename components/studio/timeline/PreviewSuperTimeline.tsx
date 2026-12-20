@@ -178,9 +178,9 @@ export function usePreviewPlaybackClock(
 
 export function buildModelPreviewTimeline(
   model: VideoModelRecord,
-  effectsMap: Map<string, VideoEffectItem>,
-  globalAudioById: Record<string, GlobalAudioAssetInfo>,
-  globalAudioByRole: Record<string, GlobalAudioAssetInfo>
+  effectsMap: Map<string, VideoEffectItem> = new Map(),
+  globalAudioById: Record<string, GlobalAudioAssetInfo> = {},
+  globalAudioByRole: Record<string, GlobalAudioAssetInfo> = {}
 ): StudioTimelineProject {
   const tracks: StudioTimelineTrack[] = [];
   const clips: StudioTimelineClip[] = [];
@@ -204,13 +204,273 @@ export function buildModelPreviewTimeline(
     });
   };
 
-  if (hasWorlds) addTrack('trk_world', 'W1', 'Ambientes 2D', 'world');
-  addTrack('trk_fx', 'FX1', 'Efeitos Visuais', 'effect');
-  if (hasProps) addTrack('trk_obj', 'OB1', 'Objetos 2D (Transparente)', 'object');
-  if (hasChars) addTrack('trk_char', 'CH1', 'Personagens 2D (Transparente)', 'character');
-  addTrack('trk_txt', 'T1', 'Textos & Legendas', 'text');
+  const snap30 = (sec: number) => Math.max(0, Math.round(sec * 30) / 30);
 
-  // Camadas de Áudio SEPARADAS (v11.4): Narração PT-BR + SFX Transição/Impacto + SFX UI/Destaque + Camadas extras sem sobreposição
+  // Empacota qualquer tipo de clip em múltiplas camadas (lanes) sem sobreposição
+  const packClipsIntoLanes = (
+    items: Array<Omit<StudioTimelineClip, 'trackId'>>,
+    baseId: string,
+    codePrefix: string,
+    baseName: string,
+    kind: StudioTimelineTrack['kind'],
+    startCodeNum = 1
+  ) => {
+    if (items.length === 0) return;
+    const sorted = [...items].sort((a, b) => a.startSec - b.startSec);
+    const laneEndTimes: number[] = [];
+    const laneTrackIds: string[] = [];
+
+    for (const item of sorted) {
+      let laneIdx = laneEndTimes.findIndex((endSec) => item.startSec >= endSec - 0.015);
+      if (laneIdx === -1) {
+        laneIdx = laneEndTimes.length;
+        const codeNum = startCodeNum + laneIdx;
+        const tid = laneIdx === 0 ? baseId : `${baseId}_${laneIdx + 1}`;
+        const label = laneIdx === 0 ? baseName : `${baseName} (Camada ${laneIdx + 1})`;
+        addTrack(tid, `${codePrefix}${codeNum}`, label, kind);
+        laneTrackIds.push(tid);
+        laneEndTimes.push(0);
+      }
+      laneEndTimes[laneIdx] = item.startSec + item.durationSec;
+      clips.push({
+        ...item,
+        trackId: laneTrackIds[laneIdx],
+      });
+    }
+  };
+
+  // Extrai sub-elementos visuais granulados (30fps) separando Mídia/Imagem, Textos simultâneos (Gancho, Título, Subtítulo) e Efeitos
+  const decomposeSceneVisualClips = (
+    sc: VideoModelRecord['scenes'][number],
+    idx: number,
+    fx: VideoEffectItem | undefined,
+    sceneStart: number,
+    sceneDur: number
+  ) => {
+    const html = fx?.htmlTemplate || '';
+    const gsapCode = fx?.gsapTimeline || '';
+
+    // Helper para estimar o instante de entrada (at) de um seletor no gsapTimeline
+    const findEnterSec = (selectors: string[], fallbackAt: number): number => {
+      for (const sel of selectors) {
+        const esc = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const rx = new RegExp(`tl\\.(?:fromTo|from|to)\\([^)]*${esc}[^)]*\\)\\s*(?:,\\s*([0-9.]+))?`, 'i');
+        const m = gsapCode.match(rx);
+        if (m && m[1] !== undefined) {
+          const val = Number(m[1]);
+          if (Number.isFinite(val)) return Math.max(0, Math.min(sceneDur - 0.25, val));
+        }
+      }
+      return Math.max(0, Math.min(sceneDur - 0.25, fallbackAt));
+    };
+
+    const fxAny = fx as (VideoEffectItem & {
+      timelineLayers?: Array<{ label?: string; name?: string; startSec?: number; endSec?: number; durationSec?: number; role?: string; kind?: string }>;
+    }) | undefined;
+
+    // 1) Imagens / Capa Hero / Mídia de Fundo no DOM do efeito (camadas M1, M2...)
+    const mediaSlotRegex = /data-media-slot=["']([^"']+)["']/gi;
+    const foundSlots = new Set<string>();
+    let slotMatch: RegExpExecArray | null;
+    while ((slotMatch = mediaSlotRegex.exec(html)) !== null) {
+      foundSlots.add(slotMatch[1]);
+    }
+    if (foundSlots.size === 0 && /fx-media-box|fx-bg-media|<img/i.test(html)) {
+      foundSlots.add('hero');
+    }
+    let mOffset = 0;
+    foundSlots.forEach((slotName) => {
+      const enterAt = slotName === 'bg' ? 0 : findEnterSec([`[data-media-slot="${slotName}"]`, '.fx-media-box', '.fx-sticker'], 0.08 + mOffset * 0.08);
+      pendingMediaClips.push({
+        id: `mdl_med_${idx}_${slotName}`,
+        kind: 'media',
+        label: slotName === 'bg' ? `Fundo (${sc.order})` : `Imagem ${slotName} (${sc.order})`,
+        startSec: snap30(sceneStart + enterAt),
+        durationSec: snap30(Math.max(0.3, sceneDur - enterAt)),
+        sceneIndex: idx,
+        effectId: sc.effectId,
+        variables: { slot: slotName },
+      });
+      mOffset++;
+    });
+
+    // 2) Elementos de texto simultâneos no DOM do efeito (Gancho/Pill, Título, Subtítulo, CTA) -> camadas T1..Tn
+    if (/<[^>]*class=["'][^"']*(?:fx-pill|fx-badge)[^"']*["']|<small/i.test(html)) {
+      const enterAt = findEnterSec(['.fx-pill', '.fx-badge', 'small'], 0.05);
+      pendingTextClips.push({
+        id: `mdl_el_hook_${idx}`,
+        kind: 'text',
+        label: `Gancho · ${(sc.act || 'HOOK').toUpperCase()}`,
+        startSec: snap30(sceneStart + enterAt),
+        durationSec: snap30(Math.max(0.3, sceneDur - enterAt)),
+        sceneIndex: idx,
+        variables: { role: 'hook' },
+      });
+    }
+
+    if (/<h1|<h2|class=["'][^"']*fx-title[^"']*["']/i.test(html) || sc.headline) {
+      const enterAt = findEnterSec(['.fx-title', 'h1', 'h2'], 0.12);
+      pendingTextClips.push({
+        id: `mdl_el_title_${idx}`,
+        kind: 'text',
+        label: `Título · ${(sc.headline || sc.title || 'Headline').slice(0, 32)}`,
+        startSec: snap30(sceneStart + enterAt),
+        durationSec: snap30(Math.max(0.3, sceneDur - enterAt)),
+        sceneIndex: idx,
+        variables: { role: 'title' },
+      });
+    }
+
+    if (/<p[\s>]|class=["'][^"']*fx-muted[^"']*["']/i.test(html) || sc.caption) {
+      const enterAt = findEnterSec(['.fx-muted', 'p'], 0.22);
+      pendingTextClips.push({
+        id: `mdl_el_sub_${idx}`,
+        kind: 'text',
+        label: `Subtítulo · ${(sc.caption || sc.title || 'Texto').slice(0, 32)}`,
+        startSec: snap30(sceneStart + enterAt),
+        durationSec: snap30(Math.max(0.3, sceneDur - enterAt)),
+        sceneIndex: idx,
+        variables: { role: 'subtitle' },
+      });
+    }
+
+    if (/class=["'][^"']*(?:fx-cta|fx-btn)[^"']*["']/i.test(html)) {
+      const enterAt = findEnterSec(['.fx-cta', '.fx-btn'], 0.34);
+      pendingTextClips.push({
+        id: `mdl_el_cta_${idx}`,
+        kind: 'text',
+        label: `CTA · Botão Ação (${sc.order})`,
+        startSec: snap30(sceneStart + enterAt),
+        durationSec: snap30(Math.max(0.3, sceneDur - enterAt)),
+        sceneIndex: idx,
+        variables: { role: 'cta' },
+      });
+    }
+
+    // 3) Camadas de Efeito / Animação: prioriza decomposição granular real do gsapTimeline (com split de seletores e stagger)
+    // quando houver mais elementos animados que o resumo de timelineLayers
+    const parsedTweens: Array<{ sel: string; at: number; end: number }> = [];
+    const tweenRegex = /tl\.(?:fromTo|from|to)\(\s*(['"`][^'"`]+['"`])\s*,([\s\S]*?)\)\s*(?:,\s*([0-9.]+))?/g;
+    let match: RegExpExecArray | null;
+    let mIdx = 0;
+    while ((match = tweenRegex.exec(gsapCode)) !== null && mIdx < 24) {
+      const rawSel = match[1].replace(/['"`]/g, '').trim();
+      const body = match[2] || '';
+      const baseAt = Math.max(0, Math.min(sceneDur - 0.15, Number(match[3] ?? mIdx * 0.18)));
+      const staggerMatch = body.match(/stagger\s*:\s*([0-9.]+)/);
+      const staggerSec = staggerMatch ? Number(staggerMatch[1]) : 0.08;
+      const isExit = /opacity\s*:\s*0\b/.test(body) && !/from/.test(match[0].slice(0, 8));
+      const durMatch = body.match(/duration\s*:\s*([0-9.]+)/);
+      const tweenDur = durMatch ? Number(durMatch[1]) : 0.45;
+
+      const subSelectors = rawSel
+        .split(',')
+        .map((s) => s.replace(/^#fx-root\s*/, '').trim())
+        .filter(Boolean);
+
+      subSelectors.forEach((sel, sIdx) => {
+        const enterAt = Math.max(0, Math.min(sceneDur - 0.15, baseAt + sIdx * staggerSec));
+        const endAt = isExit ? Math.min(sceneDur, enterAt + tweenDur) : sceneDur;
+        parsedTweens.push({ sel, at: enterAt, end: endAt });
+      });
+      mIdx++;
+    }
+
+    const timelineLayersCount = fxAny?.timelineLayers?.length || 0;
+    if (parsedTweens.length >= Math.max(1, timelineLayersCount)) {
+      parsedTweens.forEach((tw, tIdx) => {
+        const lowerSel = tw.sel.toLowerCase();
+        const clipStart = snap30(sceneStart + tw.at);
+        const clipDur = snap30(Math.max(0.25, tw.end - tw.at));
+
+        if (/media|img|bg|photo|frame/.test(lowerSel) && !/card|col/.test(lowerSel)) {
+          pendingMediaClips.push({
+            id: `mdl_tw_m_${idx}_${tIdx}`,
+            kind: 'media',
+            label: `${sc.order}.${tIdx + 1} ${tw.sel}`,
+            startSec: clipStart,
+            durationSec: clipDur,
+            sceneIndex: idx,
+            effectId: sc.effectId,
+            variables: { selector: tw.sel },
+          });
+        } else if (/title|sub|pill|badge|head|txt|text|label|loupe|chip|word/.test(lowerSel)) {
+          pendingTextClips.push({
+            id: `mdl_tw_t_${idx}_${tIdx}`,
+            kind: 'text',
+            label: `${sc.order}.${tIdx + 1} ${tw.sel}`,
+            startSec: clipStart,
+            durationSec: clipDur,
+            sceneIndex: idx,
+            effectId: sc.effectId,
+            variables: { selector: tw.sel },
+          });
+        } else {
+          pendingFxClips.push({
+            id: `mdl_fx_${idx}_g${tIdx}`,
+            kind: 'effect',
+            label: `${sc.order}.${tIdx + 1} ${tw.sel}`,
+            startSec: clipStart,
+            durationSec: clipDur,
+            sceneIndex: idx,
+            effectId: sc.effectId,
+            detail: sc.act,
+            variables: { headline: sc.headline || sc.title, selector: tw.sel },
+          });
+        }
+      });
+      return;
+    }
+
+    if (fxAny?.timelineLayers && Array.isArray(fxAny.timelineLayers) && fxAny.timelineLayers.length > 0) {
+      fxAny.timelineLayers.forEach((layer, lIdx) => {
+        const lRec = layer as { label?: string; name?: string; startSec?: number; endSec?: number; durationSec?: number; role?: string; kind?: string };
+        const relStart = Math.max(0, Number(lRec.startSec ?? 0));
+        const rawDur =
+          typeof lRec.durationSec === 'number'
+            ? lRec.durationSec
+            : typeof lRec.endSec === 'number'
+              ? lRec.endSec - relStart
+              : Math.max(0.35, sceneDur - relStart);
+        const clampedDur = Math.max(1 / 30, Math.min(sceneDur - relStart, rawDur));
+        if (relStart < sceneDur - 0.03) {
+          pendingFxClips.push({
+            id: `mdl_fx_${idx}_l${lIdx}`,
+            kind: 'effect',
+            label: `${sc.order}.${lIdx + 1} ${lRec.label || lRec.name || sc.title}`,
+            startSec: snap30(sceneStart + relStart),
+            durationSec: snap30(clampedDur),
+            sceneIndex: idx,
+            effectId: sc.effectId,
+            detail: lRec.role || lRec.kind || sc.act,
+            variables: { headline: sc.headline || sc.title },
+          });
+        }
+      });
+      return;
+    }
+
+    pendingFxClips.push({
+      id: `mdl_fx_${idx}`,
+      kind: 'effect',
+      label: `${sc.order}. ${sc.title} (${sc.effectId})`,
+      startSec: snap30(sceneStart),
+      durationSec: snap30(sceneDur),
+      sceneIndex: idx,
+      effectId: sc.effectId,
+      detail: sc.act,
+      variables: { headline: sc.headline || sc.title },
+    });
+  };
+
+  if (hasWorlds) addTrack('trk_world', 'W1', 'Ambientes 2D', 'world');
+
+  const pendingMediaClips: Array<Omit<StudioTimelineClip, 'trackId'>> = [];
+  const pendingFxClips: Array<Omit<StudioTimelineClip, 'trackId'>> = [];
+  const pendingObjClips: Array<Omit<StudioTimelineClip, 'trackId'>> = [];
+  const pendingCharClips: Array<Omit<StudioTimelineClip, 'trackId'>> = [];
+  const pendingTextClips: Array<Omit<StudioTimelineClip, 'trackId'>> = [];
+
   if (hasNarration) {
     addTrack('trk_voice', 'A1', 'Narração PT-BR (Voz)', 'audio');
   }
@@ -251,28 +511,17 @@ export function buildModelPreviewTimeline(
       });
     }
 
-    clips.push({
-      id: `mdl_fx_${idx}`,
-      trackId: 'trk_fx',
-      kind: 'effect',
-      label: `${sc.order}. ${sc.title} (${sc.effectId})`,
-      startSec: start,
-      durationSec: dur,
-      sceneIndex: idx,
-      effectId: sc.effectId,
-      detail: sc.act,
-      variables: { headline: sc.headline || sc.title },
-    });
+    const fx = effectsMap.get(sc.effectId);
+    decomposeSceneVisualClips(sc, idx, fx, start, dur);
 
     if (hasProps && sc.propBindings?.length) {
       sc.propBindings.forEach((pb, pIdx) => {
-        clips.push({
+        pendingObjClips.push({
           id: `mdl_ob_${idx}_${pIdx}`,
-          trackId: 'trk_obj',
           kind: 'object',
           label: pb.propId,
-          startSec: start,
-          durationSec: dur,
+          startSec: snap30(start),
+          durationSec: snap30(dur),
           sceneIndex: idx,
           propId: pb.propId,
           variables: { propId: pb.propId, motionPreset: pb.motionPreset || 'float', transparentBackground: true },
@@ -282,13 +531,12 @@ export function buildModelPreviewTimeline(
 
     if (hasChars && sc.characterBindings?.length) {
       sc.characterBindings.forEach((cb, cIdx) => {
-        clips.push({
+        pendingCharClips.push({
           id: `mdl_ch_${idx}_${cIdx}`,
-          trackId: 'trk_char',
           kind: 'character',
           label: `${cb.characterId} · ${cb.action}`,
-          startSec: start,
-          durationSec: dur,
+          startSec: snap30(start),
+          durationSec: snap30(dur),
           sceneIndex: idx,
           characterId: cb.characterId,
           variables: { characterId: cb.characterId, action: cb.action, transparentBackground: true },
@@ -300,26 +548,42 @@ export function buildModelPreviewTimeline(
     if (customTexts.length > 0) {
       customTexts.forEach((tl, tIdx) => {
         const tStart = start + Math.max(0, tl.timing?.startSec || 0);
-        const tDur = Math.max(0.4, (tl.timing?.endSec || dur) - (tl.timing?.startSec || 0));
-        clips.push({
+        const tDur = Math.max(0.3, (tl.timing?.endSec || dur) - (tl.timing?.startSec || 0));
+        pendingTextClips.push({
           id: `mdl_txt_${idx}_${tIdx}`,
-          trackId: 'trk_txt',
           kind: 'text',
           label: tl.text.slice(0, 36),
-          startSec: tStart,
-          durationSec: Math.min(dur, tDur),
+          startSec: snap30(tStart),
+          durationSec: snap30(Math.min(dur, tDur)),
           sceneIndex: idx,
           variables: { text: tl.text, themeId: tl.themeId },
         });
       });
+    } else if (sc.narrationWords && sc.narrationWords.length > 0) {
+      // Granulariza legendas em blocos reais de 3 palavras sincronizados à fala (30fps)
+      const words = sc.narrationWords;
+      for (let w = 0; w < words.length; w += 3) {
+        const chunk = words.slice(w, w + 3);
+        const wStart = start + Math.max(0, chunk[0].startSec || 0);
+        const wEnd = start + Math.min(dur, chunk[chunk.length - 1].endSec || (chunk[0].startSec + 0.6));
+        const wDur = Math.max(0.2, wEnd - wStart);
+        pendingTextClips.push({
+          id: `mdl_txt_${idx}_w${w}`,
+          kind: 'text',
+          label: chunk.map((c) => c.word).join(' '),
+          startSec: snap30(wStart),
+          durationSec: snap30(wDur),
+          sceneIndex: idx,
+          variables: { text: chunk.map((c) => c.word).join(' ') },
+        });
+      }
     } else if (sc.narrationText || sc.headline) {
-      clips.push({
+      pendingTextClips.push({
         id: `mdl_txt_${idx}`,
-        trackId: 'trk_txt',
         kind: 'text',
         label: (sc.narrationText || sc.headline || sc.title).slice(0, 40),
-        startSec: start + 0.1,
-        durationSec: Math.max(0.5, dur - 0.2),
+        startSec: snap30(start + 0.1),
+        durationSec: snap30(Math.max(0.5, dur - 0.2)),
         sceneIndex: idx,
         variables: { text: sc.narrationText || sc.headline || sc.title },
       });
@@ -327,15 +591,15 @@ export function buildModelPreviewTimeline(
 
     if (hasNarration && sc.narrationText && sc.narrationText.trim()) {
       const voiceDur = sc.narrationDurationSec
-        ? Math.min(dur - 0.1, sc.narrationDurationSec)
-        : Math.max(0.6, dur - 0.16);
+        ? Math.min(dur - 0.05, sc.narrationDurationSec)
+        : Math.max(0.6, dur - 0.1);
       clips.push({
         id: `mdl_voice_${idx}`,
         trackId: 'trk_voice',
         kind: 'audio',
         label: `🎙️ Cena ${sc.order}: ${sc.narrationText.slice(0, 38)}`,
-        startSec: Number((start + 0.04).toFixed(3)),
-        durationSec: Math.max(0.6, Number(voiceDur.toFixed(3))),
+        startSec: snap30(start),
+        durationSec: snap30(Math.max(0.6, voiceDur)),
         sceneIndex: idx,
         sfxRole: 'narration-pt-br',
         audioUrl: sc.narrationAudioUrl,
@@ -349,7 +613,6 @@ export function buildModelPreviewTimeline(
       });
     }
 
-    const fx = effectsMap.get(sc.effectId);
     const cues = resolveSceneSfxCues(sc, fx);
     cues.forEach((cue, qIdx) => {
       const asset =
@@ -375,6 +638,13 @@ export function buildModelPreviewTimeline(
       });
     });
   });
+
+  // Empacota todas as camadas visuais granuladas sem sobreposição (30fps · camadas infinitas)
+  packClipsIntoLanes(pendingMediaClips, 'trk_media', 'M', 'Imagens & Mídia', 'media', 1);
+  packClipsIntoLanes(pendingFxClips, 'trk_fx', 'FX', 'Efeitos Visuais', 'effect', 1);
+  if (hasProps) packClipsIntoLanes(pendingObjClips, 'trk_obj', 'OB', 'Objetos 2D', 'object', 1);
+  if (hasChars) packClipsIntoLanes(pendingCharClips, 'trk_char', 'CH', 'Personagens 2D', 'character', 1);
+  packClipsIntoLanes(pendingTextClips, 'trk_txt', 'T', 'Textos & Legendas', 'text', 1);
 
   // Distribui os SFX por categoria e empacota automaticamente sem jamais sobrepor dois áudios na mesma camada
   const packCategoryIntoLanes = (

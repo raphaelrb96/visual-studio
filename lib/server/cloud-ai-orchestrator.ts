@@ -1,4 +1,7 @@
 import { formatCompactEffectsForPrompt } from '@/lib/compact-effects-index';
+import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
+import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
+import { buildUniversalPrompt } from '@/lib/prompts/universal-prompt-engine';
 import {
   formatCompactAnimatedTextsForPrompt,
   type AnimatedTextLayer,
@@ -194,67 +197,30 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   bgmRoutes?: string[];
   brandAssetRoutes?: string[];
 }): Promise<CloudAiBlueprintResult> {
-  const compactIndex = formatCompactEffectsForPrompt();
-  const compactTexts = formatCompactAnimatedTextsForPrompt();
-  const compactWorlds = formatCompactWorldsForPrompt();
-  const compactObjects = formatCompactObjectsForPrompt();
-  const compactChars = formatCompactCharactersForPrompt();
-  const motionCraftBlock = formatMotionCraftPromptBlock('detailed');
-  const estScenes = Math.max(3, Math.round((params.durationSec || 45) / (params.sceneDurationSec || 4.3)));
+  // 100% Cloud-First: Snapshot vivo do Firestore + Overrides manuais do Prompt Studio ADM
+  const [snapshot, planningOverride, enrichOverride] = await Promise.all([
+    getLiveCloudCatalogSnapshot(),
+    getPromptTemplateOverride('planning'),
+    getPromptTemplateOverride('scene_enrichment'),
+  ]);
 
-  // Chamada 1: Etapa 2 — Roteiro Contínuo + BGM + Modelo Efêmero Narrativo v7.0
-  const stage2Prompt = `Você é o Diretor Criativo & Showrunner do Visual Studio v7.0 (curtas, histórias, desenhos, documentários, longas e vídeos virais).
-MARCA: ${params.brandName} (Pronúncia TTS: ${params.ttsPronunciation || params.brandName})
-TÍTULO: ${params.title}
-IDEIA: ${params.idea}
-ESTILO VISUAL: ${params.styleId}
-DURAÇÃO ALVO: ~${params.durationSec}s (~${estScenes} cenas)
-TRILHAS BGM DISPONÍVEIS: ${JSON.stringify(params.bgmRoutes || [])}
-
-CATÁLOGO COMPACTO DE 50 EFEITOS (escolha sem repetir effectId consecutivo):
-${compactIndex}
-
-${compactTexts}
-
-AMBIENTES 2D PARALAXE & FOTO 2.5D (DUAL-COLOR: natureza fiel + telões/LEDs/logo da marca):
-${compactWorlds}
-
-OBJETOS 2D EDITORIAIS & CUTOUTS (DUAL-COLOR: materiais fiéis + telas/faixas/logo da marca):
-${compactObjects}
-
-PERSONAGENS 2D CONTÍNUOS + 6 VISEMAS PT-BR (DUAL-COLOR: pele/cabelo fiéis + uniforme/crachá da marca):
-${compactChars}
-
-REGRAS v12.0 (100% 2D DE ALTA SOFISTICAÇÃO + MOTION CRAFT):
-1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
-2. NÃO procure SFX e NÃO crie código HTML/CSS: os efeitos e presets já possuem SFX nativos sincronizados.
-3. Escolha 1 bgmRoute da lista disponível (ou null), 1 narrativeFormat (viral-short|cartoon-story|documentary|short-film|feature-film|explainer) e 1 captionThemeId adequado ao estilo.
-4. Matriz Dual-Color v9.0: Ambientes 2D, Objetos 2D e Personagens 2D preservam cores naturais fiéis (pele, cabelo, céu, madeira, metal) e adaptam roupas, telões, placas e telas à Marca Ativa Global + acabamento do estilo ${params.styleId}.
-5. Para histórias, desenhos, documentários ou explicadores, combine os Ambientes 2D Paralaxe, Objetos 2D com micro-animações e Personagens 2D (char-narrator-pro, char-executive-host, char-cartoon-creator, char-robot-ai, char-teacher-mentor, char-detective-noir, char-fox-mascot) mantendo continuidade de elenco e cenários entre cenas.
-6. Para cada cena a partir da Cena 2, defina \`transitionIn\` (sem repetir consecutivo!), \`transitionDurationSec\` (0.40–0.62) e \`transitionAccentWord\` (quando usar \`track-matte-zoom\`).
-
-${motionCraftBlock}
-
-Retorne APENAS JSON:
-{
-  "bgmRoute": "string ou null",
-  "narrativeFormat": "viral-short",
-  "captionThemeId": "hormozi-pop",
-  "fullNarration": "string",
-  "scenes": [
-    {
-      "sceneIndex": 1,
-      "act": "hook|tension|demo|proof|climax|cta",
-      "effectId": "id_valido",
-      "worldId": "opcional_id_mundo",
-      "cameraMove": "dolly-in",
-      "transitionIn": "cut|whip-up|whip-left|whip-right|diagonal-wipe|match-cut-iris|track-matte-zoom|glitch-slice|pull-back-morph|zoom-through|blur-dissolve",
-      "transitionDurationSec": 0.48,
-      "transitionAccentWord": "OPCIONAL_1_PALAVRA",
-      "spoken": "trecho falado"
-    }
-  ]
-}`;
+  // Chamada 1: Etapa 2 — Prompt Universal de Planejamento (idêntico à Colagem Manual!)
+  const { prompt: stage2Prompt } = buildUniversalPrompt({
+    kind: 'planning',
+    params: {
+      brandName: params.brandName,
+      ttsPronunciation: params.ttsPronunciation,
+      title: params.title,
+      idea: params.idea,
+      styleId: params.styleId,
+      durationSec: params.durationSec,
+      sceneDurationSec: params.sceneDurationSec,
+      bgmRoutes: params.bgmRoutes,
+      brandAssetRoutes: params.brandAssetRoutes,
+    },
+    snapshot,
+    override: planningOverride,
+  });
 
   const s2 = await callGeminiJson(stage2Prompt, 'cloud_ai_stage2_blueprint');
   const rawScenes: Array<{

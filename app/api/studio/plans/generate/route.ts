@@ -31,6 +31,7 @@ export async function POST(req: NextRequest) {
       aspectRatio?: string;
       fps?: number;
       includeBgm?: boolean;
+      attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
     };
 
     const uid = String(body.uid || '').trim();
@@ -56,10 +57,29 @@ export async function POST(req: NextRequest) {
     const systemInstruction = `${promptText}
 
 ---
-INSTRUÇÃO DE SAÍDA DIRETA (API):
-Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de planejamento completo seguindo exatamente o esquema JSON acima (com title, idea, styleId, modelId, selectedEffectIds, production_config, vault_refs, manifestAssets e beats[] com startSec, endSec, effectStrategy e customEffectOptions quando aplicável).`;
+INSTRUÇÃO DE SAÍDA DIRETA (API CLOUD-FIRST):
+Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de planejamento completo seguindo exatamente o esquema JSON acima:
+- fullNarration (texto contínuo PT-BR, sem cortes)
+- styleId (APENAS 1 estilo para o vídeo inteiro)
+- scenes[] (lista de cenas com startSec, endSec, effectId, characterIds, worldId, propIds, sfxRoles, spoken, effectStrategy e customEffectOptions/customOptions quando aplicável).`;
 
-    const result = await model.generateContent(systemInstruction);
+    const parts: Array<string | { inlineData: { data: string; mimeType: string } }> = [systemInstruction];
+    const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 6) : [];
+    for (const att of attachments) {
+      if (!att?.url) continue;
+      try {
+        const res = await fetch(att.url);
+        if (!res.ok) continue;
+        const buf = Buffer.from(await res.arrayBuffer());
+        if (buf.byteLength > 18 * 1024 * 1024) continue;
+        const mime = att.mimeType || res.headers.get('content-type') || 'image/jpeg';
+        parts.push({ inlineData: { data: buf.toString('base64'), mimeType: mime } });
+      } catch {
+        // ignora anexo inacessível sem abortar o planejamento
+      }
+    }
+
+    const result = await model.generateContent(parts);
     const rawText = result.response.text().trim();
     const usage = result.response.usageMetadata;
     const parsed = JSON.parse(rawText) as {
@@ -87,9 +107,15 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
       .doc(brandId)
       .collection(colName);
 
+    const resolvedScenes = Array.isArray(generatedPlan.scenes)
+      ? generatedPlan.scenes
+      : Array.isArray(generatedPlan.beats)
+        ? generatedPlan.beats
+        : [];
+
     const payload = {
       ...generatedPlan,
-      schema_version: '5.0.0',
+      schema_version: '5.3.0',
       uid,
       userId: uid,
       brandId,
@@ -100,6 +126,14 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
         : body.selectedEffectIds || [],
       title: String(generatedPlan.title || body.title || 'Planejamento IA').trim(),
       idea: String(generatedPlan.idea || body.idea || '').trim(),
+      fullNarration: String(generatedPlan.fullNarration || '').trim(),
+      scenes: resolvedScenes,
+      beats: resolvedScenes,
+      attachments: Array.isArray(body.attachments) ? body.attachments : [],
+      customOptions:
+        generatedPlan.customOptions && typeof generatedPlan.customOptions === 'object'
+          ? generatedPlan.customOptions
+          : null,
       generatedPrompt: promptText,
       status: 'ready',
       sourceCollection: colName,

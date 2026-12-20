@@ -347,455 +347,375 @@ export default function UserGuidePage() {
 
   return (
     <div className="p-6 md:p-10 max-w-6xl mx-auto space-y-8">
-      {/* Hero */}
-      <div className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-[#0e0e11] via-[#0a0a0c] to-[#070709] p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-        <div className="space-y-3 max-w-2xl">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs font-bold">
-            <BookOpen className="w-3.5 h-3.5 text-gold-400" />
-            <span>Guia Prático v9.0 • Estúdio 2D de Alta Sofisticação</span>
-          </div>
+      {/* Hero: Fluxo Geral em 4 Etapas (Ideia -> Planejamento -> Trabalho -> Vídeo Pronto) */}
+      <div className="rounded-3xl border border-zinc-800 bg-gradient-to-br from-[#0e0e11] via-[#0a0a0c] to-[#070709] p-6 md:p-8 space-y-6">
+        <div className="space-y-2 max-w-2xl">
           <h1 className="text-2xl md:text-4xl font-black text-white tracking-tight leading-tight">
-            Como usar o VideoTurbo de um jeito super simples
+            Como funciona o sistema em 4 etapas
           </h1>
           <p className="text-sm text-zinc-400 leading-relaxed">
-            Reunimos todas as peças dos seus vídeos em um só lugar (<strong className="text-zinc-200">Biblioteca de Mídia</strong>), deixamos a barra lateral limpa e criamos o <strong className="text-zinc-200">Sistema Dual-Color 2D</strong> para que cada cenário, objeto e personagem vista automaticamente sua marca sem distorcer cores naturais.
+            Do pensamento inicial até o MP4 final, tudo segue um fluxo simples e sem retrabalho.
           </p>
         </div>
 
-        <div className="flex flex-col gap-2.5 shrink-0 min-w-[230px]">
-          <div className="p-3.5 rounded-2xl bg-zinc-950 border border-zinc-800 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-zinc-400 font-semibold">Seu progresso inicial</span>
-              <span className="font-black text-white">{progressPct}%</span>
-            </div>
-            <div className="w-full h-2 rounded-full bg-zinc-800 overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-gold-500 to-gold-400 transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <p className="text-[11px] text-zinc-500">
-              {completedCount} de {ONBOARDING_STEPS.length} passos concluídos
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('laboratorio')}
-            className="w-full py-2.5 px-4 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-black flex items-center justify-center gap-2 transition-colors"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            Testar Estúdio 2D Ao Vivo Aqui
-          </button>
-        </div>
-      </div>
-
-      {/* Navegação por Abas do Guia */}
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800 pb-3">
-        {(
-          [
-            { id: 'mapa', label: 'Mapa da Plataforma', icon: Sparkles },
-            { id: 'passo-a-passo', label: 'Passo a Passo (5 Etapas)', icon: CheckCircle2 },
-            { id: 'laboratorio', label: 'Laboratório 2D Ao Vivo', icon: Play },
-            { id: 'glossario', label: 'Glossário & Dúvidas', icon: HelpCircle },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 border transition-all ${
-                isActive
-                  ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                  : 'bg-zinc-900/60 text-zinc-400 border-zinc-800 hover:text-white'
-              }`}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {[
+            {
+              num: '01',
+              title: 'Ideia',
+              desc: 'Você escolhe a marca, escreve o tema do vídeo em português simples e anexa referências se quiser.',
+              color: 'border-zinc-700 text-zinc-200',
+              badge: 'bg-zinc-800 text-zinc-200',
+            },
+            {
+              num: '02',
+              title: 'Planejamento',
+              desc: 'A IA gera o texto completo da narração e, a partir dele, monta as cenas (efeitos, estilo único, personagens e objetos).',
+              color: 'border-sky-500/40 text-sky-300',
+              badge: 'bg-sky-500/15 text-sky-300',
+            },
+            {
+              num: '03',
+              title: 'Trabalho',
+              desc: 'O sistema sintetiza a voz da narração já planejada, ajusta os tempos reais das cenas e renderiza em 30fps.',
+              color: 'border-emerald-500/40 text-emerald-300',
+              badge: 'bg-emerald-500/15 text-emerald-300',
+            },
+            {
+              num: '04',
+              title: 'Vídeo Pronto',
+              desc: 'O sistema aplica transições, FX/SFX de polish, mixa a trilha sonora e entrega o MP4 final no painel.',
+              color: 'border-gold-500/40 text-gold-300',
+              badge: 'bg-gold-500/15 text-gold-300',
+            },
+          ].map((stage) => (
+            <div
+              key={stage.num}
+              className={`p-4 rounded-2xl bg-zinc-950/90 border ${stage.color} flex flex-col justify-between gap-2`}
             >
-              <Icon className="w-3.5 h-3.5" />
-              {tab.label}
-            </button>
-          );
-        })}
+              <div className="flex items-center justify-between gap-2">
+                <span className={`px-2 py-0.5 rounded-md text-[10px] font-mono font-black ${stage.badge}`}>
+                  ETAPA {stage.num}
+                </span>
+              </div>
+              <h2 className="text-base font-black text-white">{stage.title}</h2>
+              <p className="text-xs text-zinc-400 leading-relaxed">{stage.desc}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* ABA 1: MAPA DA PLATAFORMA */}
-      {activeTab === 'mapa' && (
-        <div className="space-y-6">
-          {/* Caixa Visual do Sistema Dual-Color */}
-          <div className="rounded-2xl border border-zinc-800 bg-[#0b0b0d] p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-300">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                Canal 1 · Cores Fiéis (Nunca mudam)
-              </span>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Tom de pele, cabelo, olhos, boca, céu, árvores, madeira, metal e papel preservam sempre suas cores reais e naturais.
-              </p>
-            </div>
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-300">
-                <Palette className="w-3.5 h-3.5 text-gold-400" />
-                Canal 2 · Atributos da Sua Marca
-              </span>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Blazers, camisetas, gravatas, headsets, telões de estúdio, LEDs, placas e gráficos vestem automaticamente as cores da Marca Ativa no cabeçalho.
-              </p>
-            </div>
-            <div className="space-y-1.5">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-300">
-                <Building2 className="w-3.5 h-3.5 text-zinc-200" />
-                Canal 3 · Sua Logomarca Oficial
-              </span>
-              <p className="text-xs text-zinc-400 leading-relaxed">
-                Sua logo aparece automaticamente no cabeçalho, nos telões dos cenários, nos notebooks/troféus e no crachá do apresentador!
-              </p>
-            </div>
-          </div>
-
-          {/* Grid das 8 Peças */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {STUDIO_PIECES.map((piece) => {
-              const Icon = piece.icon;
-              return (
-                <div
-                  key={piece.title}
-                  className="rounded-2xl border border-zinc-800 bg-[#0a0a0c] p-5 flex flex-col justify-between gap-4 hover:border-zinc-700 transition-colors"
-                >
-                  <div className="space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center text-zinc-200 shrink-0">
-                          <Icon className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-black text-white">{piece.title}</h3>
-                          <p className="text-[11px] text-gold-300/90 font-semibold">{piece.analogy}</p>
-                        </div>
-                      </div>
-                      <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-bold text-zinc-400 shrink-0">
-                        {piece.badge}
-                      </span>
-                    </div>
-                    <p className="text-xs text-zinc-400 leading-relaxed">{piece.whatItDoes}</p>
-                  </div>
-
-                  <Link
-                    href={piece.href}
-                    className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-100 hover:text-gold-300 transition-colors"
-                  >
-                    <span>{piece.linkLabel}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </Link>
-                </div>
-              );
-            })}
-          </div>
+      {/* CONTAINER 1: Como Funciona o Planejamento de Vídeo */}
+      <section className="rounded-3xl border border-zinc-800 bg-[#09090B] p-6 md:p-8 space-y-5">
+        <div className="space-y-1">
+          <span className="text-[11px] font-black uppercase tracking-widest text-sky-400">
+            02 · Fase de Planejamento
+          </span>
+          <h2 className="text-xl md:text-2xl font-black text-white">
+            Como Funciona o Planejamento de Vídeo
+          </h2>
+          <p className="text-xs text-zinc-400 max-w-3xl">
+            O planejamento é o <strong className="text-zinc-200">rascunho estratégico antes de gastar renderização</strong>. Veja exatamente o que entra e o que retorna em cada etapa.
+          </p>
         </div>
-      )}
 
-      {/* ABA 2: PASSO A PASSO */}
-      {activeTab === 'passo-a-passo' && (
         <div className="space-y-3">
-          {ONBOARDING_STEPS.map((step) => {
-            const done = Boolean(completedSteps[step.id]);
-            return (
-              <div
-                key={step.id}
-                className={`rounded-2xl border p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 transition-colors ${
-                  done ? 'border-emerald-500/40 bg-emerald-950/10' : 'border-zinc-800 bg-[#0a0a0c]'
-                }`}
-              >
-                <div className="flex items-start gap-3.5">
-                  <button
-                    type="button"
-                    onClick={() => toggleStep(step.id)}
-                    className="mt-0.5 text-zinc-400 hover:text-emerald-400 transition-colors shrink-0"
-                    title="Marcar passo como concluído"
-                  >
-                    {done ? (
-                      <CheckCircle2 className="w-6 h-6 text-emerald-400" />
-                    ) : (
-                      <Circle className="w-6 h-6" />
-                    )}
-                  </button>
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] font-mono font-bold text-zinc-300">
-                        PASSO {step.stepNum}
+          {[
+            {
+              step: 'Etapa 1 · Preenchimento do Formulário',
+              usesAi: false,
+              summary: 'Você define a marca, ideia central, trilha sonora e seleções iniciais de modelo, estilo, efeitos e referências.',
+              inputs: ['Marca ativa com paleta oficial e mídias prioritárias', 'Ideia central do vídeo e opção de trilha sonora', 'Modelo base, tema visual e efeitos pré-selecionados', 'Anexos opcionais de imagens ou vídeos de referência'],
+              outputs: ['Dados do formulário prontos para salvar rascunho ou enviar para a IA'],
+            },
+            {
+              step: 'Etapa 2 · Salvamento do Rascunho',
+              usesAi: false,
+              summary: 'Antes da IA rodar, o rascunho fica salvo com suas escolhas, anexos e o prompt disponível para cópia manual ou disparo automático.',
+              inputs: ['Dados preenchidos no formulário + anexos de imagem e vídeo'],
+              outputs: ['Rascunho salvo na nuvem', 'Prompt pronto para copiar ou executar automaticamente'],
+            },
+            {
+              step: 'Etapa 3 · Chamada Única de IA',
+              usesAi: true,
+              summary: 'Em uma única chamada, a IA analisa quadro a quadro as imagens e vídeos anexados junto com sua ideia e catálogos, devolvendo a narração completa e todas as cenas.',
+              inputs: [
+                'Anexos de imagem e vídeo do usuário para análise quadro a quadro',
+                'Ideia central + regras da marca seguindo a prioridade: Essencial, depois Favorito, depois escolha livre da IA',
+                'Catálogo completo com nome e descrição curta de Efeitos, Estilos, Personagens, Ambientes, Objetos e Sons',
+                'Catálogo de mídias da própria marca',
+              ],
+              outputs: [
+                'Análise das referências integrada ao roteiro',
+                'Texto completo e contínuo da narração sem cortes',
+                '1 único estilo visual para o vídeo inteiro',
+                'Lista de cenas com durações livres e mapeamento de efeito, personagens, ambiente, objetos e sons',
+                'Até 3 sugestões de criação nova por categoria quando necessário',
+              ],
+            },
+            {
+              step: 'Etapa 4 · Revisão e Aprovação do Usuário',
+              usesAi: false,
+              summary: 'Você revisa o plano retornado pela IA, escolhe entre as opções sugeridas se houver e autoriza o início do trabalho.',
+              inputs: ['Planejamento pronto + sugestões de criação nova'],
+              outputs: ['Plano aprovado e enviado para a fila de produção'],
+            },
+          ].map((block) => (
+            <details key={block.step} className="group rounded-2xl bg-zinc-950 border border-zinc-800/90 overflow-hidden">
+              <summary className="p-4 cursor-pointer list-none flex items-center justify-between gap-3 hover:bg-zinc-900/40 transition-colors">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-black text-sky-300">{block.step}</h3>
+                    {block.usesAi && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/40 text-[10px] font-black text-violet-300">
+                        <Sparkles className="w-2.5 h-2.5" />
+                        IA
                       </span>
-                      <span className="text-[10px] text-zinc-500 font-semibold">~{step.timeHint}</span>
-                    </div>
-                    <h3 className={`text-sm font-black ${done ? 'text-emerald-200 line-through' : 'text-white'}`}>
-                      {step.title}
-                    </h3>
-                    <p className="text-xs text-zinc-400 leading-relaxed max-w-2xl">{step.simpleDesc}</p>
+                    )}
                   </div>
+                  <p className="text-xs text-zinc-400">{block.summary}</p>
                 </div>
-
-                <Link
-                  href={step.href}
-                  className="px-4 py-2 rounded-xl bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-bold inline-flex items-center gap-1.5 shrink-0 self-start md:self-center"
-                >
-                  {step.cta}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
+                <ChevronDown className="w-4 h-4 text-zinc-500 shrink-0 group-open:rotate-180 transition-transform" />
+              </summary>
+              <div className="px-4 pb-4 pt-2 border-t border-zinc-800/60 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-[#070709] border border-zinc-800/80 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
+                    Entrada (Input)
+                  </span>
+                  <ul className="space-y-1 text-zinc-300 list-disc pl-4">
+                    {block.inputs.map((inp) => (
+                      <li key={inp}>{inp}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="p-3 rounded-xl bg-[#070709] border border-zinc-800/80 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                    Retorno (Output)
+                  </span>
+                  <ul className="space-y-1 text-zinc-300 list-disc pl-4">
+                    {block.outputs.map((out) => (
+                      <li key={out}>{out}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-            );
-          })}
+            </details>
+          ))}
         </div>
-      )}
+      </section>
 
-      {/* ABA 3: LABORATÓRIO INTERATIVO 2D AO VIVO */}
-      {activeTab === 'laboratorio' && (
-        <div className="rounded-3xl border border-zinc-800 bg-[#0a0a0c] p-5 md:p-6 grid grid-cols-1 lg:grid-cols-[290px_1fr] gap-6 items-start">
-          {/* Palco 9:16 100% 2D Ao Vivo (ZERO WebGL!) */}
-          <div className="flex flex-col items-center gap-3">
-            <div className="relative aspect-[9/16] w-full max-w-[270px] rounded-2xl overflow-hidden border border-zinc-700 bg-[#09090B] shadow-2xl">
-              {/* L0: Ambiente 2D Paralaxe */}
-              <div className="absolute inset-0 z-0">
-                <ProceduralWorldRuntime
-                  blueprint={labWorld}
-                  activeStyle={labStyle}
-                  brandPalette={effectiveBrandPalette}
-                  mode="loop"
-                  aspectRatio="9:16"
-                />
+      {/* CONTAINER 3: Como Funciona o Trabalho de Produção / Geração do Vídeo (Ultradetalhado) */}
+      <section className="rounded-3xl border border-zinc-800 bg-[#09090B] p-6 md:p-8 space-y-5">
+        <div className="space-y-1">
+          <span className="text-[11px] font-black uppercase tracking-widest text-emerald-400">
+            03 · Fase de Execução (Produção)
+          </span>
+          <h2 className="text-xl md:text-2xl font-black text-white">
+            Como Funciona o Trabalho de Produção do Vídeo
+          </h2>
+          <p className="text-xs text-zinc-400 max-w-3xl">
+            Na execução, a regra absoluta é <strong className="text-zinc-200">Narrativa-Primeiro</strong>: a locução inteira comanda o relógio do vídeo. Cenas, textos, imagens e sons se encaixam nela — nunca o contrário.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {[
+            {
+              step: 'Passo 1 · Inicialização & Fila de Trabalho',
+              usesAi: false,
+              isAgent: false,
+              userAction: false,
+              summary: 'Transforma o plano aprovado em um trabalho na nuvem com o mapa limpo dos arquivos.',
+              inputs: ['Plano aprovado com narração, estilo único, cenas e sugestões escolhidas'],
+              outputs: ['Trabalho criado na fila da nuvem pronto para iniciar'],
+            },
+            {
+              step: 'Passo 2 · Síntese de Voz + Tempos Reais',
+              usesAi: false,
+              isAgent: false,
+              userAction: false,
+              summary: 'Transforma a narração já planejada em áudio contínuo e marca o tempo exato de cada palavra para cravar a duração das cenas.',
+              inputs: ['Texto integral da narração do Planejamento'],
+              outputs: ['Áudio único da voz sem cortes', 'Início e duração exatos de cada cena comandados pela fala'],
+            },
+            {
+              step: 'Passo 3 · Trilha Sonora + Modelo Temporário',
+              usesAi: true,
+              isAgent: false,
+              userAction: false,
+              summary: 'Seleciona a trilha sonora de fundo e monta o modelo temporário juntando as cenas e o estilo único do vídeo.',
+              inputs: ['Cenas com tempos reais + estilo único + opção de trilha sonora'],
+              outputs: ['Modelo temporário montado + trilha sonora escolhida'],
+            },
+            {
+              step: 'Passo 4 · Checkpoint 1 · Aprovação Sonora',
+              usesAi: false,
+              isAgent: false,
+              userAction: true,
+              summary: 'Você confere e aprova a parte sonora antes da produção visual: voz, sotaque, tempos das cenas e trilha sonora.',
+              inputs: ['Áudio da narração + tempos das cenas + trilha sonora'],
+              outputs: ['Aprovação sonora para seguir para a geração visual'],
+            },
+            {
+              step: 'Passo 5 · Geração de Ativos Novos',
+              usesAi: true,
+              isAgent: true,
+              userAction: false,
+              summary: 'Cria peças inéditas do zero com IA apenas se você aprovou sugestões novas no planejamento.',
+              inputs: ['Sugestões de criação nova aprovadas por você no planejamento'],
+              outputs: ['Ativos inéditos gerados e prontos para entrar nas cenas'],
+            },
+            {
+              step: 'Passo 6 · Enriquecimento & Preenchimento dos Espaços',
+              usesAi: true,
+              isAgent: true,
+              userAction: false,
+              summary: 'Preenche cada cena com os textos finais, trava as cores da marca e encaixa fotos e vídeos nos espaços de mídia.',
+              inputs: ['Cena individual + efeito + paleta oficial da marca + referências'],
+              outputs: ['Textos finais preenchidos + mídias encaixadas em cada espaço'],
+            },
+            {
+              step: 'Passo 7 · Validação & Coleta Seletiva',
+              usesAi: false,
+              isAgent: true,
+              userAction: false,
+              summary: 'Confere se todos os textos, cores, mídias e sons de cada cena estão íntegros antes de renderizar.',
+              inputs: ['Pacote completo de cada cena'],
+              outputs: ['Cena validada e pronta para renderização'],
+            },
+            {
+              step: 'Passo 8 · Compilação & Renderização dos Blocos',
+              usesAi: false,
+              isAgent: true,
+              userAction: false,
+              summary: 'Monta o palco de cada cena com ambiente, personagem, objetos, imagens, efeitos e legendas, e renderiza quadro a quadro.',
+              inputs: ['Pacote validado da cena + áudio da narração'],
+              outputs: ['Bloco de vídeo renderizado por cena'],
+            },
+            {
+              step: 'Passo 9 · Check-up Final & Polish com IA',
+              usesAi: true,
+              isAgent: false,
+              userAction: false,
+              summary: 'Analisa os blocos prontos para aplicar transições entre cenas, micro-interações de impacto e reforço de efeitos sonoros antes da aprovação final.',
+              inputs: ['Blocos renderizados + narração + pontos de virada'],
+              outputs: ['Transições aplicadas + impactos visuais e sonoros sincronizados'],
+            },
+            {
+              step: 'Passo 10 · Checkpoint 2 · Prévia Final Visual + Auditiva',
+              usesAi: false,
+              isAgent: false,
+              userAction: true,
+              summary: 'Você revisa a prévia final completa já com transições, impactos visuais, voz, trilha sonora e efeitos sonoros.',
+              inputs: ['Blocos com transições e polish + voz + trilha sonora + efeitos sonoros'],
+              outputs: ['Aprovação final para mixagem e entrega'],
+            },
+            {
+              step: 'Passo 11 · Mixagem Final, Capa & Entrega',
+              usesAi: false,
+              isAgent: false,
+              userAction: false,
+              summary: 'Une todos os blocos com as transições, ajusta o volume da música abaixo da voz, gera a capa e publica o vídeo pronto.',
+              inputs: ['Blocos renderizados + transições + voz + trilha sonora + efeitos sonoros'],
+              outputs: ['Vídeo final publicado no painel e liberado no Editor'],
+            },
+          ].map((block) => (
+            <details key={block.step} className="group rounded-2xl bg-zinc-950 border border-zinc-800/90 overflow-hidden">
+              <summary className="p-4 cursor-pointer list-none flex items-center justify-between gap-3 hover:bg-zinc-900/40 transition-colors">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-black text-emerald-300">{block.step}</h3>
+                    {block.usesAi && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-500/40 text-[10px] font-black text-violet-300">
+                        <Sparkles className="w-2.5 h-2.5" />
+                        IA
+                      </span>
+                    )}
+                    {block.isAgent && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/40 text-[10px] font-black text-sky-300">
+                        Agente
+                      </span>
+                    )}
+                    {block.userAction && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-black text-amber-300">
+                        Interação do Usuário
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-zinc-400">{block.summary}</p>
+                </div>
+                <ChevronDown className="w-4 h-4 text-zinc-500 shrink-0 group-open:rotate-180 transition-transform" />
+              </summary>
+              <div className="px-4 pb-4 pt-2 border-t border-zinc-800/60 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-[#070709] border border-zinc-800/80 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-zinc-400 block">
+                    Entrada (Input)
+                  </span>
+                  <ul className="space-y-1 text-zinc-300 list-disc pl-4">
+                    {block.inputs.map((inp) => (
+                      <li key={inp}>{inp}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="p-3 rounded-xl bg-[#070709] border border-zinc-800/80 space-y-1.5">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400 block">
+                    Retorno (Output)
+                  </span>
+                  <ul className="space-y-1 text-zinc-300 list-disc pl-4">
+                    {block.outputs.map((out) => (
+                      <li key={out}>{out}</li>
+                    ))}
+                  </ul>
+                </div>
               </div>
-              {/* L2: Objeto 2D */}
-              <div
-                className="absolute z-10 pointer-events-none"
-                style={{ left: '75%', top: '26%', width: '40%', height: '24%', transform: 'translate(-50%, -50%)' }}
-              >
-                <ProceduralObjectRuntime
-                  blueprint={labObj}
-                  activeStyle={labStyle}
-                  brandPalette={effectiveBrandPalette}
-                  mode="loop"
-                />
-              </div>
-              {/* L3: Personagem 2D */}
-              <div
-                className="absolute z-20 pointer-events-none"
-                style={{ left: '42%', top: '55%', width: '58%', height: '54%', transform: 'translate(-50%, -50%)' }}
-              >
-                <ProceduralCharacterRuntime
-                  blueprint={labChar}
-                  action={labAction}
-                  isSpeaking={labAction === 'talk-gesture'}
-                  activeStyle={labStyle}
-                  brandPalette={effectiveBrandPalette}
-                  mode="loop"
-                />
-              </div>
-              {/* L4: Legenda Karaoke */}
-              {labShowCaption && (
-                <AnimatedTextRuntime
-                  layer={labCaptionLayer}
-                  mode="loop"
-                  loopDurationSec={6}
-                  activeStyle={labStyle}
-                  brandPalette={effectiveBrandPalette}
-                />
-              )}
-            </div>
-            <p className="text-[11px] text-zinc-500 text-center">
-              Palco 100% 2D ao vivo · 0% WebGL · Dual-Color
+            </details>
+          ))}
+        </div>
+      </section>
+
+      {/* Último Container: Glossário Essencial (Expansível e recolhido por padrão) */}
+      <details className="group rounded-3xl border border-zinc-800 bg-[#09090B] overflow-hidden">
+        <summary className="p-6 md:p-8 cursor-pointer list-none flex items-center justify-between gap-4 hover:bg-zinc-900/30 transition-colors">
+          <div className="space-y-1">
+            <span className="text-[11px] font-black uppercase tracking-widest text-gold-400 block">
+              Glossário Essencial
+            </span>
+            <h2 className="text-xl md:text-2xl font-black text-white">
+              Conceitos da Plataforma (Sem Complicação)
+            </h2>
+            <p className="text-xs text-zinc-400">
+              Clique para expandir e ver tudo o que compõe um vídeo no Visual Studio, explicado de forma curta e direta.
             </p>
           </div>
-
-          {/* Controles Simples do Laboratório */}
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-zinc-800">
-              <div>
-                <h2 className="text-base font-black text-white">
-                  Misture Ambiente + Personagem + Objeto + Estilo + Marca
-                </h2>
-                <p className="text-xs text-zinc-400">
-                  Teste ao vivo como as 4 camadas 2D conversam sob o mesmo estilo e marca ativa.
-                </p>
-              </div>
-              {activeBrand && (
-                <span className="px-3 py-1.5 rounded-xl text-xs font-bold border bg-zinc-900 text-zinc-200 border-zinc-700">
-                  Marca ativa: {activeBrand.name}
-                </span>
-              )}
+          <ChevronDown className="w-5 h-5 text-zinc-400 shrink-0 group-open:rotate-180 transition-transform" />
+        </summary>
+        <div className="px-6 md:px-8 pb-6 md:pb-8 pt-2 border-t border-zinc-800/70 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+          {[
+            { title: 'Modelos de Vídeo', desc: 'Receitas prontas que juntam várias cenas, narração, estilo e efeitos em um vídeo completo.' },
+            { title: 'Temas e Estilos', desc: 'A "capa visual" (cores, fontes, bordas, sombras e textura) aplicada por cima de qualquer efeito ou modelo.' },
+            { title: 'Efeitos Visuais', desc: 'Blocos animados independentes (cards, gráficos, títulos, listas) com animação e som próprio.' },
+            { title: 'Personagens 2D', desc: 'Avatares vetoriais articulados que vestem as cores da sua marca, piscam e sincronizam lábios com a voz.' },
+            { title: 'Objetos 2D', desc: 'Elementos gráficos e ícones 2D transparentes que entram em cena para ilustrar o que o narrador está dizendo.' },
+            { title: 'Ambientes 2D / 2.5D', desc: 'O palco de fundo com iluminação, profundidade e clima.' },
+            { title: 'Sons & Efeitos Sonoros', desc: 'Efeitos sonoros curtos disparados no milissegundo exato da animação.' },
+            { title: 'Transições', desc: 'Passagens suaves ou de impacto que conectam uma cena à próxima.' },
+            { title: 'Imagens & Vídeos', desc: 'Fotos e clipes reais encaixados nos espaços de mídia das cenas.' },
+            { title: 'Figurinhas', desc: 'Selos, badges ou ilustrações soltas com fundo transparente usadas para dar destaque rápido no quadro.' },
+            { title: 'Áudios & Narração', desc: 'A locução principal contínua sem cortes e a trilha sonora de fundo com redução de volume na voz.' },
+            { title: 'Textos & Legendas', desc: 'Ganchos, títulos, subtítulos e legendas dinâmicas sincronizadas palavra por palavra com a locução.' },
+            { title: 'Código JSON', desc: 'O mapa técnico invisível onde a plataforma guarda tempos, variáveis, textos e rotas dos arquivos para renderizar.' },
+          ].map((item) => (
+            <div
+              key={item.title}
+              className="p-4 rounded-2xl bg-zinc-950 border border-zinc-800/90 space-y-1.5"
+            >
+              <h3 className="text-sm font-black text-white">{item.title}</h3>
+              <p className="text-xs text-zinc-400 leading-relaxed">{item.desc}</p>
             </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <label className="space-y-1">
-                <span className="text-zinc-400 font-semibold block">1. Ambiente 2D</span>
-                <select
-                  value={labWorldId}
-                  onChange={(e) => setLabWorldId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
-                >
-                  {BUILTIN_PROCEDURAL_WORLDS.slice(0, 10).map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-zinc-400 font-semibold block">2. Personagem 2D</span>
-                <select
-                  value={labCharId}
-                  onChange={(e) => setLabCharId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
-                >
-                  {BUILTIN_PROCEDURAL_CHARACTERS.slice(0, 11).map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-zinc-400 font-semibold block">3. Objeto 2D Animado</span>
-                <select
-                  value={labObjId}
-                  onChange={(e) => setLabObjId(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
-                >
-                  {BUILTIN_PROCEDURAL_OBJECTS.slice(0, 18).map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name || o.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="space-y-1">
-                <span className="text-zinc-400 font-semibold block">4. Tema da Legenda Karaoke</span>
-                <select
-                  value={labCaptionTheme}
-                  onChange={(e) => setLabCaptionTheme(e.target.value as CaptionThemeId)}
-                  className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-white"
-                >
-                  {Object.values(CAPTION_THEMES).map((th) => (
-                    <option key={th.id} value={th.id}>
-                      {th.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            {/* Ação do Personagem */}
-            <div className="space-y-1.5">
-              <span className="text-xs text-zinc-400 font-semibold block">Ação do Personagem:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {LAB_ACTIONS.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => setLabAction(a.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                      labAction === a.id
-                        ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                        : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600'
-                    }`}
-                  >
-                    {a.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Estilo Visual */}
-            <div className="space-y-1.5">
-              <span className="text-xs text-zinc-400 font-semibold block">Acabamento / Estilo Visual:</span>
-              <div className="flex flex-wrap gap-1.5">
-                {FEATURED_STYLES.map((st) => (
-                  <button
-                    key={st.id}
-                    type="button"
-                    onClick={() => setLabStyleId(st.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border ${
-                      labStyleId === st.id
-                        ? 'bg-zinc-100 text-zinc-950 border-zinc-100'
-                        : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-600'
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Texto da Legenda */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-zinc-400 font-semibold">Texto da Legenda na Tela:</span>
-                <label className="inline-flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={labShowCaption}
-                    onChange={(e) => setLabShowCaption(e.target.checked)}
-                  />
-                  Mostrar legenda
-                </label>
-              </div>
-              <input
-                value={labCaptionText}
-                onChange={(e) => setLabCaptionText(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white"
-              />
-            </div>
-          </div>
+          ))}
         </div>
-      )}
+      </details>
 
-      {/* ABA 4: GLOSSÁRIO & FAQ */}
-      {activeTab === 'glossario' && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {SIMPLE_GLOSSARY.map((item) => (
-              <div key={item.term} className="rounded-2xl border border-zinc-800 bg-[#0a0a0c] p-4 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-black text-white">{item.term}</h3>
-                  <span className="text-[10px] font-mono text-zinc-400 bg-zinc-900 px-2 py-0.5 rounded">
-                    {item.whereUsed}
-                  </span>
-                </div>
-                <p className="text-xs text-zinc-400 leading-relaxed">{item.meaning}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="space-y-2.5">
-            <h2 className="text-base font-black text-white">Perguntas Frequentes</h2>
-            {FAQ_ITEMS.map((faq, idx) => {
-              const isOpen = openFaqIdx === idx;
-              return (
-                <div key={faq.q} className="rounded-2xl border border-zinc-800 bg-[#0a0a0c] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                    className="w-full p-4 flex items-center justify-between gap-3 text-left"
-                  >
-                    <span className="text-xs md:text-sm font-bold text-white">{faq.q}</span>
-                    {isOpen ? (
-                      <ChevronUp className="w-4 h-4 text-zinc-400 shrink-0" />
-                    ) : (
-                      <ChevronDown className="w-4 h-4 text-zinc-400 shrink-0" />
-                    )}
-                  </button>
-                  {isOpen && (
-                    <div className="px-4 pb-4 text-xs text-zinc-400 leading-relaxed border-t border-zinc-800/70 pt-3">
-                      {faq.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -285,9 +285,9 @@ export function AdminAssetWorkbenchShell<T extends Record<string, unknown>>({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-2rem)] rounded-2xl border border-zinc-800 bg-[#0a0a0a] overflow-hidden">
+    <div className="flex flex-col h-screen w-full bg-[#050505] overflow-hidden">
       {/* Topbar 52px */}
-      <div className="h-13 shrink-0 px-4 py-2 border-b border-zinc-800 bg-zinc-900/90 flex flex-wrap items-center justify-between gap-2">
+      <div className="h-13 shrink-0 px-4 py-2 border-b border-zinc-800/80 bg-[#0a0a0a]/95 backdrop-blur-xl flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href={backHref}

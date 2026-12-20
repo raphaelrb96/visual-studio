@@ -108,11 +108,31 @@ export async function POST(
         ? `Etapa "${currentGate.title || currentGate.stage}" aprovada pelo usuário`
         : `Ajustes solicitados em "${currentGate.title || currentGate.stage}"`;
 
-    await jobRef.update({
+    const statusUpdate: Record<string, unknown> = {
       approvalGate: updatedGate,
       currentStep: nextStepMsg,
       updatedAt: now,
-    });
+    };
+
+    if (decision === 'approved') {
+      if (
+        currentGate.stage === 'audio_checkpoint' ||
+        currentGate.stage === 'sound_approval' ||
+        data.status === 'checkpoint_1'
+      ) {
+        statusUpdate.status = 'generating_assets';
+        statusUpdate.workflowStepNumber = 5;
+      } else if (
+        currentGate.stage === 'final_preview_checkpoint' ||
+        currentGate.stage === 'blocks_approval' ||
+        data.status === 'checkpoint_2'
+      ) {
+        statusUpdate.status = 'mixing';
+        statusUpdate.workflowStepNumber = 11;
+      }
+    }
+
+    await jobRef.update(statusUpdate);
 
     await jobRef.collection('logs').add({
       jobId,

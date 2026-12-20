@@ -20,8 +20,40 @@ import Select from '@/components/ui/Select';
 
 const STATUS_META: Record<RenderJobStatus, { label: string; badgeClass: string }> = {
   queued: {
-    label: 'Fase Zero',
+    label: '1. Inicialização & Fila',
     badgeClass: 'bg-zinc-800 text-zinc-300 border-zinc-700',
+  },
+  temporary_model: {
+    label: '3. Trilha & Modelo Temporário',
+    badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+  },
+  checkpoint_1: {
+    label: '4. Checkpoint 1 · Voz e Trilha',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  },
+  generating_assets: {
+    label: '5. Gerando Ativos Novos',
+    badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+  },
+  enriching: {
+    label: '6. Enriquecendo Espaços',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  },
+  validating: {
+    label: '7. Validando & Coletando',
+    badgeClass: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
+  },
+  polishing: {
+    label: '9. Polish & Transições IA',
+    badgeClass: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
+  },
+  checkpoint_2: {
+    label: '10. Checkpoint 2 · Prévia Final',
+    badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  },
+  mixing: {
+    label: '11. Mixagem Final & Entrega',
+    badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
   },
   script_generation: {
     label: 'Gerando Roteiro',

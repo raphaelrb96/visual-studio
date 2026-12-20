@@ -9,13 +9,19 @@ import {
   type SceneTransitionId,
 } from '@/lib/studio-2d/motion-transitions';
 import { validateTextReadingDuration } from '@/lib/animated-text';
+import { resolveGeminiApiKey } from '@/lib/admin/ai-integrations';
+import {
+  formatCompactCharactersForPrompt,
+  formatCompactObjectsForPrompt,
+  formatCompactWorldsForPrompt,
+} from '@/lib/procedural-world';
 
 const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 async function callGeminiStepJson(prompt: string, model = DEFAULT_GEMINI_MODEL) {
-  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+  const apiKey = (await resolveGeminiApiKey()) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY não configurada no ambiente (.env.local).');
+    throw new Error('GEMINI_API_KEY não configurada no Cofre do ADM nem no ambiente.');
   }
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
@@ -83,32 +89,51 @@ export async function POST(req: NextRequest) {
     const customPrompt = typeof body.customPrompt === 'string' && body.customPrompt.trim() ? body.customPrompt.trim() : '';
 
     // ------------------------------------------------------------------
-    // ETAPA 0.3 — Construção do Planejamento (Pré-Trabalho)
+    // ETAPA 0.3 — Chamada Única de Planejamento (Narração + Cenas + Catálogo Completo)
     // ------------------------------------------------------------------
     if (stepId === 'step-0-3-plan') {
       const compactIndex = formatCompactEffectsForPrompt();
+      const charsIndex = formatCompactCharactersForPrompt();
+      const worldsIndex = formatCompactWorldsForPrompt();
+      const objectsIndex = formatCompactObjectsForPrompt();
       const prompt =
         customPrompt ||
-        `Você é o Estrategista de Planejamento do Visual Studio v5.2.
+        `Você é o Estrategista de Planejamento do Visual Studio (Cloud-First).
 MARCA: ${brandName}
-ESTILO SUGERIDO: ${styleId}
+ESTILO ÚNICO SUGERIDO PARA O VÍDEO TODO: ${styleId}
 DURAÇÃO ALVO: ${durationSec}s
 IDEIA DO VÍDEO: ${idea}
-ATIVOS ESSENCIAIS OBRIGATÓRIOS DA MARCA: ${JSON.stringify(essentialAssets)}
+ATIVOS ESSENCIAIS OBRIGATÓRIOS (PRIORIDADE 1): ${JSON.stringify(essentialAssets)}
 
-CATÁLOGO COMPACTO DOS 45 EFEITOS:
+CATÁLOGO DE EFEITOS VISUAIS:
 ${compactIndex}
 
-Gere um Planejamento Completo pronto para salvar em plans/{planId}, incluindo os ativos essenciais obrigatórios nas cenas adequadas.
+CATÁLOGO DE PERSONAGENS 2D:
+${charsIndex}
+
+CATÁLOGO DE AMBIENTES 2D/2.5D:
+${worldsIndex}
+
+CATÁLOGO DE OBJETOS 2D:
+${objectsIndex}
+
+REGRAS OBRIGATÓRIAS:
+1. Prioridade: 1º Essencial da Marca → 2º Favorito da Marca → 3º IA escolhe.
+2. Retorne APENAS 1 styleId para o vídeo inteiro (nunca por cena).
+3. Escreva PRIMEIRO fullNarration (locução contínua em PT-BR sem cortes) e estruture scenes[] com durações livres (3s, 7s, 10s, 15s...) mapeando effectId, characterIds, worldId, propIds e sfxRoles por cena.
+4. Em customOptions, você pode sugerir até 3 criações novas em tempo de execução por categoria (effects, sfx, objects, worlds, characters) quando o catálogo atual não atender.
+
 Retorne APENAS JSON:
 {
   "title": "Título curto e magnético",
   "idea": "Resumo enriquecido da ideia",
-  "recommendedStyleId": "${styleId}",
+  "fullNarration": "Locução completa contínua em PT-BR sem cortes...",
+  "styleId": "${styleId}",
   "strategy": { "pillar": "...", "persona": "...", "funnel_stage": "Topo|Meio|Fundo" },
-  "recommendedEffects": ["effect-1", "effect-2"],
-  "beats": [
-    { "id": "beat-1", "act": "Hook|Tensão|Demo|Prova|Clímax|CTA", "duration_hint_sec": 4.2, "visual_archetype": "effectId_valido", "headline": "até 28 chars", "spoken": "Roteiro natural PT-BR" }
+  "selectedEffectIds": ["effect-1", "effect-2"],
+  "customOptions": { "effects": [], "sfx": [], "objects": [], "worlds": [], "characters": [] },
+  "scenes": [
+    { "id": "scene-1", "act": "Hook|Tensão|Demo|Prova|Clímax|CTA", "duration_hint_sec": 4.2, "effectId": "effectId_valido", "worldId": "world-minimal-dark-studio", "characterIds": [], "propIds": [], "sfxRoles": ["whoosh", "impact"], "headline": "até 28 chars", "spoken": "Trecho da narração correspondente" }
   ]
 }`;
 
@@ -188,44 +213,42 @@ Retorne APENAS JSON:
     }
 
     // ------------------------------------------------------------------
-    // ETAPA 1.2 — Roteiro Contínuo + BGM + Modelo Efêmero em Runtime
+    // PASSO 3 — Trilha Sonora + Modelo Temporário (Sem Reescrever Narração)
     // ------------------------------------------------------------------
     if (stepId === 'step-1-2-ephemeral') {
       const compactIndex = formatCompactEffectsForPrompt();
-      const bgmRoutes = Array.isArray(body.bgmRoutes) && body.bgmRoutes.length > 0
+      const soundtrackRoutes = Array.isArray(body.bgmRoutes) && body.bgmRoutes.length > 0
         ? body.bgmRoutes
         : ['global/audio/bgm/corporate/clean-modern-01.mp3', 'global/audio/bgm/high-energy/upbeat-pulse-02.mp3'];
-      const refsPlan = body.referencesPlan || [];
-      const estScenes = Math.max(3, Math.round(durationSec / 4.3));
+      const plannedNarration = String(body.fullNarration || '').trim();
+      const plannedScenes = Array.isArray(body.scenes) ? body.scenes : [];
+      const estScenes = plannedScenes.length > 0 ? plannedScenes.length : Math.max(3, Math.round(durationSec / 4.3));
 
       const prompt =
         customPrompt ||
-        `Você é o Diretor Criativo do Visual Studio v5.2 (ETAPA 1.2 — Roteiro + BGM + Modelo Efêmero).
+        `Você é o Diretor Musical e Montador do Visual Studio (Passo 3 — Trilha Sonora + Modelo Temporário).
 MARCA: ${brandName} (TTS: ${ttsPronunciation})
 IDEIA: ${idea}
-ESTILO: ${styleId}
-DURAÇÃO ALVO: ~${durationSec}s (~${estScenes} cenas)
-ATIVOS ESSENCIAIS OBRIGATÓRIOS: ${JSON.stringify(essentialAssets)}
-PLANO DE REFERÊNCIAS: ${JSON.stringify(refsPlan)}
-TRILHAS BGM DISPONÍVEIS: ${JSON.stringify(bgmRoutes)}
+ESTILO ÚNICO: ${styleId}
+DURAÇÃO ALVO: ~${durationSec}s (${estScenes} cenas)
+NARRAÇÃO JÁ APROVADA NO PLANEJAMENTO (NÃO REESCREVA): ${plannedNarration || 'Use as cenas planejadas abaixo'}
+CENAS APROVADAS: ${JSON.stringify(plannedScenes)}
+TRILHAS SONORAS DISPONÍVEIS: ${JSON.stringify(soundtrackRoutes)}
 
-CATÁLOGO COMPACTO DOS 45 EFEITOS (proibido repetir effectId consecutivo):
+CATÁLOGO DE EFEITOS (proibido repetir effectId consecutivo):
 ${compactIndex}
 
 REGRAS:
-1. Escreva uma narração contínua natural em PT-BR (fullNarration) dividida em ${estScenes} cenas coerentes.
-2. NÃO procure SFX e NÃO crie código de efeito base — os 45 efeitos já possuem SFX nativos sincronizados.
-3. Escolha 1 bgmRoute da lista disponível.
-4. Defina \`transitionIn\` (whip-up, whip-left, whip-right, diagonal-wipe, match-cut-iris, track-matte-zoom, glitch-slice, pull-back-morph, zoom-through, blur-dissolve) e \`transitionDurationSec\` (0.40–0.62s) a partir da Cena 2, sem repetir consecutivo.
-
-${formatMotionCraftPromptBlock('compact')}
+1. Preserve a narração já pronta do Planejamento sem reescrevê-la.
+2. Escolha 1 soundtrackRoute (trilha sonora) coerente com o tom da narração.
+3. Monte o Modelo Temporário confirmando effectId válido por cena (sem repetir consecutivo).
 
 Retorne APENAS JSON:
 {
-  "bgmRoute": "${bgmRoutes[0]}",
-  "fullNarration": "...",
+  "soundtrackRoute": "${soundtrackRoutes[0]}",
+  "bgmRoute": "${soundtrackRoutes[0]}",
   "scenes": [
-    { "sceneIndex": 1, "act": "hook|tension|demo|proof|climax|cta", "effectId": "id_valido", "transitionIn": "whip-up", "transitionDurationSec": 0.46, "durationSec": 4.2, "spoken": "trecho falado" }
+    { "sceneIndex": 1, "act": "hook|tension|demo|proof|climax|cta", "effectId": "id_valido", "durationSec": 4.2, "spoken": "trecho original" }
   ]
 }`;
 
@@ -409,6 +432,92 @@ Retorne APENAS JSON:
           warnings,
           sanitizedScenes,
         },
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // PASSO 5 — Agente de Geração de Ativos Novos (customOptions aprovados)
+    // ------------------------------------------------------------------
+    if (stepId === 'step-2-0-custom-assets') {
+      const approvedOptions = Array.isArray(body.approvedCustomOptions) ? body.approvedCustomOptions : [];
+      const prompt =
+        customPrompt ||
+        `Você é o Criador de Ativos Reutilizáveis do Visual Studio (Passo 5 — Geração de Ativos Novos).
+MARCA: ${brandName} | ESTILO ÚNICO: ${styleId}
+SUGESTÕES APROVADAS PELO USUÁRIO NO PLANEJAMENTO:
+${JSON.stringify(approvedOptions, null, 2)}
+
+Gere especificações completas e reutilizáveis para cada ativo aprovado (efeito visual HTML/CSS/GSAP, objeto 2D, ambiente 2D, personagem ou diretriz sonora), respeitando a paleta e o estilo ${styleId}.
+Retorne APENAS JSON:
+{
+  "generatedAssets": [
+    {
+      "id": "custom_asset_01",
+      "category": "effect|object|world|character|sfx",
+      "name": "Nome claro",
+      "reusable": true,
+      "spec": {}
+    }
+  ]
+}`;
+
+      const res = await callGeminiStepJson(prompt);
+      return NextResponse.json({
+        ok: true,
+        stepId,
+        modelUsed: res.modelUsed,
+        durationMs: res.durationMs,
+        inputTokens: res.inputTokens,
+        outputTokens: res.outputTokens,
+        tokensUsed: res.tokensUsed,
+        promptSent: prompt,
+        output: res.parsed,
+      });
+    }
+
+    // ------------------------------------------------------------------
+    // PASSO 9 — Check-up Final & Polish com IA (Transições + FX + SFX antes do Checkpoint 2)
+    // ------------------------------------------------------------------
+    if (stepId === 'step-3-0-polish') {
+      const inputScenes = Array.isArray(body.scenes) ? body.scenes : [];
+      const prompt =
+        customPrompt ||
+        `Você é o Diretor de Pós-Produção e Polish do Visual Studio (Passo 9 — Check-up Final antes do Checkpoint 2).
+MARCA: ${brandName} | ESTILO ÚNICO: ${styleId}
+CENAS RENDERIZADAS COM TEMPOS REAIS:
+${JSON.stringify(inputScenes, null, 2)}
+
+${formatMotionCraftPromptBlock('compact')}
+
+Analise o vídeo completo de ponta a ponta e retorne um manifesto leve de acabamento:
+1. Transição ideal entre cada cena consecutiva (sem repetir transições seguidas).
+2. Micro-interações de câmera/FX nos picos da fala (ex.: camera-shake, zoom-punch, flash-accent).
+3. Reforços de efeitos sonoros sincronizados nas viradas.
+
+Retorne APENAS JSON:
+{
+  "transitions": [
+    { "fromScene": 1, "toScene": 2, "transitionId": "whip-up", "durationSec": 0.45, "reason": "..." }
+  ],
+  "microFxCues": [
+    { "atSec": 1.2, "kind": "zoom-punch|camera-shake|flash-accent", "intensity": 0.7, "reason": "..." }
+  ],
+  "extraSfxCues": [
+    { "atSec": 1.2, "sfxRole": "whoosh|impact|pop|confirm", "vol": 0.36, "reason": "..." }
+  ]
+}`;
+
+      const res = await callGeminiStepJson(prompt);
+      return NextResponse.json({
+        ok: true,
+        stepId,
+        modelUsed: res.modelUsed,
+        durationMs: res.durationMs,
+        inputTokens: res.inputTokens,
+        outputTokens: res.outputTokens,
+        tokensUsed: res.tokensUsed,
+        promptSent: prompt,
+        output: res.parsed,
       });
     }
 

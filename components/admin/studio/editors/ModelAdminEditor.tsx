@@ -3,6 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2, Plus, Trash2, Volume2 } from 'lucide-react';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
+import { CaptionThemePicker } from '@/components/studio/CaptionThemePicker';
+import type { CaptionThemeId } from '@/lib/animated-text';
 import { BUILTIN_VISUAL_STYLES } from '@/lib/visual-styles';
 import { BUILTIN_PROCEDURAL_WORLDS } from '@/lib/procedural-world/environments';
 import type { VideoModelRecord, VideoModelScene } from '@/lib/video-models';
@@ -264,6 +266,10 @@ export function ModelAdminEditor({ id }: { id: string }) {
                   ))}
                 </select>
               </label>
+              <CaptionThemePicker
+                value={(model.defaultCaptionThemeId || 'hormozi-pop') as CaptionThemeId}
+                onChange={(themeId) => setAsset({ ...asset, defaultCaptionThemeId: themeId })}
+              />
               <label className="block space-y-1">
                 <span className="text-zinc-400">Descrição</span>
                 <textarea

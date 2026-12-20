@@ -10,6 +10,7 @@ import {
   Box,
   ChevronRight,
   Cpu,
+  FileCode2,
   Film,
   Flag,
   FolderOpen,
@@ -19,6 +20,7 @@ import {
   Palette,
   PanelLeftClose,
   Plug,
+  Settings,
   ShieldCheck,
   Sparkles,
   Type,
@@ -37,40 +39,37 @@ interface AdminSidebarProps {
 
 const NAV_GROUPS = [
   {
-    label: 'Operação',
+    label: 'Visão Geral',
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
       { href: '/admin/metrics', label: 'Métricas & Dados', icon: BarChart3, prefix: '/admin/metrics' },
       { href: '/admin/jobs', label: 'Trabalhos & Workers', icon: Activity, prefix: '/admin/jobs' },
+      { href: '/admin/users', label: 'Usuários & Planos', icon: Users, prefix: '/admin/users' },
     ],
   },
   {
-    label: 'Estúdio & Catálogo',
+    label: 'Biblioteca de Catálogos',
     items: [
       { href: '/admin/catalog/models', label: 'Modelos de Vídeo', icon: Film, prefix: '/admin/catalog/models' },
       { href: '/admin/catalog/effects', label: 'Efeitos Visuais', icon: Sparkles, prefix: '/admin/catalog/effects' },
       { href: '/admin/catalog/worlds', label: 'Ambientes 2D/2.5D', icon: Globe, prefix: '/admin/catalog/worlds' },
       { href: '/admin/catalog/characters', label: 'Personagens 2D', icon: UserRound, prefix: '/admin/catalog/characters' },
       { href: '/admin/catalog/objects', label: 'Objetos 2D', icon: Box, prefix: '/admin/catalog/objects' },
-      { href: '/admin/catalog/styles', label: 'Temas & Estilos (33)', icon: Palette, prefix: '/admin/catalog/styles' },
+      { href: '/admin/catalog/styles', label: 'Temas & Estilos (41)', icon: Palette, prefix: '/admin/catalog/styles' },
       { href: '/admin/catalog/animated-texts', label: 'Textos Animados', icon: Type, prefix: '/admin/catalog/animated-texts' },
-    ],
-  },
-  {
-    label: 'Mídia & Contas',
-    items: [
       { href: '/admin/media', label: 'Mídia & Storage', icon: FolderOpen, prefix: '/admin/media' },
-      { href: '/admin/users', label: 'Usuários & Planos', icon: Users, prefix: '/admin/users' },
     ],
   },
   {
-    label: 'Governança & Infra',
+    label: 'Gerenciamento Geral',
     items: [
       { href: '/admin/integrations', label: 'Integrações & APIs', icon: Plug, prefix: '/admin/integrations' },
       { href: '/admin/ia/analise', label: 'IA & Custos', icon: Cpu, prefix: '/admin/ia' },
       { href: '/admin/financeiro/controle-de-caixa', label: 'Financeiro & Caixa', icon: Wallet, prefix: '/admin/financeiro' },
       { href: '/admin/ledger', label: 'Data Ledger', icon: BookOpen, prefix: '/admin/ledger' },
       { href: '/admin/flags', label: 'Feature Flags', icon: Flag, prefix: '/admin/flags' },
+      { href: '/admin/prompts', label: 'Prompt Studio (IA)', icon: FileCode2, prefix: '/admin/prompts' },
+      { href: '/admin/settings', label: 'Configurações Globais', icon: Settings, prefix: '/admin/settings' },
     ],
   },
 ];

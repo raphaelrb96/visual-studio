@@ -2,6 +2,11 @@ export type RenderJobStatus =
   | 'queued'
   | 'downloading_assets'
   | 'script_generation'
+  | 'temporary_model'
+  | 'checkpoint_1'
+  | 'generating_assets'
+  | 'enriching'
+  | 'validating'
   | 'ai_media_generation'
   | 'public_media_search'
   | 'visual_code_generation'
@@ -10,6 +15,9 @@ export type RenderJobStatus =
   | 'tts_audio'
   | 'compiling'
   | 'rendering'
+  | 'polishing'
+  | 'checkpoint_2'
+  | 'mixing'
   | 'qa_check'
   | 'done'
   | 'failed'
@@ -18,6 +26,8 @@ export type RenderJobStatus =
 export type ExecutionMode = 'turbo' | 'manual';
 
 export type ApprovalStage =
+  | 'audio_checkpoint'
+  | 'final_preview_checkpoint'
   | 'script_approval'
   | 'media_approval'
   | 'blocks_approval'
@@ -70,6 +80,14 @@ export interface RenderJobRecord {
   priority: JobPriority;
   progress: number;
   currentStep: string;
+  workflowStepNumber?: number;
+  fullNarration?: string;
+  narrationAudioUrl?: string;
+  narrationWords?: Array<{ word: string; startSec: number; endSec: number }>;
+  soundtrackRoute?: string;
+  temporaryModel?: Record<string, unknown>;
+  generatedCustomAssets?: Array<Record<string, unknown>>;
+  polishManifest?: Record<string, unknown>;
   currentFrame?: number;
   totalFrames?: number;
   blockSizeSec?: number;
@@ -162,20 +180,28 @@ export const JOB_PIPELINE_STEPS: Array<{
   label: string;
   traits?: Array<'ai' | 'scalable' | 'user_interaction' | 'deterministic'>;
 }> = [
-  { status: 'downloading_assets', label: '1. Referências (Loop N×)', traits: ['ai', 'scalable'] },
-  { status: 'script_generation', label: '2. Roteiro + BGM + Modelo', traits: ['ai'] },
-  { status: 'tts_audio', label: '3. Narração Contínua', traits: ['deterministic'] },
-  { status: 'compiling', label: '4. Enriquecer Lotes (3×)', traits: ['ai', 'scalable'] },
-  { status: 'public_media_search', label: '5. Validador & Mídias', traits: ['deterministic', 'scalable'] },
-  { status: 'rendering', label: '6. Render Chunks (Loop)', traits: ['deterministic', 'scalable'] },
-  { status: 'qa_check', label: '7. Concat & Áudio -14 LUFS', traits: ['deterministic'] },
-  { status: 'done', label: '8. Thumbnail & Entrega', traits: ['deterministic'] },
+  { status: 'queued', label: '1. Inicialização & Fila', traits: ['deterministic'] },
+  { status: 'tts_audio', label: '2. Síntese de Voz + Tempos', traits: ['deterministic'] },
+  { status: 'temporary_model', label: '3. Trilha Sonora + Modelo Temporário', traits: ['ai'] },
+  { status: 'checkpoint_1', label: '4. Checkpoint 1 · Aprovação Sonora', traits: ['user_interaction'] },
+  { status: 'generating_assets', label: '5. Geração de Ativos Novos', traits: ['ai', 'scalable'] },
+  { status: 'enriching', label: '6. Enriquecimento & Espaços', traits: ['ai', 'scalable'] },
+  { status: 'validating', label: '7. Validação & Coleta Seletiva', traits: ['deterministic', 'scalable'] },
+  { status: 'rendering', label: '8. Renderização dos Blocos', traits: ['deterministic', 'scalable'] },
+  { status: 'polishing', label: '9. Check-up Final & Polish', traits: ['ai'] },
+  { status: 'checkpoint_2', label: '10. Checkpoint 2 · Prévia Final', traits: ['user_interaction'] },
+  { status: 'done', label: '11. Mixagem Final, Capa & Entrega', traits: ['deterministic'] },
 ];
 
 export const ACTIVE_JOB_STATUSES: RenderJobStatus[] = [
   'queued',
   'downloading_assets',
   'script_generation',
+  'temporary_model',
+  'checkpoint_1',
+  'generating_assets',
+  'enriching',
+  'validating',
   'ai_media_generation',
   'public_media_search',
   'visual_code_generation',
@@ -184,5 +210,8 @@ export const ACTIVE_JOB_STATUSES: RenderJobStatus[] = [
   'tts_audio',
   'compiling',
   'rendering',
+  'polishing',
+  'checkpoint_2',
+  'mixing',
   'qa_check',
 ];

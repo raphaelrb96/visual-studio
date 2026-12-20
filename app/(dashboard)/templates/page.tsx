@@ -36,6 +36,7 @@ import StudioFullscreenPreviewModal, {
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
 import { SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS } from '@/lib/feature-flags';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
+import VideoModelListCard from '@/components/studio/VideoModelListCard';
 import PreviewSuperTimeline, {
   buildModelPreviewTimeline,
 } from '@/components/studio/timeline/PreviewSuperTimeline';
@@ -108,7 +109,9 @@ export default function VideoModelsPage() {
   const [sceneTime, setSceneTime] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const [muted, setMuted] = useState(false);
+  const [captionMenuOpen, setCaptionMenuOpen] = useState(false);
   const [stageReady, setStageReady] = useState(false);
+  const [narrationReady, setNarrationReady] = useState(true);
   const [selectedTimelineClipId, setSelectedTimelineClipId] = useState<string | null>(null);
 
   // Player único reutilizável de narração pré-gerada (.mp3 estático, latência 0ms, desbloqueado no clique do usuário!)
@@ -226,10 +229,12 @@ export default function VideoModelsPage() {
 
       if (activeNarrationKeyRef.current !== sceneKey || !audio.src.endsWith(audioUrl)) {
         activeNarrationKeyRef.current = sceneKey;
+        setNarrationReady(false);
         audio.src = audioUrl;
         audio.load();
-        const seekAndPlay = () => {
-          if (offsetSec > 0.12 && Number.isFinite(audio.duration) && offsetSec < audio.duration) {
+        const onReadyToPlay = () => {
+          setNarrationReady(true);
+          if (offsetSec > 0.05 && Number.isFinite(audio.duration) && offsetSec < audio.duration) {
             try {
               audio.currentTime = offsetSec;
             } catch {
@@ -242,13 +247,17 @@ export default function VideoModelsPage() {
             });
           }
         };
-        if (offsetSec > 0.12) {
-          audio.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+        if (audio.readyState >= 3) {
+          onReadyToPlay();
         } else {
+          audio.addEventListener('canplay', onReadyToPlay, { once: true });
+          audio.addEventListener('error', () => setNarrationReady(true), { once: true });
+        }
+      } else {
+        setNarrationReady(true);
+        if (audio.paused && !muted) {
           audio.play().catch(() => {});
         }
-      } else if (audio.paused && !muted) {
-        audio.play().catch(() => {});
       }
     },
     [ensureNarrationElement, muted]
@@ -331,8 +340,9 @@ export default function VideoModelsPage() {
   );
 
   // Sequential Master Clock driving each scene + SFX cues + auto-advance
+  const waitingNarrationAudio = Boolean(activeNarrationUrl && !muted && !narrationReady);
   useEffect(() => {
-    if (!activeModel || !activeScene || !stageReady || !isPlaying) return;
+    if (!activeModel || !activeScene || !stageReady || !isPlaying || waitingNarrationAudio) return;
     const dur = activeScene.durationSec || 5;
     firedCuesRef.current = new Set();
     const startMs = performance.now() - sceneTime * 1000;
@@ -378,7 +388,7 @@ export default function VideoModelsPage() {
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeModel, activeScene, activeEffect, stageReady, isPlaying, sceneIdx, globalAudioById, globalAudioByRole, playCueUrl, stopNarrationAudio]);
+  }, [activeModel, activeScene, activeEffect, stageReady, isPlaying, waitingNarrationAudio, sceneIdx, globalAudioById, globalAudioByRole, playCueUrl, stopNarrationAudio]);
 
   // Sincroniza seek quando pausado ou logo após stageReady
   useEffect(() => {
@@ -556,10 +566,6 @@ export default function VideoModelsPage() {
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold-500/10 border border-gold-500/20 text-gold-300 text-xs font-bold mb-2">
-            <Clapperboard className="w-3.5 h-3.5" />
-            <span>Modelos Compostos • Narração PT-BR + Camadas 2D Transparentes + Marca Prioritária</span>
-          </div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
             Modelos de Vídeo
           </h1>
@@ -600,126 +606,18 @@ export default function VideoModelsPage() {
             const firstScene = m.scenes[0] || null;
             const firstFx = firstScene ? effectsMap.get(firstScene.effectId) || null : null;
             return (
-              <div
+              <VideoModelListCard
                 key={m.id}
-                className="rounded-3xl bg-[#0a0a0a] border border-zinc-800 hover:border-gold-400/70 transition-all overflow-hidden grid grid-cols-1 sm:grid-cols-[200px_1fr]"
-              >
-                {/* Thumbnail representativa no ponto médio/clímax da cena (autoplay apenas no hover e no modal) */}
-                <button
-                  type="button"
-                  onClick={() => handleOpenModel(m)}
-                  onMouseEnter={() => setHoveredModelId(m.id)}
-                  onMouseLeave={() => setHoveredModelId((prev) => (prev === m.id ? null : prev))}
-                  className="relative aspect-[9/16] sm:aspect-auto sm:h-full min-h-[290px] bg-[#09090B] border-b sm:border-b-0 sm:border-r border-zinc-800 overflow-hidden group"
-                >
-                  {firstScene ? (
-                    <SceneMasterCompositor
-                      scene={firstScene}
-                      model={m}
-                      effect={firstFx}
-                      injectedEffectHtml={injectModelSceneCopy(firstFx?.htmlTemplate, firstScene)}
-                      activeStyle={defStyle}
-                      brandPalette={effectiveBrandPalette}
-                      mediaOverrides={null}
-                      captionThemeId={m.defaultCaptionThemeId}
-                      mode={hoveredModelId === m.id ? 'loop' : 'controlled'}
-                      currentTimeSec={Number(((firstScene.durationSec || 5) * 0.55).toFixed(2))}
-                      showAutoCaption={false}
-                    />
-                  ) : null}
-                  <div className="absolute inset-x-3 bottom-3 z-30 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <div className="px-3 py-2 rounded-xl bg-gold-500 text-black text-[11px] font-black flex items-center justify-center gap-1.5 shadow-xl">
-                      <Play className="w-3.5 h-3.5 fill-black" />
-                      <span>Assistir Prévia {m.totalDurationSec}s</span>
-                    </div>
-                  </div>
-                </button>
-
-                {/* Detalhes do Modelo */}
-                <div className="p-5 flex flex-col justify-between gap-4">
-                  <div className="space-y-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/30 text-[10px] font-bold text-gold-300">
-                        <Clock className="w-3 h-3" />
-                        {m.pacingLabel}
-                      </span>
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
-                        <Mic className="w-3 h-3" />
-                        Narração PT-BR
-                      </span>
-                      {defStyle && (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-200">
-                          <Palette className="w-3 h-3" />
-                          {defStyle.name}
-                        </span>
-                      )}
-                      {m.defaultCaptionThemeId && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
-                          <Type className="w-3 h-3" />
-                          {CAPTION_THEMES[m.defaultCaptionThemeId]?.name || m.defaultCaptionThemeId}
-                        </span>
-                      )}
-                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => sc.worldId) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
-                          <Globe className="w-3 h-3" />
-                          Ambientes 2D
-                        </span>
-                      )}
-                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => (sc.characterBindings?.length || 0) > 0) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
-                          <UserRound className="w-3 h-3" />
-                          Personagens
-                        </span>
-                      )}
-                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && m.scenes.some((sc) => (sc.propBindings?.length || 0) > 0) && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-bold text-zinc-300">
-                          <Box className="w-3 h-3" />
-                          Objetos
-                        </span>
-                      )}
-                    </div>
-
-                    <div>
-                      <h2 className="text-base font-black text-white">{m.name}</h2>
-                      <p className="text-xs text-zinc-400 mt-1 leading-relaxed">{m.description}</p>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <span className="text-[10px] font-bold uppercase text-zinc-500 block">
-                        Sequência ({m.scenes.length} Cenas Encadeadas • Prévia: {m.previewTopic})
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {m.scenes.map((sc) => (
-                          <span
-                            key={sc.order}
-                            className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[9px] font-mono text-zinc-300"
-                          >
-                            {sc.order}. {sc.effectId}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenModel(m)}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-white"
-                    >
-                      <Play className="w-3.5 h-3.5 text-gold-400" />
-                      <span>Player Fullscreen + Voz</span>
-                    </button>
-                    <Link
-                      href={`/video-editor?model=${encodeURIComponent(m.id)}&style=${encodeURIComponent(m.defaultStyleId)}`}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-black hover:opacity-95"
-                    >
-                      <span>Abrir no Editor NLE</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  </div>
-                </div>
-              </div>
+                model={m}
+                defaultStyle={defStyle}
+                firstEffect={firstFx}
+                brandPalette={effectiveBrandPalette}
+                isHovered={hoveredModelId === m.id}
+                onHoverChange={(hovered) =>
+                  setHoveredModelId(hovered ? m.id : (prev) => (prev === m.id ? null : prev))
+                }
+                onPreview={handleOpenModel}
+              />
             );
           })}
         </div>
@@ -870,23 +768,84 @@ export default function VideoModelsPage() {
                   />
                 </div>
 
-                <label className="block">
+                <div className="block relative">
                   <span className="text-[10px] font-black uppercase tracking-wider text-zinc-300 flex items-center gap-1.5 mb-1.5">
                     <Type className="w-3.5 h-3.5" />
                     Tema da Legenda ({Object.keys(CAPTION_THEMES).length})
                   </span>
-                  <select
-                    value={selectedCaptionThemeId}
-                    onChange={(e) => setSelectedCaptionThemeId(e.target.value as CaptionThemeId)}
-                    className="w-full px-3 py-2 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold text-white focus:outline-none focus:border-zinc-400"
+                  <button
+                    type="button"
+                    onClick={() => setCaptionMenuOpen((v) => !v)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800/90 border border-zinc-700 text-left flex items-center justify-between gap-2 transition-colors"
                   >
-                    {Object.values(CAPTION_THEMES).map((ct) => (
-                      <option key={ct.id} value={ct.id}>
-                        {ct.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-bold text-white truncate">
+                        {CAPTION_THEMES[selectedCaptionThemeId]?.name || selectedCaptionThemeId}
+                      </div>
+                      <div
+                        className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded border border-zinc-800 text-[10px] font-black tracking-tight"
+                        style={{
+                          background: CAPTION_THEMES[selectedCaptionThemeId]?.containerStyle?.background || 'rgba(0,0,0,0.7)',
+                          color: CAPTION_THEMES[selectedCaptionThemeId]?.containerStyle?.color || '#FFFFFF',
+                        }}
+                      >
+                        <span>VÍDEO</span>
+                        <span style={{ color: '#FACC15' }}>TURBO</span>
+                      </div>
+                    </div>
+                    <Type className="w-4 h-4 text-gold-400 shrink-0" />
+                  </button>
+
+                  {captionMenuOpen && (
+                    <div className="mt-1.5 max-h-64 overflow-y-auto rounded-2xl bg-[#070709] border border-zinc-700 p-2 space-y-1.5 shadow-2xl">
+                      {Object.values(CAPTION_THEMES).map((ct) => {
+                        const isSelected = ct.id === selectedCaptionThemeId;
+                        return (
+                          <button
+                            key={ct.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedCaptionThemeId(ct.id as CaptionThemeId);
+                              setCaptionMenuOpen(false);
+                            }}
+                            className={`w-full text-left p-2.5 rounded-xl border transition-all ${
+                              isSelected
+                                ? 'bg-gold-500/15 border-gold-400'
+                                : 'bg-zinc-950 border-zinc-800 hover:border-zinc-600'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <span className="text-[11px] font-bold text-white">{ct.name}</span>
+                              {isSelected && (
+                                <span className="text-[9px] font-black uppercase text-gold-300">Ativa</span>
+                              )}
+                            </div>
+                            <div
+                              className="w-full py-1.5 px-2.5 rounded-lg border border-zinc-800 flex items-center justify-center gap-1.5 text-xs font-black"
+                              style={{
+                                background: ct.containerStyle?.background || '#18181B',
+                                color: ct.containerStyle?.color || '#FFFFFF',
+                                borderRadius: ct.containerStyle?.borderRadius || '8px',
+                              }}
+                            >
+                              <span>GERAR</span>
+                              <span
+                                className="px-1.5 py-0.5 rounded"
+                                style={{
+                                  color: '#FACC15',
+                                  backgroundColor: 'rgba(250, 204, 21, 0.14)',
+                                }}
+                              >
+                                VÍDEOS
+                              </span>
+                              <span>COM IA</span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Narração da Cena Ativa */}

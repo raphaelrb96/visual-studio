@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import AnimatedTextRuntime from '@/components/studio/runtimes/AnimatedTextRuntime';
+import { AnimatedTextLayerEditor } from '@/components/studio/AnimatedTextLayerEditor';
+import { CaptionThemePicker } from '@/components/studio/CaptionThemePicker';
 import {
-  CAPTION_THEMES,
   type AnimatedTextLayer,
   type AnimatedTextPresetRecord,
   type CaptionThemeId,
@@ -94,65 +95,18 @@ export function AnimatedTextAdminEditor({ id }: { id: string }) {
                   className="w-full px-3 py-2 rounded-lg bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
                 />
               </label>
-              <div className="grid grid-cols-2 gap-2">
-                <label className="block space-y-1">
-                  <span className="text-zinc-400">Tema de Legenda (10)</span>
-                  <select
-                    value={layer.themeId || 'hormozi-pop'}
-                    onChange={(e) => updateLayer({ themeId: e.target.value as CaptionThemeId })}
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
-                  >
-                    {Object.keys(CAPTION_THEMES).map((tid) => (
-                      <option key={tid} value={tid}>
-                        {tid}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="block space-y-1">
-                  <span className="text-zinc-400">Animação de Entrada</span>
-                  <select
-                    value={layer.animation?.enterFx || 'pop-spring'}
-                    onChange={(e) =>
-                      updateLayer({
-                        animation: {
-                          ...(layer.animation || {
-                            enterFx: 'pop-spring',
-                            emphasisFx: 'none',
-                            exitFx: 'fade-out',
-                          }),
-                          enterFx: e.target.value as TextEnterFx,
-                        },
-                      })
-                    }
-                    className="w-full px-2 py-1.5 rounded bg-[#0a0a0a] border border-zinc-800 text-zinc-100"
-                  >
-                    {ENTER_FX.map((fx) => (
-                      <option key={fx} value={fx}>
-                        {fx}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              <label className="block space-y-1">
-                <span className="text-zinc-400">Posição Vertical Y ({layer.position?.yPct ?? 50}%)</span>
-                <input
-                  type="range"
-                  min={10}
-                  max={90}
-                  value={layer.position?.yPct ?? 50}
-                  onChange={(e) =>
-                    updateLayer({
-                      position: {
-                        ...(layer.position || { anchor: 'center' }),
-                        yPct: Number(e.target.value),
-                      },
-                    })
-                  }
-                  className="w-full"
+              <CaptionThemePicker
+                value={(layer.themeId || 'hormozi-pop') as CaptionThemeId}
+                onChange={(themeId) => updateLayer({ themeId })}
+              />
+              <div className="pt-2 border-t border-zinc-800">
+                <AnimatedTextLayerEditor
+                  layers={[layer]}
+                  onChange={(nextLayers) => {
+                    if (nextLayers[0]) updateLayer(nextLayers[0]);
+                  }}
                 />
-              </label>
+              </div>
             </div>
           ),
         },

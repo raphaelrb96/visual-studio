@@ -7,10 +7,14 @@ import {
   FileText,
   FileVideo,
   Folder,
+  LayoutGrid,
+  List,
   Loader2,
+  Play,
   RefreshCw,
   Search,
   ShieldCheck,
+  Square,
   Upload,
 } from 'lucide-react';
 import {
@@ -35,6 +39,26 @@ export default function AdminMediaStoragePage() {
   const [selectedFile, setSelectedFile] = useState<StorageFileItem | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [playingAudioPath, setPlayingAudioPath] = useState<string | null>(null);
+  const audioPreviewRef = React.useRef<HTMLAudioElement | null>(null);
+
+  const toggleInlineAudio = (e: React.MouseEvent, file: StorageFileItem) => {
+    e.stopPropagation();
+    if (audioPreviewRef.current) {
+      audioPreviewRef.current.pause();
+      audioPreviewRef.current = null;
+    }
+    if (playingAudioPath === file.storagePath) {
+      setPlayingAudioPath(null);
+      return;
+    }
+    const a = new Audio(file.streamUrl);
+    audioPreviewRef.current = a;
+    setPlayingAudioPath(file.storagePath);
+    a.onended = () => setPlayingAudioPath(null);
+    a.play().catch(() => setPlayingAudioPath(null));
+  };
 
   const loadDir = async (targetPrefix = prefix) => {
     setLoading(true);
@@ -173,6 +197,24 @@ export default function AdminMediaStoragePage() {
                 <option value="image">Imagem</option>
                 <option value="video">Vídeo</option>
               </select>
+              <div className="flex items-center bg-zinc-900 border border-zinc-800 rounded-lg p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('grid')}
+                  className={`p-1 rounded ${viewMode === 'grid' ? 'bg-gold-500 text-black' : 'text-zinc-400'}`}
+                  title="Grade Visual"
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('list')}
+                  className={`p-1 rounded ${viewMode === 'list' ? 'bg-gold-500 text-black' : 'text-zinc-400'}`}
+                  title="Lista"
+                >
+                  <List className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
 
@@ -195,50 +237,134 @@ export default function AdminMediaStoragePage() {
                   </button>
                 ))}
 
-                {files.map((file) => {
-                  const isSel = selectedFile?.storagePath === file.storagePath;
-                  const Icon = file.contentType.startsWith('audio/')
-                    ? FileAudio
-                    : file.contentType.startsWith('image/')
-                      ? FileImage
-                      : file.contentType.startsWith('video/')
-                        ? FileVideo
-                        : FileText;
-                  return (
-                    <button
-                      key={file.storagePath}
-                      type="button"
-                      onClick={() => setSelectedFile(file)}
-                      className={`w-full text-left rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
-                        isSel
-                          ? 'border-gold-500/50 bg-gold-500/10'
-                          : 'border-zinc-800 bg-[#111111]/85 hover:border-zinc-700'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <Icon className="w-4 h-4 text-gold-400 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-zinc-100 truncate">
-                            {file.firestoreDoc?.title || file.name}
-                          </p>
-                          <p className="text-[10px] font-mono text-zinc-500 truncate">{file.name}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0 text-[10px]">
-                        <span className="text-zinc-400">{(file.sizeBytes / 1024).toFixed(1)} KB</span>
-                        <span
-                          className={`px-2 py-0.5 rounded-full font-semibold ${
-                            file.firestoreDoc
-                              ? 'bg-gold-500/15 text-gold-300'
-                              : 'bg-amber-500/15 text-amber-300'
+                {viewMode === 'grid' ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 pt-1">
+                    {files.map((file) => {
+                      const isSel = selectedFile?.storagePath === file.storagePath;
+                      const isImg = file.contentType.startsWith('image/');
+                      const isVid = file.contentType.startsWith('video/');
+                      const isAud = file.contentType.startsWith('audio/');
+                      const isPlayingThis = playingAudioPath === file.storagePath;
+                      return (
+                        <div
+                          key={file.storagePath}
+                          onClick={() => setSelectedFile(file)}
+                          className={`cursor-pointer rounded-xl border overflow-hidden transition-all flex flex-col ${
+                            isSel
+                              ? 'border-gold-500/60 bg-gold-500/10'
+                              : 'border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40'
                           }`}
                         >
-                          {file.firestoreDoc ? 'Indexado' : 'Órfão'}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
+                          <div className="aspect-video w-full bg-[#070709] border-b border-zinc-800/80 flex items-center justify-center relative overflow-hidden">
+                            {isImg ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={file.streamUrl}
+                                alt={file.name}
+                                loading="lazy"
+                                className="w-full h-full object-contain"
+                              />
+                            ) : isVid ? (
+                              <video
+                                src={file.streamUrl}
+                                muted
+                                playsInline
+                                preload="metadata"
+                                onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
+                                onMouseLeave={(e) => {
+                                  e.currentTarget.pause();
+                                  e.currentTarget.currentTime = 0;
+                                }}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : isAud ? (
+                              <button
+                                type="button"
+                                onClick={(e) => toggleInlineAudio(e, file)}
+                                className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors ${
+                                  isPlayingThis
+                                    ? 'bg-gold-500 text-black'
+                                    : 'bg-zinc-900 border border-gold-500/30 text-gold-400 hover:bg-gold-500/20'
+                                }`}
+                                title={isPlayingThis ? 'Parar' : 'Ouvir áudio'}
+                              >
+                                {isPlayingThis ? (
+                                  <Square className="w-4 h-4 fill-black" />
+                                ) : (
+                                  <Play className="w-4 h-4 fill-current" />
+                                )}
+                              </button>
+                            ) : (
+                              <FileText className="w-7 h-7 text-zinc-500" />
+                            )}
+                            <span
+                              className={`absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                file.firestoreDoc
+                                  ? 'bg-emerald-500/20 text-emerald-300'
+                                  : 'bg-amber-500/20 text-amber-300'
+                              }`}
+                            >
+                              {file.firestoreDoc ? 'Indexado' : 'Órfão'}
+                            </span>
+                          </div>
+                          <div className="p-2.5">
+                            <p className="text-[11px] font-semibold text-zinc-100 truncate">
+                              {file.firestoreDoc?.title || file.name}
+                            </p>
+                            <p className="text-[10px] text-zinc-500 truncate">
+                              {(file.sizeBytes / 1024).toFixed(1)} KB
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  files.map((file) => {
+                    const isSel = selectedFile?.storagePath === file.storagePath;
+                    const Icon = file.contentType.startsWith('audio/')
+                      ? FileAudio
+                      : file.contentType.startsWith('image/')
+                        ? FileImage
+                        : file.contentType.startsWith('video/')
+                          ? FileVideo
+                          : FileText;
+                    return (
+                      <button
+                        key={file.storagePath}
+                        type="button"
+                        onClick={() => setSelectedFile(file)}
+                        className={`w-full text-left rounded-xl border p-3 flex items-center justify-between gap-3 transition-colors ${
+                          isSel
+                            ? 'border-gold-500/50 bg-gold-500/10'
+                            : 'border-zinc-800 bg-[#111111]/85 hover:border-zinc-700'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <Icon className="w-4 h-4 text-gold-400 shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-zinc-100 truncate">
+                              {file.firestoreDoc?.title || file.name}
+                            </p>
+                            <p className="text-[10px] font-mono text-zinc-500 truncate">{file.name}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0 text-[10px]">
+                          <span className="text-zinc-400">{(file.sizeBytes / 1024).toFixed(1)} KB</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full font-semibold ${
+                              file.firestoreDoc
+                                ? 'bg-gold-500/15 text-gold-300'
+                                : 'bg-amber-500/15 text-amber-300'
+                            }`}
+                          >
+                            {file.firestoreDoc ? 'Indexado' : 'Órfão'}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })
+                )}
 
                 {folders.length === 0 && files.length === 0 && (
                   <p className="text-center py-12 text-xs text-zinc-500">

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
+import { invalidateCloudCatalogCache } from '@/lib/server/cloud-catalog-snapshot';
 import { syncModelNarrationsToCloud } from '@/lib/server/model-narration-cloud';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
@@ -12,6 +13,58 @@ import { BUILTIN_PROCEDURAL_OBJECTS } from '@/lib/procedural-world/objects';
 import { BUILTIN_PROCEDURAL_CHARACTERS } from '@/lib/procedural-world/characters';
 
 export const dynamic = 'force-dynamic';
+
+const DEPRECATED_3D_BUILTIN_CHAR_IDS = new Set([
+  'char-xbot-cyber',
+  'char-soldier-doc',
+  'char-michelle-host',
+  'char-vrm-anime-avatar',
+  'char-3d-avatar-gltf',
+]);
+
+const DEPRECATED_3D_BUILTIN_OBJECT_IDS = new Set([
+  'obj-retro-tv-3d',
+  'obj-vintage-radio-3d',
+  'obj-cinema-lantern-3d',
+  'obj-scifi-helmet-3d',
+]);
+
+const LEGACY_RETIRED_BUILTIN_WORLD_IDS = new Set<string>([
+  'world-studio-editorial',
+  'world-podcast-stage',
+  'world-modern-office',
+  'world-night-city-parallax',
+  'world-low-poly-mountains',
+  'world-cartoon-forest',
+  'world-cyber-grid-lab',
+  'world-deep-space-nebula',
+  'world-noir-rain-alley',
+  'world-documentary-desert',
+  'world-ultrareal-photo-25d',
+  'world-ultrareal-video-bg',
+]);
+
+function shouldSkipLegacyDoc(
+  col: CatalogCollection,
+  docId: string,
+  data: Record<string, unknown>
+): boolean {
+  if (col === 'procedural_characters') {
+    if (!data.archetype) return true;
+    if (DEPRECATED_3D_BUILTIN_CHAR_IDS.has(docId) && data.source === 'builtin') return true;
+  }
+  if (col === 'procedural_objects') {
+    if (!data.kind) return true;
+    if (DEPRECATED_3D_BUILTIN_OBJECT_IDS.has(docId) && data.source === 'builtin') return true;
+  }
+  if (col === 'procedural_worlds') {
+    if (!data.preset) return true;
+    if (LEGACY_RETIRED_BUILTIN_WORLD_IDS.has(docId) && !data.brandId && data.source !== 'custom') {
+      return true;
+    }
+  }
+  return false;
+}
 
 const ALLOWED_COLLECTIONS = [
   'effects',
@@ -82,11 +135,53 @@ function toIso(val: unknown): string {
   return '';
 }
 
+function buildPreviewData(
+  col: CatalogCollection,
+  id: string,
+  data: Record<string, unknown>
+): Record<string, unknown> | undefined {
+  if (col === 'video_models') {
+    const scenes = Array.isArray(data.scenes) ? data.scenes : [];
+    const firstScene = scenes[0] || null;
+    return {
+      id,
+      name: data.name || id,
+      defaultStyleId: data.defaultStyleId || 'neon-line',
+      defaultCaptionThemeId: data.defaultCaptionThemeId || 'hormozi-pop',
+      totalDurationSec: data.totalDurationSec || 15,
+      pacingLabel: data.pacingLabel || '',
+      scenes: firstScene ? [firstScene] : [],
+    };
+  }
+  if (col === 'effects') {
+    return {
+      id,
+      name: data.name || id,
+      durationSec: Number(data.durationSec || 5),
+      htmlTemplate: data.htmlTemplate,
+      cssTemplate: data.cssTemplate,
+      gsapTimeline: data.gsapTimeline,
+    };
+  }
+  if (
+    col === 'procedural_worlds' ||
+    col === 'procedural_characters' ||
+    col === 'procedural_objects' ||
+    col === 'styles' ||
+    col === 'animated_texts'
+  ) {
+    return { ...data, id };
+  }
+  return undefined;
+}
+
 function buildMetaItem(
+  col: CatalogCollection,
   id: string,
   data: Record<string, unknown>,
   source: 'firestore' | 'builtin_seed',
-  includeMeta: boolean
+  includeMeta: boolean,
+  includePreview: boolean
 ) {
   const base = {
     id,
@@ -123,6 +218,7 @@ function buildMetaItem(
           ? data.mediaUrl
           : undefined,
     tokens: data.tokens && typeof data.tokens === 'object' ? data.tokens : undefined,
+    ...(includePreview ? { previewData: buildPreviewData(col, id, data) } : {}),
   };
 }
 
@@ -133,6 +229,7 @@ export async function GET(request: Request) {
     const col = (searchParams.get('collection') || 'effects') as CatalogCollection;
     const itemId = searchParams.get('id')?.trim();
     const includeMeta = searchParams.get('includeMeta') === '1';
+    const includePreview = searchParams.get('includePreview') === '1';
 
     if (!ALLOWED_COLLECTIONS.includes(col)) {
       return NextResponse.json({ error: 'Invalid collection' }, { status: 400 });
@@ -161,17 +258,21 @@ export async function GET(request: Request) {
     }
 
     const snap = await adminDb.collection(col).limit(300).get();
+    const builtinById = new Map<string, Record<string, unknown>>();
     const mergedMap = new Map<string, ReturnType<typeof buildMetaItem>>();
 
     for (const b of builtins) {
       const id = String(b.id || '');
       if (!id) continue;
-      mergedMap.set(id, buildMetaItem(id, b, 'builtin_seed', includeMeta));
+      builtinById.set(id, b);
+      mergedMap.set(id, buildMetaItem(col, id, b, 'builtin_seed', includeMeta, includePreview));
     }
 
     for (const d of snap.docs) {
       const data = d.data() as Record<string, unknown>;
-      mergedMap.set(d.id, buildMetaItem(d.id, data, 'firestore', includeMeta));
+      if (shouldSkipLegacyDoc(col, d.id, data)) continue;
+      const merged = { ...(builtinById.get(d.id) || {}), ...data, id: d.id };
+      mergedMap.set(d.id, buildMetaItem(col, d.id, merged, 'firestore', includeMeta, includePreview));
     }
 
     const items = Array.from(mergedMap.values()).sort((a, b) => a.name.localeCompare(b.name));
@@ -272,6 +373,7 @@ export async function POST(request: Request) {
       }
     );
 
+    invalidateCloudCatalogCache();
     return NextResponse.json(
       { ok: true, collection: body.collection, id: slugId, item: payloadToSave },
       { status: 201 }
@@ -336,6 +438,7 @@ export async function PATCH(request: Request) {
       }
     );
 
+    invalidateCloudCatalogCache();
     return NextResponse.json({ id: body.id, isActive: body.isActive });
   } catch (err) {
     if (err instanceof AdminAuthError) {
@@ -409,6 +512,7 @@ export async function PUT(request: Request) {
       }
     );
 
+    invalidateCloudCatalogCache();
     return NextResponse.json({
       ok: true,
       collection: body.collection,
@@ -502,6 +606,7 @@ export async function DELETE(request: Request) {
       }
     );
 
+    invalidateCloudCatalogCache();
     return NextResponse.json({ ok: true, deleted: id, collection: col });
   } catch (err) {
     if (err instanceof AdminAuthError) {

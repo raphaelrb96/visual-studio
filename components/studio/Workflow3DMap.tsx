@@ -32,9 +32,9 @@ export type ProcessTrait = 'ai' | 'scalable' | 'user_interaction' | 'determinist
 
 type WorkflowPhase =
   | 'FASE 0 · Pré-Trabalho & Planejamento'
-  | 'FASE 1 · Direção Criativa & Modelo Efêmero'
-  | 'FASE 2 · Loop Escalável por Lote/Cena'
-  | 'FASE 3 · Montagem, Áudio & Entrega';
+  | 'FASE 1 · Voz, Trilha Sonora & Modelo Temporário'
+  | 'FASE 2 · Agentes por Cena & Renderização'
+  | 'FASE 3 · Polish, Aprovação Final & Entrega';
 
 interface WorkflowStepDef {
   id: string;
@@ -49,7 +49,13 @@ interface WorkflowStepDef {
   scaleRule?: string;
   userActionNote?: string;
   aiPromptPreview?: string;
-  testableApiStepId?: 'step-0-3-plan' | 'step-1-1-refs' | 'step-1-2-ephemeral' | 'step-2-1-enrich' | 'step-2-2-validate';
+  testableApiStepId?:
+    | 'step-0-3-plan'
+    | 'step-1-2-ephemeral'
+    | 'step-2-0-custom-assets'
+    | 'step-2-1-enrich'
+    | 'step-2-2-validate'
+    | 'step-3-0-polish';
   icon: React.ComponentType<{ className?: string }>;
 }
 
@@ -58,13 +64,13 @@ const TRAIT_META: Record<
   { label: string; className: string; icon: React.ComponentType<{ className?: string }> }
 > = {
   ai: {
-    label: 'Inteligência Artificial',
+    label: 'IA',
     className: 'bg-violet-500/20 text-violet-300 border-violet-500/40',
     icon: Sparkles,
   },
   scalable: {
-    label: 'Escalável (Loop N×)',
-    className: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+    label: 'Agente',
+    className: 'bg-sky-500/20 text-sky-300 border-sky-500/40',
     icon: Repeat,
   },
   user_interaction: {
@@ -73,7 +79,7 @@ const TRAIT_META: Record<
     icon: UserCheck,
   },
   deterministic: {
-    label: 'Código Determinístico',
+    label: 'Sistema',
     className: 'bg-zinc-800 text-zinc-300 border-zinc-700',
     icon: Cpu,
   },
@@ -114,15 +120,15 @@ const WORKFLOW_STEPS: WorkflowStepDef[] = [
     order: '0.3',
     phase: 'FASE 0 · Pré-Trabalho & Planejamento',
     title: 'Construção do Planejamento',
-    shortDesc: 'Todo vídeo nasce em /create com Estilo, Estratégia, Ideia e Essenciais.',
+    shortDesc: 'Gera narração completa primeiro e monta Cenas com catálogo completo + 1 Estilo único.',
     detailedSummary:
-      'Antes de virar trabalho na fila, o vídeo ganha um Planejamento oficial (plans/{planId}). Nele você define Tema & Estilo Visual, duração, estratégia DOP e revisa os ativos Essenciais já pré-anexados — podendo gerar o planejamento manualmente ou via IA na nuvem.',
-    inputs: ['Marca + Essenciais', 'Estilo Visual (27 opções)', 'Ideia / Duração'],
-    outputs: ['Documento oficial plans/{planId}'],
+      'Antes de virar trabalho na fila, a IA gera primeiro o texto completo da narração (sem cortes) e, guiada por ele, estrutura a lista de cenas (durações livres) usando o catálogo completo de Efeitos, Estilos, Personagens, Ambientes, Objetos, Sons e Assets da Marca (prioridade: 1º Essencial → 2º Favorito → 3º IA).',
+    inputs: ['Marca (Essenciais + Favoritos)', 'Catálogo Completo de Assets', 'Ideia / Duração'],
+    outputs: ['Documento oficial plans/{planId} (1 styleId único + scenes[])'],
     traits: ['user_interaction', 'ai'],
     userActionNote: 'Você revisa ou ajusta o planejamento em /create ou abre no Editor NLE (/editor).',
     testableApiStepId: 'step-0-3-plan',
-    aiPromptPreview: `Gere um Planejamento Completo (title, idea, strategy, recommendedEffects, beats[]) respeitando o Estilo escolhido e alocando os ativos Essenciais obrigatórios da Marca.`,
+    aiPromptPreview: `Gere primeiro a narração completa (sem cortes) e depois estruture scenes[] mapeando Efeito, Personagens, Ambiente, Objetos e Sons por cena. Escolha APENAS 1 styleId para o vídeo todo. Prioridade: 1º Essencial → 2º Favorito → 3º IA. Pode sugerir até 3 opções por categoria.`,
     icon: Layers,
   },
   {
@@ -140,151 +146,153 @@ const WORKFLOW_STEPS: WorkflowStepDef[] = [
     icon: PlayCircle,
   },
 
-  // FASE 1 — DIREÇÃO CRIATIVA & MODELO EFÊMERO
-  {
-    id: 'step-1-1-refs',
-    order: '1.1',
-    phase: 'FASE 1 · Direção Criativa & Modelo Efêmero',
-    title: 'Análise de Referências (Img/Vid)',
-    shortDesc: '1 ciclo por anexo: vídeo→áudio→texto→cortes 5s; imagem→plano 1×.',
-    detailedSummary:
-      'Processo escalável executado 1 vez por mídia de referência enviada pelo usuário. Se VÍDEO: FFmpeg extrai áudio, IA transcreve narração + efeitos sonoros em texto e recomenda cortes úteis de 5s. Se IMAGEM: IA analisa 1x e define onde encaixar.',
-    inputs: ['userReferences[] (MP4/MOV/JPG/PNG)', 'FFmpeg audio + keyframes'],
-    outputs: ['references_plan.json (cortes de 5s e plano de uso)'],
-    traits: ['ai', 'scalable'],
-    scaleRule: 'Executa N ciclos independentes (ex.: 5 vídeos = 5 ciclos completos isolados).',
-    testableApiStepId: 'step-1-1-refs',
-    aiPromptPreview: `PASSO A (Vídeo): Transcreva o áudio extraído em texto com timestamps (narração + efeitos sonoros).\nPASSO B (Vídeo): Resuma como usar o vídeo no projeto e liste cortes úteis de até 5s ({ startSec, endSec, reason }).\nPASSO ÚNICO (Imagem): Analise 1x e informe em qual cena/slot [data-media-slot] encaixar.`,
-    icon: FileSearch,
-  },
-  {
-    id: 'step-1-2-ephemeral',
-    order: '1.2',
-    phase: 'FASE 1 · Direção Criativa & Modelo Efêmero',
-    title: 'Roteiro + BGM + Modelo Efêmero',
-    shortDesc: 'IA escreve narração contínua, escolhe 1 BGM e monta sequência dos 45 efeitos.',
-    detailedSummary:
-      'Usando o Índice Compacto dos 45 Efeitos (~2.200 tokens), a IA cria o roteiro contínuo PT-BR, seleciona 1 BGM do mapa público e monta o Modelo Efêmero em tempo de execução combinando efeitos sem repetir consecutivos.',
-    inputs: ['Briefing + references_plan.json', 'Índice Compacto 45 Efeitos', 'essentialAssets[]'],
-    outputs: ['ephemeral_model.json (fullNarration, bgmRoute, scenes[])'],
-    traits: ['ai'],
-    testableApiStepId: 'step-1-2-ephemeral',
-    aiPromptPreview: `Crie narração contínua natural em PT-BR (fullNarration), escolha 1 bgmRoute do mapa público e monte o Modelo Efêmero (effectId por cena sem repetir consecutivos). Proibido procurar SFX.`,
-    icon: Sparkles,
-  },
+  // FASE 1 — VOZ, TRILHA SONORA & MODELO TEMPORÁRIO
   {
     id: 'step-1-3-tts',
-    order: '1.3',
-    phase: 'FASE 1 · Direção Criativa & Modelo Efêmero',
-    title: 'Narração Contínua & Particionamento',
-    shortDesc: '1 áudio TTS contínuo + timestamps palavra-a-palavra alinhando cenas.',
+    order: '2',
+    phase: 'FASE 1 · Voz, Trilha Sonora & Modelo Temporário',
+    title: 'Síntese de Voz + Tempos Reais',
+    shortDesc: 'Sintetiza a narração já pronta do Planejamento em áudio contínuo e marca o tempo de cada palavra.',
     detailedSummary:
-      'Sintetiza toda a narração em um único áudio contínuo (cadência natural humana) com timestamps exatos de cada palavra (words[]) para a legenda karaoke e particiona scenes_queue.json no fim exato de cada frase.',
-    inputs: ['fullNarration (PT-BR)', 'Voz Neural + Pronúncia TTS'],
-    outputs: ['narration.mp3', 'narration_timeline.json', 'scenes_queue.json'],
+      'Transforma a narração contínua já aprovada no Planejamento em um único áudio na nuvem sem cortes, extrai os tempos exatos de cada palavra e crava início e duração de cada cena comandados pela fala.',
+    inputs: ['Texto integral da narração do Planejamento', 'Voz Neural da Marca'],
+    outputs: ['Áudio único da voz na nuvem', 'Início e duração exatos de cada cena'],
     traits: ['deterministic'],
     icon: Mic,
   },
   {
-    id: 'cp-1',
-    order: 'CP1',
-    phase: 'FASE 1 · Direção Criativa & Modelo Efêmero',
-    title: 'Checkpoint 1 · Aprovação do Roteiro',
-    shortDesc: 'Pausa no Modo Manual para você revisar roteiro, efeitos e trilha.',
+    id: 'step-1-2-ephemeral',
+    order: '3',
+    phase: 'FASE 1 · Voz, Trilha Sonora & Modelo Temporário',
+    title: 'Trilha Sonora + Modelo Temporário',
+    shortDesc: 'Escolhe a trilha sonora de fundo e monta o modelo temporário com as cenas e o estilo único.',
     detailedSummary:
-      'Quando o Modo Manual está ativo, o fluxo pausa exibindo o roteiro completo, BGM escolhida e mapa das cenas para sua aprovação antes da Fase 2.',
-    inputs: ['Roteiro + Modelo Efêmero + Duração TTS real'],
-    outputs: ['Decisão approved para liberar Fase 2'],
+      'Sem reescrever a narração: pega as cenas cronometradas e o estilo único do Planejamento, escolhe a trilha sonora coerente e monta o Modelo Temporário só para este vídeo.',
+    inputs: ['Cenas com tempos reais', 'Estilo único do vídeo', 'Opção de trilha sonora'],
+    outputs: ['Modelo temporário montado', 'Trilha sonora escolhida'],
+    traits: ['ai'],
+    testableApiStepId: 'step-1-2-ephemeral',
+    aiPromptPreview: `Usando a narração e as cenas já aprovadas no Planejamento, escolha 1 trilha sonora coerente e monte o Modelo Temporário em tempo de execução.`,
+    icon: Sparkles,
+  },
+  {
+    id: 'cp-1',
+    order: '4',
+    phase: 'FASE 1 · Voz, Trilha Sonora & Modelo Temporário',
+    title: 'Checkpoint 1 · Aprovação Sonora',
+    shortDesc: 'Você aprova voz, sotaque, tempos das cenas e trilha sonora antes da geração visual.',
+    detailedSummary:
+      'Pausa dedicada à aprovação da parte sonora: você ouve a voz, confere sotaque, tempos das cenas e trilha sonora (sem efeitos sonoros ainda) antes de liberar os agentes visuais.',
+    inputs: ['Áudio da narração', 'Tempos das cenas', 'Trilha sonora'],
+    outputs: ['Aprovação sonora para iniciar geração visual'],
     traits: ['user_interaction'],
-    userActionNote: 'Você revisa tudo no Visualizador de Trabalhos e clica em "Aprovar e Continuar".',
+    userActionNote: 'Você confere voz, tempos e trilha sonora e clica em "Aprovar e Continuar".',
     icon: UserCheck,
   },
 
-  // FASE 2 — LOOP ESCALÁVEL POR LOTE / CENA
+  // FASE 2 — AGENTES POR CENA & RENDERIZAÇÃO
+  {
+    id: 'step-2-0-custom-assets',
+    order: '5',
+    phase: 'FASE 2 · Agentes por Cena & Renderização',
+    title: 'Geração de Ativos Novos',
+    shortDesc: 'Cria elementos reutilizáveis inéditos com IA apenas para sugestões novas aprovadas.',
+    detailedSummary:
+      'Executa apenas quando você aprovou sugestões de criação nova no Planejamento (efeito, objeto, ambiente, personagem ou som), gerando peças inéditas reutilizáveis prontas para as cenas.',
+    inputs: ['Sugestões de criação nova aprovadas no Planejamento'],
+    outputs: ['Ativos reutilizáveis inéditos salvos na nuvem'],
+    traits: ['ai', 'scalable'],
+    scaleRule: '1 agente paralelo por ativo novo aprovado.',
+    testableApiStepId: 'step-2-0-custom-assets',
+    aiPromptPreview: `Gere especificações completas e reutilizáveis para cada ativo novo aprovado pelo usuário no planejamento, respeitando o estilo único e a paleta da marca.`,
+    icon: FileSearch,
+  },
   {
     id: 'step-2-1-enrich',
-    order: '2.1',
-    phase: 'FASE 2 · Loop Escalável por Lote/Cena',
-    title: 'Enriquecimento & Slots Criativos Livres',
-    shortDesc: 'IA preenche textos, estende listas (10+ itens) e cria imagem/GIF/vídeo/HTML+GSAP nos slots.',
+    order: '6',
+    phase: 'FASE 2 · Agentes por Cena & Renderização',
+    title: 'Enriquecimento & Preenchimento dos Espaços',
+    shortDesc: 'Preenche textos finais, trava cores da marca e encaixa fotos e vídeos em cada espaço.',
     detailedSummary:
-      'Executa em micro-lotes escaláveis de 3 cenas. A IA preenche variablesOverride respeitando maxChars, estende efeitos dinamicamente se houver muitos itens (paginação/extendedItems[]) e tem liberdade total nos Slots Criativos ([data-media-slot]): foto, GIF, vídeo, imagem IA ou código HTML+GSAP/3D animado!',
-    inputs: ['Lote de 3 cenas + fala exata', 'essentialAssets[]', 'Rotas da Marca'],
-    outputs: ['variablesOverride', 'extendedItems[]', 'slotAssignments (polimórficos)'],
+      'Agentes paralelos preenchem os espaços de cada cena com textos finais, travam a paleta oficial da marca e encaixam imagens, vídeos ou animações nos espaços de mídia.',
+    inputs: ['Cena individual + efeito', 'Paleta oficial da marca', 'Referências aprovadas'],
+    outputs: ['Textos finais preenchidos', 'Mídias encaixadas em cada espaço'],
     traits: ['ai', 'scalable'],
-    scaleRule: 'Executa em micro-lotes de 3 cenas (escala para vídeos de 30s até 10+ minutos).',
+    scaleRule: '1 agente por lote de cenas em paralelo.',
     testableApiStepId: 'step-2-1-enrich',
-    aiPromptPreview: `Preencha variablesOverride (maxChars), estenda o efeito se a narração listar >3 itens e preencha [data-media-slot] livremente com brandRoute:, publicSearch:, ai_image ou { type: "html_gsap", html, css, gsap }. Mantenha 100% os SFX nativos.`,
+    aiPromptPreview: `Preencha os textos finais de cada cena e encaixe as mídias nos espaços correspondentes respeitando a paleta da marca e mantendo os efeitos sonoros nativos.`,
     icon: Wand2,
   },
   {
     id: 'step-2-2-validate',
-    order: '2.2',
-    phase: 'FASE 2 · Loop Escalável por Lote/Cena',
-    title: 'Porteiro Validador & Coleta Seletiva',
-    shortDesc: 'Valida maxChars, gera sceneHash e baixa só mídias da cena.',
+    order: '7',
+    phase: 'FASE 2 · Agentes por Cena & Renderização',
+    title: 'Validação & Coleta Seletiva',
+    shortDesc: 'Confere textos, cores e mídias e coleta somente os arquivos necessários de cada cena.',
     detailedSummary:
-      'Código determinístico (0 tokens) que garante zero quebra visual: barra repetição consecutiva de efeitos, clampa textos longos, calcula sceneHash (SHA-256) e baixa apenas os arquivos usados via Storage Público ou Openverse/Wikimedia/Iconify.',
-    inputs: ['scenes_queue.json enriquecido', 'publicBaseUrl'],
-    outputs: ['scenes_queue.json sanitizado + sceneHash', 'media/scene_00k_*'],
+      'Funciona como um porteiro por cena: valida se textos, cores e links na nuvem estão íntegros e separa apenas os arquivos que aquela cena vai usar.',
+    inputs: ['Pacote completo de cada cena'],
+    outputs: ['Cena validada pronta para renderização'],
     traits: ['deterministic', 'scalable'],
-    scaleRule: 'Roda 1x por cena k = 1..N, reaproveitando cache quando o sceneHash não mudou.',
+    scaleRule: '1 agente por cena, reaproveitando cache quando nada mudou.',
     testableApiStepId: 'step-2-2-validate',
     icon: ShieldCheck,
   },
   {
     id: 'step-2-3-render',
-    order: '2.3',
-    phase: 'FASE 2 · Loop Escalável por Lote/Cena',
-    title: 'Compilação v5.2 & Render de Chunks',
-    shortDesc: 'Compila Efeito + Estilo + Brand Lock + Slots Polimórficos e renderiza MP4.',
+    order: '8',
+    phase: 'FASE 2 · Agentes por Cena & Renderização',
+    title: 'Compilação & Renderização dos Blocos',
+    shortDesc: 'Monta o palco de cada cena e renderiza quadro a quadro em segundo plano na nuvem.',
     detailedSummary:
-      'Aninha todas as cenas na Timeline Mestre GSAP (100% fiel à prévia!), aplica estilo sem deformação, trava a paleta da marca (incluindo legenda karaoke), injeta fotos/vídeos/HTML+GSAP nos slots e renderiza chunks/scene_00k.mp4.',
-    inputs: ['Efeito v4.2 + Estilo + Brand Lock + Mídias/HTML Slots'],
-    outputs: ['chunks/scene_001.mp4 .. scene_00N.mp4', 'sfx_timeline.json'],
+      'Renderiza em paralelo cada fatia de tempo da timeline com ambiente, personagem, objetos, imagens, efeitos e legendas sincronizadas à voz, salvando cada bloco na nuvem.',
+    inputs: ['Pacote validado da cena', 'Áudio da narração'],
+    outputs: ['Blocos de vídeo renderizados por cena'],
     traits: ['deterministic', 'scalable'],
-    scaleRule: '1 chunk independente por cena (permite re-render parcial instantâneo na nuvem).',
+    scaleRule: '1 bloco paralelo por cena (permite refazer só 1 cena se precisar).',
     icon: Film,
+  },
+
+  // FASE 3 — POLISH, APROVAÇÃO FINAL & ENTREGA
+  {
+    id: 'step-3-0-polish',
+    order: '9',
+    phase: 'FASE 3 · Polish, Aprovação Final & Entrega',
+    title: 'Check-up Final & Polish com IA',
+    shortDesc: 'Aplica transições entre cenas, micro-interações de impacto e reforço de efeitos sonoros.',
+    detailedSummary:
+      'Roda antes do Checkpoint 2: a IA analisa o vídeo completo de ponta a ponta e define transições ideais entre cenas, micro-interações de câmera/impacto e reforços de efeitos sonoros.',
+    inputs: ['Blocos renderizados', 'Narração e pontos de virada'],
+    outputs: ['Transições aplicadas', 'Impactos visuais e sonoros sincronizados'],
+    traits: ['ai'],
+    testableApiStepId: 'step-3-0-polish',
+    aiPromptPreview: `Analise o vídeo completo e defina transições entre cenas, micro-interações de câmera/impacto e reforços de efeitos sonoros nas viradas.`,
+    icon: Sparkles,
   },
   {
     id: 'cp-2',
-    order: 'CP2',
-    phase: 'FASE 2 · Loop Escalável por Lote/Cena',
-    title: 'Checkpoint 2 · Revisão dos Blocos',
-    shortDesc: 'Pausa no Modo Manual para conferir os blocos renderizados.',
+    order: '10',
+    phase: 'FASE 3 · Polish, Aprovação Final & Entrega',
+    title: 'Checkpoint 2 · Prévia Final Visual + Auditiva',
+    shortDesc: 'Você revisa a prévia final já com transições, voz, trilha sonora e efeitos sonoros.',
     detailedSummary:
-      'No Modo Manual, apresenta o resumo dos blocos antes da concatenação final e mixagem de áudio.',
-    inputs: ['Chunks renderizados + stills QA'],
-    outputs: ['Aprovação final para montagem'],
+      'Revisão completa antes da entrega final: você assiste à prévia juntando toda a parte visual (já com transições e impactos) e toda a parte sonora, incluindo os efeitos sonoros.',
+    inputs: ['Blocos com transições e polish', 'Voz + Trilha Sonora + Efeitos Sonoros'],
+    outputs: ['Aprovação final para mixagem e entrega'],
     traits: ['user_interaction'],
-    userActionNote: 'Você inspeciona os blocos e libera a montagem final.',
+    userActionNote: 'Você assiste à prévia final completa e aprova para entrega.',
     icon: UserCheck,
-  },
-
-  // FASE 3 — MONTAGEM, ÁUDIO & ENTREGA
-  {
-    id: 'step-3-1-audio',
-    order: '3.1',
-    phase: 'FASE 3 · Montagem, Áudio & Entrega',
-    title: 'Concatenação & Áudio Nativo (-14 LUFS)',
-    shortDesc: 'Une chunks + SFX nativos travados + BGM obrigatória com ducking.',
-    detailedSummary:
-      'Concatena os chunks sem perda, aplica os SFX nativos exatos de cada efeito e mixa a narração com a trilha sonora BGM obrigatória (com fallback automático garantido) em -14 LUFS.',
-    inputs: ['chunks/*.mp4', 'narration.mp3', 'sfx_timeline.json', 'bgmRoute'],
-    outputs: ['master_audio.wav (-14 LUFS)', 'output.mp4'],
-    traits: ['deterministic'],
-    icon: Music,
   },
   {
     id: 'step-3-2-deliver',
-    order: '3.2',
-    phase: 'FASE 3 · Montagem, Áudio & Entrega',
-    title: 'Thumbnail, Entrega & Editor NLE',
-    shortDesc: 'Gera capa, sobe MP4, registra tokens/tempo e libera ajuste no /editor.',
+    order: '11',
+    phase: 'FASE 3 · Polish, Aprovação Final & Entrega',
+    title: 'Mixagem Final, Capa & Entrega',
+    shortDesc: 'Une todos os blocos com as transições, ajusta a trilha abaixo da voz e entrega no painel.',
     detailedSummary:
-      'Gera thumbnail.jpg no estilo do vídeo, faz upload para o Storage e entrega no painel com tempo total, modelo usado, tokens consumidos e acesso ao Editor Profissional NLE.',
-    inputs: ['output.mp4', 'thumbnail.jpg'],
-    outputs: ['Vídeo entregue em /videos e /engine/[jobId]'],
+      'Une todas as fatias de vídeo com as transições, baixa o volume da trilha sonora durante a fala, gera a capa e publica o vídeo pronto no painel e no Editor.',
+    inputs: ['Blocos renderizados', 'Transições + Voz + Trilha Sonora + Efeitos Sonoros'],
+    outputs: ['Vídeo final publicado no painel e liberado no Editor'],
     traits: ['deterministic'],
     icon: Rocket,
   },
@@ -292,9 +300,9 @@ const WORKFLOW_STEPS: WorkflowStepDef[] = [
 
 const PHASES_ORDER: WorkflowPhase[] = [
   'FASE 0 · Pré-Trabalho & Planejamento',
-  'FASE 1 · Direção Criativa & Modelo Efêmero',
-  'FASE 2 · Loop Escalável por Lote/Cena',
-  'FASE 3 · Montagem, Áudio & Entrega',
+  'FASE 1 · Voz, Trilha Sonora & Modelo Temporário',
+  'FASE 2 · Agentes por Cena & Renderização',
+  'FASE 3 · Polish, Aprovação Final & Entrega',
 ];
 
 export default function Workflow3DMap() {
@@ -348,13 +356,18 @@ export default function Workflow3DMap() {
     setLabRunning(true);
     setLabError(null);
     try {
+      const step03Out = stepResults['step-0-3-plan']?.output;
       const step12Out = stepResults['step-1-2-ephemeral']?.output;
       const step21Out = stepResults['step-2-1-enrich']?.output;
-      const step11Out = stepResults['step-1-1-refs']?.output;
 
-      const scenesForEnrich = Array.isArray(step12Out?.scenes) ? step12Out.scenes.slice(0, 3) : undefined;
+      const plannedScenes = Array.isArray(step03Out?.scenes)
+        ? step03Out.scenes
+        : Array.isArray(step12Out?.scenes)
+          ? step12Out.scenes
+          : [];
+      const scenesForEnrich = plannedScenes.length > 0 ? plannedScenes.slice(0, 3) : undefined;
       const scenesForValidate = (() => {
-        const base = Array.isArray(step12Out?.scenes) ? step12Out.scenes : [];
+        const base = plannedScenes;
         const enr = Array.isArray(step21Out?.enriched) ? step21Out.enriched : [];
         if (base.length === 0) {
           return [
@@ -375,6 +388,8 @@ export default function Workflow3DMap() {
         styleId: labStyleId,
         durationSec: labDuration,
         idea: labIdea,
+        fullNarration: typeof step03Out?.fullNarration === 'string' ? step03Out.fullNarration : '',
+        approvedCustomOptions: step03Out?.customOptions ? [step03Out.customOptions] : [],
         essentialAssets: (activeBrand?.essentialAssets || []).map((e) => ({
           filename: e.filename,
           fileType: e.fileType,
@@ -384,7 +399,7 @@ export default function Workflow3DMap() {
         brandAssetRoutes: (activeBrand?.favoriteAssets || []).map((f) => f.relative_path || f.filename),
         referenceKind: labRefKind,
         rawNotesOrTranscript: labRefNotes,
-        referencesPlan: step11Out ? [step11Out] : [],
+        referencesPlan: [],
         scenesBatch: scenesForEnrich,
         scenes: scenesForValidate,
         customPrompt:
@@ -560,40 +575,14 @@ export default function Workflow3DMap() {
                 </div>
               </div>
 
-              {selectedStep.testableApiStepId === 'step-1-1-refs' ? (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-                  <div>
-                    <label className="text-[10px] font-bold text-zinc-400 block mb-1">Tipo Anexo</label>
-                    <select
-                      value={labRefKind}
-                      onChange={(e) => setLabRefKind(e.target.value === 'image' ? 'image' : 'video')}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-white"
-                    >
-                      <option value="video">Vídeo (MP4)</option>
-                      <option value="image">Imagem (JPG/PNG)</option>
-                    </select>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <label className="text-[10px] font-bold text-zinc-400 block mb-1">
-                      Transcrição / Descrição da Referência
-                    </label>
-                    <input
-                      value={labRefNotes}
-                      onChange={(e) => setLabRefNotes(e.target.value)}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-white"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs">
-                  <label className="text-[10px] font-bold text-zinc-400 block mb-1">Ideia / Objetivo do Vídeo</label>
-                  <input
-                    value={labIdea}
-                    onChange={(e) => setLabIdea(e.target.value)}
-                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-white"
-                  />
-                </div>
-              )}
+              <div className="text-xs">
+                <label className="text-[10px] font-bold text-zinc-400 block mb-1">Ideia / Objetivo do Vídeo</label>
+                <input
+                  value={labIdea}
+                  onChange={(e) => setLabIdea(e.target.value)}
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-white"
+                />
+              </div>
 
               {selectedStep.aiPromptPreview && (
                 <div className="space-y-1.5">
