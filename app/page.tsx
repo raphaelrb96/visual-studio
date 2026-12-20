@@ -1,19 +1,13 @@
 import Link from 'next/link';
-import {
-  ArrowRight,
-  Check,
-  Film,
-} from 'lucide-react';
+import { ArrowRight, Film } from 'lucide-react';
 import { InteractiveOnboarding } from '@/components/landing/InteractiveOnboarding';
 
 export default function Home() {
   return (
-    <div className="min-h-screen bg-[#050505] text-zinc-100 selection:bg-gold-500 selection:text-black relative overflow-hidden font-sans">
+    <div className="min-h-screen bg-[#050505] text-zinc-100 selection:bg-gold-500 selection:text-black relative overflow-hidden font-sans flex flex-col">
       {/* Background ambient lighting */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#27272a10_1px,transparent_1px),linear-gradient(to_bottom,#27272a10_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_70%_50%_at_50%_0%,#000_70%,transparent_100%)] pointer-events-none" />
       <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[520px] bg-gradient-to-b from-zinc-700/15 via-zinc-800/10 to-transparent blur-[140px] pointer-events-none" />
-      <div className="absolute top-[750px] -left-48 w-96 h-96 bg-zinc-700/10 rounded-full blur-[140px] pointer-events-none" />
-      <div className="absolute top-[1300px] -right-48 w-96 h-96 bg-zinc-500/15 rounded-full blur-[140px] pointer-events-none" />
 
       {/* Navbar Superior */}
       <header className="sticky top-0 z-50 backdrop-blur-2xl bg-[#050505]/85 border-b border-white/5">
@@ -29,13 +23,6 @@ export default function Home() {
               <span className="text-[10px] text-gold-400 font-bold uppercase tracking-wider block -mt-0.5">Estúdio Criativo de Vídeos</span>
             </div>
           </Link>
-
-          <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-zinc-300">
-            <a href="#como-funciona" className="hover:text-white transition-colors">Como Funciona</a>
-            <a href="#vantagens" className="hover:text-white transition-colors">Vantagens</a>
-            <a href="#planos" className="hover:text-white transition-colors">Planos SaaS</a>
-            <a href="#depoimentos" className="hover:text-white transition-colors">Resultados</a>
-          </nav>
 
           <div className="flex items-center gap-3">
             <Link
@@ -55,193 +42,15 @@ export default function Home() {
         </div>
       </header>
 
-      {/* Hero Section — Onboarding Interativo */}
-      <section className="relative pt-12 pb-20 sm:pt-20 sm:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      {/* Quiz Interativo Centralizado */}
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 lg:px-8 py-12 sm:py-16 relative z-10">
         <InteractiveOnboarding />
+      </main>
 
-        {/* Passo a passo em 1 clique */}
-        <div id="como-funciona" className="mt-16 sm:mt-20 relative max-w-5xl mx-auto rounded-3xl p-3 sm:p-5 bg-gradient-to-b from-zinc-700/40 via-zinc-900/40 to-zinc-950/80 border border-white/10 shadow-2xl backdrop-blur-2xl">
-          <div className="rounded-2xl bg-[#0a0a0a] border border-white/5 p-6 sm:p-10">
-            <div className="text-center mb-8">
-              <span className="text-xs font-mono uppercase text-gold-400 tracking-widest font-bold">Fluxo 1-Clique</span>
-              <h2 className="text-2xl sm:text-3xl font-black text-white mt-1">Do seu tema ao vídeo finalizado em 30 segundos</h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="rounded-2xl p-6 bg-[#111111] border border-white/5 text-left">
-                <div className="w-10 h-10 rounded-xl bg-gold-500/10 text-gold-400 font-black flex items-center justify-center text-sm border border-gold-500/20 mb-4">
-                  01
-                </div>
-                <h3 className="text-lg font-bold text-white mb-2">Digite o Tema</h3>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Escreva apenas uma frase sobre o seu produto, serviço ou dica. Nossos agentes criam o roteiro viral completo.
-                </p>
-              </div>
-
-              <div className="rounded-2xl p-6 bg-[#111111] border border-white/5 text-left">
-                <div className="w-10 h-10 rounded-xl bg-zinc-500/10 text-zinc-400 font-black flex items-center justify-center text-sm border border-zinc-500/20 mb-4">
-                  02
-                </div>
-                <h3 className="text-lg font-bold text-white mb-2">Voz + B-Roll Automático</h3>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  O sistema gera a narração em voz neural, seleciona as imagens de fundo em movimento e sincroniza as legendas.
-                </p>
-              </div>
-
-              <div className="rounded-2xl p-6 bg-[#111111] border border-white/5 text-left">
-                <div className="w-10 h-10 rounded-xl bg-gold-500/10 text-gold-400 font-black flex items-center justify-center text-sm border border-gold-500/20 mb-4">
-                  03
-                </div>
-                <h3 className="text-lg font-bold text-white mb-2">Dê Play e Baixe</h3>
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                  Assista imediatamente com som real e clique em baixar para publicar nas suas redes ou campanhas.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Planos SaaS */}
-      <section id="planos" className="py-20 sm:py-28 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-zinc-800/80">
-        <div className="text-center max-w-3xl mx-auto mb-16">
-          <span className="text-xs font-mono uppercase text-gold-400 tracking-widest font-bold">Assinatura Simples</span>
-          <h2 className="text-3xl sm:text-5xl font-black text-white tracking-tight mt-2">
-            Escolha seu plano e produza em escala
-          </h2>
-          <p className="mt-4 text-zinc-400 text-sm sm:text-base">
-            Comece gratuitamente e faça upgrade quando precisar de mais volume.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 max-w-5xl mx-auto">
-          {/* Free Trial */}
-          <div className="rounded-3xl p-8 bg-[#0a0a0a] border border-white/10 flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-mono uppercase text-zinc-400 tracking-wider font-bold">Degustação</span>
-              <h3 className="text-2xl font-black text-white mt-2">Teste Grátis</h3>
-              <p className="text-xs text-zinc-400 mt-1">Para você comprovar a velocidade agora</p>
-              
-              <div className="my-6">
-                <span className="text-4xl font-black text-white">R$ 0</span>
-                <span className="text-xs text-zinc-400"> / 3 vídeos</span>
-              </div>
-
-              <ul className="space-y-3 text-xs sm:text-sm text-zinc-300 border-t border-zinc-800 pt-6">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>3 vídeos completos com voz</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Legendas dinâmicas estilo Hormozi</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Download imediato</span>
-                </li>
-              </ul>
-            </div>
-
-            <Link
-              href="/register"
-              className="mt-8 w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs text-center transition-all"
-            >
-              Testar Gratuitamente
-            </Link>
-          </div>
-
-          {/* Plano Criador */}
-          <div className="rounded-3xl p-8 bg-gradient-to-b from-[#18181b] to-[#111111] border border-gold-500/50 flex flex-col justify-between relative shadow-2xl">
-            <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-gold-500 text-black text-[10px] font-black uppercase tracking-wider">
-              Mais Assinado
-            </div>
-
-            <div>
-              <span className="text-xs font-mono uppercase text-gold-300 tracking-wider font-bold">SaaS • Mensal</span>
-              <h3 className="text-2xl font-black text-white mt-2">Plano Criador</h3>
-              <p className="text-xs text-zinc-300 mt-1">2 vídeos profissionais todos os dias</p>
-              
-              <div className="my-6">
-                <span className="text-4xl font-black text-white">R$ 97</span>
-                <span className="text-xs text-zinc-300"> / mês</span>
-              </div>
-
-              <ul className="space-y-3 text-xs sm:text-sm text-zinc-200 border-t border-zinc-700 pt-6">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span><strong>60 vídeos gerados</strong> por mês</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Locução Neural + Efeitos Sonoros</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Formatos 9:16, 16:9 e 1:1</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Sem marca d&apos;água</span>
-                </li>
-              </ul>
-            </div>
-
-            <Link
-              href="/register"
-              className="mt-8 w-full py-3.5 rounded-xl bg-gradient-to-r from-gold-600 via-gold-500 to-gold-500 hover:from-gold-500 hover:to-gold-400 text-black font-extrabold text-xs text-center transition-all shadow-lg shadow-gold-600/30"
-            >
-              Começar Agora
-            </Link>
-          </div>
-
-          {/* Plano Pro Escala */}
-          <div className="rounded-3xl p-8 bg-[#0a0a0a] border border-white/10 flex flex-col justify-between">
-            <div>
-              <span className="text-xs font-mono uppercase text-gold-400 tracking-wider font-bold">Alto Volume</span>
-              <h3 className="text-2xl font-black text-white mt-2">Plano Pro Escala</h3>
-              <p className="text-xs text-zinc-400 mt-1">5 vídeos por dia para múltiplos perfis</p>
-              
-              <div className="my-6">
-                <span className="text-4xl font-black text-white">R$ 197</span>
-                <span className="text-xs text-zinc-400"> / mês</span>
-              </div>
-
-              <ul className="space-y-3 text-xs sm:text-sm text-zinc-300 border-t border-zinc-800 pt-6">
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span><strong>150 vídeos gerados</strong> por mês</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Todos os estilos e temas liberados</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Prioridade máxima de geração</span>
-                </li>
-                <li className="flex items-center gap-2">
-                  <Check className="w-4 h-4 text-gold-400" />
-                  <span>Suporte VIP dedicado</span>
-                </li>
-              </ul>
-            </div>
-
-            <Link
-              href="/register"
-              className="mt-8 w-full py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-white font-bold text-xs text-center transition-all"
-            >
-              Assinar Plano Pro
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* Footer */}
-      <footer className="border-t border-zinc-800/80 py-12 text-zinc-500 text-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
+      {/* Footer Minimalista */}
+      <footer className="border-t border-white/5 py-6 px-4 sm:px-6 lg:px-8 bg-[#030303] relative z-10">
+        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-zinc-500">
           <div className="flex items-center gap-2">
-            <Film className="w-4 h-4 text-gold-400" />
             <span className="text-zinc-300 font-bold">Visual Studio SaaS</span>
             <span>&copy; {new Date().getFullYear()} Todos os direitos reservados.</span>
           </div>

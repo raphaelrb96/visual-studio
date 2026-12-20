@@ -16,9 +16,10 @@ import {
   Clock,
   ShieldCheck,
   Wand2,
+  Palette,
 } from 'lucide-react';
 
-type UsageType = 'corporate' | 'personal' | null;
+type UsageType = 'corporate' | 'creative' | 'personal' | null;
 type CorporateMode = 'dfy' | 'auto' | 'granular' | null;
 type PersonalMode = 'celebration' | 'fun' | null;
 
@@ -32,7 +33,11 @@ export function InteractiveOnboarding() {
     setUsageType(type);
     setCorporateMode(null);
     setPersonalMode(null);
-    setStep(2);
+    if (type === 'creative') {
+      setStep(3);
+    } else {
+      setStep(2);
+    }
   };
 
   const handleSelectCorporateMode = (mode: CorporateMode) => {
@@ -46,19 +51,27 @@ export function InteractiveOnboarding() {
   };
 
   const handleBack = () => {
-    if (step === 3) setStep(2);
-    else if (step === 2) setStep(1);
+    if (step === 3 && usageType === 'creative') {
+      setStep(1);
+    } else if (step === 3) {
+      setStep(2);
+    } else if (step === 2) {
+      setStep(1);
+    }
   };
 
   const getRegisterHref = () => {
     if (usageType === 'corporate') {
       return `/register?intent=corporate&mode=${corporateMode || 'dfy'}`;
     }
+    if (usageType === 'creative') {
+      return `/register?intent=creative&mode=studio`;
+    }
     return `/register?intent=personal&mode=${personalMode || 'celebration'}`;
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto">
+    <div className="w-full max-w-5xl mx-auto">
       {/* Barra de Progresso */}
       <div className="flex items-center justify-center gap-3 mb-8">
         {[1, 2, 3].map((item) => (
@@ -79,67 +92,96 @@ export function InteractiveOnboarding() {
         </span>
       </div>
 
-      {/* ETAPA 1: Headline + Gancho + Pergunta Principal */}
+      {/* ETAPA 1: Headline + Gancho Curto + 3 Botões */}
       {step === 1 && (
         <div className="text-center animate-in fade-in slide-in-from-bottom-3 duration-300">
           <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-gold-500/15 via-gold-400/10 to-gold-500/15 border border-gold-500/30 text-gold-300 text-xs sm:text-sm font-semibold mb-6 backdrop-blur-md">
             <Sparkles className="w-4 h-4 text-gold-400" />
-            <span>SaaS + Agência de Vídeos • Resultado Imediato</span>
+            <span>Resultado Imediato • Qualidade de Estúdio</span>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.12]">
-            Vídeos com qualidade de estúdio{' '}
+          <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight text-white leading-[1.12] max-w-4xl mx-auto">
+            Seus vídeos prontos com{' '}
             <span className="bg-gradient-to-r from-gold-400 via-gold-200 to-gold-400 bg-clip-text text-transparent">
-              sem perder tempo
-            </span>{' '}
-            editando ou aprendendo IA.
+              qualidade de estúdio
+            </span>
+            , em minutos.
           </h1>
 
-          <p className="mt-5 text-base sm:text-xl text-zinc-300 max-w-2xl mx-auto leading-relaxed">
-            Receba vídeos prontos na sua mão ou crie em minutos no piloto automático.{' '}
-            <strong className="text-white">Para começar, qual é o seu objetivo hoje?</strong>
+          <p className="mt-4 text-base sm:text-xl text-zinc-300 max-w-xl mx-auto font-medium">
+            Escolha como você quer começar:
           </p>
 
-          <div className="mt-10 grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-left">
+          <div className="mt-9 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5 text-left">
+            {/* Botão 1: Corporativo / Empresarial */}
             <button
               type="button"
               onClick={() => handleSelectUsage('corporate')}
-              className="group relative p-6 sm:p-8 rounded-3xl bg-zinc-900/80 hover:bg-zinc-900 border border-zinc-800 hover:border-gold-500/60 transition-all duration-200 hover:-translate-y-1 shadow-xl hover:shadow-gold-500/10 text-left cursor-pointer"
+              className="group relative p-6 sm:p-7 rounded-3xl bg-zinc-900/80 hover:bg-zinc-900 border border-zinc-800 hover:border-gold-500/60 transition-all duration-200 hover:-translate-y-1 shadow-xl hover:shadow-gold-500/10 text-left cursor-pointer flex flex-col justify-between"
             >
-              <div className="w-12 h-12 rounded-2xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                <Briefcase className="w-6 h-6 text-gold-400" />
+              <div>
+                <div className="w-12 h-12 rounded-2xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <Briefcase className="w-6 h-6 text-gold-400" />
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-white mb-2 flex items-center justify-between gap-2">
+                  <span>Uso Corporativo &amp; Empresarial</span>
+                  <ArrowRight className="w-5 h-5 text-gold-400 opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
+                </h2>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Quero contratar para minha empresa — vídeos prontos para vender, anunciar e escalar minha marca.
+                </p>
               </div>
-              <h2 className="text-xl font-extrabold text-white mb-2 flex items-center justify-between">
-                <span>Uso Corporativo &amp; Empresarial</span>
-                <ArrowRight className="w-5 h-5 text-gold-400 opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-              </h2>
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                Quero vídeos profissionais para vender mais, rodar anúncios, divulgar minha empresa ou atender clientes — sem contratar editor fixo.
-              </p>
               <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-gold-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Modo Agência (Pronto na Mão) ou SaaS</span>
+                <span>Solução para Empresas</span>
               </div>
             </button>
 
+            {/* Botão 2: Uso Criativo Livre */}
+            <button
+              type="button"
+              onClick={() => handleSelectUsage('creative')}
+              className="group relative p-6 sm:p-7 rounded-3xl bg-zinc-900/80 hover:bg-zinc-900 border border-zinc-800 hover:border-sky-500/60 transition-all duration-200 hover:-translate-y-1 shadow-xl hover:shadow-sky-500/10 text-left cursor-pointer flex flex-col justify-between"
+            >
+              <div>
+                <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <Palette className="w-6 h-6 text-sky-400" />
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-white mb-2 flex items-center justify-between gap-2">
+                  <span>Uso Criativo Livre</span>
+                  <ArrowRight className="w-5 h-5 text-sky-400 opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
+                </h2>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Quero criar meus próprios vídeos usando a plataforma e o estúdio completo com total liberdade.
+                </p>
+              </div>
+              <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-sky-400">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                <span>Acesso ao Estúdio</span>
+              </div>
+            </button>
+
+            {/* Botão 3: Uso Pessoal */}
             <button
               type="button"
               onClick={() => handleSelectUsage('personal')}
-              className="group relative p-6 sm:p-8 rounded-3xl bg-zinc-900/80 hover:bg-zinc-900 border border-zinc-800 hover:border-gold-500/60 transition-all duration-200 hover:-translate-y-1 shadow-xl hover:shadow-gold-500/10 text-left cursor-pointer"
+              className="group relative p-6 sm:p-7 rounded-3xl bg-zinc-900/80 hover:bg-zinc-900 border border-zinc-800 hover:border-emerald-500/60 transition-all duration-200 hover:-translate-y-1 shadow-xl hover:shadow-emerald-500/10 text-left cursor-pointer flex flex-col justify-between"
             >
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-                <Gift className="w-6 h-6 text-emerald-400" />
+              <div>
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
+                  <Gift className="w-6 h-6 text-emerald-400" />
+                </div>
+                <h2 className="text-lg sm:text-xl font-extrabold text-white mb-2 flex items-center justify-between gap-2">
+                  <span>Uso Pessoal</span>
+                  <ArrowRight className="w-5 h-5 text-emerald-400 opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all shrink-0" />
+                </h2>
+                <p className="text-sm text-zinc-400 leading-relaxed">
+                  Quero um pacote de vídeos prontos para família, amigos, aniversário, personagens mandando homenagens, etc.
+                </p>
               </div>
-              <h2 className="text-xl font-extrabold text-white mb-2 flex items-center justify-between">
-                <span>Uso Pessoal &amp; Entretenimento</span>
-                <ArrowRight className="w-5 h-5 text-emerald-400 opacity-70 group-hover:opacity-100 group-hover:translate-x-1 transition-all" />
-              </h2>
-              <p className="text-sm text-zinc-400 leading-relaxed">
-                Quero criar um vídeo especial para família, amigos, aniversário, Papai Noel mandando parabéns ou homenagens divertidas em minutos.
-              </p>
               <div className="mt-5 inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Simples, rápido e pronto para WhatsApp</span>
+                <span>Pronto para Compartilhar</span>
               </div>
             </button>
           </div>
@@ -160,10 +202,10 @@ export function InteractiveOnboarding() {
 
           <div className="text-center mb-8">
             <h2 className="text-2xl sm:text-4xl font-black text-white">
-              Como você prefere ter seus vídeos prontos?
+              Como você prefere receber seus vídeos?
             </h2>
             <p className="mt-3 text-sm sm:text-base text-zinc-400">
-              Escolha o nível de praticidade ideal para o seu momento.
+              Escolha o formato ideal para a sua empresa.
             </p>
           </div>
 
@@ -185,7 +227,7 @@ export function InteractiveOnboarding() {
                 Tudo Pronto na Mão
               </h3>
               <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-                Não quero aprender ferramenta nem perder tempo. Quero enviar minha ideia e receber o vídeo pronto para postar ou anunciar.
+                Você envia a ideia ou o link do seu produto e recebe os vídeos finalizados, prontos para postar e anunciar.
               </p>
             </button>
 
@@ -201,7 +243,7 @@ export function InteractiveOnboarding() {
                 Piloto Automático
               </h3>
               <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                Quero fazer eu mesmo, mas de forma simples: escolher um modelo pronto, digitar o texto e gerar em 3 cliques.
+                Escolha um modelo pronto, insira sua mensagem e gere vídeos profissionais em poucos cliques.
               </p>
             </button>
 
@@ -217,7 +259,7 @@ export function InteractiveOnboarding() {
                 Controle Total (Pro)
               </h3>
               <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
-                Quero editar cada detalhe com as próprias mãos: timeline, efeitos, personagens, legendas e múltiplas marcas.
+                Acesso completo para personalizar cenas, efeitos, personagens, legendas e múltiplas marcas.
               </p>
             </button>
           </div>
@@ -237,14 +279,14 @@ export function InteractiveOnboarding() {
 
           <div className="text-center mb-8">
             <h2 className="text-2xl sm:text-4xl font-black text-white">
-              Que tipo de vídeo você quer criar agora?
+              Qual pacote de vídeo você procura?
             </h2>
             <p className="mt-3 text-sm sm:text-base text-zinc-400">
-              Não precisa saber nada de edição. É só escolher e personalizar.
+              Escolha a opção ideal para surpreender quem você gosta.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-left">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6 text-left max-w-3xl mx-auto">
             <button
               type="button"
               onClick={() => handleSelectPersonalMode('celebration')}
@@ -254,10 +296,10 @@ export function InteractiveOnboarding() {
                 <Gift className="w-6 h-6 text-emerald-400" />
               </div>
               <h3 className="text-xl font-extrabold text-white mb-2">
-                Homenagem ou Data Especial
+                Homenagens &amp; Datas Especiais
               </h3>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Papai Noel mandando abraço e parabéns, vídeo de aniversário, Dia das Mães ou surpresa emocionante para alguém querido.
+                Personagens mandando parabéns, vídeos de aniversário, datas comemorativas e surpresas emocionantes para família e amigos.
               </p>
             </button>
 
@@ -270,10 +312,10 @@ export function InteractiveOnboarding() {
                 <Smile className="w-6 h-6 text-emerald-400" />
               </div>
               <h3 className="text-xl font-extrabold text-white mb-2">
-                Vídeo Divertido / Entretenimento
+                Vídeos Divertidos &amp; Entretenimento
               </h3>
               <p className="text-sm text-zinc-400 leading-relaxed">
-                Criar vídeos criativos e engraçados de parentes, amigos ou histórias para compartilhar no grupo da família e WhatsApp.
+                Pacotes criativos e divertidos com personagens e mensagens personalizadas para compartilhar no WhatsApp.
               </p>
             </button>
           </div>
@@ -295,7 +337,7 @@ export function InteractiveOnboarding() {
           <div className="p-8 sm:p-10 rounded-3xl bg-gradient-to-b from-zinc-900 to-[#0a0a0a] border border-gold-500/40 shadow-2xl shadow-gold-500/10 text-center">
             <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-gold-500/15 border border-gold-500/30 text-gold-300 text-xs font-bold mb-5">
               <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>Plano Ideal Desbloqueado</span>
+              <span>Solução Ideal Selecionada</span>
             </div>
 
             {usageType === 'corporate' && corporateMode === 'dfy' && (
@@ -305,7 +347,7 @@ export function InteractiveOnboarding() {
                   <span className="text-gold-400">Vídeos Prontos na Mão</span>
                 </h2>
                 <p className="mt-4 text-sm sm:text-base text-zinc-300 leading-relaxed">
-                  Economize o custo de um editor fixo e zero curva de aprendizado. Você envia o briefing ou link do produto e nossa equipe + plataforma entrega seus vídeos prontos para rodar anúncios.
+                  Receba vídeos profissionais prontos para rodar anúncios e atrair clientes todos os dias, com entrega rápida e qualidade de estúdio.
                 </p>
               </>
             )}
@@ -320,7 +362,19 @@ export function InteractiveOnboarding() {
                   está pronto!
                 </h2>
                 <p className="mt-4 text-sm sm:text-base text-zinc-300 leading-relaxed">
-                  Comece agora mesmo com acesso ao estúdio completo: voz neural em português, legendas dinâmicas, modelos virais e renderização em alta definição.
+                  Gere vídeos com qualidade de estúdio, voz em português, legendas dinâmicas e modelos prontos para escalar seus resultados.
+                </p>
+              </>
+            )}
+
+            {usageType === 'creative' && (
+              <>
+                <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
+                  Estúdio Completo:{' '}
+                  <span className="text-sky-400">Liberdade Total para Criar</span>
+                </h2>
+                <p className="mt-4 text-sm sm:text-base text-zinc-300 leading-relaxed">
+                  Acesse a plataforma completa com personagens, cenários, efeitos, textos animados e renderização em alta definição para dar vida às suas ideias.
                 </p>
               </>
             )}
@@ -328,11 +382,11 @@ export function InteractiveOnboarding() {
             {usageType === 'personal' && (
               <>
                 <h2 className="text-2xl sm:text-4xl font-black text-white leading-tight">
-                  Crie seu vídeo especial em{' '}
+                  Seu pacote especial pronto em{' '}
                   <span className="text-emerald-400">menos de 2 minutos</span>
                 </h2>
                 <p className="mt-4 text-sm sm:text-base text-zinc-300 leading-relaxed">
-                  Escolha o tema, digite o nome e a mensagem. Nós geramos o vídeo completo com voz, música e efeitos — pronto para baixar e enviar no WhatsApp.
+                  Escolha o tema, informe o nome e a mensagem. Receba o vídeo completo com voz, música e personagens pronto para enviar no WhatsApp.
                 </p>
               </>
             )}
