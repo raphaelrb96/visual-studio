@@ -147,23 +147,26 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
   const uid = sanitizeSvgId(`vt-${bp.id}-${bp.archetype}`);
 
   const modeStr = String(style.mode || '');
+  const geoMode = String(style.geometryMode || '');
+  const isThermal = geoMode === 'thermal-ir';
+  const isSilhouette = geoMode === 'sand-silhouette' || geoMode === 'rubber-hose';
   const isNeon = modeStr.includes('neon') || modeStr.includes('cyber');
   const isBlueprint = modeStr.includes('blueprint');
-  const isSketch = modeStr.includes('sketch') || modeStr.includes('ink') || modeStr.includes('comic') || modeStr.includes('cartoon');
+  const isSketch = geoMode === 'comic-cel' || modeStr.includes('sketch') || modeStr.includes('ink') || modeStr.includes('comic') || modeStr.includes('cartoon');
   const styleAccent = brand.primary || '#E6B94D';
 
-  const gold = isNeon || isBlueprint ? styleAccent : '#E6B94D';
-  const goldBright = isNeon || isBlueprint ? shadeHex(styleAccent, -0.15) : '#F6D365';
-  const goldDeep = isNeon || isBlueprint ? shadeHex(styleAccent, 0.25) : '#B88928';
-  const charcoal = isBlueprint ? '#102A4C' : '#2B2E38';
-  const charcoalLight = isBlueprint ? '#1B437A' : '#3A3E4C';
-  const charcoalDark = isBlueprint ? '#0A192F' : '#1C1E26';
-  const cream = '#F7F1E1';
-  const foxOrange = '#E58A3C';
-  const foxOrangeLight = '#F4A95A';
-  const foxCream = '#FBF2DE';
-  const styleStrokeAttr = isSketch || isNeon || isBlueprint
-    ? `stroke="${isNeon || isBlueprint ? styleAccent : '#241726'}" stroke-width="${isSketch ? 2.2 : 1.5}" stroke-linejoin="round" paint-order="stroke fill"`
+  const gold = isThermal ? `url(#${uid}-thermal)` : isSilhouette ? '#18181B' : isNeon || isBlueprint ? styleAccent : '#E6B94D';
+  const goldBright = isThermal ? '#FEF08A' : isSilhouette ? '#27272A' : isNeon || isBlueprint ? shadeHex(styleAccent, -0.15) : '#F6D365';
+  const goldDeep = isThermal ? '#EC4899' : isSilhouette ? '#09090B' : isNeon || isBlueprint ? shadeHex(styleAccent, 0.25) : '#B88928';
+  const charcoal = isThermal ? `url(#${uid}-thermal-dark)` : isSilhouette ? '#18181B' : isBlueprint ? '#102A4C' : '#2B2E38';
+  const charcoalLight = isThermal ? '#EC4899' : isSilhouette ? '#27272A' : isBlueprint ? '#1B437A' : '#3A3E4C';
+  const charcoalDark = isThermal ? '#3B0764' : isSilhouette ? '#09090B' : isBlueprint ? '#0A192F' : '#1C1E26';
+  const cream = isThermal ? '#FEF08A' : isSilhouette ? '#F4F4F5' : '#F7F1E1';
+  const foxOrange = isThermal ? `url(#${uid}-thermal)` : isSilhouette ? '#18181B' : '#E58A3C';
+  const foxOrangeLight = isThermal ? '#F97316' : isSilhouette ? '#27272A' : '#F4A95A';
+  const foxCream = isThermal ? '#FEF08A' : isSilhouette ? '#E4E4E7' : '#FBF2DE';
+  const styleStrokeAttr = isSketch || isNeon || isBlueprint || isThermal
+    ? `stroke="${isThermal ? '#F97316' : isNeon || isBlueprint ? styleAccent : '#241726'}" stroke-width="${isSketch ? 2.2 : 1.5}" stroke-linejoin="round" paint-order="stroke fill"`
     : '';
 
   const breathY = Math.sin(t * 2.4) * 1.4;
@@ -510,6 +513,17 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
   return `
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%" data-studio-2d="true" data-style-mode="${style.mode}">
       <defs>
+        <linearGradient id="${uid}-thermal" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#3B0764"/>
+          <stop offset="45%" stop-color="#EC4899"/>
+          <stop offset="78%" stop-color="#F97316"/>
+          <stop offset="100%" stop-color="#FEF08A"/>
+        </linearGradient>
+        <linearGradient id="${uid}-thermal-dark" x1="0%" y1="100%" x2="0%" y2="0%">
+          <stop offset="0%" stop-color="#1E0538"/>
+          <stop offset="55%" stop-color="#9D174D"/>
+          <stop offset="100%" stop-color="#EA580C"/>
+        </linearGradient>
         <linearGradient id="${uid}-gold" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="${goldBright}"/>
           <stop offset="100%" stop-color="${goldDeep}"/>

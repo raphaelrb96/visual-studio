@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '@/app/lib/AuthContext';
+import Select from '@/components/ui/Select';
 import {
   FileAudio,
   FileImage,
@@ -44,9 +46,11 @@ export default function AdminMediaStoragePage() {
   const [playingAudioPath, setPlayingAudioPath] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const { user } = useAuth();
   const [adminView, setAdminView] = useState<'storage' | 'biblioteca'>('storage');
   const [mediaScope, setMediaScope] = useState<'global' | 'brands'>('global');
-  const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('');
+  const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('video-turbo');
+  const [previewFile, setPreviewFile] = useState<StorageFileItem | null>(null);
 
   const scopeMode: 'global' | 'users' = prefix.startsWith('users/') ? 'users' : 'global';
 
@@ -92,7 +96,9 @@ export default function AdminMediaStoragePage() {
         adminView === 'biblioteca'
           ? mediaScope === 'global'
             ? 'global/'
-            : 'users/'
+            : user?.uid
+              ? `users/${user.uid}/brands/`
+              : 'users/'
           : targetPrefix;
       const params = new URLSearchParams({ prefix: effectivePrefix });
       if (adminView === 'biblioteca') params.set('flat', '1');
@@ -227,29 +233,27 @@ export default function AdminMediaStoragePage() {
           </div>
 
           {mediaScope === 'brands' && (
-            <div className="flex flex-wrap items-center gap-2 bg-zinc-950/70 border border-zinc-800 rounded-xl p-2.5">
-              <span className="text-[11px] font-bold text-zinc-400">Marca:</span>
-              <select
+            <div className="flex flex-wrap items-center gap-2.5 bg-zinc-950/70 border border-zinc-800 rounded-xl p-2.5">
+              <span className="text-[11px] font-bold text-zinc-400">Marca do ADM:</span>
+              <Select
                 value={selectedBrandFilter}
-                onChange={(e) => setSelectedBrandFilter(e.target.value)}
-                className="rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-gold-500/50"
-              >
-                <option value="">Todas as Marcas</option>
-                {Array.from(
-                  new Set(
-                    files
-                      .map((f) => {
-                        const m = f.storagePath.match(/users\/[^/]+\/brands\/([^/]+)\//);
-                        return m ? m[1] : '';
-                      })
-                      .filter(Boolean)
-                  )
-                ).map((b) => (
-                  <option key={b} value={b}>
-                    {b}
-                  </option>
-                ))}
-              </select>
+                onChange={setSelectedBrandFilter}
+                options={[
+                  { value: 'video-turbo', label: 'Vídeo Turbo (Padrão ADM)' },
+                  ...Array.from(
+                    new Set(
+                      files
+                        .map((f) => {
+                          const m = f.storagePath.match(/users\/[^/]+\/brands\/([^/]+)\//);
+                          return m ? m[1] : '';
+                        })
+                        .filter((b) => Boolean(b) && b !== 'video-turbo')
+                    )
+                  ).map((b) => ({ value: b, label: b })),
+                  { value: '', label: 'Todas as Minhas Marcas' },
+                ]}
+                className="min-w-[220px]"
+              />
             </div>
           )}
 
@@ -321,12 +325,16 @@ export default function AdminMediaStoragePage() {
                   return (
                     <div
                       key={file.storagePath}
-                      className="rounded-xl border border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40 overflow-hidden flex flex-col"
+                      onClick={() => setPreviewFile(file)}
+                      className="cursor-pointer rounded-xl border border-zinc-800 bg-[#111111]/85 hover:border-gold-500/50 overflow-hidden flex flex-col group transition-all"
                     >
                       <div className="aspect-video w-full bg-[#070709] border-b border-zinc-800/80 flex items-center justify-center relative overflow-hidden">
                         <button
                           type="button"
-                          onClick={() => toggleFavorite(file.storagePath)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(file.storagePath);
+                          }}
                           title={favorites[file.storagePath] ? 'Remover dos favoritos' : 'Favoritar'}
                           className={`absolute top-2 right-2 z-10 p-1.5 rounded-lg border transition-colors ${
                             favorites[file.storagePath]
@@ -340,9 +348,18 @@ export default function AdminMediaStoragePage() {
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={file.streamUrl} alt={file.name} className="w-full h-full object-cover" />
                         ) : isVid ? (
-                          <video src={file.streamUrl} muted playsInline preload="metadata" className="w-full h-full object-cover" />
-                        ) : (
+                          <>
+                            <video src={file.streamUrl} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/35 opacity-80 group-hover:opacity-100 transition-opacity">
+                              <span className="p-2.5 rounded-full bg-gold-500 text-black shadow-lg">
+                                <Play className="w-4 h-4 fill-current" />
+                              </span>
+                            </span>
+                          </>
+                        ) : file.contentType.startsWith('audio/') ? (
                           <FileAudio className="w-7 h-7 text-gold-400" />
+                        ) : (
+                          <FileText className="w-7 h-7 text-zinc-400" />
                         )}
                       </div>
                       <div className="p-3">
@@ -658,6 +675,51 @@ export default function AdminMediaStoragePage() {
         onClose={() => setAuditOpen(false)}
         onDone={() => loadDir(prefix)}
       />
+
+      {previewFile && (
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl bg-[#0a0a0a] border border-zinc-800 rounded-2xl overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-zinc-800">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-white truncate">
+                  {previewFile.firestoreDoc?.title || previewFile.name}
+                </h3>
+                <p className="text-[11px] font-mono text-zinc-500 truncate">{previewFile.storagePath}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewFile(null)}
+                className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-300 border border-zinc-700"
+              >
+                Fechar
+              </button>
+            </div>
+            <div className="p-5 bg-black/60 flex items-center justify-center min-h-[240px]">
+              {previewFile.contentType.startsWith('image/') ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={previewFile.streamUrl} alt={previewFile.name} className="max-h-[60vh] w-auto rounded-lg" />
+              ) : previewFile.contentType.startsWith('video/') ? (
+                <video src={previewFile.streamUrl} controls autoPlay className="max-h-[60vh] w-auto rounded-lg" />
+              ) : previewFile.contentType.startsWith('audio/') ? (
+                <audio src={previewFile.streamUrl} controls autoPlay className="w-full" />
+              ) : (
+                <div className="text-center space-y-3">
+                  <FileText className="w-10 h-10 text-gold-400 mx-auto" />
+                  <p className="text-xs text-zinc-300 font-mono">{previewFile.contentType}</p>
+                  <a
+                    href={previewFile.streamUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-block px-4 py-2 rounded-xl bg-gold-500 text-black text-xs font-bold"
+                  >
+                    Abrir / Baixar Arquivo
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
