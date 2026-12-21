@@ -101,7 +101,7 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
   const parts = pathname.split('/').filter(Boolean);
   const isImmersiveEditor =
     (parts[0] === 'admin' && parts[1] === 'catalog' && parts.length >= 4) ||
-    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 3);
+    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2);
 
   if (isImmersiveEditor) {
     return null;

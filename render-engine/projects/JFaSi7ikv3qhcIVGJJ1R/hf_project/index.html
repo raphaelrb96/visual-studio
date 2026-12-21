@@ -1,0 +1,1143 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920" />
+  <title>Micro-VSL Agência B2B — Vídeo Turbo (Recorrência Mensal)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  <style>
+    :root {
+      --onyx: #110C1A;
+      --onyx-deep: #0B0812;
+      --card-dark: #1A1426;
+      --paper: #F6F2EA;
+      --plum-ink: #241726;
+      --violet-shadow: #5B5173;
+      --gold: #D4AF37;
+      --gold-bright: #F4D878;
+      --gold-deep: #967215;
+      --warm-rim: #FFCF9E;
+      --crimson: #E04438;
+      --emerald: #44D18C;
+      --white: #FFFFFF;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: var(--onyx);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--white);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #root {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: var(--onyx);
+    }
+
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+    }
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+    }
+
+    /* Cinematic 2D/2.5D Backgrounds */
+    .bg-cinema-dark {
+      background: radial-gradient(circle at 50% 24%, #221833 0%, #120D1C 52%, #0B0812 100%);
+    }
+    .bg-editorial-paper {
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(to right, rgba(36, 23, 38, 0.06) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(36, 23, 38, 0.06) 1px, transparent 1px);
+      background-size: 64px 64px;
+    }
+    .bg-cinema-bokeh {
+      background: radial-gradient(circle at 50% 30%, #271C3A 0%, #140E20 58%, #0A0711 100%);
+    }
+
+    /* Subtle Atmospheric Glow & Bokeh Orbs */
+    .glow-gold {
+      position: absolute;
+      width: 820px;
+      height: 820px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(212, 175, 55, 0.24) 0%, rgba(91, 81, 115, 0.09) 48%, transparent 72%);
+      pointer-events: none;
+    }
+    .bokeh-orb {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+    }
+
+    /* Adaptive Top HUD */
+    .top-hud {
+      position: absolute;
+      top: 56px;
+      left: 56px;
+      right: 56px;
+      height: 64px;
+      padding: 0 26px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 60;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .hud-dark {
+      background: rgba(20, 14, 32, 0.86);
+      border: 2px solid rgba(212, 175, 55, 0.38);
+      color: #F6F2EA;
+    }
+    .hud-light {
+      background: rgba(255, 255, 255, 0.92);
+      border: 2.5px solid var(--plum-ink);
+      color: var(--plum-ink);
+      box-shadow: 0 10px 26px rgba(91, 81, 115, 0.18);
+    }
+    .hud-dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--gold);
+      margin-right: 10px;
+    }
+
+    /* Safe-Zone Bottom Captions (Mobile 9:16, >= 56px side margin, WCAG AAA) */
+    .caption-dock {
+      position: absolute;
+      left: 56px;
+      right: 56px;
+      bottom: 120px;
+      display: flex;
+      justify-content: center;
+      z-index: 90;
+      pointer-events: none;
+    }
+    .caption-pill {
+      padding: 20px 34px;
+      border-radius: 18px;
+      background: rgba(14, 10, 22, 0.94);
+      border: 2.5px solid rgba(212, 175, 55, 0.6);
+      box-shadow: 0 20px 44px rgba(10, 6, 18, 0.48);
+      color: #FFFFFF;
+      font-family: 'Inter', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      line-height: 1.24;
+      text-align: center;
+      letter-spacing: -0.01em;
+      max-width: 940px;
+    }
+    .cap-gold { color: var(--gold-bright); }
+
+    .display {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.02;
+    }
+    .mono {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    /* ============ SCENE 1: COST SHOCK (HUGE STRIKE) ============ */
+    .s1-wrap {
+      position: absolute;
+      inset: 164px 56px 290px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s1-kicker {
+      display: inline-block;
+      padding: 10px 22px;
+      border-radius: 10px;
+      background: rgba(224, 68, 56, 0.18);
+      border: 2px solid rgba(224, 68, 56, 0.58);
+      color: #FF8E85;
+      font-size: 18px;
+      align-self: flex-start;
+    }
+    .s1-title {
+      font-size: 84px;
+      color: #FFFFFF;
+      margin-top: 22px;
+    }
+    .s1-title span { color: var(--gold-bright); }
+
+    .payroll-card {
+      position: relative;
+      background: linear-gradient(160deg, #1E172E 0%, #140F20 100%);
+      border: 3px solid rgba(212, 175, 55, 0.35);
+      border-radius: 28px;
+      padding: 40px 38px;
+      box-shadow: 0 32px 70px rgba(6, 4, 12, 0.65);
+      overflow: hidden;
+    }
+    .payroll-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding-bottom: 24px;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.1);
+      font-size: 20px;
+      color: #CFC5DF;
+    }
+    .payroll-big {
+      margin-top: 28px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 120px;
+      font-weight: 700;
+      color: #FF786E;
+      line-height: 0.94;
+      letter-spacing: -0.04em;
+    }
+    .payroll-big small { font-size: 44px; color: #F5D5D2; }
+    .payroll-rows {
+      margin-top: 30px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .p-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 24px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      font-size: 26px;
+      font-weight: 600;
+      color: #EFEAF7;
+    }
+    .p-row strong {
+      font-family: 'JetBrains Mono', monospace;
+      color: #FF8E85;
+      font-size: 26px;
+    }
+
+    .strike-bar {
+      position: absolute;
+      left: -40px;
+      right: -40px;
+      top: 46%;
+      height: 18px;
+      background: linear-gradient(90deg, var(--crimson), #FF786E, var(--gold));
+      border-radius: 99px;
+      box-shadow: 0 0 32px rgba(224, 68, 56, 0.72);
+      transform-origin: left center;
+    }
+    .strike-stamp {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      margin-left: -340px;
+      margin-top: -54px;
+      width: 680px;
+      height: 108px;
+      border: 6px solid var(--gold-bright);
+      border-radius: 18px;
+      background: rgba(20, 14, 30, 0.96);
+      color: var(--gold-bright);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 34px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 24px 56px rgba(0, 0, 0, 0.75);
+    }
+
+    .s1-bottom-note {
+      padding: 24px 30px;
+      border-radius: 18px;
+      background: rgba(212, 175, 55, 0.14);
+      border: 2px solid var(--gold);
+      color: var(--gold-bright);
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 30px;
+      font-weight: 700;
+      text-align: center;
+    }
+
+    /* ============ SCENE 2: ASSEMBLY PIPELINE FLOW (LIGHT EXECUTIVE) ============ */
+    .s2-wrap {
+      position: absolute;
+      inset: 156px 56px 280px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s2-hero-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      background: #FFFFFF;
+      border: 3.5px solid var(--plum-ink);
+      border-radius: 26px;
+      padding: 28px 32px;
+      box-shadow: 12px 14px 0 rgba(91, 81, 115, 0.34);
+    }
+    .s2-hero-copy { flex: 1; }
+    .s2-title {
+      font-size: 58px;
+      color: var(--plum-ink);
+      margin-top: 12px;
+    }
+    .s2-title span { color: var(--gold-deep); }
+
+    .pipeline-stack {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 34px;
+      margin-top: 26px;
+      flex: 1;
+      justify-content: center;
+    }
+    .pipe-node {
+      background: #FFFFFF;
+      border: 3.5px solid var(--plum-ink);
+      border-radius: 24px;
+      padding: 34px 34px;
+      box-shadow: 10px 12px 0 rgba(91, 81, 115, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      position: relative;
+      z-index: 5;
+    }
+    .pipe-num {
+      width: 84px;
+      height: 84px;
+      border-radius: 20px;
+      background: var(--plum-ink);
+      color: var(--gold-bright);
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 38px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .pipe-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 38px;
+      font-weight: 700;
+      color: var(--plum-ink);
+    }
+    .pipe-sub {
+      font-size: 24px;
+      color: #4D415E;
+      margin-top: 8px;
+      line-height: 1.3;
+    }
+    .pipe-pills {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .p-chip {
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: #F6F2EA;
+      border: 2px solid var(--plum-ink);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--plum-ink);
+    }
+    .p-chip-gold {
+      background: var(--gold);
+      color: var(--plum-ink);
+    }
+
+    /* ============ SCENE 3: DELIVERABLES CHECKLIST (DARK STUDIO) ============ */
+    .s3-wrap {
+      position: absolute;
+      inset: 158px 56px 280px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s3-title {
+      font-size: 72px;
+      color: #FFFFFF;
+      margin-top: 12px;
+    }
+    .s3-title span { color: var(--gold-bright); }
+
+    .delivery-preview {
+      margin-top: 24px;
+      background: linear-gradient(145deg, #211932 0%, #140F20 100%);
+      border: 3px solid rgba(212, 175, 55, 0.45);
+      border-radius: 26px;
+      padding: 28px 32px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.55);
+    }
+    .delivery-screen {
+      height: 290px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #2B2042 0%, #171124 65%, #2B2218 100%);
+      border: 2px solid rgba(212, 175, 55, 0.5);
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .del-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 17px;
+      color: var(--gold-bright);
+    }
+    .del-ready {
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: rgba(68, 209, 140, 0.18);
+      border: 1.5px solid var(--emerald);
+      color: #7FF2B6;
+      font-size: 15px;
+    }
+    .del-center {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .del-play {
+      width: 82px;
+      height: 82px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--gold-bright), var(--gold));
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 0 36px rgba(212, 175, 55, 0.45);
+    }
+    .del-bar-track {
+      height: 12px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+    .del-bar-fill {
+      height: 100%;
+      width: 100%;
+      background: linear-gradient(90deg, var(--gold), var(--gold-bright));
+      transform-origin: left center;
+    }
+
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      margin-top: 26px;
+    }
+    .chk-card {
+      background: #1B1528;
+      border: 2.5px solid rgba(212, 175, 55, 0.34);
+      border-radius: 22px;
+      padding: 28px 30px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      box-shadow: 0 18px 40px rgba(6, 4, 12, 0.45);
+    }
+    .chk-badge {
+      width: 66px;
+      height: 66px;
+      border-radius: 16px;
+      background: rgba(68, 209, 140, 0.16);
+      border: 2.5px solid var(--emerald);
+      color: #7FF2B6;
+      font-size: 34px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .chk-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 36px;
+      font-weight: 700;
+      color: #FFFFFF;
+    }
+    .chk-desc {
+      font-size: 22px;
+      color: #CEC5DD;
+      margin-top: 6px;
+    }
+
+    /* ============ SCENE 4: GROWTH CHART + R$ 997 ROI ANCHOR ============ */
+    .s4-wrap {
+      position: absolute;
+      inset: 158px 56px 280px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s4-chart-card {
+      background: rgba(24, 18, 36, 0.9);
+      border: 2.5px solid rgba(212, 175, 55, 0.38);
+      border-radius: 28px;
+      padding: 34px 36px;
+      box-shadow: 0 28px 66px rgba(0, 0, 0, 0.55);
+    }
+    .s4-chart-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .s4-roi-tag {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(68, 209, 140, 0.16);
+      border: 1.5px solid var(--emerald);
+      color: #7FF2B6;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+    }
+
+    .s4-offer-card {
+      background: linear-gradient(150deg, #F6DE8A 0%, #D4AF37 54%, #AE861B 100%);
+      border: 4px solid #FFF4CB;
+      border-radius: 30px;
+      padding: 46px 42px;
+      color: var(--plum-ink);
+      box-shadow: 0 36px 80px rgba(212, 175, 55, 0.34), 14px 16px 0 var(--violet-shadow);
+    }
+    .s4-compare-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 20px;
+      border-radius: 10px;
+      background: var(--plum-ink);
+      color: #FFFFFF;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .s4-old-strike {
+      color: #FF8E85;
+      text-decoration: line-through;
+      text-decoration-thickness: 3px;
+    }
+    .s4-price {
+      margin-top: 22px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 146px;
+      font-weight: 700;
+      line-height: 0.9;
+      letter-spacing: -0.05em;
+      color: var(--plum-ink);
+    }
+    .s4-price small {
+      font-size: 50px;
+      vertical-align: top;
+      margin-right: 6px;
+    }
+    .s4-sub-per {
+      margin-top: 12px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--plum-ink);
+    }
+    .s4-badges {
+      margin-top: 28px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .s4-b-item {
+      padding: 16px 20px;
+      border-radius: 14px;
+      background: rgba(36, 23, 38, 0.12);
+      border: 2px solid rgba(36, 23, 38, 0.28);
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--plum-ink);
+      text-align: center;
+    }
+
+    /* Deterministic Golden Confetti Pieces */
+    .confetti-bit {
+      position: absolute;
+      border-radius: 4px;
+      pointer-events: none;
+    }
+
+    /* ============ SCENE 5: EXECUTIVE CTA FINALE ============ */
+    .s5-wrap {
+      position: absolute;
+      inset: 180px 56px 290px 56px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .s5-eyebrow {
+      padding: 12px 28px;
+      border-radius: 999px;
+      border: 2px solid rgba(212, 175, 55, 0.55);
+      background: rgba(212, 175, 55, 0.14);
+      color: var(--gold-bright);
+      font-size: 20px;
+    }
+    .s5-title {
+      margin-top: 38px;
+      font-size: 108px;
+      color: #FFFFFF;
+      line-height: 0.98;
+    }
+    .s5-title span { color: var(--gold-bright); }
+    .s5-sub {
+      margin-top: 30px;
+      font-size: 36px;
+      color: #DCD4EA;
+      line-height: 1.32;
+      max-width: 820px;
+    }
+    .cta-box {
+      position: relative;
+      margin-top: 72px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cta-ring {
+      position: absolute;
+      inset: -18px;
+      border-radius: 999px;
+      border: 5px solid var(--gold-bright);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .cta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 24px;
+      padding: 36px 74px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #F6DE8A 0%, #D4AF37 100%);
+      color: var(--plum-ink);
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 46px;
+      font-weight: 700;
+      border: 4px solid #FFF6D6;
+      box-shadow: 0 28px 72px rgba(212, 175, 55, 0.46);
+    }
+    .cta-cursor {
+      position: absolute;
+      right: -32px;
+      bottom: -52px;
+      width: 78px;
+      height: 78px;
+      pointer-events: none;
+      filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.6));
+    }
+    .s5-trust {
+      margin-top: 66px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 21px;
+      color: #C7BDD9;
+    }
+    .s5-trust b { color: var(--gold-bright); }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="33.1" data-width="1080" data-height="1920" data-fps="30">
+
+    <!-- MASTER AUDIO: PT-BR Neural Voice + Executive BGM (Sidechain) + Tactile SFX (-14 LUFS) -->
+    <audio id="master-audio" class="clip" src="assets/narration_mix.wav" data-start="0" data-duration="33.1" data-track-index="10"></audio>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 1: COST SHOCK / HUGE STRIKE (0.00s -> 9.75s · Dark Cinema)      -->
+    <!-- ===================================================================== -->
+    <section id="s1" class="scene clip" data-start="0" data-duration="9.75" data-track-index="0" style="z-index: 10;">
+      <div class="stage bg-cinema-dark" id="s1Stage">
+        <div class="glow-gold" style="top: -180px; right: -220px;"></div>
+
+        <div class="top-hud hud-dark">
+          <div><span class="hud-dot"></span>AGÊNCIA VÍDEO TURBO</div>
+          <div>01 / 05</div>
+        </div>
+
+        <div class="s1-wrap">
+          <div>
+            <div class="mono s1-kicker" id="s1Kicker">CUSTO OCULTO · MODELO TRADICIONAL</div>
+            <h1 class="display s1-title" id="s1Title">Quanto custa um <span>editor fixo</span> hoje?</h1>
+          </div>
+
+          <div class="payroll-card" id="s1Card" data-layout-allow-occlusion>
+            <div class="payroll-head mono">
+              <span>FOLHA EDITOR CLT</span>
+              <span style="color: #FF8E85;">CUSTO FIXO MENSAL</span>
+            </div>
+            <div class="payroll-big" id="s1Price" data-layout-allow-occlusion>R$ 4.500<small data-layout-allow-occlusion>+/mês</small></div>
+            <div class="payroll-rows">
+              <div class="p-row" id="pRow1" data-layout-allow-occlusion><span data-layout-allow-occlusion>Encargos &amp; benefícios CLT</span><strong data-layout-allow-occlusion>+68% custo</strong></div>
+              <div class="p-row" id="pRow2" data-layout-allow-occlusion><span>Equipamento &amp; licenças</span><strong>+R$ 650/mês</strong></div>
+              <div class="p-row" id="pRow3" data-layout-allow-occlusion><span>Tempo cobrando prazos</span><strong>6h / semana</strong></div>
+            </div>
+            <div class="strike-bar" id="s1Strike" data-layout-ignore></div>
+            <div class="strike-stamp" id="s1Stamp" data-layout-allow-occlusion>MODELO SUPERADO</div>
+          </div>
+
+          <div class="s1-bottom-note" id="s1Note">Sua empresa precisa de vídeos vendendo — não de folha inchada.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 2: ASSEMBLY PIPELINE (9.10s -> 14.95s · Light Editorial)        -->
+    <!-- ===================================================================== -->
+    <section id="s2" class="scene clip" data-start="9.1" data-duration="5.85" data-track-index="1" style="z-index: 20;">
+      <div class="stage bg-editorial-paper" id="s2Stage">
+        <div class="top-hud hud-light">
+          <div><span class="hud-dot"></span>AGÊNCIA VÍDEO TURBO</div>
+          <div>02 / 05</div>
+        </div>
+
+        <div class="s2-wrap">
+          <div class="s2-hero-row" id="s2Hero">
+            <div class="s2-hero-copy">
+              <div class="mono" style="font-size: 16px; color: var(--violet-shadow);">PROCESSO EXECUTIVO</div>
+              <h2 class="display s2-title">Simples em <span>2 passos</span> no mês.</h2>
+            </div>
+
+            <!-- 2D Character: Apresentadora Executiva (Ink Plum #241726 + Violet Shadow #5B5173 + Warm Rim #FFCF9E) -->
+            <svg id="charExec" width="230" height="250" viewBox="0 0 230 250" fill="none" style="flex-shrink: 0;">
+              <ellipse cx="115" cy="236" rx="70" ry="11" fill="#5B5173" fill-opacity="0.3"/>
+              <circle cx="118" cy="108" r="78" fill="#FFCF9E" fill-opacity="0.34"/>
+              <!-- Hair back -->
+              <path d="M72 90C68 130 70 162 78 180H152C160 160 162 128 156 88C150 54 130 40 115 40C96 40 76 56 72 90Z" fill="#2D1B30" stroke="#241726" stroke-width="4.5"/>
+              <!-- Executive blazer -->
+              <path d="M56 230C60 180 80 160 115 160C150 160 170 180 174 230H56Z" fill="#241726" stroke="#241726" stroke-width="4.5"/>
+              <polygon points="115,162 94,162 108,214 115,202 122,214 136,162" fill="#F6F2EA" stroke="#241726" stroke-width="3.5" stroke-linejoin="round"/>
+              <!-- Gold executive lapel pin -->
+              <circle cx="144" cy="190" r="8" fill="#D4AF37" stroke="#241726" stroke-width="3"/>
+              <!-- Neck -->
+              <rect x="105" y="138" width="20" height="24" rx="8" fill="#F2C3A0" stroke="#241726" stroke-width="3.5"/>
+              <!-- Head -->
+              <g id="execHead">
+                <rect x="79" y="64" width="72" height="86" rx="35" fill="#F7CEB0" stroke="#241726" stroke-width="4.5"/>
+                <path d="M130 69C144 79 151 94 151 114C151 135 137 148 117 150C132 142 139 128 139 109C139 91 136 77 130 69Z" fill="#5B5173" fill-opacity="0.22"/>
+                <path d="M78 96C83 70 100 58 123 60C141 62 152 76 153 96C140 82 121 78 100 84C90 87 82 91 78 96Z" fill="#2D1B30" stroke="#241726" stroke-width="4.5" stroke-linejoin="round"/>
+                <g id="execEyes">
+                  <circle cx="101" cy="106" r="4" fill="#241726"/>
+                  <circle cx="131" cy="106" r="4" fill="#241726"/>
+                  <circle cx="102.5" cy="104.5" r="1.4" fill="#FFFFFF"/>
+                  <circle cx="132.5" cy="104.5" r="1.4" fill="#FFFFFF"/>
+                </g>
+                <path d="M105 127C110 133 120 133 125 127" stroke="#241726" stroke-width="4" stroke-linecap="round"/>
+              </g>
+            </svg>
+          </div>
+
+          <div class="pipeline-stack">
+            <!-- Connector SVG line cleanly linking Node 01 -> Node 02 -->
+            <svg width="100" height="280" viewBox="0 0 100 280" fill="none" style="position: absolute; left: 32px; top: 360px; z-index: 1; pointer-events: none;">
+              <line id="pipeLine" x1="42" y1="0" x2="42" y2="280" stroke="#D4AF37" stroke-width="8" stroke-dasharray="280" stroke-dashoffset="280" stroke-linecap="round"/>
+            </svg>
+
+            <div class="pipe-node" id="pipe1">
+              <div class="pipe-num">01</div>
+              <div>
+                <div class="pipe-title">Preenche suas preferências</div>
+                <div class="pipe-sub">Tom de voz, ofertas, cores da marca e objetivos comerciais em um formulário rápido.</div>
+                <div class="pipe-pills">
+                  <span class="p-chip">✓ TOM EXECUTIVO</span>
+                  <span class="p-chip">✓ CORES DA MARCA</span>
+                  <span class="p-chip p-chip-gold">5 MINUTOS</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="pipe-node" id="pipe2">
+              <div class="pipe-num">02</div>
+              <div>
+                <div class="pipe-title">Agenda a data exata de entrega</div>
+                <div class="pipe-sub">Calendário fixo de produção recorrente, sem precisar cobrar ninguém.</div>
+                <div class="pipe-pills">
+                  <span class="p-chip p-chip-gold">SEG · 10H</span>
+                  <span class="p-chip p-chip-gold">QUA · 10H</span>
+                  <span class="p-chip p-chip-gold">SEX · 10H</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 3: DELIVERABLES CHECKLIST (14.30s -> 21.05s · Dark Cinema)      -->
+    <!-- ===================================================================== -->
+    <section id="s3" class="scene clip" data-start="14.3" data-duration="6.75" data-track-index="2" style="z-index: 30;">
+      <div class="stage bg-cinema-dark" id="s3Stage">
+        <div class="glow-gold" style="top: 120px; left: -240px;"></div>
+
+        <div class="top-hud hud-dark">
+          <div><span class="hud-dot"></span>AGÊNCIA VÍDEO TURBO</div>
+          <div>03 / 05</div>
+        </div>
+
+        <div class="s3-wrap">
+          <div>
+            <div class="mono" style="font-size: 18px; color: var(--gold-bright);">ENTREGA PRONTA PARA PUBLICAR</div>
+            <h2 class="display s3-title" id="s3Title">Você recebe tudo <span>finalizado</span>.</h2>
+          </div>
+
+          <div class="delivery-preview" id="s3Preview">
+            <div class="delivery-screen">
+              <div class="del-top">
+                <span>PACOTE MENSAL · FULL HD</span>
+                <span class="del-ready">✓ APROVADO</span>
+              </div>
+              <div class="del-center">
+                <div class="del-play">
+                  <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+                    <polygon points="10,6 26,16 10,26" fill="#241726"/>
+                  </svg>
+                </div>
+                <div>
+                  <div class="display" style="font-size: 38px; color: #FFFFFF;">Campanha B2B · Pronta</div>
+                  <div class="mono" style="font-size: 16px; color: #CFC5DF; margin-top: 6px;">REELS · ANÚNCIOS · YOUTUBE · WHATSAPP</div>
+                </div>
+              </div>
+              <div class="del-bar-track">
+                <div class="del-bar-fill" id="delBar"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="check-list">
+            <div class="chk-card" id="chk1">
+              <div class="chk-badge">✓</div>
+              <div>
+                <div class="chk-title">Roteiro Persuasivo</div>
+                <div class="chk-desc">Estrutura de retenção e copy focada em conversão real.</div>
+              </div>
+            </div>
+            <div class="chk-card" id="chk2">
+              <div class="chk-badge">✓</div>
+              <div>
+                <div class="chk-title">Locução &amp; Mix de Estúdio</div>
+                <div class="chk-desc">Voz profissional, trilha equilibrada e SFX em -14 LUFS.</div>
+              </div>
+            </div>
+            <div class="chk-card" id="chk3">
+              <div class="chk-badge">✓</div>
+              <div>
+                <div class="chk-title">Identidade da Sua Marca</div>
+                <div class="chk-desc">Paleta, tipografia e direção de arte consistentes todo mês.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 4: GROWTH CHART + R$ 997 ROI ANCHOR (20.40s -> 28.55s · Bokeh)  -->
+    <!-- ===================================================================== -->
+    <section id="s4" class="scene clip" data-start="20.4" data-duration="8.15" data-track-index="3" style="z-index: 40;">
+      <div class="stage bg-cinema-bokeh" id="s4Stage">
+        <!-- Warm Cinema Bokeh Orbs -->
+        <div class="bokeh-orb" style="width: 340px; height: 340px; top: 140px; left: -80px; background: radial-gradient(circle, rgba(212,175,55,0.22), transparent 70%);"></div>
+        <div class="bokeh-orb" style="width: 420px; height: 420px; top: 460px; right: -110px; background: radial-gradient(circle, rgba(255,207,158,0.18), transparent 70%);"></div>
+        <div class="bokeh-orb" style="width: 280px; height: 280px; bottom: 260px; left: 60px; background: radial-gradient(circle, rgba(91,81,115,0.3), transparent 70%);"></div>
+
+        <!-- Deterministic Confetti Bits -->
+        <div class="confetti-bit" id="cf1" style="width: 20px; height: 20px; background: #F4D878; top: 340px; left: 120px;"></div>
+        <div class="confetti-bit" id="cf2" style="width: 14px; height: 28px; background: #D4AF37; top: 290px; right: 140px;"></div>
+        <div class="confetti-bit" id="cf3" style="width: 18px; height: 18px; background: #44D18C; top: 520px; right: 90px;"></div>
+        <div class="confetti-bit" id="cf4" style="width: 24px; height: 12px; background: #FFCF9E; top: 460px; left: 85px;"></div>
+        <div class="confetti-bit" id="cf5" style="width: 16px; height: 16px; background: #F4D878; top: 760px; right: 110px;"></div>
+
+        <div class="top-hud hud-dark">
+          <div><span class="hud-dot"></span>AGÊNCIA VÍDEO TURBO</div>
+          <div>04 / 05</div>
+        </div>
+
+        <div class="s4-wrap">
+          <div class="s4-chart-card" id="s4Chart">
+            <div class="s4-chart-head">
+              <div>
+                <div class="mono" style="font-size: 16px; color: var(--gold-bright);">ESCALA COMERCIAL</div>
+                <div class="display" style="font-size: 46px; color: #FFFFFF; margin-top: 8px;">Foco total em vendas</div>
+              </div>
+              <div class="s4-roi-tag">▲ ROI CONSTANTE</div>
+            </div>
+
+            <svg width="896" height="310" viewBox="0 0 896 310" fill="none" style="margin-top: 24px; width: 100%;">
+              <!-- Subtle grid lines -->
+              <line x1="0" y1="60" x2="896" y2="60" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+              <line x1="0" y1="140" x2="896" y2="140" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+              <line x1="0" y1="220" x2="896" y2="220" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+              <line x1="0" y1="290" x2="896" y2="290" stroke="rgba(212,175,55,0.28)" stroke-width="2"/>
+              <!-- Area glow under curve -->
+              <path id="chartArea" d="M24 272 C190 264, 300 220, 440 176 C590 128, 710 78, 868 34 L868 290 L24 290 Z" fill="rgba(212,175,55,0.16)" opacity="0"/>
+              <!-- Rising Golden Growth Curve -->
+              <path id="chartLine" d="M24 272 C190 264, 300 220, 440 176 C590 128, 710 78, 868 34" stroke="#F4D878" stroke-width="10" stroke-linecap="round" stroke-dasharray="1050" stroke-dashoffset="1050"/>
+              <!-- End Peak Dot -->
+              <circle id="chartDot" cx="868" cy="34" r="16" fill="#44D18C" stroke="#FFFFFF" stroke-width="5" opacity="0"/>
+            </svg>
+          </div>
+
+          <div class="s4-offer-card" id="s4Offer">
+            <div class="s4-compare-pill">
+              <span>EDITOR CLT: <span class="s4-old-strike">R$ 4.500+</span></span>
+              <span style="color: var(--gold-bright);">→ ECONOMIA 78%</span>
+            </div>
+            <div class="mono" style="margin-top: 24px; font-size: 20px; color: var(--plum-ink);">QUALIDADE DE ESTÚDIO · A PARTIR DE</div>
+            <div class="s4-price"><small>R$</small>997</div>
+            <div class="s4-sub-per">POR MÊS · RECORRÊNCIA FLEXÍVEL</div>
+            <div class="s4-badges">
+              <div class="s4-b-item">✓ SEM FIDELIDADE</div>
+              <div class="s4-b-item">✓ ENTREGA AGENDADA</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 5: EXECUTIVE CTA FINALE (27.90s -> 33.10s · Dark Gold)          -->
+    <!-- ===================================================================== -->
+    <section id="s5" class="scene clip" data-start="27.9" data-duration="5.2" data-track-index="4" style="z-index: 50;">
+      <div class="stage bg-cinema-dark" id="s5Stage">
+        <div class="glow-gold" style="top: 50%; left: 50%; margin-left: -410px; margin-top: -410px;"></div>
+
+        <div class="top-hud hud-dark">
+          <div><span class="hud-dot"></span>AGÊNCIA VÍDEO TURBO</div>
+          <div>05 / 05</div>
+        </div>
+
+        <div class="s5-wrap">
+          <div class="mono s5-eyebrow" id="s5Eyebrow">AGÊNCIA RECORRENTE B2B</div>
+          <h2 class="display s5-title" id="s5Title">AGÊNCIA<br/><span>VÍDEO TURBO</span></h2>
+          <p class="s5-sub" id="s5Sub">Sua máquina de vídeos comerciais rodando no automático todos os meses.</p>
+
+          <div class="cta-box" id="ctaBox">
+            <div class="cta-ring" id="ctaRing"></div>
+            <div class="cta-pill" id="ctaPill">
+              <span>ATIVAR PLANO</span>
+              <span>→</span>
+            </div>
+            <svg class="cta-cursor" id="ctaCursor" viewBox="0 0 64 64" fill="none">
+              <path d="M12 8L52 28L33 34L26 54L12 8Z" fill="#FFFFFF" stroke="#241726" stroke-width="4.5" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="s5-trust" id="s5Trust">
+            <div>A PARTIR DE <b>R$ 997/MÊS</b> · <b>SEM FIDELIDADE</b></div>
+            <div>AGENDE SUA PRIMEIRA PRODUÇÃO <b>HOJE</b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- NATURAL READABLE SUBTITLES (SAFE ZONE, SYNCED TO NARRATION TIMELINE)  -->
+    <!-- ===================================================================== -->
+    <div id="cap1a" class="caption-dock clip" data-start="0.30" data-duration="2.95" data-track-index="8">
+      <div class="caption-pill">Quanto custa manter um <span class="cap-gold">editor fixo</span> hoje?</div>
+    </div>
+    <div id="cap1b" class="caption-dock clip" data-start="3.25" data-duration="3.10" data-track-index="8">
+      <div class="caption-pill">Mais de <span class="cap-gold">R$ 4.500 por mês</span>, fora encargos</div>
+    </div>
+    <div id="cap1c" class="caption-dock clip" data-start="6.35" data-duration="2.95" data-track-index="8">
+      <div class="caption-pill">e o tempo que você perde cobrando prazos.</div>
+    </div>
+
+    <div id="cap2" class="caption-dock clip" data-start="9.65" data-duration="4.85" data-track-index="8">
+      <div class="caption-pill">Na <span class="cap-gold">Agência Vídeo Turbo</span> você preenche suas preferências e agenda a entrega...</div>
+    </div>
+
+    <div id="cap3a" class="caption-dock clip" data-start="14.85" data-duration="2.80" data-track-index="8">
+      <div class="caption-pill">...e recebe seus vídeos <span class="cap-gold">finalizados</span></div>
+    </div>
+    <div id="cap3b" class="caption-dock clip" data-start="17.65" data-duration="2.95" data-track-index="8">
+      <div class="caption-pill">com roteiro persuasivo, locução e <span class="cap-gold">sua marca</span>.</div>
+    </div>
+
+    <div id="cap4a" class="caption-dock clip" data-start="20.95" data-duration="3.55" data-track-index="8">
+      <div class="caption-pill">Qualidade de estúdio todo mês a partir de <span class="cap-gold">R$ 997</span>,</div>
+    </div>
+    <div id="cap4b" class="caption-dock clip" data-start="24.50" data-duration="3.55" data-track-index="8">
+      <div class="caption-pill"><span class="cap-gold">sem fidelidade</span> e com foco total em vendas.</div>
+    </div>
+
+    <div id="cap5" class="caption-dock clip" data-start="28.45" data-duration="3.95" data-track-index="8">
+      <div class="caption-pill">Clique em <span class="cap-gold">Ativar Plano</span> e agende sua primeira produção hoje.</div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // ---------------- SCENE 1 (0.00s -> 9.55s): Cost Shock + Huge Strike ----------------
+      tl.from('#s1Kicker', { y: -24, opacity: 0, duration: 0.45, ease: 'expo.out' }, 0.10)
+        .from('#s1Title', { y: 46, opacity: 0, duration: 0.62, ease: 'expo.out' }, 0.22)
+        .from('#s1Card', { y: 64, opacity: 0, scale: 0.94, duration: 0.68, ease: 'back.out(1.3)' }, 0.55)
+        .from(['#pRow1', '#pRow2', '#pRow3'], {
+          x: -36,
+          opacity: 0,
+          duration: 0.48,
+          stagger: 0.28,
+          ease: 'expo.out'
+        }, 1.35)
+        .from('#s1Note', { y: 36, opacity: 0, duration: 0.55, ease: 'expo.out' }, 2.45)
+        // Huge Strike slash & stamp slam on "fora encargos e tempo perdido"
+        .fromTo('#s1Strike', { scaleX: 0, rotation: -8 }, { scaleX: 1, rotation: -8, duration: 0.46, ease: 'power4.inOut' }, 5.10)
+        .fromTo(
+          '#s1Stamp',
+          { scale: 1.9, opacity: 0, rotation: -12 },
+          { scale: 1, opacity: 1, rotation: -5, duration: 0.42, ease: 'back.out(1.7)' },
+          5.38
+        )
+        .to('#s1Card', { y: -8, duration: 2.6, ease: 'sine.inOut' }, 6.10);
+
+      // ---------------- SCENE 2 (9.10s -> 14.75s): Whip-Up + Executive Pipeline ----------------
+      tl.fromTo(
+          '#s2Stage',
+          { clipPath: 'inset(100% 0% 0% 0%)' },
+          { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.50, ease: 'power4.inOut' },
+          9.10
+        )
+        .from('#s2Hero', { y: 40, opacity: 0, duration: 0.58, ease: 'expo.out' }, 9.45)
+        .from('#pipe1', { x: -56, opacity: 0, duration: 0.58, ease: 'back.out(1.35)' }, 10.10)
+        .to('#pipeLine', { strokeDashoffset: 0, duration: 0.85, ease: 'power2.inOut' }, 10.75)
+        .from('#pipe2', { x: 56, opacity: 0, duration: 0.58, ease: 'back.out(1.35)' }, 11.45)
+        // Executive character living motion & natural blink
+        .to('#execHead', { y: -4, rotation: 1.6, transformOrigin: '115px 140px', duration: 1.8, ease: 'sine.inOut' }, 10.0)
+        .to('#execHead', { y: 0, rotation: -1.2, duration: 1.9, ease: 'sine.inOut' }, 11.8)
+        .to('#execEyes', { scaleY: 0.1, transformOrigin: '116px 106px', duration: 0.08, ease: 'power2.in' }, 11.5)
+        .to('#execEyes', { scaleY: 1, duration: 0.10, ease: 'power2.out' }, 11.6)
+        .to('#execEyes', { scaleY: 0.1, duration: 0.08, ease: 'power2.in' }, 13.7)
+        .to('#execEyes', { scaleY: 1, duration: 0.10, ease: 'power2.out' }, 13.8);
+
+      // ---------------- SCENE 3 (14.30s -> 20.85s): Diagonal Wipe + Deliverables Checklist ----------------
+      tl.fromTo(
+          '#s3Stage',
+          { clipPath: 'polygon(100% 0%, 100% 0%, 100% 100%, 100% 100%)' },
+          { clipPath: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)', duration: 0.50, ease: 'power4.inOut' },
+          14.30
+        )
+        .from('#s3Title', { y: 42, opacity: 0, duration: 0.56, ease: 'expo.out' }, 14.65)
+        .from('#s3Preview', { y: 44, opacity: 0, scale: 0.95, duration: 0.60, ease: 'expo.out' }, 14.90)
+        .fromTo('#delBar', { scaleX: 0.12 }, { scaleX: 1, duration: 4.8, ease: 'sine.inOut' }, 15.20)
+        .from('#chk1', { x: -48, opacity: 0, scale: 0.94, duration: 0.52, ease: 'back.out(1.45)' }, 15.70)
+        .from('#chk2', { x: -48, opacity: 0, scale: 0.94, duration: 0.52, ease: 'back.out(1.45)' }, 16.95)
+        .from('#chk3', { x: -48, opacity: 0, scale: 0.94, duration: 0.52, ease: 'back.out(1.45)' }, 18.15);
+
+      // ---------------- SCENE 4 (20.40s -> 28.35s): Iris + Growth Chart & R$ 997 Anchor ----------------
+      tl.fromTo(
+          '#s4Stage',
+          { clipPath: 'circle(0% at 50% 50%)' },
+          { clipPath: 'circle(130% at 50% 50%)', duration: 0.56, ease: 'power4.inOut' },
+          20.40
+        )
+        .from('#s4Chart', { y: 48, opacity: 0, duration: 0.60, ease: 'expo.out' }, 20.80)
+        .to('#chartLine', { strokeDashoffset: 0, duration: 1.65, ease: 'power3.out' }, 21.15)
+        .to('#chartArea', { opacity: 1, duration: 0.90, ease: 'sine.out' }, 21.70)
+        .to('#chartDot', { opacity: 1, scale: 1.15, transformOrigin: '868px 34px', duration: 0.40, ease: 'back.out(2.0)' }, 22.65)
+        // Golden ROI Offer Card rises into focus
+        .fromTo(
+          '#s4Offer',
+          { y: 90, scale: 0.88, opacity: 0 },
+          { y: 0, scale: 1, opacity: 1, duration: 0.72, ease: 'back.out(1.45)' },
+          23.15
+        )
+        // Deterministic confetti celebration burst
+        .fromTo(
+          ['#cf1', '#cf2', '#cf3', '#cf4', '#cf5'],
+          { y: 120, opacity: 0, rotation: 0, scale: 0.5 },
+          { y: -40, opacity: 0.92, rotation: 165, scale: 1.1, duration: 1.6, stagger: 0.12, ease: 'expo.out' },
+          23.45
+        )
+        .to('#s4Offer', { y: -10, duration: 2.8, ease: 'sine.inOut' }, 24.40);
+
+      // ---------------- SCENE 5 (27.90s -> 33.10s): Zoom-Through + CTA Click ----------------
+      tl.fromTo(
+          '#s5Stage',
+          { clipPath: 'inset(0% 50% 0% 50%)' },
+          { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.48, ease: 'power4.inOut' },
+          27.90
+        )
+        .from('#s5Eyebrow', { y: -24, opacity: 0, duration: 0.48, ease: 'expo.out' }, 28.25)
+        .from('#s5Title', { y: 54, opacity: 0, duration: 0.62, ease: 'expo.out' }, 28.40)
+        .from('#s5Sub', { y: 34, opacity: 0, duration: 0.54, ease: 'expo.out' }, 28.70)
+        .from('#ctaPill', { scale: 0.82, opacity: 0, duration: 0.58, ease: 'back.out(1.6)' }, 28.95)
+        .from('#s5Trust', { y: 28, opacity: 0, duration: 0.52, ease: 'expo.out' }, 29.35)
+        // Cursor glides in & clicks CTA pill
+        .fromTo(
+          '#ctaCursor',
+          { x: 160, y: 140, opacity: 0 },
+          { x: -16, y: -12, opacity: 1, duration: 0.72, ease: 'expo.out' },
+          29.25
+        )
+        .to('#ctaPill', { scale: 0.94, duration: 0.14, ease: 'power2.in' }, 30.00)
+        .to('#ctaPill', { scale: 1.05, duration: 0.28, ease: 'back.out(2.0)' }, 30.15)
+        .to('#ctaPill', { scale: 1.0, duration: 0.35, ease: 'sine.out' }, 30.50)
+        .fromTo(
+          '#ctaRing',
+          { scale: 0.96, opacity: 0.95 },
+          { scale: 1.26, opacity: 0, duration: 0.78, ease: 'expo.out' },
+          30.15
+        );
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+    })();
+  </script>
+</body>
+</html>

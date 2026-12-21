@@ -448,14 +448,31 @@ export async function getPlannedJobById(
   return null;
 }
 
+function stripUndefinedDeep<T>(val: T): T {
+  if (Array.isArray(val)) {
+    return val.map((item) => stripUndefinedDeep(item)).filter((item) => item !== undefined) as unknown as T;
+  }
+  if (val && typeof val === 'object' && Object.getPrototypeOf(val) === Object.prototype) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      if (v !== undefined) {
+        out[k] = stripUndefinedDeep(v);
+      }
+    }
+    return out as T;
+  }
+  return val;
+}
+
 export async function createPlannedJob(
   uid: string,
   input: Omit<PlannedJobRecord, 'id' | 'uid' | 'userId' | 'createdAt' | 'updatedAt'>
 ): Promise<string> {
+  const cleanInput = stripUndefinedDeep(input) as Record<string, unknown>;
   const docRef = await addDoc(
     collection(db, 'users', uid, 'brands', input.brandId, 'plans'),
     {
-      ...input,
+      ...cleanInput,
       uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -471,9 +488,7 @@ export async function updatePlannedJob(
   partial: Partial<Omit<PlannedJobRecord, 'id' | 'uid'>>,
   sourceCollection: 'plans' | 'scheduled_jobs' = 'plans'
 ): Promise<void> {
-  const cleanPartial = Object.fromEntries(
-    Object.entries(partial).filter(([, v]) => v !== undefined)
-  );
+  const cleanPartial = stripUndefinedDeep(partial) as Record<string, unknown>;
   await updateDoc(doc(db, 'users', uid, 'brands', brandId, sourceCollection, id), {
     ...cleanPartial,
     updatedAt: serverTimestamp(),

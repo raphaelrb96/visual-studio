@@ -26,6 +26,7 @@ import {
   sanitizeSvgId,
   useStyleGoogleFont,
 } from '@/lib/studio-2d';
+import { injectSceneCopyIntoEffectHtml } from '@/lib/studio-2d/inject-effect-copy';
 import type { VideoModelRecord, VideoModelScene } from '@/lib/video-models';
 import ProceduralWorldRuntime from './runtimes/ProceduralWorldRuntime';
 import ProceduralObjectRuntime from './runtimes/ProceduralObjectRuntime';
@@ -279,6 +280,22 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
 
     const hasCaptionLayer = resolvedTextLayers.some((l) => l.kind === 'caption');
 
+    // Em 16:9, reserva corredor lateral limpo para personagem 2D nunca colidir com o efeito visual
+    const hasRightCharacterInLandscape =
+      effectiveAspect === '16:9' &&
+      !isLandscapeSplit &&
+      resolvedCharacters.some(({ binding }) => (binding.xPct ?? 50) >= 65);
+    const hasLeftCharacterInLandscape =
+      effectiveAspect === '16:9' &&
+      !isLandscapeSplit &&
+      resolvedCharacters.some(({ binding }) => (binding.xPct ?? 50) <= 35);
+
+    const effectiveEffectHtml = useMemo(() => {
+      if (injectedEffectHtml !== undefined) return injectedEffectHtml;
+      if (!effect?.htmlTemplate) return undefined;
+      return injectSceneCopyIntoEffectHtml(effect.htmlTemplate, scene);
+    }, [injectedEffectHtml, effect?.htmlTemplate, scene]);
+
     const speechAtNow = useMemo(
       () => (wordTimings && wordTimings.length > 0 ? resolveActiveSpeechAt(wordTimings, currentTimeSec) : null),
       [wordTimings, currentTimeSec]
@@ -325,12 +342,17 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
             </div>
           )}
 
-          {/* L1: Efeito Visual Atômico (zona superior separada da faixa de legenda -> ZERO sobreposição) */}
+          {/* L1: Efeito Visual Atômico (em 16:9 ocupa 100% full-bleed com zona segura para legenda + personagem; em 9:16 separa a faixa inferior) */}
           {shouldRenderEffect && effect && (
             <div
               className="absolute inset-x-0 top-0 z-10 overflow-hidden"
               style={{
-                bottom: hasCaptionLayer ? `${captionBandPx}px` : '0px',
+                bottom:
+                  effectiveAspect === '16:9'
+                    ? '0px'
+                    : hasCaptionLayer
+                      ? `${captionBandPx}px`
+                      : '0px',
               }}
             >
               <EffectStageFrame
@@ -338,13 +360,15 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 effectId={effect.id}
                 name={effect.name}
                 durationSec={dur}
-                htmlTemplate={injectedEffectHtml ?? effect.htmlTemplate}
+                htmlTemplate={effectiveEffectHtml ?? effect.htmlTemplate}
                 cssTemplate={effect.cssTemplate}
                 gsapTimeline={effect.gsapTimeline}
                 activeStyle={activeStyle}
                 brandPalette={brandPalette}
                 brandPriorityMode={true}
-                reserveCaptionFooter={false}
+                reserveCaptionFooter={effectiveAspect === '16:9' && hasCaptionLayer}
+                contentReserveRightPx={hasRightCharacterInLandscape ? 166 : 0}
+                contentReserveLeftPx={hasLeftCharacterInLandscape ? 166 : 0}
                 blankMediaSlots={!mediaOverrides || Object.keys(mediaOverrides).length === 0}
                 aspectRatio={effectiveAspect}
                 mediaOverrides={mediaOverrides}

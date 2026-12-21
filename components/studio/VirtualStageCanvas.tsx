@@ -43,9 +43,12 @@ export default function VirtualStageCanvas({
     if (!el) return;
 
     const recalc = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const s = Math.min(rect.width / vw, rect.height / vh);
+      // Usa clientWidth/clientHeight (dimensões de layout NÃO afetadas por CSS transform:scale ancestral,
+      // evitando dupla escala 2x×2x em /stage-render e durante transições de zoom do SceneTransitionStage!)
+      const w = el.clientWidth || el.offsetWidth;
+      const h = el.clientHeight || el.offsetHeight;
+      if (w > 0 && h > 0) {
+        const s = Math.min(w / vw, h / vh);
         setScale(Number.isFinite(s) && s > 0 ? s : 1);
       }
     };

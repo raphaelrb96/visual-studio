@@ -54,6 +54,10 @@ interface EffectStageFrameProps {
   brandPriorityMode?: boolean;
   /** Reserva faixa segura inferior para legenda nunca sobrepor elementos do efeito */
   reserveCaptionFooter?: boolean;
+  /** Reserva margem direita (px no palco lógico) para personagem 2D ancorado à direita em 16:9 */
+  contentReserveRightPx?: number;
+  /** Reserva margem esquerda (px no palco lógico) para personagem/objeto ancorado à esquerda em 16:9 */
+  contentReserveLeftPx?: number;
   /** Deixa slots de imagem/foto em branco neutro (wireframe de template) quando sem mediaOverrides */
   blankMediaSlots?: boolean;
   /** Formato lógico do palco (adapta 360x640, 640x360 ou 480x480) */
@@ -82,6 +86,8 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       brandPalette,
       brandPriorityMode = false,
       reserveCaptionFooter = false,
+      contentReserveRightPx = 0,
+      contentReserveLeftPx = 0,
       blankMediaSlots = false,
       aspectRatio = '9:16',
       mediaOverrides,
@@ -249,9 +255,20 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
           ? `:root{${brandPalette.primary ? `--st-primary:${brandPalette.primary};--st-on-primary:${contrastOnHex(brandPalette.primary)};` : ''}${brandPalette.accent ? `--st-accent:${brandPalette.accent};` : ''}${brandPalette.secondary ? `--st-secondary:${brandPalette.secondary};` : ''}}`
           : '';
 
-      const captionFooterGuardCss = reserveCaptionFooter
-        ? `.fx-stage{padding-bottom:118px !important;justify-content:center !important;} .fx-stage > .fx-card, .fx-stage > .fx-card-alt{max-height:calc(100% - 12px);}`
-        : '';
+      const safeBottomPx = reserveCaptionFooter
+        ? isLandscape
+          ? 60
+          : isSquare
+            ? 74
+            : 118
+        : 12;
+      const safeRightPx = isLandscape ? Math.max(16, Math.min(220, Math.round(contentReserveRightPx))) : 14;
+      const safeLeftPx = isLandscape ? Math.max(16, Math.min(220, Math.round(contentReserveLeftPx))) : 14;
+
+      const captionFooterGuardCss =
+        reserveCaptionFooter && !isLandscape
+          ? `.fx-stage{padding-bottom:${safeBottomPx}px !important;justify-content:center !important;} .fx-stage > .fx-card, .fx-stage > .fx-card-alt{max-height:calc(100% - 12px);}`
+          : '';
 
       // Quando em modo template limpo (blankMediaSlots), oculta apenas a foto de fundo (.fx-bg-media)
       // para o gradiente neutro da marca brilhar, preservando os placeholders escuros limpos de cada efeito!
@@ -263,53 +280,45 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
         ? `
           html,body,#fx-viewport,#fx-root{width:${stageBaseW}px !important;height:${stageBaseH}px !important;margin:0 !important;padding:0 !important;background:var(--st-bg) !important;}
           .fx-stage{
-            width:100% !important;
-            height:100% !important;
+            position:relative !important;
+            width:${stageBaseW}px !important;
+            height:${stageBaseH}px !important;
             min-width:100% !important;
             min-height:100% !important;
-            padding:12px 24px !important;
+            padding:0 !important;
             background:var(--st-bg) !important;
+            overflow:hidden !important;
+          }
+          .fx-fit-zone{
+            position:absolute !important;
+            left:${safeLeftPx}px !important;
+            right:${safeRightPx}px !important;
+            top:10px !important;
+            bottom:${safeBottomPx}px !important;
+            z-index:3 !important;
+            display:flex !important;
+            align-items:center !important;
+            justify-content:center !important;
+            overflow:visible !important;
+          }
+          .fx-fit-inner{
+            position:relative !important;
             display:flex !important;
             flex-direction:column !important;
             align-items:center !important;
             justify-content:center !important;
             gap:10px !important;
+            transform-origin:center center !important;
           }
-          .fx-stage.fx-landscape-row{
-            flex-direction:row !important;
-            flex-wrap:wrap !important;
-            align-content:center !important;
-            justify-content:center !important;
-            gap:14px 20px !important;
-          }
-          .fx-stage.fx-landscape-row > .fx-pill,
-          .fx-stage.fx-landscape-row > .fx-title,
-          .fx-stage.fx-landscape-row > h1,
-          .fx-stage.fx-landscape-row > h2,
-          .fx-stage.fx-landscape-row > small,
-          .fx-stage.fx-landscape-row > p.fx-muted{
-            flex-basis:100% !important;
-            text-align:center !important;
-          }
-          .fx-stage .fx-card{max-width:560px !important;}
-          .fx-stage .ct-win, .fx-stage .tc-list, .fx-stage .ck-list, .fx-stage .todo-list, .fx-stage .lu-list{
-            width:min(548px, 90%) !important;
-            max-width:92% !important;
-          }
-          .fx-stage .tc-list, .fx-stage .ck-list, .fx-stage .todo-list, .fx-stage .lu-list{
-            display:grid !important;
-            grid-template-columns:repeat(2, minmax(0, 1fr)) !important;
-            gap:10px !important;
-          }
-          .fx-bg-media,.fx-scrim{width:100% !important;height:100% !important;inset:0 !important;}
+          .fx-bg-media,.fx-scrim,.fx-focal-glow,.ig13-full{position:absolute !important;width:100% !important;height:100% !important;inset:0 !important;}
         `
         : isSquare
           ? `
             html,body,#fx-viewport,#fx-root{width:${stageBaseW}px !important;height:${stageBaseH}px !important;margin:0 !important;padding:0 !important;background:var(--st-bg) !important;}
-            .fx-stage{width:100% !important;height:100% !important;padding:16px 20px !important;background:var(--st-bg) !important;}
-            .fx-stage .fx-card{max-width:430px !important;}
-            .fx-stage .ct-win, .fx-stage .tc-list{width:min(420px, 90%) !important;}
-            .fx-bg-media,.fx-scrim{width:100% !important;height:100% !important;inset:0 !important;}
+            .fx-stage{position:relative !important;width:100% !important;height:100% !important;padding:0 !important;background:var(--st-bg) !important;overflow:hidden !important;}
+            .fx-fit-zone{position:absolute !important;inset:14px 16px ${safeBottomPx}px 16px !important;z-index:3 !important;display:flex !important;align-items:center !important;justify-content:center !important;}
+            .fx-fit-inner{position:relative !important;display:flex !important;flex-direction:column !important;align-items:center !important;justify-content:center !important;gap:10px !important;transform-origin:center center !important;}
+            .fx-bg-media,.fx-scrim,.fx-focal-glow,.ig13-full{position:absolute !important;width:100% !important;height:100% !important;inset:0 !important;}
           `
           : `
             html,body,#fx-viewport,#fx-root{margin:0 !important;padding:0 !important;}
@@ -347,7 +356,7 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
 *,*::before,*::after{box-sizing:border-box;}
 html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var(--st-text);font-family:var(--st-font-body);overflow:hidden;-webkit-font-smoothing:antialiased;}
 #fx-viewport{position:relative;width:100%;height:100%;overflow:hidden;margin:0;padding:0;}
-#fx-root{position:absolute;top:50%;left:50%;width:${stageBaseW}px;height:${stageBaseH}px;transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
+#fx-root{position:absolute;top:50%;left:50%;width:${stageBaseW}px;height:${stageBaseH}px;transform:translate(-50%,-50%);transform-origin:center center;display:flex;align-items:center;justify-content:center;overflow:hidden;}
 /* Universal v11.8 Responsive Full-Bleed & Zero-Deformation Primitives */
 .fx-stage{position:relative;width:100%;height:100%;background:var(--st-bg);color:var(--st-text);display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;padding:14px;}
 .fx-stage,.fx-card,.fx-card-alt,.fx-title,.fx-pill,.fx-cta,.fx-muted{max-width:100%;overflow-wrap:anywhere;word-break:break-word;}
@@ -404,57 +413,97 @@ ${styleFontLink}
         img.onerror = function(){ if (fallbackSrc && img.src !== fallbackSrc) img.src = fallbackSrc; };
         img.src = chosen;
         var tag = img.parentElement && img.parentElement.querySelector('.fx-media-tag');
-        if (tag && tag.getAttribute('data-draft-only') === '1') tag.style.display = 'none';
+        if (tag) tag.style.display = 'none';
       }
     });
   }
 
-  // Motor Responsivo Inteligente v11.8: realoca elementos horizontalmente em 16:9 / 1:1 e elimina transbordamento vertical
-  function applyResponsiveReflow(){
-    if (!root) return;
+  // Motor Responsivo Matemático v12.1: mantém fundo 100% full-bleed e enquadra TODOS os efeitos
+  // (inclusive cards verticais 360×640, órbitas e mockups com position:absolute) dentro da zona segura
+  // sem NENHUM corte horizontal ou vertical em 16:9 e 1:1.
+  var fitZoneEl = null;
+  var fitInnerEl = null;
+
+  function ensureFitWrapper(){
+    if (!root || (ASPECT !== '16:9' && ASPECT !== '1:1')) return;
+    if (fitInnerEl) return;
     var stage = root.querySelector('.fx-stage') || root.firstElementChild;
     if (!stage) return;
-    if (ASPECT === '16:9') {
-      var flowChildren = Array.prototype.filter.call(stage.children, function(ch){
-        if (!ch || ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') return false;
-        var cs = window.getComputedStyle(ch);
-        if (cs.position === 'absolute' || cs.position === 'fixed') return false;
-        if (ch.classList.contains('fx-bg-media') || ch.classList.contains('fx-scrim')) return false;
-        return true;
-      });
-      var cardLikeCount = flowChildren.filter(function(ch){
-        return ch.classList.contains('fx-card') || ch.classList.contains('fx-card-alt') || ch.classList.contains('fx-media-box');
-      }).length;
-      if (cardLikeCount >= 2) {
-        stage.classList.add('fx-landscape-row');
+
+    var fgNodes = [];
+    Array.prototype.slice.call(stage.children).forEach(function(ch){
+      if (!ch || ch.tagName === 'STYLE' || ch.tagName === 'SCRIPT') return;
+      if (
+        ch.classList.contains('fx-bg-media') ||
+        ch.classList.contains('fx-scrim') ||
+        ch.classList.contains('fx-focal-glow') ||
+        ch.classList.contains('ig13-full') ||
+        ch.classList.contains('fx-fit-zone')
+      ) return;
+      fgNodes.push(ch);
+    });
+    if (!fgNodes.length) return;
+
+    fitZoneEl = document.createElement('div');
+    fitZoneEl.className = 'fx-fit-zone';
+    fitInnerEl = document.createElement('div');
+    fitInnerEl.className = 'fx-fit-inner';
+    // Largura de referência confortável para os efeitos (evita esmagar grids/cards desenhados p/ 320-360px)
+    fitInnerEl.style.minWidth = '336px';
+
+    fgNodes.forEach(function(ch){
+      fitInnerEl.appendChild(ch);
+    });
+    fitZoneEl.appendChild(fitInnerEl);
+    stage.appendChild(fitZoneEl);
+  }
+
+  function applyResponsiveReflow(){
+    if (!root || (ASPECT !== '16:9' && ASPECT !== '1:1')) return;
+    ensureFitWrapper();
+    if (!fitZoneEl || !fitInnerEl) return;
+
+    // Mede em escala 1:1 sem distorção
+    fitInnerEl.style.transform = 'scale(1)';
+    var availW = Math.max(160, fitZoneEl.clientWidth - 8);
+    var availH = Math.max(140, fitZoneEl.clientHeight - 6);
+
+    // Calcula bounding box real união de todos os filhos (inclui elementos com position:absolute ou overflows)
+    var innerRect = fitInnerEl.getBoundingClientRect();
+    var rootScale = 1;
+    try {
+      var st = window.getComputedStyle(root).transform;
+      if (st && st.indexOf('matrix(') === 0) {
+        var parsed = parseFloat(st.slice(7));
+        if (isFinite(parsed) && parsed > 0.1) rootScale = parsed;
       }
-      // Amplia cards estreitos (260-324px) para aproveitar melhor a largura 640px em 16:9
-      flowChildren.forEach(function(ch){
-        var r = ch.getBoundingClientRect();
-        if (r.width >= 240 && r.width <= 336 && cardLikeCount <= 1 && !ch.classList.contains('fx-pill')) {
-          ch.style.width = 'min(520px, 86%)';
-        }
-      });
-      // Se o conteúdo ainda exceder a altura útil em 16:9 (ex.: mockups de celular / órbitas), ajusta apenas o bloco interno mantendo fundo 100% full-bleed
-      var maxAvailH = ${stageBaseH} - 18;
-      var contentH = stage.scrollHeight;
-      if (contentH > maxAvailH + 8) {
-        var shrink = Math.max(0.62, Math.min(0.96, maxAvailH / contentH));
-        flowChildren.forEach(function(ch){
-          ch.style.zoom = String(shrink.toFixed(3));
-        });
-      }
-    } else if (ASPECT === '1:1') {
-      var maxSqH = ${stageBaseH} - 20;
-      if (stage.scrollHeight > maxSqH + 10) {
-        var sqShrink = Math.max(0.74, Math.min(0.96, maxSqH / stage.scrollHeight));
-        Array.prototype.forEach.call(stage.children, function(ch){
-          var cs = window.getComputedStyle(ch);
-          if (cs.position !== 'absolute' && !ch.classList.contains('fx-bg-media') && !ch.classList.contains('fx-scrim')) {
-            ch.style.zoom = String(sqShrink.toFixed(3));
-          }
-        });
-      }
+    } catch(e){}
+
+    var minL = innerRect.left;
+    var maxR = innerRect.right;
+    var minT = innerRect.top;
+    var maxB = innerRect.bottom;
+
+    var descendants = fitInnerEl.querySelectorAll('*');
+    for (var i = 0; i < descendants.length; i++) {
+      var d = descendants[i];
+      if (!d || d.tagName === 'STYLE' || d.tagName === 'SCRIPT') continue;
+      var r = d.getBoundingClientRect();
+      if (r.width < 1 && r.height < 1) continue;
+      if (r.left < minL) minL = r.left;
+      if (r.right > maxR) maxR = r.right;
+      if (r.top < minT) minT = r.top;
+      if (r.bottom > maxB) maxB = r.bottom;
+    }
+
+    var contentW = Math.max(fitInnerEl.scrollWidth, fitInnerEl.offsetWidth, (maxR - minL) / rootScale);
+    var contentH = Math.max(fitInnerEl.scrollHeight, fitInnerEl.offsetHeight, (maxB - minT) / rootScale);
+
+    if (contentW > 10 && contentH > 10) {
+      var maxScale = ASPECT === '16:9' ? 1.12 : 1.06;
+      var fitScale = Math.min(maxScale, availW / contentW, availH / contentH);
+      fitScale = Math.max(0.42, Math.min(maxScale, fitScale));
+      fitInnerEl.style.transform = 'scale(' + fitScale.toFixed(4) + ')';
     }
   }
 
@@ -463,9 +512,12 @@ ${styleFontLink}
     var s = Math.min(window.innerWidth / ${stageBaseW}, window.innerHeight / ${stageBaseH});
     root.style.transform = 'translate(-50%, -50%) scale(' + s + ')';
   }
-  window.addEventListener('resize', fit);
-  applyResponsiveReflow();
+  window.addEventListener('resize', function(){ fit(); applyResponsiveReflow(); });
   fit();
+  applyResponsiveReflow();
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function(){ applyResponsiveReflow(); }).catch(function(){});
+  }
 
   var tl = null;
   var dur = ${Number(durationSec) || 5};
@@ -488,6 +540,7 @@ ${styleFontLink}
       }
     }
     fit();
+    applyResponsiveReflow();
   }
 
   function applyLiveMode(nextMode, nextPosterT){
@@ -608,6 +661,7 @@ ${styleFontLink}
 
     var notify = function(){
       fit();
+      applyResponsiveReflow();
       window.parent.postMessage({ type: 'FX_READY', effectId: ${JSON.stringify(effectId)}, timelineDuration: tl.totalDuration() }, '*');
     };
     notify();
@@ -617,7 +671,7 @@ ${styleFontLink}
 </script>
 </body>
 </html>`;
-    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, brandPalette, brandPriorityMode, reserveCaptionFooter, blankMediaSlots, aspectRatio, mediaOverrides]);
+    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, brandPalette, brandPriorityMode, reserveCaptionFooter, contentReserveRightPx, contentReserveLeftPx, blankMediaSlots, aspectRatio, mediaOverrides]);
 
     return (
       <div

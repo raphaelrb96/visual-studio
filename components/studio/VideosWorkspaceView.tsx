@@ -214,9 +214,11 @@ export default function VideosWorkspaceView({ scope = 'user' }: VideosWorkspaceV
               <div className="relative aspect-[9/16] bg-black overflow-hidden">
                 <video
                   src={vid.outputUrl}
+                  poster={(vid as unknown as { thumbnailUrl?: string }).thumbnailUrl || undefined}
                   muted
                   loop
                   playsInline
+                  preload="metadata"
                   onMouseEnter={(e) => e.currentTarget.play().catch(() => {})}
                   onMouseLeave={(e) => {
                     e.currentTarget.pause();

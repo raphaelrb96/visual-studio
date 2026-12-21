@@ -1,4 +1,7 @@
 import { NextResponse } from 'next/server';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
 import {
@@ -41,11 +44,51 @@ export async function POST(request: Request) {
       }
     })();
 
+    const meta = PROMPT_KIND_REGISTRY[body.kind];
+    const activeSkills = override?.enabledSkills ?? meta.defaultSkills ?? [];
+    const resolvedSkillsContent: Record<string, string> = {};
+
+    let skillSummaries: Record<string, string> = {};
+    try {
+      const summaryRaw = await fs.readFile(
+        path.join(process.cwd(), 'lib', 'prompts', 'skills-summary.json'),
+        'utf8'
+      );
+      skillSummaries = JSON.parse(summaryRaw) as Record<string, string>;
+    } catch {
+      // fallback para leitura direta
+    }
+
+    await Promise.all(
+      activeSkills.map(async (sid) => {
+        if (skillSummaries[sid]) {
+          resolvedSkillsContent[sid] = skillSummaries[sid];
+          return;
+        }
+        const candidates = [
+          path.join(process.cwd(), '.agents', 'skills', sid, 'SKILL.md'),
+          path.join(os.homedir(), '.agents', 'skills', sid, 'SKILL.md'),
+        ];
+        for (const p of candidates) {
+          try {
+            const raw = await fs.readFile(p, 'utf8');
+            if (raw.trim()) {
+              resolvedSkillsContent[sid] = raw.trim().slice(0, 420);
+              break;
+            }
+          } catch {
+            // tenta próximo caminho
+          }
+        }
+      })
+    );
+
     const built = buildUniversalPrompt({
       kind: body.kind,
       params: {
         appUrl: inferredOrigin,
         ...(body.params || {}),
+        resolvedSkillsContent,
       },
       snapshot,
       override,

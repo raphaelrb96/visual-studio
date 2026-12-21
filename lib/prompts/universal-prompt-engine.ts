@@ -72,6 +72,7 @@ export interface UniversalPromptParams {
   styleId?: string;
   durationSec?: number;
   sceneDurationSec?: number;
+  aspectRatio?: '9:16' | '16:9' | '1:1';
   bgmRoutes?: string[];
   brandAssetRoutes?: string[];
   referenceNotes?: string;
@@ -86,12 +87,14 @@ export interface UniversalPromptParams {
   jobId?: string;
   jobToken?: string;
   planId?: string;
+  resolvedSkillsContent?: Record<string, string>;
   targetId?: string;
   targetCollection?: string;
 }
 
 export const ALL_PROMPT_TOPICS = [
   { id: 'brand_identity', label: '1. Identidade & Marca (Zero Logo Automática)' },
+  { id: 'approved_planning', label: 'Planejamento Aprovado & Cenas Planejadas' },
   { id: 'narration_first', label: '2. Lei Narrativa-Primeiro (PT-BR)' },
   { id: 'video_models', label: '3. Catálogo Vivo de Modelos de Vídeo' },
   { id: 'effects', label: '4. Catálogo Vivo de Efeitos Visuais' },
@@ -137,7 +140,6 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'external_media',
       'ondemand_assets',
       'bootstrap_setup',
-      'response_schema',
     ],
     responseSchemaJson: `{
   "bgmRoute": "string ou null",
@@ -170,17 +172,9 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     ],
     defaultTopics: [
       'brand_identity',
+      'approved_planning',
       'narration_first',
-      'effects',
-      'styles',
-      'worlds',
-      'characters',
-      'objects',
-      'animated_texts',
-      'transitions',
-      'sound_design',
-      'external_media',
-      'response_schema',
+      'bootstrap_setup',
     ],
     responseSchemaJson: `{
   "scenes_queue": [
@@ -247,7 +241,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     label: 'Despacho de Fila de Trabalhos',
     description: 'Orquestra a fila sequencial de trabalhos pendentes e puxa o próximo job automaticamente.',
     defaultSkills: ['hyperframes', 'hyperframes-cli', 'motion-style-replicator', 'impeccable-visual-qa'],
-    defaultTopics: ['narration_first', 'video_models', 'effects', 'sound_design', 'bootstrap_setup', 'response_schema'],
+    defaultTopics: ['narration_first', 'video_models', 'effects', 'sound_design', 'bootstrap_setup'],
     responseSchemaJson: `{
   "queueStatus": "dispatched",
   "nextJobId": "...",
@@ -531,14 +525,13 @@ function resolveTopicCloudData(
     case 'transitions':
       return formatMotionCraftPromptBlock();
     case 'sound_design': {
-      const sfxBlock =
-        snapshot.audioAssets.length > 0
-          ? formatSnapshotAudioSfx(snapshot, 40)
-          : 'Use os SFX nativos sincronizados dos efeitos/modelos.';
-      const bgmLine = params.bgmRoutes?.length
-        ? `TRILHAS BGM DISPONÍVEIS: ${JSON.stringify(params.bgmRoutes)}\n`
-        : '';
-      return `${bgmLine}${sfxBlock}`;
+      // Se o usuário tiver áudios/trilhas favoritos, envia SOMENTE os favoritos; caso contrário, envia o catálogo global.
+      if (params.bgmRoutes && params.bgmRoutes.length > 0) {
+        return `TRILHAS & ÁUDIOS FAVORITOS DA MARCA: ${JSON.stringify(params.bgmRoutes)}`;
+      }
+      return snapshot.audioAssets.length > 0
+        ? formatSnapshotAudioSfx(snapshot, 40)
+        : 'Use os SFX nativos sincronizados dos efeitos/modelos.';
     }
     case 'reference_analysis':
       return params.referenceNotes || '';
@@ -557,7 +550,9 @@ export function getDefaultTopicTemplates(
   const meta = PROMPT_KIND_REGISTRY[kind];
   return {
     brand_identity:
-      '### 1. IDENTIDADE & PALETA DA MARCA\n- Textos Animados, Efeitos e Objetos herdam a paleta oficial da marca.\n- Ambientes e Personagens preservam suas cores naturais (Sistema Dual-Color) e recebem o shader do estilo.\n- ZERO logomarca automática em ativos globais.',
+      '### 1. IDENTIDADE & PALETA DA MARCA (ADAPTAÇÃO TOTAL)\n- Aplique a paleta oficial da marca em **TUDO o que tiver cor de componente** (cards, badges, headlines, efeitos, objetos, bordas e destaques), sempre com contraste oposto garantido (`dual-palette.ts`).\n- Nunca use cores pré-definidas que conflitem com a paleta do cliente.\n- ZERO logomarca automática em ativos globais.',
+    approved_planning:
+      '### PLANEJAMENTO APROVADO (100% DO DOCUMENTO & CENAS)\n- Utilize integralmente o documento do planejamento aprovado (`{{PLANNING_DOCUMENT}}`) e todas as cenas planejadas (`{{PLANNED_SCENES}}`) enviadas no contexto da execução, preservando falas, headlines, efeitos e ordem.',
     narration_first:
       '### 2. LEI NARRATIVA-PRIMEIRO (NARRATION-FIRST)\n- Escreva narração contínua em PT-BR natural, humana e rítmica (sem clichês de IA).\n- A duração real da fala na nuvem sempre comanda durationSec, startSec, textos e gatilhos de SFX.',
     video_models: '### 3. CATÁLOGO VIVO DE MODELOS DE VÍDEO\n{{CLOUD_MODELS}}',
@@ -569,14 +564,15 @@ export function getDefaultTopicTemplates(
     objects: '### 8. OBJETOS 2D\n{{CLOUD_OBJECTS}}',
     animated_texts: '### 9. TEXTOS ANIMADOS & 10 TEMAS DE LEGENDA\n{{CLOUD_TEXTS}}',
     transitions: '### 10. TRANSIÇÕES CINEMATOGRÁFICAS NATIVAS\n{{CLOUD_TRANSITIONS}}',
-    sound_design: '### 11. DESIGN SONORO: SFX & TRILHAS (CLOUD)\n{{CLOUD_AUDIO}}',
+    sound_design:
+      '### 11. DESIGN SONORO: SFX & TRILHAS (PRIORIDADE FAVORITOS)\n{{CLOUD_AUDIO}}\n- **Regra de Favoritos**: priorize sempre as trilhas (BGM) e SFX favoritos da marca. Se houver mais de um favorito, varie entre eles.\n- **Substituição por Tipo de SFX**: se o SFX padrão de um efeito (ex.: `notification`, `whoosh`, `pop`, `click`) não estiver nos favoritos, substitua por outro favorito do usuário do mesmo tipo. Se não houver nenhum favorito, use o catálogo padrão/efeito.',
     reference_analysis: '### 12. ANÁLISE DE REFERÊNCIA VISUAL\n{{CLOUD_REFERENCE}}',
     external_media:
       '### 13. MÍDIAS DA MARCA & BUSCA EXTERNA\n{{CLOUD_BRAND_MEDIA}}\n- Use "brandRoute:<path>" para ativos da marca ou "publicSearch:<query_fotografica_em_ingles>" para mídia externa/CC0.',
     ondemand_assets:
       '### 14. GERAÇÃO SOB DEMANDA (2.5D IA / SVG CC0)\n- Quando a cena precisar de cenário inédito, preencha aiPrompt com plano de chão limpo para ancoragem de avatar.',
     bootstrap_setup:
-      '### 15. SKILLS & MOTOR DETERMINÍSTICO LOCAL (EXECUÇÃO REAL)\n**Skills obrigatórias**:\n- `hyperframes` (`SKILL.md`) e `hyperframes-cli` (`SKILL.md`) — renderização HTML → vídeo, timeline e preview.\n- `motion-style-replicator` (`SKILL.md`) — instanciação de projetos e compilação para HyperFrames / Remotion / FFmpeg.\n- `video-script-architect` (`SKILL.md`) — roteiro beat-by-beat + TTS + BGM/SFX.\n- `impeccable-visual-qa` (`SKILL.md`) — revisão visual com contact sheet antes de fechar o MP4 final.\n\n**Scripts do Motor Determinístico Local**:\n- `validate_scene_blueprint.js` (validação estrita do blueprint de cenas)\n- `fetch_public_media.js` (coleta de mídias públicas/CC0)\n- `v4_audio_builder.js` (síntese TTS + mixagem de BGM/SFX)\n- `compile_v4_video.js` (compilação e encode do MP4 final)\n\n**REGRA DE EXECUÇÃO & FILA**: NÃO pare apenas gerando JSON! Execute o pipeline completo com as skills e scripts acima até entregar o `.mp4` final. **Última etapa obrigatória**: após entregar o vídeo pronto e enviar a telemetria de conclusão, consulte imediatamente o próximo vídeo da fila (`GET /api/studio/jobs/next`).',
+      '### 15. FLUXO OFICIAL DE EXECUÇÃO (11 PASSOS · NARRATIVA-PRIMEIRO)\n**Regra Absoluta**: Narrativa-Primeiro — a locução inteira comanda o relógio do vídeo. Cenas, textos, imagens e sons se encaixam nela, nunca o contrário. NÃO pare apenas gerando JSON!\n\n**Regras de Qualidade Visual & Sonora (Obrigatórias)**:\n- **SFX dentro de CADA cena**: preserve 100% os `sfxCues` nativos do efeito em todas as cenas (nunca deixe cena sem SFX interno sincronizado).\n- **Transições suaves**: proíba flashes ou cortes secos que pareçam erro de frame; use transições limpas com easing (`power2.out`).\n- **Textos curtos em Progress Bar Circular / KPIs**: máximo de 14 caracteres em anéis circulares para não quebrar a interface.\n- **Escalabilidade Cena a Cena (Slots Visuais Ricos)**: se o efeito tiver espaço visual (`hero`, `card-1..3`, `sticker`) e não houver mídia exata da marca, **gere múltiplos elementos visuais coerentes e realistas em HTML/GSAP/SVG** para preencher a cena — nunca use imagens abstratas genéricas.\n- **Anti-Engessamento & Personagem Opcional**: `characterIds` é **estritamente opcional** (use personagem em no máximo 30%–40% das cenas, apenas em abertura/CTA/diálogo; deixe cenas de UI, gráficos e tipografia 100% full-screen limpas). Nunca repita a mesma espinha dorsal de efeitos entre vídeos — rotacione entre todos os efeitos do catálogo (`spotlight`, `backdrop-word`, `lineup`, `huge-strike`, `locked-on`, `rabbit-hole`, `phone-fan`, `split-headline`, `place-in-grid`, `live-notification-stack`, `radar-sweep-telemetry`, `xray-scan-curtain`, `text-flash-manifesto`, `dataviz-axis-break`, etc.) e nunca repita `effectId` consecutivo.\n- **Sincronia Real de SFX (Escala Proporcional)**: NUNCA use offsets fixos genéricos (`0.08s`, `0.45 + i*0.75s`). Leia os `effect.audio.sfxCues[]` nativos de cada efeito e escale proporcionalmente pela duração real da cena (`offsetSec * (sceneDur / effectDur)`) ou alinhe aos `wordTimings` da fala.\n\n1. **Passo 1 · Inicialização & Fila de Trabalho**: transforma o plano aprovado em um trabalho na nuvem com o mapa limpo dos arquivos.\n2. **Passo 2 · Síntese de Voz + Tempos Reais (`tts_audio`)**: transforma a narração planejada em áudio contínuo e marca o tempo exato de cada palavra para cravar a duração das cenas.\n3. **Passo 3 · Trilha Sonora + Modelo Temporário (`temporary_model`) [IA]**: seleciona a BGM e monta o modelo temporário juntando as cenas e o estilo único do vídeo.\n4. **Passo 4 · Checkpoint 1 · Aprovação Sonora (`checkpoint_1`) [Usuário]**: usuário confere e aprova voz, sotaque, tempos das cenas e trilha sonora.\n5. **Passo 5 · Geração de Ativos Novos (`generating_assets`) [IA + Agente]**: cria peças inéditas do zero com IA apenas se aprovadas no planejamento.\n6. **Passo 6 · Enriquecimento & Preenchimento dos Espaços (`enriching`) [IA + Agente]**: preenche cada cena com textos finais, trava as cores da marca e encaixa fotos/vídeos ou HTML/GSAP/SVG nos espaços de mídia.\n7. **Passo 7 · Validação & Coleta Seletiva (`validating`) [Agente]**: confere integridade de textos, cores, mídias e sons (`validate_scene_blueprint.js` + `fetch_public_media.js`).\n8. **Passo 8 · Compilação & Renderização dos Blocos (`rendering`) [Agente]**: monta o palco de cada cena (ambiente, personagem, objetos, imagens, efeitos, legendas) e renderiza quadro a quadro (`compile_v4_video.js` / `hyperframes`).\n9. **Passo 9 · Check-up Final & Polish com IA (`polishing`) [IA]**: aplica transições suaves entre cenas, micro-interações de impacto e reforço de SFX.\n10. **Passo 10 · Checkpoint 2 · Prévia Final Visual + Auditiva (`checkpoint_2`) [Usuário]**: usuário revisa a prévia final completa.\n11. **Passo 11 · Mixagem Final, Capa & Entrega (`mixing` → `done`)**: une os blocos, ajusta música abaixo da voz (`-14 LUFS`), gera a capa (`thumbnailUrl`), publica o `.mp4` final, envia telemetria `done` e consulta o próximo trabalho da fila (`GET /api/studio/jobs/next`).',
     response_schema: `### 16. CONTRATO / SCHEMA JSON ESTRITO DE RETORNO (OBRIGATÓRIO)\nRetorne APENAS JSON válido seguindo exatamente esta estrutura:\n${meta.responseSchemaJson}`,
   };
 }
@@ -685,6 +681,14 @@ export function buildUniversalPrompt(args: {
   if (params.title) ctxLines.push(`TÍTULO: ${params.title}`);
   if (params.idea) ctxLines.push(`IDEIA / BRIEFING: ${params.idea}`);
   if (params.styleId) ctxLines.push(`ESTILO SELECIONADO: ${params.styleId}`);
+  if (params.aspectRatio) {
+    const resMap: Record<string, string> = {
+      '16:9': '1920x1080 (Horizontal)',
+      '9:16': '1080x1920 (Vertical)',
+      '1:1': '1080x1080 (Quadrado)',
+    };
+    ctxLines.push(`FORMATO TRAVADO (OBRIGATÓRIO): ${params.aspectRatio} — ${resMap[params.aspectRatio] || params.aspectRatio}`);
+  }
   if (params.durationSec) {
     const estScenes = Math.max(3, Math.round(params.durationSec / (params.sceneDurationSec || 4.3)));
     ctxLines.push(`DURAÇÃO ALVO: ~${params.durationSec}s (~${estScenes} cenas)`);
@@ -692,6 +696,18 @@ export function buildUniversalPrompt(args: {
   if (params.instruction) ctxLines.push(`INSTRUÇÃO DIRETA DO OPERADOR: ${params.instruction}`);
   if (ctxLines.length > 0) {
     sections.push(`## CONTEXTO DA EXECUÇÃO\n${ctxLines.join('\n')}`);
+  }
+
+  // Documento completo do Planejamento Aprovado (100% dos atributos e cenas planejadas)
+  if (params.currentItem && Object.keys(params.currentItem).length > 0) {
+    sections.push(
+      `## PLANEJAMENTO APROVADO (100% DO DOCUMENTO)\n\`\`\`json\n${JSON.stringify(params.currentItem, null, 2).slice(0, 16000)}\n\`\`\``
+    );
+  }
+  if (params.scenesBatch && params.scenesBatch.length > 0) {
+    sections.push(
+      `## CENAS PLANEJADAS PARA EXECUÇÃO (${params.scenesBatch.length} cenas)\n\`\`\`json\n${JSON.stringify(params.scenesBatch, null, 2)}\n\`\`\``
+    );
   }
 
   // 15 Tópicos Modulares alimentados 100% pelo Snapshot Cloud + Overrides manuais por tópico
@@ -716,14 +732,18 @@ export function buildUniversalPrompt(args: {
     if (has(topic.id)) renderTopic(topic.id);
   }
 
-  // Skills exclusivas ativadas para este prompt
+  // Skills exclusivas ativadas para este prompt (por extenso quando disponível)
   const activeSkills = override?.enabledSkills ?? meta.defaultSkills ?? [];
   if (activeSkills.length > 0) {
-    const skillLines = activeSkills.map((sid) => {
+    const skillBlocks = activeSkills.map((sid) => {
       const sk = STUDIO_SKILLS_CATALOG.find((s) => s.id === sid);
+      const fullContent = params.resolvedSkillsContent?.[sid]?.trim();
+      if (fullContent) {
+        return `#### SKILL: ${sk?.label || sid} (\`${sid}\`)\n${fullContent}`;
+      }
       return `- \`.agents/skills/${sid}/SKILL.md\`${sk ? ` — ${sk.desc}` : ''}`;
     });
-    sections.push(`### SKILLS ATIVAS PARA ESTE PROMPT\n${skillLines.join('\n')}`);
+    sections.push(`### SKILLS ATIVAS PARA ESTE PROMPT (POR EXTENSO)\n${skillBlocks.join('\n\n')}`);
   }
 
   // Dados específicos de edição ou lote
@@ -743,7 +763,9 @@ export function buildUniversalPrompt(args: {
   }
 
   // 16. Schema JSON Estrito de Retorno (SEMPRE no final)
-  renderTopic('response_schema');
+  if (has('response_schema')) {
+    renderTopic('response_schema');
+  }
 
   // 17. Comandos HTTP de Callback (SOMENTE quando deliveryMode === 'manual_copy')
   const manualHttpBlock = buildManualHttpCallbackBlock(kind, params);

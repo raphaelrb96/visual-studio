@@ -1,0 +1,221 @@
+{
+  "version": 1,
+  "historyId": "8c5c4f6e-3c28-421a-8695-fa2be395123b",
+  "currentRevision": null,
+  "pendingChanges": false,
+  "files": {
+    "index.html": {
+      "hash": "89935be0136d64d532471e0bd20cafb0b3078de4662975fd21c7d032e2df19fa",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\8c5c4f6e-3c28-421a-8695-fa2be395123b\\blobs\\89\\89935be0136d64d532471e0bd20cafb0b3078de4662975fd21c7d032e2df19fa"
+    },
+    "assets/narration_mix.wav": {
+      "hash": "a7ad10ee2f23c68ab497c16ee1a3d0d2c1edff19160bec2ea870141428bac5e1",
+      "content": "C:\\Users\\Vaio\\.cache\\hyperframes\\history\\8c5c4f6e-3c28-421a-8695-fa2be395123b\\blobs\\a7\\a7ad10ee2f23c68ab497c16ee1a3d0d2c1edff19160bec2ea870141428bac5e1"
+    }
+  },
+  "revisions": {},
+  "checks": {
+    "latest": {
+      "revision": null,
+      "id": "f76c4b76-9bf6-4f2d-a041-c6ade0fc39ba"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "id": "f76c4b76-9bf6-4f2d-a041-c6ade0fc39ba",
+        "scope": "project",
+        "report": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\hf_project\\.hyperframes\\artifacts\\checks\\f76c4b76-9bf6-4f2d-a041-c6ade0fc39ba.json",
+        "metadata": {
+          "ok": true,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797830001293,
+        "contentHash": "1a7e2bb240f39811db09c5f486f8ef9e9932e52fa4ef1c1fdfcf2f61c0b04420",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": {
+      "revision": null,
+      "id": "8203accc-75d7-4d95-920e-77536839a49f-6"
+    },
+    "revisions": {},
+    "unversioned": [
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-0",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-00-at-2.5s.png",
+        "time": 2.5,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028743,
+        "contentHash": "6f52a2e83154c43591e4d7d08dda4a269fb0cc3ad1a5b4e3243910645ae4466d",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-1",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-01-at-5.2s.png",
+        "time": 5.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028743,
+        "contentHash": "5652dcbcd7fe310a53a60d28f63b51fcd233f82812e9b9870ab855fb6539b5c6",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-2",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-02-at-10.8s.png",
+        "time": 10.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028744,
+        "contentHash": "a1b30e9ab3daf47f36ac9a45b9cf211b4126744d6412344696e4d898ed247d4f",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-3",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-03-at-19.5s.png",
+        "time": 19.5,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028744,
+        "contentHash": "00d30f39d4e0e38926e01da1f943276342fb38725ea7547d622aa56341e4a1b3",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-4",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-04-at-23.8s.png",
+        "time": 23.8,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028745,
+        "contentHash": "ea76bb6dd4147dca7b19d56bbe2408f3b807632de4976fd4c639552f9fc633f0",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-5",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-05-at-28.2s.png",
+        "time": 28.2,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028746,
+        "contentHash": "e99e52ee8d05595509f243ff472978528cd8bd9c3d373e16070e05d0afd00302",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      },
+      {
+        "scope": "full",
+        "id": "8203accc-75d7-4d95-920e-77536839a49f-6",
+        "image": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\qa_snapshots\\frame-06-at-30.25s.png",
+        "time": 30.25,
+        "metadata": {
+          "width": 1920,
+          "height": 1080,
+          "zoomScale": 1,
+          "browserGpuMode": "auto",
+          "warnings": [],
+          "partial": false
+        },
+        "createdAt": 1797830028747,
+        "contentHash": "1a4cdf5747e1e313bc2572b87a3a675c028dc56467543eb3c35fb7c75f0bc9af",
+        "revision": null,
+        "inputFingerprint": "873a6107a81942abeea0aa4fb1ea59485a056da748a9d3560618204a3decdbc9",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "renders": {
+    "latest": {
+      "id": "6e4edb81-2c14-403e-9f30-f25e54c978ef",
+      "completedAt": 1797830239019,
+      "output": "C:\\Users\\Vaio\\Projetos\\visual-studio\\render-engine\\projects\\QS4c6RFbiYQ2IFp9UrdN\\output.mp4",
+      "status": "completed",
+      "revision": null
+    },
+    "retainedRevisions": []
+  },
+  "pendingArtifactCleanup": []
+}

@@ -1,0 +1,133 @@
+{
+  "scenes_queue": [
+    {
+      "sceneIndex": 1,
+      "effectId": "text-flash-manifesto",
+      "durationSec": 4.4,
+      "spoken": "Sua equipe ainda leva dias para produzir um único vídeo?",
+      "variablesOverride": {
+        "headline": "DIAS PARA 1 VIDEO?",
+        "subtitle": "ESTUDIO VIDEO TURBO"
+      },
+      "slotAssignments": {
+        "hero": "publicSearch:minimalist swiss design studio workspace"
+      },
+      "sfxCues": [
+        {
+          "sfxAssetId": "assets_audio_sfx_impact_mixkit_1143_cinematic_whoosh_impact_ogg",
+          "offsetSec": 0.05,
+          "vol": 0.9
+        },
+        {
+          "sfxAssetId": "assets_audio_sfx_camera_mixkit_1430_modern_camera_shutter_ogg",
+          "offsetSec": 0.9,
+          "vol": 0.7
+        }
+      ]
+    },
+    {
+      "sceneIndex": 2,
+      "effectId": "keynote-bento-snap",
+      "durationSec": 7.1,
+      "spoken": "No Estúdio Vídeo Turbo, roteiro, narração, trilha e animação trabalham juntos em um só painel.",
+      "variablesOverride": {
+        "headline": "TUDO EM UM SO PAINEL",
+        "subtitle": "ROTEIRO - VOZ - MOTION"
+      },
+      "slotAssignments": {
+        "hero": "publicSearch:clean modern saas dashboard interface"
+      },
+      "sfxCues": [
+        {
+          "sfxAssetId": "assets_audio_sfx_whoosh_mixkit_1490_fast_whoosh_ogg",
+          "offsetSec": 0.05,
+          "vol": 0.85
+        },
+        {
+          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2358_software_interface_pop_ogg",
+          "offsetSec": 1.4,
+          "vol": 0.8
+        }
+      ]
+    },
+    {
+      "sceneIndex": 3,
+      "effectId": "ig-06-checklist",
+      "durationSec": 6.2,
+      "spoken": "Escolha o estilo, defina a voz da marca e gere vídeos prontos para publicar em minutos.",
+      "variablesOverride": {
+        "headline": "PRONTO EM MINUTOS",
+        "subtitle": "ESTILO - VOZ - PUBLICACAO"
+      },
+      "slotAssignments": {
+        "hero": "publicSearch:editorial typography grid layout"
+      },
+      "sfxCues": [
+        {
+          "sfxAssetId": "assets_audio_sfx_paper_mixkit_1104_page_turn_ogg",
+          "offsetSec": 0.1,
+          "vol": 0.8
+        },
+        {
+          "sfxAssetId": "assets_audio_sfx_notification_mixkit_2870_positive_notification_ogg",
+          "offsetSec": 1.8,
+          "vol": 0.8
+        }
+      ]
+    },
+    {
+      "sceneIndex": 4,
+      "effectId": "dataviz-axis-break",
+      "durationSec": 5.3,
+      "spoken": "Escale sua produção com consistência visual de agência todos os dias.",
+      "variablesOverride": {
+        "headline": "ESCALA DE AGENCIA",
+        "subtitle": "CONSISTENCIA DIARIA"
+      },
+      "slotAssignments": {
+        "hero": "publicSearch:minimalist architectural geometry"
+      },
+      "sfxCues": [
+        {
+          "sfxAssetId": "assets_audio_sfx_riser_mixkit_790_cinematic_trailer_riser_ogg",
+          "offsetSec": 0.1,
+          "vol": 0.75
+        },
+        {
+          "sfxAssetId": "assets_audio_sfx_money_mixkit_2841_coin_win_bling_ogg",
+          "offsetSec": 1.5,
+          "vol": 0.85
+        }
+      ]
+    },
+    {
+      "sceneIndex": 5,
+      "effectId": "ig-15-follow-cta-pill",
+      "durationSec": 4.7,
+      "spoken": "Acesse o Estúdio Vídeo Turbo e crie sua primeira campanha agora.",
+      "variablesOverride": {
+        "headline": "CRIE SUA CAMPANHA",
+        "subtitle": "ESTUDIO VIDEO TURBO"
+      },
+      "slotAssignments": {
+        "hero": "publicSearch:minimalist play button icon"
+      },
+      "sfxCues": [
+        {
+          "sfxAssetId": "assets_sfx_pack_motion-graphics_skills_sound-effects_sfx_click_kenney-interface-click-001_ogg",
+          "offsetSec": 0.3,
+          "vol": 0.9
+        },
+        {
+          "sfxAssetId": "assets_audio_sfx_notification_mixkit_933_bell_notification_ogg",
+          "offsetSec": 1.1,
+          "vol": 0.8
+        }
+      ]
+    }
+  ],
+  "renderChecklist": {
+    "narrationFirst": true,
+    "aspectRatio": "9:16"
+  }
+}

@@ -365,6 +365,14 @@ ${compactEffectsList}
 
 ## [5. FILA OFICIAL DE EXECUÇÃO v12.0 (8 ETAPAS ESCALÁVEIS)]
 
+### PRÉ-REQUISITOS DO MOTOR LOCAL (PLAYWRIGHT + CHROMIUM + /stage-render)
+- **Instalação obrigatória (1x por máquina)**: garanta \`node\` (v20+), \`ffmpeg\`/\`ffprobe\` no PATH e execute:
+  \`\`\`powershell
+  npm install playwright; npx playwright install chromium
+  \`\`\`
+- **Renderização Fiel ao Editor**: utilize \`node render-engine/v8_deterministic_renderer.js --manifest render_manifest.json --out output.mp4 --appUrl ${baseUrl}\` conectado à rota \`/stage-render\` (que aplica os 33+ estilos reais, 45+ efeitos, ambientes em 8 camadas, personagens 2D e transições \`SceneTransitionStage\`).
+- **Equilíbrio de Áudio (-14 LUFS)**: normalize a BGM para \`-20 LUFS\` com ducking suave (\`ratio=2.5\`, \`threshold=0.03\`) e mantenha os SFX reais da nuvem em \`volume=0.85\` (sem atenuação extra no barramento).
+
 ### FASE 1 — Referências do Usuário, Direção Criativa & Modelo Efêmero (5% → 28%)
 1. **Etapa 1 · Análise Automática & Escalável de Referências do Usuário (\`status: "downloading_assets"\` · 10%)**:
    - Verifique se existem arquivos anexados pelo usuário em \`userReferences[]\` (no manifesto ou pasta \`projects/${params.projectId}/refs/\`).

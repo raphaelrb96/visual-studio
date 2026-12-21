@@ -1,0 +1,1505 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1920, height=1080" />
+  <title>Micro-VSL Plataforma SaaS — Estúdio Vídeo Turbo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800;900&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+  <style>
+    :root {
+      --paper: #F5F2EB;
+      --paper-alt: #EFECE3;
+      --onyx: #14101B;
+      --onyx-deep: #0E0B14;
+      --plum-ink: #241726;
+      --violet-shadow: #5B5173;
+      --gold: #D4AF37;
+      --gold-bright: #F1D26A;
+      --gold-deep: #9A7818;
+      --swiss-red: #D93829;
+      --warm-rim: #FFCF9E;
+      --white: #FFFFFF;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--onyx);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      color: var(--plum-ink);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #root {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--paper);
+    }
+
+    /* Scene containers: .clip handles timing; inner .stage handles transforms/clip-paths */
+    .scene {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+    }
+    .stage {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+    }
+
+    /* Architectural Swiss Grids */
+    .bg-grid-light {
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(to right, rgba(36, 23, 38, 0.065) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(36, 23, 38, 0.065) 1px, transparent 1px);
+      background-size: 80px 80px;
+    }
+    .bg-grid-dark {
+      background-color: var(--onyx);
+      background-image:
+        linear-gradient(to right, rgba(212, 175, 55, 0.075) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(212, 175, 55, 0.075) 1px, transparent 1px);
+      background-size: 80px 80px;
+    }
+    .bg-cyclorama {
+      background: linear-gradient(180deg, #F8F6F1 0%, #EFECE3 74%, #E3DDD0 79%, #DCD4C4 100%);
+    }
+
+    /* Subtle radial glow behind focal points */
+    .focal-glow-gold {
+      position: absolute;
+      width: 980px;
+      height: 980px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(212, 175, 55, 0.22) 0%, rgba(91, 81, 115, 0.08) 45%, transparent 72%);
+      pointer-events: none;
+    }
+    .focal-glow-violet {
+      position: absolute;
+      width: 1040px;
+      height: 760px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(91, 81, 115, 0.24) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    /* Adaptive Swiss Top Bar HUD */
+    .swiss-hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 78px;
+      padding: 0 72px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 60;
+      pointer-events: none;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .hud-light {
+      color: var(--plum-ink);
+      border-bottom: 2px solid rgba(36, 23, 38, 0.14);
+      background: rgba(245, 242, 235, 0.84);
+    }
+    .hud-dark {
+      color: #F6F3EC;
+      border-bottom: 2px solid rgba(212, 175, 55, 0.22);
+      background: rgba(20, 16, 27, 0.78);
+    }
+    .hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 15px;
+    }
+    .hud-light .hud-pill { background: var(--plum-ink); color: var(--gold-bright); }
+    .hud-dark .hud-pill { background: rgba(212, 175, 55, 0.16); color: var(--gold-bright); border: 1px solid rgba(212, 175, 55, 0.45); }
+    .hud-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--gold);
+    }
+
+    /* Safe-zone Bottom Caption Bar (Natural phrases, WCAG AAA contrast) */
+    .caption-dock {
+      position: absolute;
+      left: 160px;
+      right: 160px;
+      bottom: 40px;
+      display: flex;
+      justify-content: center;
+      z-index: 80;
+      pointer-events: none;
+    }
+    .caption-pill {
+      padding: 15px 34px;
+      border-radius: 14px;
+      background: rgba(20, 16, 27, 0.92);
+      border: 2px solid rgba(212, 175, 55, 0.55);
+      box-shadow: 0 18px 40px rgba(36, 23, 38, 0.32);
+      color: #FFFFFF;
+      font-family: 'Inter', sans-serif;
+      font-size: 30px;
+      font-weight: 700;
+      line-height: 1.28;
+      text-align: center;
+      letter-spacing: -0.01em;
+      max-width: 1440px;
+    }
+    .caption-hl {
+      color: var(--gold-bright);
+    }
+
+    /* Typography helpers */
+    .display-title {
+      font-family: 'Space Grotesk', 'Inter', sans-serif;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.02;
+    }
+    .mono-tag {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    .mask-wrap {
+      overflow: hidden;
+      display: inline-block;
+    }
+    .mask-inner {
+      display: inline-block;
+    }
+
+    /* ============ SCENE 1: 4-CARD NUMBER FLIP (LIGHT SWISS) ============ */
+    .s1-layout {
+      position: absolute;
+      inset: 108px 72px 132px 72px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .s1-header {
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-between;
+      border-bottom: 3px solid var(--plum-ink);
+      padding-bottom: 24px;
+    }
+    .s1-h1 {
+      font-size: 74px;
+      color: var(--plum-ink);
+    }
+    .s1-h1 span {
+      color: var(--swiss-red);
+    }
+    .s1-total-box {
+      position: relative;
+      background: var(--plum-ink);
+      color: #FFFFFF;
+      padding: 18px 34px;
+      border-radius: 14px;
+      border: 3px solid var(--plum-ink);
+      box-shadow: 10px 10px 0 var(--violet-shadow);
+      text-align: right;
+    }
+    .s1-total-label {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      color: var(--gold-bright);
+      letter-spacing: 0.12em;
+    }
+    .s1-total-num {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 52px;
+      font-weight: 700;
+      color: #FFFFFF;
+      line-height: 1.05;
+    }
+    .s1-strike-line {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 58%;
+      height: 7px;
+      background: var(--swiss-red);
+      border-radius: 4px;
+      transform-origin: left center;
+    }
+
+    .s1-cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 28px;
+      margin-top: 28px;
+      flex: 1;
+      align-items: stretch;
+    }
+    .sub-card {
+      position: relative;
+      background: #FFFFFF;
+      border: 3px solid var(--plum-ink);
+      border-radius: 18px;
+      padding: 32px 28px;
+      box-shadow: 10px 12px 0 rgba(91, 81, 115, 0.36);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      overflow: hidden;
+    }
+    .sub-card-num {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--violet-shadow);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .sub-badge {
+      padding: 6px 12px;
+      border-radius: 6px;
+      background: #F4EFE6;
+      border: 2px solid var(--plum-ink);
+      font-size: 13px;
+      color: var(--plum-ink);
+    }
+    .sub-icon-wrap {
+      width: 78px;
+      height: 78px;
+      border-radius: 16px;
+      background: #F5F2EB;
+      border: 2.5px solid var(--plum-ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 18px 0;
+    }
+    .sub-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 36px;
+      font-weight: 700;
+      color: var(--plum-ink);
+      line-height: 1.08;
+    }
+    .sub-desc {
+      font-size: 20px;
+      color: #4A3E59;
+      margin-top: 10px;
+      line-height: 1.35;
+    }
+    .sub-price {
+      margin-top: 22px;
+      padding-top: 16px;
+      border-top: 2px dashed rgba(36, 23, 38, 0.22);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--swiss-red);
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+    .sub-price small {
+      font-size: 15px;
+      color: var(--violet-shadow);
+    }
+    .card-reject-stamp {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      margin-left: -130px;
+      margin-top: -34px;
+      width: 260px;
+      height: 68px;
+      border: 5px solid var(--swiss-red);
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.94);
+      color: var(--swiss-red);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 10px 24px rgba(36, 23, 38, 0.22);
+    }
+
+    .s1-footer-banner {
+      margin-top: 24px;
+      padding: 18px 32px;
+      border-radius: 14px;
+      background: var(--plum-ink);
+      border: 2.5px solid var(--gold);
+      color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .s1-footer-left {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--gold-bright);
+    }
+    .s1-footer-right {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      color: #E7E1F0;
+    }
+
+    /* ============ SCENE 2: KEYNOTE BENTO SNAP (DARK STUDIO) ============ */
+    .s2-layout {
+      position: absolute;
+      inset: 102px 72px 132px 72px;
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      grid-template-rows: 1fr 196px;
+      gap: 24px;
+    }
+    .bento-card {
+      background: #1C1726;
+      border: 2.5px solid rgba(212, 175, 55, 0.34);
+      border-radius: 20px;
+      padding: 26px 28px;
+      box-shadow: 0 22px 46px rgba(8, 5, 14, 0.55);
+      position: relative;
+      overflow: hidden;
+    }
+    .bento-browser {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: linear-gradient(155deg, #211B2D 0%, #15111E 100%);
+    }
+    .browser-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 16px;
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.1);
+    }
+    .browser-dots { display: flex; gap: 10px; }
+    .b-dot { width: 14px; height: 14px; border-radius: 50%; }
+    .browser-url {
+      padding: 7px 24px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(212, 175, 55, 0.28);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      color: var(--gold-bright);
+    }
+    .studio-viewport {
+      flex: 1;
+      margin-top: 18px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, #F6F3EC 0%, #E7E0D0 76%, #D7CEBA 78%, #CDC2AC 100%);
+      border: 2.5px solid var(--plum-ink);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 36px;
+    }
+    .viewport-copy {
+      max-width: 500px;
+      z-index: 4;
+    }
+    .viewport-kicker {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 6px;
+      background: var(--plum-ink);
+      color: var(--gold-bright);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+    .viewport-title {
+      margin-top: 14px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--plum-ink);
+      line-height: 1.05;
+    }
+    .viewport-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .v-chip {
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: #FFFFFF;
+      border: 2px solid var(--plum-ink);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--plum-ink);
+      box-shadow: 4px 4px 0 var(--violet-shadow);
+    }
+
+    /* Right column controls bento */
+    .bento-right-stack {
+      display: grid;
+      grid-template-rows: 1fr 1fr;
+      gap: 24px;
+    }
+    .panel-title {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--gold-bright);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .control-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .ctrl-tile {
+      padding: 16px 18px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+      color: #FFFFFF;
+    }
+    .ctrl-tile.active {
+      background: rgba(212, 175, 55, 0.16);
+      border-color: var(--gold);
+    }
+    .ctrl-tile-k {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      color: #B9AECB;
+    }
+    .ctrl-tile-v {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      margin-top: 6px;
+      color: #FFFFFF;
+    }
+
+    .layer-bars {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .layer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.1);
+      color: #F4F1FA;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .toggle-pill {
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--gold);
+      color: var(--plum-ink);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* Super Timeline Bento (full bottom row) */
+    .bento-timeline {
+      grid-column: 1 / -1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 20px 28px;
+    }
+    .tl-tracks {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 8px;
+    }
+    .tl-lane {
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      gap: 8px;
+    }
+    .tl-clip {
+      height: 100%;
+      border-radius: 6px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--plum-ink);
+    }
+    .tl-playhead {
+      position: absolute;
+      top: -8px;
+      bottom: -6px;
+      left: 0;
+      width: 4px;
+      background: var(--gold-bright);
+      box-shadow: 0 0 18px var(--gold);
+      border-radius: 2px;
+    }
+
+    /* ============ SCENE 3: 33+ STYLES & MULTI-FORMAT (LIGHT CYCLORAMA) ============ */
+    .s3-layout {
+      position: absolute;
+      inset: 108px 72px 132px 72px;
+      display: grid;
+      grid-template-columns: 0.95fr 1.25fr;
+      gap: 44px;
+      align-items: center;
+    }
+    .s3-big-num {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 164px;
+      font-weight: 700;
+      line-height: 0.88;
+      color: var(--plum-ink);
+      letter-spacing: -0.05em;
+    }
+    .s3-big-num span {
+      color: var(--gold-deep);
+    }
+    .s3-subhead {
+      margin-top: 18px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 46px;
+      font-weight: 700;
+      color: var(--plum-ink);
+      line-height: 1.08;
+    }
+    .s3-style-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+      margin-top: 28px;
+    }
+    .style-chip {
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: #FFFFFF;
+      border: 2.5px solid var(--plum-ink);
+      box-shadow: 6px 6px 0 rgba(91, 81, 115, 0.3);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--plum-ink);
+    }
+    .style-swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 2px solid var(--plum-ink);
+      flex-shrink: 0;
+    }
+
+    .s3-formats-stage {
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 32px;
+      height: 100%;
+      padding-bottom: 36px;
+    }
+    .format-device {
+      background: #FFFFFF;
+      border: 3.5px solid var(--plum-ink);
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: 14px 18px 0 rgba(91, 81, 115, 0.34);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .fmt-916 { width: 250px; height: 470px; }
+    .fmt-169 { width: 410px; height: 290px; }
+    .fmt-11  { width: 290px; height: 320px; }
+    .fmt-screen {
+      flex: 1;
+      border-radius: 14px;
+      background: var(--onyx);
+      border: 2px solid var(--plum-ink);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      color: #FFFFFF;
+      overflow: hidden;
+      position: relative;
+    }
+    .fmt-bar {
+      height: 10px;
+      width: 68%;
+      border-radius: 99px;
+      background: var(--gold);
+    }
+    .fmt-meta {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--plum-ink);
+    }
+    .fmt-tag {
+      padding: 4px 10px;
+      border-radius: 6px;
+      background: var(--plum-ink);
+      color: var(--gold-bright);
+      font-size: 13px;
+    }
+
+    /* ============ SCENE 4: FRAME BREAK PRICE REVEAL (DEEP STUDIO) ============ */
+    .s4-layout {
+      position: absolute;
+      inset: 108px 72px 132px 72px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .s4-arch-frame {
+      position: relative;
+      width: 1480px;
+      height: 690px;
+      border-radius: 28px;
+      border: 2.5px solid rgba(212, 175, 55, 0.35);
+      background: linear-gradient(145deg, #1E182B 0%, #120E19 100%);
+      padding: 54px 68px;
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 48px;
+      align-items: center;
+      box-shadow: 0 36px 90px rgba(0, 0, 0, 0.65);
+    }
+    .s4-cloud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      background: rgba(212, 175, 55, 0.16);
+      border: 1.5px solid var(--gold);
+      color: var(--gold-bright);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+    .s4-heading {
+      margin-top: 24px;
+      font-size: 68px;
+      color: #FFFFFF;
+    }
+    .s4-compare {
+      margin-top: 28px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 26px;
+      color: #B4A8C7;
+    }
+    .s4-old-price {
+      position: relative;
+      color: #FF7B70;
+      font-weight: 700;
+      text-decoration: line-through;
+      text-decoration-thickness: 4px;
+    }
+    .s4-cloud-metrics {
+      margin-top: 34px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+    }
+    .s4-metric {
+      padding: 18px 16px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1.5px solid rgba(255, 255, 255, 0.12);
+    }
+    .s4-metric strong {
+      display: block;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 32px;
+      color: var(--gold-bright);
+    }
+    .s4-metric span {
+      font-size: 15px;
+      color: #CFC6DE;
+    }
+
+    /* Frame-breaking golden price card */
+    .s4-price-breakout {
+      position: relative;
+      background: linear-gradient(150deg, #F5DC84 0%, #D4AF37 55%, #B28B1E 100%);
+      border: 4px solid #FFF2C2;
+      border-radius: 26px;
+      padding: 46px 44px;
+      color: var(--plum-ink);
+      box-shadow: 0 36px 80px rgba(212, 175, 55, 0.34), 16px 16px 0 var(--violet-shadow);
+    }
+    .s4-price-kicker {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--plum-ink);
+    }
+    .s4-price-big {
+      margin-top: 12px;
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 136px;
+      font-weight: 700;
+      line-height: 0.92;
+      letter-spacing: -0.05em;
+      color: var(--plum-ink);
+    }
+    .s4-price-big small {
+      font-size: 46px;
+      font-weight: 700;
+      vertical-align: top;
+      margin-right: 6px;
+    }
+    .s4-price-per {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 24px;
+      font-weight: 700;
+      margin-top: 8px;
+      color: var(--plum-ink);
+    }
+    .s4-price-list {
+      margin-top: 26px;
+      padding-top: 22px;
+      border-top: 2px solid rgba(36, 23, 38, 0.25);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    /* ============ SCENE 5: CTA PILL FINALE (DARK SWISS GOLD) ============ */
+    .s5-layout {
+      position: absolute;
+      inset: 108px 72px 132px 72px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .s5-eyebrow {
+      padding: 10px 26px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(212, 175, 55, 0.55);
+      background: rgba(212, 175, 55, 0.12);
+      color: var(--gold-bright);
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+    }
+    .s5-title {
+      margin-top: 28px;
+      font-size: 106px;
+      color: #FFFFFF;
+    }
+    .s5-title span {
+      color: var(--gold-bright);
+    }
+    .s5-sub {
+      margin-top: 20px;
+      font-size: 32px;
+      color: #D5CDE2;
+      font-weight: 500;
+    }
+    .cta-stage {
+      position: relative;
+      margin-top: 52px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cta-ring {
+      position: absolute;
+      inset: -14px;
+      border-radius: 999px;
+      border: 4px solid var(--gold-bright);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .cta-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 22px;
+      padding: 30px 64px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #F5DC84 0%, #D4AF37 100%);
+      color: var(--plum-ink);
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: 40px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      border: 3px solid #FFF5D0;
+      box-shadow: 0 24px 64px rgba(212, 175, 55, 0.42);
+    }
+    .cta-cursor {
+      position: absolute;
+      right: -36px;
+      bottom: -44px;
+      width: 68px;
+      height: 68px;
+      pointer-events: none;
+      filter: drop-shadow(0 12px 20px rgba(0, 0, 0, 0.55));
+    }
+    .s5-meta-row {
+      margin-top: 48px;
+      display: flex;
+      gap: 44px;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 18px;
+      color: #B7ACC9;
+    }
+    .s5-meta-row b { color: var(--gold-bright); }
+  </style>
+</head>
+<body>
+  <div id="root" data-composition-id="main" data-start="0" data-duration="30.5" data-width="1920" data-height="1080" data-fps="30">
+
+    <!-- MASTER AUDIO: Voice PT-BR + Sidechain-Ducked Cloud BGM + Tactile SFX (-14 LUFS) -->
+    <audio id="master-audio" class="clip" src="assets/narration_mix.wav" data-start="0" data-duration="30.5" data-track-index="10"></audio>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 1: 4-CARD NUMBER FLIP (0.00s -> 7.65s · Light Swiss Blueprint)  -->
+    <!-- ===================================================================== -->
+    <section id="s1" class="scene clip" data-start="0" data-duration="7.65" data-track-index="0" style="z-index: 10;">
+      <div class="stage bg-grid-light" id="s1Stage">
+        <div class="swiss-hud hud-light">
+          <div>ESTÚDIO VÍDEO TURBO · 01 / 05</div>
+          <div class="hud-pill"><span class="hud-dot"></span>SWISS EDITORIAL · 16:9</div>
+        </div>
+
+        <div class="s1-layout">
+          <div class="s1-header" id="s1Header">
+            <div>
+              <div class="mono-tag" style="color: var(--violet-shadow); margin-bottom: 10px;">CONSOLIDAÇÃO DE FERRAMENTAS</div>
+              <h1 class="display-title s1-h1">
+                <span class="mask-wrap"><span class="mask-inner" id="s1TitleA" style="color: var(--plum-ink);">CHEGA DE PAGAR </span></span>
+                <span class="mask-wrap"><span class="mask-inner" id="s1TitleB">4 ASSINATURAS</span></span>
+              </h1>
+            </div>
+            <div class="s1-total-box" id="s1TotalBox">
+              <div class="s1-total-label">CUSTO MENSAL SEPARADO</div>
+              <div class="s1-total-num">R$ 616/mês</div>
+              <div class="s1-strike-line" id="s1Strike"></div>
+            </div>
+          </div>
+
+          <div class="s1-cards">
+            <div class="sub-card" id="card1">
+              <div>
+                <div class="sub-card-num"><span>01</span><span class="sub-badge">EDIÇÃO</span></div>
+                <div class="sub-icon-wrap">
+                  <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
+                    <rect x="4" y="8" width="34" height="24" rx="4" stroke="#241726" stroke-width="3" fill="#FFF7DF"/>
+                    <path d="M17 15L27 20L17 25V15Z" fill="#D4AF37" stroke="#241726" stroke-width="2.5" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="sub-title">Editor de Vídeo</div>
+                <div class="sub-desc">Timeline pesada e projetos travados no desktop.</div>
+              </div>
+              <div class="sub-price"><span>R$ 199</span><small>/mês</small></div>
+              <div class="card-reject-stamp" id="stamp1">SUBSTITUÍDO</div>
+            </div>
+
+            <div class="sub-card" id="card2">
+              <div>
+                <div class="sub-card-num"><span>02</span><span class="sub-badge">ÁUDIO IA</span></div>
+                <div class="sub-icon-wrap">
+                  <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
+                    <rect x="15" y="6" width="12" height="20" rx="6" fill="#D4AF37" stroke="#241726" stroke-width="3"/>
+                    <path d="M9 20C9 26.6 14.4 32 21 32C27.6 32 33 26.6 33 20" stroke="#241726" stroke-width="3" stroke-linecap="round"/>
+                    <line x1="21" y1="32" x2="21" y2="38" stroke="#241726" stroke-width="3" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <div class="sub-title">Gerador de Voz</div>
+                <div class="sub-desc">Créditos caros por minuto e sincronia manual.</div>
+              </div>
+              <div class="sub-price"><span>R$ 149</span><small>/mês</small></div>
+              <div class="card-reject-stamp" id="stamp2">SUBSTITUÍDO</div>
+            </div>
+
+            <div class="sub-card" id="card3">
+              <div>
+                <div class="sub-card-num"><span>03</span><span class="sub-badge">CAPTIONS</span></div>
+                <div class="sub-icon-wrap">
+                  <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
+                    <rect x="4" y="9" width="34" height="24" rx="5" fill="#EFE8FA" stroke="#241726" stroke-width="3"/>
+                    <line x1="10" y1="22" x2="24" y2="22" stroke="#241726" stroke-width="3.5" stroke-linecap="round"/>
+                    <line x1="10" y1="28" x2="31" y2="28" stroke="#5B5173" stroke-width="3.5" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <div class="sub-title">Legendas Dinâmicas</div>
+                <div class="sub-desc">Exportar e reimportar em outro aplicativo.</div>
+              </div>
+              <div class="sub-price"><span>R$ 129</span><small>/mês</small></div>
+              <div class="card-reject-stamp" id="stamp3">SUBSTITUÍDO</div>
+            </div>
+
+            <div class="sub-card" id="card4">
+              <div>
+                <div class="sub-card-num"><span>04</span><span class="sub-badge">BANCO FX</span></div>
+                <div class="sub-icon-wrap">
+                  <svg width="42" height="42" viewBox="0 0 42 42" fill="none">
+                    <polygon points="21,5 25,16 37,16 27,23 31,35 21,28 11,35 15,23 5,16 17,16" fill="#D4AF37" stroke="#241726" stroke-width="2.8" stroke-linejoin="round"/>
+                  </svg>
+                </div>
+                <div class="sub-title">Packs &amp; Efeitos</div>
+                <div class="sub-desc">Horas caçando templates, trilhas e SFX soltos.</div>
+              </div>
+              <div class="sub-price"><span>R$ 139</span><small>/mês</small></div>
+              <div class="card-reject-stamp" id="stamp4">SUBSTITUÍDO</div>
+            </div>
+          </div>
+
+          <div class="s1-footer-banner" id="s1Footer">
+            <div class="s1-footer-left">TUDO ISSO UNIFICADO EM 1 ÚNICO ESTÚDIO ONLINE</div>
+            <div class="s1-footer-right">ZERO INSTALAÇÃO · 100% NAVEGADOR</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 2: KEYNOTE BENTO SNAP (7.00s -> 14.65s · Dark Studio)           -->
+    <!-- ===================================================================== -->
+    <section id="s2" class="scene clip" data-start="7.0" data-duration="7.65" data-track-index="1" style="z-index: 20;">
+      <div class="stage bg-grid-dark" id="s2Stage">
+        <div class="focal-glow-gold" style="top: -220px; left: -120px;"></div>
+        <div class="focal-glow-violet" style="bottom: -240px; right: -120px;"></div>
+
+        <div class="swiss-hud hud-dark">
+          <div>ESTÚDIO VÍDEO TURBO · 02 / 05</div>
+          <div class="hud-pill"><span class="hud-dot"></span>TEMPO REAL NO NAVEGADOR</div>
+        </div>
+
+        <div class="s2-layout">
+          <!-- Main Browser Studio Stage -->
+          <div class="bento-card bento-browser" id="bentoMain">
+            <div class="browser-bar">
+              <div class="browser-dots">
+                <span class="b-dot" style="background: #E05A47;"></span>
+                <span class="b-dot" style="background: #E5B94C;"></span>
+                <span class="b-dot" style="background: #53B678;"></span>
+              </div>
+              <div class="browser-url">app.videoturbo.com.br/studio</div>
+              <div class="mono-tag" style="font-size: 13px; color: #CFC6DE;">LIVE 60 FPS</div>
+            </div>
+
+            <div class="studio-viewport">
+              <div class="viewport-copy">
+                <span class="viewport-kicker">PALCO INTERATIVO 2D / 2.5D</span>
+                <div class="viewport-title">Controle total em tempo real.</div>
+                <div class="viewport-chips">
+                  <span class="v-chip" id="chip1">Modelos</span>
+                  <span class="v-chip" id="chip2">Fontes</span>
+                  <span class="v-chip" id="chip3">Personagens</span>
+                  <span class="v-chip" id="chip4">Cenários</span>
+                </div>
+              </div>
+
+              <!-- 2D Character: Diretora Criativa (Ink Plum #241726 + Violet Shadow #5B5173 + Warm Rim #FFCF9E) -->
+              <svg id="charDesigner" width="310" height="350" viewBox="0 0 310 350" fill="none" style="flex-shrink: 0;">
+                <!-- Ground contact shadow (violet-tinted, never dead grey) -->
+                <ellipse cx="155" cy="326" rx="96" ry="15" fill="#5B5173" fill-opacity="0.34"/>
+                <!-- Warm rim aura behind character -->
+                <circle cx="162" cy="148" r="108" fill="#FFCF9E" fill-opacity="0.26"/>
+                <!-- Hair back -->
+                <path d="M98 118C92 172 95 215 104 238H206C216 212 220 168 210 116C202 72 176 54 155 54C130 54 104 74 98 118Z" fill="#3B233D" stroke="#241726" stroke-width="5"/>
+                <!-- Blazer torso -->
+                <path d="M84 316C88 250 112 224 155 224C198 224 222 250 226 316H84Z" fill="#241726" stroke="#241726" stroke-width="5"/>
+                <!-- Gold lapel & shirt -->
+                <polygon points="155,226 128,226 144,296 155,280 166,296 182,226" fill="#F5F2EB" stroke="#241726" stroke-width="4" stroke-linejoin="round"/>
+                <polygon points="126,226 144,296 112,270" fill="#D4AF37" stroke="#241726" stroke-width="4" stroke-linejoin="round"/>
+                <polygon points="184,226 166,296 198,270" fill="#D4AF37" stroke="#241726" stroke-width="4" stroke-linejoin="round"/>
+                <!-- Neck -->
+                <rect x="142" y="196" width="26" height="32" rx="10" fill="#F2C6A5" stroke="#241726" stroke-width="4"/>
+                <path d="M142 208C149 216 161 216 168 208V220H142V208Z" fill="#5B5173" fill-opacity="0.32"/>
+                <!-- Head with warm key + violet shadow crescent -->
+                <g id="charHead">
+                  <rect x="108" y="88" width="94" height="114" rx="46" fill="#F7D2B6" stroke="#241726" stroke-width="5"/>
+                  <path d="M174 94C192 106 202 126 202 152C202 180 183 200 156 202C176 192 186 172 186 146C186 122 182 104 174 94Z" fill="#5B5173" fill-opacity="0.22"/>
+                  <!-- Hair bangs -->
+                  <path d="M106 130C112 96 134 78 164 80C188 82 204 102 205 130C188 112 162 106 136 114C122 118 112 124 106 130Z" fill="#3B233D" stroke="#241726" stroke-width="5" stroke-linejoin="round"/>
+                  <!-- Editorial glasses -->
+                  <g stroke="#241726" stroke-width="4.5" fill="rgba(255,255,255,0.28)">
+                    <rect x="119" y="132" width="30" height="22" rx="8"/>
+                    <rect x="161" y="132" width="30" height="22" rx="8"/>
+                    <line x1="149" y1="142" x2="161" y2="142"/>
+                  </g>
+                  <!-- Eyes (blinking group) -->
+                  <g id="charEyes">
+                    <circle cx="134" cy="143" r="4.5" fill="#241726"/>
+                    <circle cx="176" cy="143" r="4.5" fill="#241726"/>
+                    <circle cx="136" cy="141" r="1.6" fill="#FFFFFF"/>
+                    <circle cx="178" cy="141" r="1.6" fill="#FFFFFF"/>
+                  </g>
+                  <!-- Smile -->
+                  <path d="M142 172C148 180 162 180 168 172" stroke="#241726" stroke-width="4.5" stroke-linecap="round"/>
+                </g>
+                <!-- Animated pointing hand holding gold stylus -->
+                <g id="charHand">
+                  <path d="M214 276L258 232" stroke="#241726" stroke-width="18" stroke-linecap="round"/>
+                  <circle cx="262" cy="228" r="14" fill="#F7D2B6" stroke="#241726" stroke-width="4"/>
+                  <line x1="256" y1="224" x2="288" y2="192" stroke="#D4AF37" stroke-width="7" stroke-linecap="round"/>
+                </g>
+              </svg>
+            </div>
+          </div>
+
+          <!-- Right Column Controls -->
+          <div class="bento-right-stack">
+            <div class="bento-card" id="bentoControls">
+              <div class="panel-title">
+                <span>PAINEL DE ATIVOS</span>
+                <span style="color: #E2D9F0;">CLOUD-FIRST</span>
+              </div>
+              <div class="control-grid">
+                <div class="ctrl-tile active" id="ctrl1">
+                  <div class="ctrl-tile-k">ESTILO ATIVO</div>
+                  <div class="ctrl-tile-v">Swiss Editorial</div>
+                </div>
+                <div class="ctrl-tile" id="ctrl2">
+                  <div class="ctrl-tile-k">TIPOGRAFIA</div>
+                  <div class="ctrl-tile-v">Space Grotesk</div>
+                </div>
+                <div class="ctrl-tile" id="ctrl3">
+                  <div class="ctrl-tile-k">PERSONAGEM 2D</div>
+                  <div class="ctrl-tile-v">Diretora Criativa</div>
+                </div>
+                <div class="ctrl-tile" id="ctrl4">
+                  <div class="ctrl-tile-k">VOZ NEURAL</div>
+                  <div class="ctrl-tile-v">Antonio PT-BR</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bento-card" id="bentoLayers">
+              <div class="panel-title">
+                <span>PIPELINE DE 8 CAMADAS</span>
+                <span style="color: #6CE5A0;">ATIVO</span>
+              </div>
+              <div class="layer-bars">
+                <div class="layer-row"><span>01 · Tinta Plum &amp; Traço Vetorial</span><span class="toggle-pill">ON</span></div>
+                <div class="layer-row"><span>04 · Sombra Violeta &amp; Luz Quente</span><span class="toggle-pill">ON</span></div>
+                <div class="layer-row"><span>08 · Depth-of-Field &amp; Film Grain</span><span class="toggle-pill">ON</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Full-Width Super Timeline -->
+          <div class="bento-card bento-timeline" id="bentoTimeline">
+            <div class="panel-title" style="margin-bottom: 6px;">
+              <span>SUPER TIMELINE BIDIRECIONAL · NARRATIVA-PRIMEIRO</span>
+              <span style="color: #F6F3EC;">00:00 — 00:30.5</span>
+            </div>
+            <div class="tl-tracks">
+              <div class="tl-lane">
+                <div class="tl-clip" style="width: 24%; background: #D4AF37;">CENA 01 · STACK</div>
+                <div class="tl-clip" style="width: 23%; background: #F1D26A;">CENA 02 · ESTÚDIO</div>
+                <div class="tl-clip" style="width: 23%; background: #CBBCE8;">CENA 03 · 33+ ESTILOS</div>
+                <div class="tl-clip" style="width: 15%; background: #D4AF37;">CENA 04 · R$ 97</div>
+                <div class="tl-clip" style="width: 15%; background: #74E3A5;">CENA 05 · CTA</div>
+              </div>
+              <div class="tl-lane">
+                <div class="tl-clip" style="width: 100%; background: rgba(212, 175, 55, 0.28); color: #F5DC84; border: 1px solid #D4AF37;">
+                  NARRAÇÃO PT-BR + BGM SIDECHAIN DUCKING + SFX SINCRONIZADOS (-14 LUFS)
+                </div>
+              </div>
+              <div class="tl-playhead" id="tlPlayhead"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 3: 33+ STYLES & 9:16 / 16:9 / 1:1 (14.00s -> 21.55s · Light)    -->
+    <!-- ===================================================================== -->
+    <section id="s3" class="scene clip" data-start="14.0" data-duration="7.55" data-track-index="2" style="z-index: 30;">
+      <div class="stage bg-cyclorama" id="s3Stage">
+        <div class="swiss-hud hud-light">
+          <div>ESTÚDIO VÍDEO TURBO · 03 / 05</div>
+          <div class="hud-pill"><span class="hud-dot"></span>33+ ESTILOS &amp; MULTIFORMATO</div>
+        </div>
+
+        <div class="s3-layout">
+          <div id="s3Left">
+            <div class="mono-tag" style="color: var(--violet-shadow); margin-bottom: 12px;">BIBLIOTECA ESTRUTURAL 2D / 2.5D</div>
+            <div class="s3-big-num" id="s3Counter">33<span>+</span></div>
+            <div class="s3-subhead">Estilos visuais prontos para sua marca.</div>
+            <div class="s3-style-grid">
+              <div class="style-chip" id="stChip1"><span class="style-swatch" style="background: #D93829;"></span>Swiss Editorial</div>
+              <div class="style-chip" id="stChip2"><span class="style-swatch" style="background: #D4AF37;"></span>Art Déco Gold</div>
+              <div class="style-chip" id="stChip3"><span class="style-swatch" style="background: #3B82F6;"></span>Blueprint CAD</div>
+              <div class="style-chip" id="stChip4"><span class="style-swatch" style="background: #8B5CF6;"></span>Pixar 3D &amp; Toon</div>
+              <div class="style-chip" id="stChip5"><span class="style-swatch" style="background: #10B981;"></span>Anime HD 2D</div>
+              <div class="style-chip" id="stChip6"><span class="style-swatch" style="background: #F59E0B;"></span>Papel Recortado</div>
+            </div>
+          </div>
+
+          <div class="s3-formats-stage">
+            <!-- 9:16 Vertical -->
+            <div class="format-device fmt-916" id="fmt916">
+              <div class="fmt-screen">
+                <div class="mono-tag" style="font-size: 13px; color: var(--gold-bright);">REELS · SHORTS</div>
+                <div>
+                  <div class="fmt-bar" style="width: 82%; margin-bottom: 12px;"></div>
+                  <div style="font-family: 'Space Grotesk', sans-serif; font-size: 32px; font-weight: 700; line-height: 1.05;">Vertical<br/>Full-Bleed</div>
+                </div>
+                <div style="height: 140px; border-radius: 10px; background: linear-gradient(135deg, rgba(212,175,55,0.28), rgba(91,81,115,0.45)); border: 1.5px solid rgba(212,175,55,0.5);"></div>
+              </div>
+              <div class="fmt-meta"><span>9:16</span><span class="fmt-tag">1080×1920</span></div>
+            </div>
+
+            <!-- 16:9 Widescreen -->
+            <div class="format-device fmt-169" id="fmt169">
+              <div class="fmt-screen">
+                <div class="mono-tag" style="font-size: 13px; color: var(--gold-bright);">YOUTUBE · LANDING PAGE</div>
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 18px;">
+                  <div>
+                    <div class="fmt-bar" style="width: 140px; margin-bottom: 10px;"></div>
+                    <div style="font-family: 'Space Grotesk', sans-serif; font-size: 30px; font-weight: 700; line-height: 1.08;">Widescreen<br/>Reflow Real</div>
+                  </div>
+                  <div style="width: 120px; height: 110px; border-radius: 12px; background: linear-gradient(135deg, #D4AF37, #5B5173); border: 2px solid #FFF2C2;"></div>
+                </div>
+              </div>
+              <div class="fmt-meta"><span>16:9</span><span class="fmt-tag">1920×1080</span></div>
+            </div>
+
+            <!-- 1:1 Square -->
+            <div class="format-device fmt-11" id="fmt11">
+              <div class="fmt-screen">
+                <div class="mono-tag" style="font-size: 13px; color: var(--gold-bright);">FEED · ADS</div>
+                <div>
+                  <div class="fmt-bar" style="width: 66%; margin-bottom: 10px;"></div>
+                  <div style="font-family: 'Space Grotesk', sans-serif; font-size: 28px; font-weight: 700; line-height: 1.1;">Quadrado<br/>Pronto</div>
+                </div>
+                <div style="height: 64px; border-radius: 10px; background: rgba(212,175,55,0.22); border: 1.5px solid var(--gold);"></div>
+              </div>
+              <div class="fmt-meta"><span>1:1</span><span class="fmt-tag">1080×1080</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 4: FRAME BREAK PRICE REVEAL (20.90s -> 25.95s · Deep Studio)    -->
+    <!-- ===================================================================== -->
+    <section id="s4" class="scene clip" data-start="20.9" data-duration="5.05" data-track-index="3" style="z-index: 40;">
+      <div class="stage bg-grid-dark" id="s4Stage">
+        <div class="focal-glow-gold" style="top: 50%; left: 62%; margin-left: -490px; margin-top: -490px;"></div>
+
+        <div class="swiss-hud hud-dark">
+          <div>ESTÚDIO VÍDEO TURBO · 04 / 05</div>
+          <div class="hud-pill"><span class="hud-dot"></span>RENDERIZAÇÃO 100% NA NUVEM</div>
+        </div>
+
+        <div class="s4-layout">
+          <div class="s4-arch-frame" id="s4Frame">
+            <div id="s4Left">
+              <div class="s4-cloud-pill"><span class="hud-dot"></span>SEM COMPUTADOR POTENTE</div>
+              <h2 class="display-title s4-heading">Render na nuvem.<br/>Preço de uma única ferramenta.</h2>
+              <div class="s4-compare">
+                <span>4 ferramentas: <span class="s4-old-price">R$ 616/mês</span></span>
+                <span style="color: var(--gold-bright);">→ ECONOMIA REAL</span>
+              </div>
+              <div class="s4-cloud-metrics">
+                <div class="s4-metric"><strong>33+</strong><span>Estilos Visuais</span></div>
+                <div class="s4-metric"><strong>-14 LUFS</strong><span>Áudio de Estúdio</span></div>
+                <div class="s4-metric"><strong>100%</strong><span>Na Nuvem</span></div>
+              </div>
+            </div>
+
+            <div class="s4-price-breakout" id="s4Breakout">
+              <div class="s4-price-kicker">PLANO ESTÚDIO · A PARTIR DE</div>
+              <div class="s4-price-big"><small>R$</small>97</div>
+              <div class="s4-price-per">POR MÊS · CANCELE QUANDO QUISER</div>
+              <div class="s4-price-list">
+                <div>✓ Editor completo 2D/2.5D no navegador</div>
+                <div>✓ Voz neural PT-BR + Legendas + SFX</div>
+                <div>✓ Exportação 9:16, 16:9 e 1:1 em Full HD</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- SCENE 5: CTA PILL FINALE (25.30s -> 30.50s · High-Contrast Gold)      -->
+    <!-- ===================================================================== -->
+    <section id="s5" class="scene clip" data-start="25.3" data-duration="5.2" data-track-index="4" style="z-index: 50;">
+      <div class="stage bg-grid-dark" id="s5Stage">
+        <div class="focal-glow-gold" style="top: 50%; left: 50%; margin-left: -490px; margin-top: -490px;"></div>
+
+        <div class="swiss-hud hud-dark">
+          <div>ESTÚDIO VÍDEO TURBO · 05 / 05</div>
+          <div class="hud-pill"><span class="hud-dot"></span>COMECE AGORA</div>
+        </div>
+
+        <div class="s5-layout">
+          <div class="s5-eyebrow" id="s5Eyebrow">PLATAFORMA SAAS · ESTÚDIO COMPLETO</div>
+          <h2 class="display-title s5-title">
+            <span class="mask-wrap"><span class="mask-inner" id="s5Title">ESTÚDIO <span>VÍDEO TURBO</span></span></span>
+          </h2>
+          <p class="s5-sub" id="s5Sub">Crie seu primeiro vídeo profissional em poucos minutos.</p>
+
+          <div class="cta-stage" id="ctaStage">
+            <div class="cta-ring" id="ctaRing"></div>
+            <div class="cta-pill" id="ctaPill">
+              <span>ACESSAR O ESTÚDIO</span>
+              <span>→</span>
+            </div>
+            <svg class="cta-cursor" id="ctaCursor" viewBox="0 0 64 64" fill="none">
+              <path d="M12 8L52 28L33 34L26 54L12 8Z" fill="#FFFFFF" stroke="#241726" stroke-width="4.5" stroke-linejoin="round"/>
+            </svg>
+          </div>
+
+          <div class="s5-meta-row" id="s5Meta">
+            <div><b>33+</b> ESTILOS</div>
+            <div><b>9:16 · 16:9 · 1:1</b></div>
+            <div>A PARTIR DE <b>R$ 97/MÊS</b></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- NATURAL READABLE SUBTITLES (SAFE ZONE, SYNCED TO NARRATION TIMELINE)  -->
+    <!-- ===================================================================== -->
+    <div id="cap1a" class="caption-dock clip" data-start="0.30" data-duration="3.50" data-track-index="8">
+      <div class="caption-pill">Chega de pagar <span class="caption-hl">4 assinaturas diferentes</span> todo mês</div>
+    </div>
+    <div id="cap1b" class="caption-dock clip" data-start="3.80" data-duration="3.45" data-track-index="8">
+      <div class="caption-pill">para editar vídeo, gerar voz, legendar e procurar efeitos.</div>
+    </div>
+
+    <div id="cap2a" class="caption-dock clip" data-start="7.55" data-duration="3.40" data-track-index="8">
+      <div class="caption-pill">No <span class="caption-hl">Estúdio Vídeo Turbo</span> você edita modelos, fontes,</div>
+    </div>
+    <div id="cap2b" class="caption-dock clip" data-start="10.95" data-duration="3.35" data-track-index="8">
+      <div class="caption-pill">personagens e cenários <span class="caption-hl">em tempo real no navegador</span>.</div>
+    </div>
+
+    <div id="cap3a" class="caption-dock clip" data-start="14.55" data-duration="3.20" data-track-index="8">
+      <div class="caption-pill">São mais de <span class="caption-hl">33 estilos visuais</span> e exportação imediata</div>
+    </div>
+    <div id="cap3b" class="caption-dock clip" data-start="17.75" data-duration="3.40" data-track-index="8">
+      <div class="caption-pill">em <span class="caption-hl">9:16, 16:9 ou 1:1</span> prontos para publicar.</div>
+    </div>
+
+    <div id="cap4" class="caption-dock clip" data-start="21.45" data-duration="4.15" data-track-index="8">
+      <div class="caption-pill">Tudo renderizado na nuvem a partir de <span class="caption-hl">R$ 97 por mês</span>.</div>
+    </div>
+
+    <div id="cap5" class="caption-dock clip" data-start="25.85" data-duration="3.90" data-track-index="8">
+      <div class="caption-pill">Clique em <span class="caption-hl">Acessar o Estúdio</span> e crie seu primeiro vídeo agora.</div>
+    </div>
+
+  </div>
+
+  <script>
+    (function () {
+      const tl = gsap.timeline({ paused: true });
+
+      // ---------------- SCENE 1 (0.00s -> 7.45s): 4-Card Flip & Consolidation ----------------
+      tl.from('#s1TitleA', { y: 90, opacity: 0, duration: 0.55, ease: 'expo.out' }, 0.10)
+        .from('#s1TitleB', { y: 90, opacity: 0, duration: 0.60, ease: 'expo.out' }, 0.24)
+        .from('#s1TotalBox', { y: -40, opacity: 0, scale: 0.9, duration: 0.60, ease: 'back.out(1.4)' }, 0.35)
+        .from(['#card1', '#card2', '#card3', '#card4'], {
+          y: 80,
+          opacity: 0,
+          rotationY: -22,
+          scale: 0.92,
+          duration: 0.65,
+          stagger: 0.22,
+          ease: 'back.out(1.35)'
+        }, 0.65)
+        .from('#s1Footer', { y: 40, opacity: 0, duration: 0.55, ease: 'expo.out' }, 1.65)
+        // Strike-through + Reject Stamps slam in sync with narration
+        .fromTo('#s1Strike', { scaleX: 0 }, { scaleX: 1, duration: 0.48, ease: 'power4.inOut' }, 3.85)
+        .fromTo(
+          ['#stamp1', '#stamp2', '#stamp3', '#stamp4'],
+          { scale: 2.0, opacity: 0, rotation: -18 },
+          { scale: 1, opacity: 1, rotation: -10, duration: 0.36, stagger: 0.18, ease: 'back.out(1.6)' },
+          4.10
+        )
+        // Subtle living motion across Scene 1
+        .to('#s1TotalBox', { y: -6, duration: 1.8, ease: 'sine.inOut' }, 4.80);
+
+      // ---------------- SCENE 2 (7.00s -> 14.45s): Diagonal Wipe + Keynote Bento Snap ----------------
+      tl.fromTo(
+          '#s2Stage',
+          { clipPath: 'polygon(100% 0%, 100% 0%, 100% 100%, 100% 100%)' },
+          { clipPath: 'polygon(0% 0%, 100% 0%, 100% 100%, 0% 100%)', duration: 0.52, ease: 'power4.inOut' },
+          7.00
+        )
+        .from('#bentoMain', { y: 48, opacity: 0, scale: 0.96, duration: 0.62, ease: 'expo.out' }, 7.35)
+        .from('#bentoControls', { x: 64, opacity: 0, duration: 0.58, ease: 'expo.out' }, 7.55)
+        .from('#bentoLayers', { x: 64, opacity: 0, duration: 0.58, ease: 'expo.out' }, 7.75)
+        .from('#bentoTimeline', { y: 56, opacity: 0, duration: 0.58, ease: 'expo.out' }, 7.95)
+        .from(['#chip1', '#chip2', '#chip3', '#chip4'], {
+          y: 22,
+          opacity: 0,
+          scale: 0.88,
+          duration: 0.42,
+          stagger: 0.25,
+          ease: 'back.out(1.5)'
+        }, 8.35)
+        // Character gentle breathing, head bob, blink & pointing stylus motion
+        .from('#charDesigner', { y: 40, opacity: 0, duration: 0.65, ease: 'back.out(1.3)' }, 7.65)
+        .to('#charHead', { y: -4, rotation: 1.5, transformOrigin: '155px 190px', duration: 1.8, ease: 'sine.inOut' }, 8.50)
+        .to('#charHead', { y: 0, rotation: -1.2, duration: 1.9, ease: 'sine.inOut' }, 10.30)
+        .to('#charHand', { rotation: -8, transformOrigin: '214px 276px', duration: 0.9, ease: 'power2.inOut' }, 9.20)
+        .to('#charHand', { rotation: 3, duration: 1.1, ease: 'power2.inOut' }, 10.50)
+        // Crisp 4-stage blink
+        .to('#charEyes', { scaleY: 0.1, transformOrigin: '155px 143px', duration: 0.08, ease: 'power2.in' }, 10.10)
+        .to('#charEyes', { scaleY: 1, duration: 0.10, ease: 'power2.out' }, 10.20)
+        .to('#charEyes', { scaleY: 0.1, duration: 0.08, ease: 'power2.in' }, 12.80)
+        .to('#charEyes', { scaleY: 1, duration: 0.10, ease: 'power2.out' }, 12.90)
+        // Super Timeline playhead sweeps smoothly across lanes
+        .fromTo('#tlPlayhead', { x: 40 }, { x: 1680, duration: 6.10, ease: 'sine.inOut' }, 8.15);
+
+      // ---------------- SCENE 3 (14.00s -> 21.35s): Whip-Up + 33+ Styles & Multi-Format ----------------
+      tl.fromTo(
+          '#s3Stage',
+          { clipPath: 'inset(100% 0% 0% 0%)' },
+          { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.50, ease: 'power4.inOut' },
+          14.00
+        )
+        .from('#s3Counter', { y: 60, opacity: 0, scale: 0.85, duration: 0.65, ease: 'back.out(1.4)' }, 14.35)
+        .from(['#stChip1', '#stChip2', '#stChip3', '#stChip4', '#stChip5', '#stChip6'], {
+          x: -36,
+          opacity: 0,
+          duration: 0.45,
+          stagger: 0.14,
+          ease: 'expo.out'
+        }, 14.80)
+        // 3 format devices pop onto the infinity cyclorama sequentially matching speech (9:16 -> 16:9 -> 1:1)
+        .from('#fmt916', { y: 110, opacity: 0, scale: 0.88, duration: 0.62, ease: 'back.out(1.45)' }, 16.55)
+        .from('#fmt169', { y: 110, opacity: 0, scale: 0.88, duration: 0.62, ease: 'back.out(1.45)' }, 17.65)
+        .from('#fmt11', { y: 110, opacity: 0, scale: 0.88, duration: 0.62, ease: 'back.out(1.45)' }, 18.65)
+        // Gentle float parallax
+        .to('#fmt916', { y: -10, duration: 2.2, ease: 'sine.inOut' }, 17.80)
+        .to('#fmt169', { y: -14, duration: 2.1, ease: 'sine.inOut' }, 18.70)
+        .to('#fmt11', { y: -8, duration: 1.9, ease: 'sine.inOut' }, 19.30);
+
+      // ---------------- SCENE 4 (20.90s -> 25.75s): Iris Reveal + Frame Break R$ 97 ----------------
+      tl.fromTo(
+          '#s4Stage',
+          { clipPath: 'circle(0% at 50% 50%)' },
+          { clipPath: 'circle(125% at 50% 50%)', duration: 0.56, ease: 'power4.inOut' },
+          20.90
+        )
+        .from('#s4Frame', { scale: 0.94, opacity: 0, duration: 0.58, ease: 'expo.out' }, 21.25)
+        .from('#s4Left', { x: -46, opacity: 0, duration: 0.60, ease: 'expo.out' }, 21.45)
+        // Native Move: Frame-Breaking Gold Price Card slams forward with authority
+        .fromTo(
+          '#s4Breakout',
+          { y: 76, x: 40, scale: 0.82, rotation: 5, opacity: 0 },
+          { y: -16, x: 18, scale: 1.04, rotation: -1.2, opacity: 1, duration: 0.72, ease: 'back.out(1.5)' },
+          22.35
+        )
+        .to('#s4Breakout', { y: -26, rotation: 0.4, duration: 2.2, ease: 'sine.inOut' }, 23.20);
+
+      // ---------------- SCENE 5 (25.30s -> 30.50s): Zoom-Through + CTA Pill Click ----------------
+      tl.fromTo(
+          '#s5Stage',
+          { clipPath: 'inset(0% 50% 0% 50%)' },
+          { clipPath: 'inset(0% 0% 0% 0%)', duration: 0.48, ease: 'power4.inOut' },
+          25.30
+        )
+        .from('#s5Eyebrow', { y: -28, opacity: 0, duration: 0.48, ease: 'expo.out' }, 25.65)
+        .from('#s5Title', { y: 110, opacity: 0, duration: 0.64, ease: 'expo.out' }, 25.80)
+        .from('#s5Sub', { y: 32, opacity: 0, duration: 0.55, ease: 'expo.out' }, 26.15)
+        .from('#ctaPill', { scale: 0.82, opacity: 0, duration: 0.58, ease: 'back.out(1.6)' }, 26.35)
+        .from('#s5Meta', { y: 26, opacity: 0, duration: 0.52, ease: 'expo.out' }, 26.75)
+        // Cursor glides onto CTA pill and clicks with golden ripple
+        .fromTo(
+          '#ctaCursor',
+          { x: 160, y: 120, opacity: 0 },
+          { x: -16, y: -10, opacity: 1, duration: 0.72, ease: 'expo.out' },
+          26.70
+        )
+        .to('#ctaPill', { scale: 0.94, duration: 0.14, ease: 'power2.in' }, 27.45)
+        .to('#ctaPill', { scale: 1.04, duration: 0.28, ease: 'back.out(2.0)' }, 27.60)
+        .to('#ctaPill', { scale: 1.0, duration: 0.35, ease: 'sine.out' }, 27.95)
+        .fromTo(
+          '#ctaRing',
+          { scale: 0.96, opacity: 0.95 },
+          { scale: 1.24, opacity: 0, duration: 0.75, ease: 'expo.out' },
+          27.60
+        );
+
+      window.__timelines = window.__timelines || {};
+      window.__timelines['main'] = tl;
+    })();
+  </script>
+</body>
+</html>

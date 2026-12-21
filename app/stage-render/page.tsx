@@ -54,6 +54,7 @@ function StageRenderInner() {
   const [stylesMap, setStylesMap] = useState<Map<string, VisualStyleRecord>>(
     () => new Map(BUILTIN_VISUAL_STYLES.map((s) => [s.id, s]))
   );
+  const [catalogLoaded, setCatalogLoaded] = useState<boolean>(false);
   const [payload, setPayload] = useState<DeterministicStagePayload | null>(null);
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(initialTimeParam);
   const [effectReady, setEffectReady] = useState<boolean>(false);
@@ -82,6 +83,7 @@ function StageRenderInner() {
       const stM = new Map(stList.map((s) => [s.id, s]));
       setEffectsMap(fxM);
       setStylesMap(stM);
+      setCatalogLoaded(true);
 
       // Inicializa cena via query params se ainda não houver payload injetado por Playwright
       setPayload((prev) => {
@@ -178,12 +180,14 @@ function StageRenderInner() {
     };
 
     window.__VT_WAIT_READY = waitReady;
-    window.__VT_STAGE_READY = true;
+    if (catalogLoaded) {
+      window.__VT_STAGE_READY = true;
+    }
 
     return () => {
       window.__VT_STAGE_READY = false;
     };
-  }, [effectsMap, stylesMap, waitFrames, waitReady]);
+  }, [catalogLoaded, effectsMap, stylesMap, waitFrames, waitReady]);
 
   const aspect = payload?.aspectRatio || '9:16';
   const stageDimensions = useMemo(() => {
@@ -269,6 +273,7 @@ function StageRenderInner() {
           }
           renderIncoming={() => (
             <SceneMasterCompositor
+              key={`in-${payload.scene.order}-${payload.scene.effectId}`}
               ref={compositorRef}
               scene={payload.scene}
               model={payload.model}

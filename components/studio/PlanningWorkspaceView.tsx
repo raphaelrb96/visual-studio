@@ -733,7 +733,7 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
         </div>
         <button
           type="button"
-          onClick={() => router.push('/create')}
+          onClick={() => router.push(isAdmin ? '/admin/create' : '/create')}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0"
         >
           <Sparkles className="w-4 h-4" />

@@ -56,7 +56,7 @@ const CURATED_PLANS = [
     title: 'Micro-VSL Principal — Vídeo Turbo (Landing Raiz)',
     idea: 'Vídeos profissionais rápidos em poucos cliques para qualquer ocasião: Empresas, Estúdio Livre e Uso Pessoal.',
     styleId: 'art-deco-gold',
-    aspectRatio: '16:9',
+    aspectRatio: '9:16',
     durationSec: 44,
     voice: 'pt-BR-AntonioNeural',
     fullNarration:
@@ -129,7 +129,7 @@ const CURATED_PLANS = [
     title: 'Micro-VSL Agência B2B — Vídeo Turbo (Recorrência Mensal)',
     idea: 'VSL Executiva B2B: Economia 4.5x vs Editor CLT, entrega agendada todo mês e foco em conversão.',
     styleId: 'cinematic-3d',
-    aspectRatio: '16:9',
+    aspectRatio: '9:16',
     durationSec: 44,
     voice: 'pt-BR-AntonioNeural',
     fullNarration:
@@ -202,7 +202,7 @@ const CURATED_PLANS = [
     title: 'Micro-VSL Plataforma SaaS — Estúdio Vídeo Turbo',
     idea: 'VSL SaaS: Substitui 4 assinaturas caras por um único estúdio em tempo real a partir de R$ 97/mês.',
     styleId: 'swiss-editorial',
-    aspectRatio: '16:9',
+    aspectRatio: '9:16',
     durationSec: 42,
     voice: 'pt-BR-AntonioNeural',
     fullNarration:
@@ -363,6 +363,12 @@ async function main() {
         userId: SUPER_ADMIN_UID,
         brandId: BRAND_ID,
         beats: plan.scenes,
+        production_config: {
+          aspect_ratio: '9:16',
+          duration_sec: plan.durationSec,
+          fps: 30,
+          narration: { voice: plan.voice },
+        },
         status: 'ready',
         origin: 'curated_superadmin_plan',
         updatedAt: nowIso,

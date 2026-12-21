@@ -30,6 +30,29 @@ interface PromptEntry extends PromptKindMeta {
 
 const VARIABLE_REGEX = /(\{\{[A-Z0-9_]+\}\})/g;
 
+const TOPIC_SECTIONS: Array<{ title: string; ids: string[] }> = [
+  {
+    title: 'Sessão 1 · Contexto, Identidade & Narrativa',
+    ids: ['brand_identity', 'approved_planning', 'narration_first'],
+  },
+  {
+    title: 'Sessão 2 · Catálogos Cloud (2D/2.5D & Áudio)',
+    ids: ['video_models', 'effects', 'styles', 'worlds', 'characters', 'objects', 'animated_texts', 'transitions', 'sound_design'],
+  },
+  {
+    title: 'Sessão 3 · Referências, Mídias & Geração IA',
+    ids: ['reference_analysis', 'external_media', 'ondemand_assets'],
+  },
+  {
+    title: 'Sessão 4 · Execução, Scripts, Telemetria & Fila',
+    ids: ['bootstrap_setup'],
+  },
+  {
+    title: 'Sessão 5 · Contrato de Retorno (JSON Schema)',
+    ids: ['response_schema'],
+  },
+];
+
 const TOPIC_CLOUD_VAR: Record<string, string> = {
   video_models: '{{CLOUD_MODELS}}',
   effects: '{{CLOUD_EFFECTS}}',
@@ -553,89 +576,6 @@ export default function AdminPromptStudioPage() {
                   );
                 })}
               </div>
-            ) : centerTab === 'topics' ? (
-              <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
-                <div className="flex items-center justify-between pb-2 border-b border-zinc-800/80">
-                  <span className="text-xs font-bold text-gold-300">
-                    Tópicos exclusivos de: {current.label}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setCenterTab('prompts')}
-                    className="text-[11px] font-semibold text-zinc-400 hover:text-white"
-                  >
-                    ← Voltar para Prompts
-                  </button>
-                </div>
-                {topics
-                  .filter((t) => current.defaultTopics.includes(t.id))
-                  .map((t, idx) => {
-                  const enabled = enabledTopics.includes(t.id);
-                  const isCustom = Boolean(topicOverrides[t.id]);
-                  const previewText =
-                    topicOverrides[t.id] ?? current.defaultTopicContents?.[t.id] ?? '';
-                  const vars = extractVariables(previewText);
-
-                  return (
-                    <div
-                      key={t.id}
-                      className={`rounded-xl border p-3 transition-all ${
-                        enabled
-                          ? 'bg-zinc-950/70 border-zinc-800 hover:border-zinc-700'
-                          : 'bg-zinc-950/20 border-zinc-900 opacity-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-gold-400 border border-zinc-800 shrink-0">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="text-xs font-bold text-white truncate">{t.label}</span>
-                          {isCustom && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30 shrink-0">
-                              Customizado
-                            </span>
-                          )}
-                          {vars.map((v) => (
-                            <span
-                              key={v}
-                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hidden xl:inline shrink-0"
-                            >
-                              {v}
-                            </span>
-                          ))}
-                        </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => openTopicEditor(t)}
-                            title="Editar conteúdo do tópico"
-                            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-gold-500/20 text-zinc-400 hover:text-gold-300 border border-zinc-800 transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => toggleTopic(t.id)}
-                            disabled={t.id === 'response_schema'}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                              enabled
-                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                : 'bg-zinc-900 text-zinc-500 border-zinc-800'
-                            }`}
-                          >
-                            {enabled ? 'Ativo' : 'Off'}
-                          </button>
-                        </div>
-                      </div>
-                      {previewText && (
-                        <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2 font-mono leading-relaxed">
-                          {previewText}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
             ) : (
               <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
                 {[
@@ -742,75 +682,81 @@ export default function AdminPromptStudioPage() {
           )}
 
           {rightMode === 'topics' && current ? (
-            <div className="space-y-2 max-h-[62vh] overflow-y-auto pr-1">
-              {topics
-                .filter((t) => current.defaultTopics.includes(t.id))
-                .map((t, idx) => {
-                  const enabled = enabledTopics.includes(t.id);
-                  const isCustom = Boolean(topicOverrides[t.id]);
-                  const previewText =
-                    topicOverrides[t.id] ?? current.defaultTopicContents?.[t.id] ?? '';
-                  const vars = extractVariables(previewText);
+            <div className="space-y-4 max-h-[62vh] overflow-y-auto pr-1">
+              {TOPIC_SECTIONS.map((section) => {
+                const sectionTopics = topics.filter((t) => section.ids.includes(t.id));
+                if (sectionTopics.length === 0) return null;
+                return (
+                  <div key={section.title} className="space-y-2">
+                    <h4 className="text-[11px] font-black uppercase tracking-wider text-gold-400 px-1 border-b border-zinc-800/80 pb-1">
+                      {section.title}
+                    </h4>
+                    {sectionTopics.map((t) => {
+                      const enabled = enabledTopics.includes(t.id);
+                      const isCustom = Boolean(topicOverrides[t.id]);
+                      const previewText =
+                        topicOverrides[t.id] ?? current.defaultTopicContents?.[t.id] ?? '';
+                      const vars = extractVariables(previewText);
 
-                  return (
-                    <div
-                      key={t.id}
-                      className={`rounded-xl border p-3 transition-all ${
-                        enabled
-                          ? 'bg-zinc-950/70 border-zinc-800 hover:border-zinc-700'
-                          : 'bg-zinc-950/20 border-zinc-900 opacity-50'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-gold-400 border border-zinc-800 shrink-0">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <span className="text-xs font-bold text-white truncate">{t.label}</span>
-                          {isCustom && (
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30 shrink-0">
-                              Customizado
-                            </span>
+                      return (
+                        <div
+                          key={t.id}
+                          className={`rounded-xl border p-3 transition-all ${
+                            enabled
+                              ? 'bg-zinc-950/70 border-zinc-800 hover:border-zinc-700'
+                              : 'bg-zinc-950/20 border-zinc-900 opacity-50'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="text-xs font-bold text-white truncate">{t.label}</span>
+                              {isCustom && (
+                                <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30 shrink-0">
+                                  Customizado
+                                </span>
+                              )}
+                              {vars.map((v) => (
+                                <span
+                                  key={v}
+                                  className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hidden xl:inline shrink-0"
+                                >
+                                  {v}
+                                </span>
+                              ))}
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                onClick={() => openTopicEditor(t)}
+                                title="Editar conteúdo do tópico"
+                                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-gold-500/20 text-zinc-400 hover:text-gold-300 border border-zinc-800 transition-colors"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => toggleTopic(t.id)}
+                                disabled={t.id === 'response_schema'}
+                                className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                                  enabled
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                    : 'bg-zinc-900 text-zinc-500 border-zinc-800'
+                                }`}
+                              >
+                                {enabled ? 'Ativo' : 'Off'}
+                              </button>
+                            </div>
+                          </div>
+                          {previewText && (
+                            <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2 font-mono leading-relaxed">
+                              {previewText}
+                            </p>
                           )}
-                          {vars.map((v) => (
-                            <span
-                              key={v}
-                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hidden xl:inline shrink-0"
-                            >
-                              {v}
-                            </span>
-                          ))}
                         </div>
-
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            onClick={() => openTopicEditor(t)}
-                            title="Editar conteúdo do tópico"
-                            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-gold-500/20 text-zinc-400 hover:text-gold-300 border border-zinc-800 transition-colors"
-                          >
-                            <Pencil className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => toggleTopic(t.id)}
-                            disabled={t.id === 'response_schema'}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
-                              enabled
-                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                : 'bg-zinc-900 text-zinc-500 border-zinc-800'
-                            }`}
-                          >
-                            {enabled ? 'Ativo' : 'Off'}
-                          </button>
-                        </div>
-                      </div>
-                      {previewText && (
-                        <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2 font-mono leading-relaxed">
-                          {previewText}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
+                      );
+                    })}
+                  </div>
+                );
+              })}
             </div>
           ) : rightMode === 'copy' ? (
             <div className="space-y-3">

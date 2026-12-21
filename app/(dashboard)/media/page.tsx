@@ -144,6 +144,10 @@ function MediaHubInner() {
                 </p>
               </div>
             </div>
+            <div className="mt-3 p-2.5 rounded-xl bg-gold-500/10 border border-gold-500/25 text-[10.5px] text-gold-200 leading-relaxed">
+              <strong className="text-gold-300">Favoritos & Essenciais:</strong> Apenas os arquivos de{' '}
+              <strong>Áudio/SFX, Trilhas, Imagens e Vídeos</strong> marcados como favoritos são enviados para o Planejamento e Trabalho (com substituição automática por tipo de SFX).
+            </div>
           </div>
 
           {/* Grupo 1: Peças Visuais de Vídeo */}

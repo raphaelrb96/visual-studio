@@ -22,3 +22,4 @@ temp/
 .tmp_*/
 
 cloned_motions_repo/
+.meteor/

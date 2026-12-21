@@ -15,6 +15,7 @@ import {
   Search,
   ShieldCheck,
   Square,
+  Star,
   Upload,
 } from 'lucide-react';
 import {
@@ -41,6 +42,24 @@ export default function AdminMediaStoragePage() {
   const [auditOpen, setAuditOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [playingAudioPath, setPlayingAudioPath] = useState<string | null>(null);
+  const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('vt_admin_media_favorites');
+      if (saved) setFavorites(JSON.parse(saved));
+    } catch {}
+  }, []);
+
+  const toggleFavorite = (storagePath: string) => {
+    setFavorites((prev) => {
+      const next = { ...prev, [storagePath]: !prev[storagePath] };
+      try {
+        localStorage.setItem('vt_admin_media_favorites', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
   const audioPreviewRef = React.useRef<HTMLAudioElement | null>(null);
 
   const toggleInlineAudio = (e: React.MouseEvent, file: StorageFileItem) => {
@@ -154,6 +173,28 @@ export default function AdminMediaStoragePage() {
         {/* Center File List */}
         <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
           <div className="px-4 py-3 border-b border-zinc-800 flex flex-wrap items-center justify-between gap-2 bg-[#0a0a0a]/60">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: '', label: 'Todos' },
+                { id: 'audio', label: 'Áudio / SFX' },
+                { id: 'image', label: 'Imagens' },
+                { id: 'video', label: 'Vídeos' },
+                { id: 'other', label: 'Outros' },
+              ].map((t) => (
+                <button
+                  key={t.id || 'all'}
+                  type="button"
+                  onClick={() => setTypeFilter(t.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                    typeFilter === t.id
+                      ? 'bg-gold-500 text-black border-gold-400'
+                      : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
             <div className="flex items-center gap-1 text-xs font-mono">
               <button
                 type="button"
@@ -256,6 +297,21 @@ export default function AdminMediaStoragePage() {
                           }`}
                         >
                           <div className="aspect-video w-full bg-[#070709] border-b border-zinc-800/80 flex items-center justify-center relative overflow-hidden">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleFavorite(file.storagePath);
+                              }}
+                              title={favorites[file.storagePath] ? 'Remover dos favoritos' : 'Favoritar'}
+                              className={`absolute top-2 right-2 z-10 p-1.5 rounded-lg border transition-colors ${
+                                favorites[file.storagePath]
+                                  ? 'bg-gold-500/20 border-gold-400 text-gold-300'
+                                  : 'bg-black/60 border-zinc-700 text-zinc-400 hover:text-white'
+                              }`}
+                            >
+                              <Star className={`w-3.5 h-3.5 ${favorites[file.storagePath] ? 'fill-gold-400' : ''}`} />
+                            </button>
                             {isImg ? (
                               // eslint-disable-next-line @next/next/no-img-element
                               <img

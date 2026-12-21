@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -27,6 +27,7 @@ import {
   Wand2,
   BookmarkCheck,
   RotateCcw,
+  Play,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
@@ -228,6 +229,47 @@ export default function VideoPlanningPage() {
   // 5. Trilha e SFX
   const [includeBgm, setIncludeBgm] = useState(true);
   const [bgmStyle, setBgmStyle] = useState('Leve, moderna e comercial');
+  const [bgmTracks, setBgmTracks] = useState<Array<{ id: string; title: string; url: string; category?: string }>>([]);
+  const [playingBgmId, setPlayingBgmId] = useState<string | null>(null);
+  const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    fetch('/api/studio/effects')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const byId = (data?.globalAudioById || {}) as Record<string, { id?: string; filename?: string; title?: string; url?: string; category?: string; role?: string }>;
+        const list = Object.entries(byId)
+          .filter(([, a]) => Boolean(a?.url) && (/bgm|music|trilha|soundtrack/i.test(`${a.category || ''} ${a.role || ''} ${a.filename || ''}`)))
+          .map(([id, a]) => ({
+            id,
+            title: a.title || a.filename || id,
+            url: String(a.url),
+            category: a.category || a.role,
+          }));
+        if (list.length > 0) setBgmTracks(list);
+      })
+      .catch(() => {});
+    return () => {
+      bgmAudioRef.current?.pause();
+    };
+  }, []);
+
+  const handleTogglePlayBgm = (track: { id: string; url: string }) => {
+    if (playingBgmId === track.id) {
+      bgmAudioRef.current?.pause();
+      setPlayingBgmId(null);
+      return;
+    }
+    if (!bgmAudioRef.current) {
+      bgmAudioRef.current = new Audio();
+    }
+    bgmAudioRef.current.pause();
+    bgmAudioRef.current.src = track.url;
+    bgmAudioRef.current.volume = 0.65;
+    bgmAudioRef.current.onended = () => setPlayingBgmId(null);
+    bgmAudioRef.current.play().catch(() => {});
+    setPlayingBgmId(track.id);
+  };
   const [sfxLevel, setSfxLevel] = useState('SFX nativo pré-definido de cada efeito (100% sincronizado)');
   const [bgmDucking, setBgmDucking] = useState('-12 dB durante a fala');
 
@@ -1908,13 +1950,37 @@ export default function VideoPlanningPage() {
                   {openAccordions.narration && (
                     <div className="px-5 pb-5 pt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-800/70">
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Voz TTS</label>
-                        <input
-                          type="text"
+                        <label className="text-[11px] font-bold text-zinc-300">Voz da Narração</label>
+                        <select
                           value={ttsVoice}
                           onChange={(e) => setTtsVoice(e.target.value)}
                           className={INPUT_CLS}
-                        />
+                        >
+                          {[
+                            'pt-BR-AntonioNeural (Masculina firme)',
+                            'pt-BR-FranciscaNeural (Feminina natural)',
+                            'pt-BR-ThalitaMultilingualNeural (Feminina moderna)',
+                            'pt-BR-FabioNeural (Masculina jovem)',
+                            'pt-BR-GiovannaNeural (Feminina expressiva)',
+                            'pt-BR-BrendaNeural (Feminina suave)',
+                            'pt-BR-DonatoNeural (Masculina grave)',
+                          ].map((v) => (
+                            <option key={v} value={v}>
+                              {v}
+                            </option>
+                          ))}
+                          {![
+                            'pt-BR-AntonioNeural (Masculina firme)',
+                            'pt-BR-FranciscaNeural (Feminina natural)',
+                            'pt-BR-ThalitaMultilingualNeural (Feminina moderna)',
+                            'pt-BR-FabioNeural (Masculina jovem)',
+                            'pt-BR-GiovannaNeural (Feminina expressiva)',
+                            'pt-BR-BrendaNeural (Feminina suave)',
+                            'pt-BR-DonatoNeural (Masculina grave)',
+                          ].includes(ttsVoice) && (
+                            <option value={ttsVoice}>{ttsVoice}</option>
+                          )}
+                        </select>
                       </div>
                       <div className="space-y-1.5">
                         <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
@@ -1962,14 +2028,71 @@ export default function VideoPlanningPage() {
                   </button>
                   {openAccordions.audio && (
                     <div className="px-5 pb-5 pt-3 space-y-3 border-t border-zinc-800/70">
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Trilha sonora (BGM)</label>
-                        <input
-                          type="text"
-                          value={bgmStyle}
-                          onChange={(e) => setBgmStyle(e.target.value)}
-                          className={INPUT_CLS}
-                        />
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <label className="text-[11px] font-bold text-zinc-300">
+                            Trilha Sonora ({bgmTracks.length} disponíveis na nuvem)
+                          </label>
+                          {bgmStyle && (
+                            <span className="text-[10px] font-mono text-gold-300 truncate max-w-[200px]">
+                              Selecionada: {bgmStyle}
+                            </span>
+                          )}
+                        </div>
+                        {bgmTracks.length > 0 ? (
+                          <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                            {bgmTracks.map((track) => {
+                              const isSelected = bgmStyle === track.id || bgmStyle === track.title;
+                              const isTrackPlaying = playingBgmId === track.id;
+                              return (
+                                <div
+                                  key={track.id}
+                                  className={`flex items-center justify-between gap-2 p-2.5 rounded-xl border transition-all ${
+                                    isSelected
+                                      ? 'bg-gold-500/15 border-gold-400'
+                                      : 'bg-zinc-950 border-zinc-800 hover:border-zinc-700'
+                                  }`}
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => handleTogglePlayBgm(track)}
+                                    className="w-8 h-8 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 flex items-center justify-center text-gold-400 shrink-0"
+                                    title={isTrackPlaying ? 'Pausar prévia' : 'Ouvir prévia'}
+                                  >
+                                    {isTrackPlaying ? (
+                                      <span className="w-2.5 h-2.5 rounded-xs bg-gold-400 block" />
+                                    ) : (
+                                      <Play className="w-3.5 h-3.5 fill-current" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setBgmStyle(track.id)}
+                                    className="flex-1 min-w-0 text-left"
+                                  >
+                                    <div className="text-xs font-bold text-white truncate">{track.title}</div>
+                                    {track.category && (
+                                      <div className="text-[10px] text-zinc-400 truncate">{track.category}</div>
+                                    )}
+                                  </button>
+                                  {isSelected && (
+                                    <span className="px-2 py-0.5 rounded-full bg-gold-500 text-black text-[9px] font-black uppercase shrink-0">
+                                      Ativa
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <input
+                            type="text"
+                            value={bgmStyle}
+                            onChange={(e) => setBgmStyle(e.target.value)}
+                            className={INPUT_CLS}
+                            placeholder="Nenhuma trilha na nuvem encontrada; digite o estilo desejado"
+                          />
+                        )}
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">

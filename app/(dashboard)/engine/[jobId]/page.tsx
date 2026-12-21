@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
-import { deleteDoc, doc, onSnapshot } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, onSnapshot } from 'firebase/firestore';
 import {
   Activity,
   ArrowLeft,
@@ -219,11 +219,37 @@ export default function JobDetailsPage() {
   const fetchUniversalWorkerPrompt = async (): Promise<string> => {
     if (!job) return '';
     try {
+      let planDoc: Record<string, unknown> | null = null;
+      const planId = (job as unknown as { planId?: string; plannedJobId?: string }).planId ||
+        (job as unknown as { plannedJobId?: string }).plannedJobId;
+      if (planId && targetUid && job.brandId) {
+        try {
+          const planSnap = await getDoc(
+            doc(db, 'users', targetUid, 'brands', job.brandId, 'plans', planId)
+          );
+          if (planSnap.exists()) {
+            const { generatedPrompt: _gp, ...cleanPlan } = planSnap.data() as Record<string, unknown>;
+            planDoc = { id: planSnap.id, ...cleanPlan };
+          }
+        } catch {
+          // fallback para dados do job
+        }
+      }
+
+      const { promptText: _omit, ...cleanJob } = job as unknown as Record<string, unknown>;
+      const resolvedScenes =
+        (planDoc?.scenes as unknown[]) ||
+        (planDoc?.blocks as unknown[]) ||
+        (cleanJob.scenes as unknown[]) ||
+        (cleanJob.plannedScenes as unknown[]) ||
+        [];
+
       const res = await fetch('/api/studio/prompts/build', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: 'worker_job',
+          forceRefresh: true,
           params: {
             deliveryMode: 'manual_copy',
             appUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
@@ -232,8 +258,10 @@ export default function JobDetailsPage() {
             jobId: job.id,
             jobToken: job.jobToken,
             title: job.title,
-            idea: job.title,
+            idea: String(planDoc?.idea || job.title),
             styleId: job.styleId,
+            currentItem: planDoc || cleanJob,
+            scenesBatch: resolvedScenes,
           },
         }),
       });
