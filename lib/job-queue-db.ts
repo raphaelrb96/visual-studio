@@ -101,12 +101,19 @@ export async function cancelRenderJob(
   brandId: string,
   jobId: string
 ): Promise<void> {
-  await updateDoc(doc(db, 'users', uid, 'brands', brandId, 'jobs', jobId), {
-    status: 'cancelled' as RenderJobStatus,
-    currentStep: 'Cancelado pelo usuário',
-    finishedAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  try {
+    await updateDoc(doc(db, 'users', uid, 'brands', brandId, 'jobs', jobId), {
+      status: 'cancelled' as RenderJobStatus,
+      currentStep: 'Cancelado pelo usuário',
+      finishedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (!msg.includes('No document to update') && !msg.includes('not-found')) {
+      throw err;
+    }
+  }
 }
 
 export async function retryRenderJob(

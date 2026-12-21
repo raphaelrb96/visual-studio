@@ -52,6 +52,7 @@ function extractVariables(text: string): string[] {
 export default function AdminPromptStudioPage() {
   const [prompts, setPrompts] = useState<PromptEntry[]>([]);
   const [topics, setTopics] = useState<Array<{ id: string; label: string }>>([]);
+  const [skillsCatalog, setSkillsCatalog] = useState<Array<{ id: string; label: string; desc: string }>>([]);
   const [selectedKind, setSelectedKind] = useState<UniversalPromptKind>('planning');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -65,35 +66,36 @@ export default function AdminPromptStudioPage() {
   const [extraInstructions, setExtraInstructions] = useState('');
   const [negativeRules, setNegativeRules] = useState('');
   const [enabledTopics, setEnabledTopics] = useState<string[]>([]);
+  const [enabledSkills, setEnabledSkills] = useState<string[]>([]);
   const [topicOverrides, setTopicOverrides] = useState<Record<string, string>>({});
 
-  // Center tabs
-  const [centerTab, setCenterTab] = useState<'topics' | 'instructions'>('topics');
+  // Center tabs (Left container): Prompts | Skills | Variáveis
+  const [centerTab, setCenterTab] = useState<'prompts' | 'skills' | 'variables'>('prompts');
 
   // Topic Drawer Editor
   const [editingTopic, setEditingTopic] = useState<{ id: string; label: string } | null>(null);
   const [topicDraft, setTopicDraft] = useState('');
   const topicTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  // Right column: Interactive Markdown Editor / Smart Preview
-  const [rightMode, setRightMode] = useState<'preview' | 'markdown'>('preview');
+  // Right column: Tópicos | Visualizar | Copiar
+  const [rightMode, setRightMode] = useState<'topics' | 'preview' | 'copy'>('topics');
   const [markdownDraft, setMarkdownDraft] = useState('');
-  const [isMarkdownDirty, setIsMarkdownDirty] = useState(false);
+  const [compiledPrompt, setCompiledPrompt] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const markdownTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const loadAll = async () => {
-    setLoading(true);
+  const loadAll = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const res = await fetch('/api/admin/prompts');
+      const res = await fetch('/api/admin/prompts', { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         setPrompts(json.prompts || []);
         setTopics(json.topics || []);
+        setSkillsCatalog(json.skills || []);
       }
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -119,8 +121,8 @@ export default function AdminPromptStudioPage() {
     setExtraInstructions(current.override?.extraInstructions || '');
     setNegativeRules(current.override?.negativeRules || '');
     setEnabledTopics(current.override?.enabledTopics || current.defaultTopics);
+    setEnabledSkills(current.override?.enabledSkills || current.defaultSkills || []);
     setTopicOverrides(current.override?.topicOverrides || {});
-    setIsMarkdownDirty(false);
   }, [current]);
 
   const assembledMarkdown = useMemo(() => {
@@ -129,11 +131,11 @@ export default function AdminPromptStudioPage() {
     if (systemPreamble.trim()) {
       parts.push(`# SYSTEM PREAMBLE\n${systemPreamble.trim()}`);
     }
-    topics.forEach((t, idx) => {
+    topics.forEach((t) => {
       if (!enabledTopics.includes(t.id)) return;
       const content = topicOverrides[t.id] ?? current.defaultTopicContents?.[t.id] ?? '';
       if (content.trim()) {
-        parts.push(`## ${idx + 1}. ${t.label}\n${content.trim()}`);
+        parts.push(content.trim());
       }
     });
     if (extraInstructions.trim()) {
@@ -146,10 +148,8 @@ export default function AdminPromptStudioPage() {
   }, [current, topics, enabledTopics, topicOverrides, systemPreamble, extraInstructions, negativeRules]);
 
   useEffect(() => {
-    if (!isMarkdownDirty) {
-      setMarkdownDraft(assembledMarkdown);
-    }
-  }, [assembledMarkdown, isMarkdownDirty]);
+    setMarkdownDraft(assembledMarkdown);
+  }, [assembledMarkdown]);
 
   const activeVariables = useMemo(() => extractVariables(markdownDraft), [markdownDraft]);
 
@@ -158,7 +158,6 @@ export default function AdminPromptStudioPage() {
     setEnabledTopics((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
     );
-    setIsMarkdownDirty(false);
   };
 
   const openTopicEditor = (topic: { id: string; label: string }) => {
@@ -169,18 +168,41 @@ export default function AdminPromptStudioPage() {
     setEditingTopic(topic);
   };
 
-  const applyTopicDraft = () => {
+  const applyTopicDraft = async () => {
     if (!editingTopic || !current) return;
     const defaultVal = current.defaultTopicContents?.[editingTopic.id] || '';
+    const isDefault = topicDraft.trim() === defaultVal.trim() || !topicDraft.trim();
     const next = { ...topicOverrides };
-    if (topicDraft.trim() === defaultVal.trim() || !topicDraft.trim()) {
+    if (isDefault) {
       delete next[editingTopic.id];
     } else {
-      next[editingTopic.id] = topicDraft;
+      next[editingTopic.id] = topicDraft.trim();
     }
     setTopicOverrides(next);
-    setIsMarkdownDirty(false);
     setEditingTopic(null);
+
+    // Salva como tópico GLOBAL reutilizável em todos os prompts
+    setSaving(true);
+    try {
+      const res = await fetch('/api/admin/prompts', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          globalTopicId: editingTopic.id,
+          globalTopicContent: isDefault ? null : topicDraft.trim(),
+        }),
+      });
+      if (res.ok) {
+        setToast(`Tópico global "${editingTopic.label}" salvo e aplicado a todos os prompts!`);
+        await loadAll(true);
+        if (rightMode === 'copy') handleLoadCompiledCopy();
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        setToast(`Erro ao salvar tópico (${res.status}): ${errJson.error || 'Falha no servidor'}`);
+      }
+    } finally {
+      setSaving(false);
+    }
   };
 
   const resetSingleTopic = () => {
@@ -213,19 +235,8 @@ export default function AdminPromptStudioPage() {
       });
       if (matchingTopic) {
         openTopicEditor(matchingTopic);
-        return;
       }
     }
-    setRightMode('markdown');
-    requestAnimationFrame(() => {
-      const el = markdownTextareaRef.current;
-      if (!el) return;
-      const idx = markdownDraft.indexOf(variable);
-      if (idx >= 0) {
-        el.focus();
-        el.setSelectionRange(idx, idx + variable.length);
-      }
-    });
   };
 
   const handleSave = async () => {
@@ -241,20 +252,25 @@ export default function AdminPromptStudioPage() {
           extraInstructions,
           negativeRules,
           enabledTopics,
+          enabledSkills,
           topicOverrides,
         }),
       });
       if (res.ok) {
-        setToast('Prompt global salvo na nuvem com efeito imediato!');
-        await loadAll();
+        setToast('Configuração do prompt salva na nuvem!');
+        await loadAll(true);
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        setToast(`Erro ao salvar (${res.status}): ${errJson.error || 'Verifique sua sessão admin.'}`);
       }
     } finally {
       setSaving(false);
     }
   };
 
-  const handleSimulateCloud = async () => {
+  const handleLoadCompiledCopy = async () => {
     setPreviewLoading(true);
+    setCompiledPrompt('');
     try {
       const res = await fetch('/api/studio/prompts/build', {
         method: 'POST',
@@ -272,15 +288,19 @@ export default function AdminPromptStudioPage() {
       });
       if (res.ok) {
         const json = await res.json();
-        setMarkdownDraft(json.prompt || '');
-        setIsMarkdownDirty(true);
-        setRightMode('preview');
-        setToast('Simulação compilada com dados vivos do Firestore!');
+        setCompiledPrompt(json.prompt || '');
       }
     } finally {
       setPreviewLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (rightMode === 'copy') {
+      handleLoadCompiledCopy();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rightMode, selectedKind]);
 
   if (loading) {
     return (
@@ -406,9 +426,9 @@ export default function AdminPromptStudioPage() {
       </div>
 
       {toast && (
-        <div className="px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs font-medium flex items-center justify-between">
+        <div className="fixed bottom-5 right-5 z-50 max-w-md px-4 py-3 rounded-xl bg-zinc-950 border border-gold-500/40 text-zinc-100 text-xs font-medium flex items-center justify-between gap-3 shadow-2xl">
           <span>{toast}</span>
-          <button onClick={() => setToast(null)} className="text-emerald-400 hover:text-white">
+          <button onClick={() => setToast(null)} className="text-zinc-400 hover:text-white shrink-0">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -422,24 +442,34 @@ export default function AdminPromptStudioPage() {
             <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
               <div className="flex items-center gap-1.5 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
                 <button
-                  onClick={() => setCenterTab('topics')}
+                  onClick={() => setCenterTab('prompts')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    centerTab === 'topics'
+                    centerTab === 'prompts'
                       ? 'bg-gold-500 text-black'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Tópicos ({enabledTopics.length}/{topics.length})
+                  Prompts ({prompts.length})
                 </button>
                 <button
-                  onClick={() => setCenterTab('instructions')}
+                  onClick={() => setCenterTab('skills')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                    centerTab === 'instructions'
+                    centerTab === 'skills'
                       ? 'bg-gold-500 text-black'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
-                  Instruções & Schema
+                  Skills ({enabledSkills.length})
+                </button>
+                <button
+                  onClick={() => setCenterTab('variables')}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    centerTab === 'variables'
+                      ? 'bg-gold-500 text-black'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  Variáveis ({activeVariables.length})
                 </button>
               </div>
               <span className="text-[11px] text-zinc-500 hidden sm:inline">
@@ -447,9 +477,99 @@ export default function AdminPromptStudioPage() {
               </span>
             </div>
 
-            {centerTab === 'topics' ? (
+            {centerTab === 'prompts' ? (
               <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
-                {topics.map((t, idx) => {
+                {prompts.map((p) => {
+                  const active = p.kind === selectedKind;
+                  return (
+                    <div
+                      key={p.kind}
+                      onClick={() => setSelectedKind(p.kind)}
+                      className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
+                        active
+                          ? 'bg-gold-500/15 border-gold-500/40'
+                          : 'bg-zinc-950/60 border-zinc-800/80 hover:border-zinc-700'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-white">{p.label}</span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {p.override && (
+                            <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30">
+                              Customizado
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedKind(p.kind);
+                              setRightMode('topics');
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-gold-500 hover:text-black text-[11px] font-bold text-gold-300 border border-gold-500/30 transition-colors"
+                          >
+                            Ver Tópicos ({p.defaultTopics.length})
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-zinc-400 mt-1 line-clamp-2">{p.description}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : centerTab === 'skills' ? (
+              <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
+                {skillsCatalog.map((sk) => {
+                  const active = enabledSkills.includes(sk.id);
+                  return (
+                    <button
+                      key={sk.id}
+                      type="button"
+                      onClick={() =>
+                        setEnabledSkills((prev) =>
+                          prev.includes(sk.id) ? prev.filter((x) => x !== sk.id) : [...prev, sk.id]
+                        )
+                      }
+                      className={`w-full text-left p-3 rounded-xl border transition-all flex items-center justify-between gap-3 ${
+                        active
+                          ? 'bg-emerald-500/10 border-emerald-500/35'
+                          : 'bg-zinc-950/50 border-zinc-800/80 opacity-65 hover:opacity-100'
+                      }`}
+                    >
+                      <div>
+                        <p className="text-xs font-bold text-white">{sk.label}</p>
+                        <p className="text-[11px] text-zinc-400 mt-0.5">{sk.desc}</p>
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border shrink-0 ${
+                          active
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                            : 'bg-zinc-900 text-zinc-500 border-zinc-800'
+                        }`}
+                      >
+                        {active ? 'Ativa' : 'Off'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : centerTab === 'topics' ? (
+              <div className="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
+                <div className="flex items-center justify-between pb-2 border-b border-zinc-800/80">
+                  <span className="text-xs font-bold text-gold-300">
+                    Tópicos exclusivos de: {current.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCenterTab('prompts')}
+                    className="text-[11px] font-semibold text-zinc-400 hover:text-white"
+                  >
+                    ← Voltar para Prompts
+                  </button>
+                </div>
+                {topics
+                  .filter((t) => current.defaultTopics.includes(t.id))
+                  .map((t, idx) => {
                   const enabled = enabledTopics.includes(t.id);
                   const isCustom = Boolean(topicOverrides[t.id]);
                   const previewText =
@@ -517,48 +637,37 @@ export default function AdminPromptStudioPage() {
                 })}
               </div>
             ) : (
-              <div className="space-y-4">
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-bold text-zinc-300">System Preamble</span>
-                  <textarea
-                    value={systemPreamble}
-                    onChange={(e) => {
-                      setSystemPreamble(e.target.value);
-                      setIsMarkdownDirty(false);
-                    }}
-                    rows={4}
-                    placeholder="Instrução de sistema aplicada no topo do prompt..."
-                    className="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-gold-500/50"
-                  />
-                </label>
-
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-bold text-zinc-300">Instruções Extras</span>
-                  <textarea
-                    value={extraInstructions}
-                    onChange={(e) => {
-                      setExtraInstructions(e.target.value);
-                      setIsMarkdownDirty(false);
-                    }}
-                    rows={4}
-                    placeholder="Diretrizes adicionais globais..."
-                    className="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-gold-500/50"
-                  />
-                </label>
-
-                <label className="block space-y-1.5">
-                  <span className="text-xs font-bold text-zinc-300">Regras Negativas</span>
-                  <textarea
-                    value={negativeRules}
-                    onChange={(e) => {
-                      setNegativeRules(e.target.value);
-                      setIsMarkdownDirty(false);
-                    }}
-                    rows={4}
-                    placeholder="O que o modelo NUNCA deve fazer..."
-                    className="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-gold-500/50"
-                  />
-                </label>
+              <div className="space-y-2.5 max-h-[65vh] overflow-y-auto pr-1">
+                {[
+                  { varName: '{{CLOUD_MODELS}}', desc: 'Injeta a lista viva de Modelos de Vídeo do Firestore.' },
+                  { varName: '{{CLOUD_EFFECTS}}', desc: 'Injeta o catálogo de Efeitos Visuais 360×640.' },
+                  { varName: '{{CLOUD_STYLES}}', desc: 'Injeta os 33+ Temas & Estilos estruturais 2D.' },
+                  { varName: '{{CLOUD_WORLDS}}', desc: 'Injeta os Ambientes 2D/2.5D e Pipeline de 8 Camadas.' },
+                  { varName: '{{CLOUD_CHARACTERS}}', desc: 'Injeta os Personagens 2D disponíveis na nuvem.' },
+                  { varName: '{{CLOUD_OBJECTS}}', desc: 'Injeta os Objetos 2D disponíveis na nuvem.' },
+                  { varName: '{{CLOUD_TEXTS}}', desc: 'Injeta os Textos Animados e 10 temas de legenda.' },
+                  { varName: '{{CLOUD_TRANSITIONS}}', desc: 'Injeta as Transições cinematográficas nativas.' },
+                  { varName: '{{CLOUD_AUDIO}}', desc: 'Injeta as Trilhas Sonoras e SFX do Storage.' },
+                  { varName: '{{CLOUD_REFERENCE}}', desc: 'Injeta a análise de referência visual enviada.' },
+                  { varName: '{{CLOUD_BRAND_MEDIA}}', desc: 'Injeta os ativos privados da marca e busca CC0.' },
+                ].map((item) => (
+                  <div
+                    key={item.varName}
+                    className="rounded-xl bg-zinc-950/70 border border-zinc-800 p-3 flex items-center justify-between gap-3"
+                  >
+                    <div>
+                      <span className="text-xs font-mono font-bold text-emerald-300">{item.varName}</span>
+                      <p className="text-[11px] text-zinc-400 mt-0.5">{item.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleVariableClick(item.varName)}
+                      className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-[11px] font-semibold text-zinc-200 border border-zinc-700 shrink-0"
+                    >
+                      Ir ao tópico
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>
@@ -569,61 +678,47 @@ export default function AdminPromptStudioPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
             <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
               <button
+                onClick={() => setRightMode('topics')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  rightMode === 'topics'
+                    ? 'bg-gold-500 text-black'
+                    : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Tópicos ({current ? current.defaultTopics.length : 0})
+              </button>
+              <button
                 onClick={() => setRightMode('preview')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
                   rightMode === 'preview'
                     ? 'bg-gold-500 text-black'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
-                Preview
+                Visualizar
               </button>
               <button
-                onClick={() => setRightMode('markdown')}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
-                  rightMode === 'markdown'
+                onClick={() => setRightMode('copy')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  rightMode === 'copy'
                     ? 'bg-gold-500 text-black'
                     : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                <Code2 className="w-3.5 h-3.5" />
-                Editor Markdown
+                <Copy className="w-3.5 h-3.5" />
+                Copiar
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={handleSimulateCloud}
-                disabled={previewLoading}
-                title="Simular com dados reais da nuvem"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700"
-              >
-                {previewLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-gold-400" />}
-                Simular
-              </button>
-
-              <button
-                onClick={() => {
-                  navigator.clipboard.writeText(markdownDraft);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 1800);
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700"
-              >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copiado' : 'Copiar'}
-              </button>
-
-              <button
-                onClick={handleSave}
-                disabled={saving}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-gold-500 hover:bg-gold-400 text-black transition-colors disabled:opacity-60"
-              >
-                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                Salvar
-              </button>
-            </div>
+            <button
+              onClick={handleSave}
+              disabled={saving}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold bg-gold-500 hover:bg-gold-400 text-black transition-colors disabled:opacity-60"
+            >
+              {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              Salvar
+            </button>
           </div>
 
           {/* Smart Variables Bar */}
@@ -646,26 +741,113 @@ export default function AdminPromptStudioPage() {
             </div>
           )}
 
-          {rightMode === 'markdown' ? (
-            <div className="space-y-2">
-              <textarea
-                ref={markdownTextareaRef}
-                value={markdownDraft}
-                onChange={(e) => {
-                  setMarkdownDraft(e.target.value);
-                  setIsMarkdownDirty(true);
-                }}
-                rows={22}
-                spellCheck={false}
-                className="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 text-xs font-mono text-zinc-200 leading-relaxed focus:outline-none focus:border-gold-500/50 resize-y"
-              />
-              {isMarkdownDirty && (
+          {rightMode === 'topics' && current ? (
+            <div className="space-y-2 max-h-[62vh] overflow-y-auto pr-1">
+              {topics
+                .filter((t) => current.defaultTopics.includes(t.id))
+                .map((t, idx) => {
+                  const enabled = enabledTopics.includes(t.id);
+                  const isCustom = Boolean(topicOverrides[t.id]);
+                  const previewText =
+                    topicOverrides[t.id] ?? current.defaultTopicContents?.[t.id] ?? '';
+                  const vars = extractVariables(previewText);
+
+                  return (
+                    <div
+                      key={t.id}
+                      className={`rounded-xl border p-3 transition-all ${
+                        enabled
+                          ? 'bg-zinc-950/70 border-zinc-800 hover:border-zinc-700'
+                          : 'bg-zinc-950/20 border-zinc-900 opacity-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-zinc-900 text-gold-400 border border-zinc-800 shrink-0">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="text-xs font-bold text-white truncate">{t.label}</span>
+                          {isCustom && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30 shrink-0">
+                              Customizado
+                            </span>
+                          )}
+                          {vars.map((v) => (
+                            <span
+                              key={v}
+                              className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25 hidden xl:inline shrink-0"
+                            >
+                              {v}
+                            </span>
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            onClick={() => openTopicEditor(t)}
+                            title="Editar conteúdo do tópico"
+                            className="p-1.5 rounded-lg bg-zinc-900 hover:bg-gold-500/20 text-zinc-400 hover:text-gold-300 border border-zinc-800 transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => toggleTopic(t.id)}
+                            disabled={t.id === 'response_schema'}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition-colors ${
+                              enabled
+                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                : 'bg-zinc-900 text-zinc-500 border-zinc-800'
+                            }`}
+                          >
+                            {enabled ? 'Ativo' : 'Off'}
+                          </button>
+                        </div>
+                      </div>
+                      {previewText && (
+                        <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2 font-mono leading-relaxed">
+                          {previewText}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+            </div>
+          ) : rightMode === 'copy' ? (
+            <div className="space-y-3">
+              {/* Barra fixa de Copiar Prompt */}
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-gold-500/35">
+                <div>
+                  <p className="text-xs font-bold text-white">Copiar Prompt Completo</p>
+                  <p className="text-[11px] text-zinc-400">
+                    Todas as variáveis substituídas pelo catálogo vivo do Firestore.
+                  </p>
+                </div>
                 <button
-                  onClick={() => setIsMarkdownDirty(false)}
-                  className="text-[11px] text-gold-400 hover:underline"
+                  type="button"
+                  disabled={previewLoading || !compiledPrompt}
+                  onClick={() => {
+                    navigator.clipboard.writeText(compiledPrompt);
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black shrink-0 disabled:opacity-50"
                 >
-                  Sincronizar buffer com os tópicos estruturados
+                  {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? 'Copiado!' : 'Copiar todo o prompt'}
                 </button>
+              </div>
+
+              {previewLoading ? (
+                <div className="rounded-xl bg-zinc-950 border border-zinc-800 py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
+                  <Loader2 className="w-6 h-6 animate-spin text-gold-400" />
+                  <p className="text-xs font-semibold text-zinc-300">
+                    Enriquecendo prompt com dados vivos da nuvem...
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-4 max-h-[56vh] overflow-y-auto">
+                  <RichMarkdownPrompt content={compiledPrompt} />
+                </div>
               )}
             </div>
           ) : (
@@ -683,7 +865,7 @@ export default function AdminPromptStudioPage() {
             <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-widest text-gold-400">
-                  Editar Conteúdo do Tópico
+                  Editar Tópico Global Reutilizável (Aplica a todos os prompts)
                 </p>
                 <h2 className="text-base font-black text-white mt-0.5">{editingTopic.label}</h2>
               </div>

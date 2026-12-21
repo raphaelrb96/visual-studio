@@ -827,13 +827,18 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
                     <Eye className="w-3.5 h-3.5 text-gold-400" />
                     Detalhes
                   </button>
-                  {user?.uid && (
+                  {(item.userId || user?.uid) && (
                     <button
-                      onClick={() =>
-                        deletePlannedJob(user.uid, item.brandId, item.id, item.sourceCollection)
-                      }
+                      onClick={async () => {
+                        const targetUid = item.userId || user?.uid;
+                        if (!targetUid) return;
+                        setItems((prev) =>
+                          prev.filter((x) => !(x.id === item.id && x.brandId === item.brandId))
+                        );
+                        await deletePlannedJob(targetUid, item.brandId, item.id, item.sourceCollection);
+                      }}
                       title="Excluir"
-                      className="p-2 rounded-lg text-zinc-400 hover:text-zinc-400 hover:bg-zinc-500/10"
+                      className="p-2 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -1213,18 +1218,6 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
                 </div>
               )}
 
-              {/* Prompt / Roteiro Estruturado */}
-              {selectedItem.generatedPrompt && selectedItem.generatedPrompt !== selectedItem.idea && (
-                <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-gold-300">
-                    Roteiro / Prompt Estruturado
-                  </h3>
-                  <p className="text-xs text-zinc-300 leading-relaxed whitespace-pre-wrap">
-                    {selectedItem.generatedPrompt}
-                  </p>
-                </div>
-              )}
-
               {/* Configurações Gerais */}
               <div className="p-4 rounded-2xl bg-[#111111] border border-zinc-800/90 space-y-3">
                 <h3 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
@@ -1246,13 +1239,19 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
 
             {/* Rodapé de Ações */}
             <div className="px-6 py-4 border-t border-zinc-800 bg-[#0a0a0a] flex flex-wrap items-center justify-between gap-3">
-              <button
-                onClick={() => handleEditInCreate(selectedItem)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-xs font-black text-black transition-all"
-              >
-                <Pencil className="w-3.5 h-3.5" />
-                Editar Plano
-              </button>
+              {!isExecuted(selectedItem) ? (
+                <button
+                  onClick={() => handleEditInCreate(selectedItem)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-xs font-black text-black transition-all"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Editar Plano
+                </button>
+              ) : (
+                <span className="text-xs text-zinc-500">
+                  Planejamento já enviado/executado — edição bloqueada.
+                </span>
+              )}
             </div>
           </aside>
         </div>

@@ -19,6 +19,7 @@ import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import { subscribeUserJobs } from '@/lib/job-queue-db';
 import { ACTIVE_JOB_STATUSES, RenderJobRecord, RenderJobStatus } from '@/types/job-queue';
 import Select from '@/components/ui/Select';
+import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
 import type { AdminJobItem } from '@/app/api/admin/jobs/route';
 
 const STATUS_META: Record<RenderJobStatus, { label: string; badgeClass: string }> = {
@@ -287,9 +288,52 @@ export default function JobsWorkspaceView({ scope = 'user' }: JobsWorkspaceViewP
     };
   }, [isAdmin, nextInQueue?.id, nextInQueue?.brandId, nextInQueue?.jobToken, nextInQueue?.promptText, nextInQueue?.userId, user?.uid]);
 
-  const handleCopyNextPrompt = async () => {
+  const [queuePromptModalOpen, setQueuePromptModalOpen] = useState(false);
+  const [queuePromptPreview, setQueuePromptPreview] = useState('');
+  const [loadingQueuePrompt, setLoadingQueuePrompt] = useState(false);
+
+  const handleOpenQueuePromptModal = async () => {
     if (!nextInQueue) return;
-    const text = nextPromptText || nextInQueue.promptText || '';
+    setQueuePromptModalOpen(true);
+    setQueuePromptPreview('');
+    setLoadingQueuePrompt(true);
+    try {
+      const uidForNext = isAdmin ? nextInQueue.userId || nextInQueue.uid : user?.uid || nextInQueue.uid;
+      const res = await fetch('/api/studio/prompts/build', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'worker_job',
+          params: {
+            deliveryMode: 'manual_copy',
+            appUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+            uid: uidForNext,
+            brandId: nextInQueue.brandId,
+            jobId: nextInQueue.id,
+            jobToken: nextInQueue.jobToken,
+            title: nextInQueue.title,
+            idea: nextInQueue.title,
+            styleId: nextInQueue.styleId,
+          },
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.prompt) {
+          setQueuePromptPreview(String(json.prompt));
+          return;
+        }
+      }
+      setQueuePromptPreview(nextPromptText || nextInQueue.promptText || '');
+    } catch {
+      setQueuePromptPreview(nextPromptText || nextInQueue.promptText || '');
+    } finally {
+      setLoadingQueuePrompt(false);
+    }
+  };
+
+  const handleCopyNextPrompt = async () => {
+    const text = queuePromptPreview || nextPromptText || nextInQueue?.promptText || '';
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -378,39 +422,33 @@ export default function JobsWorkspaceView({ scope = 'user' }: JobsWorkspaceViewP
         </div>
       </div>
 
-      {/* Container Iniciar Trabalho em Fila */}
-      {nextInQueue && (
+      {/* Container Iniciar Trabalho em Fila (só aparece quando NÃO há nenhum trabalho em execução) */}
+      {!hasRunningJob && nextInQueue && (
         <div className="p-5 rounded-2xl bg-gradient-to-r from-[#0a0a0a] via-[#0a0a0a] to-[#050505] border border-gold-500/40 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2">
               <Play className="w-4 h-4 text-gold-400 shrink-0" />
               <span className="text-xs font-black uppercase tracking-wider text-gold-300">
-                Iniciar Trabalho em Fila ({openQueue.length} em aberto)
+                Fila Pronta ({openQueue.length} aguardando)
               </span>
             </div>
             <h2 className="text-base font-bold text-white truncate">
               Próximo: {nextInQueue.title}
             </h2>
             <p className="text-xs text-zinc-400">
-              Copie o Prompt Enriquecido v3.0 do trabalho e cole na sua IA local para iniciar a fila de cenas de 5s e puxar os próximos automaticamente.
+              Abra o prompt compilado da nuvem para iniciar o próximo trabalho da fila.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
-              onClick={handleCopyNextPrompt}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95"
+              type="button"
+              onClick={handleOpenQueuePromptModal}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95"
             >
-              {copiedNext ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-              {copiedNext ? 'Prompt Copiado!' : 'Copiar Prompt'}
+              <Play className="w-4 h-4 fill-black" />
+              Iniciar Trabalho em Fila
             </button>
-            <Link
-              href={`${isAdmin ? '/admin/engine' : '/engine'}/${nextInQueue.id}?brandId=${encodeURIComponent(nextInQueue.brandId)}${isAdmin && nextInQueue.userId ? `&uid=${encodeURIComponent(nextInQueue.userId)}` : ''}`}
-              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 border border-zinc-700"
-            >
-              Ver Detalhes
-              <ArrowRight className="w-3.5 h-3.5 text-gold-400" />
-            </Link>
           </div>
         </div>
       )}
@@ -568,6 +606,47 @@ export default function JobsWorkspaceView({ scope = 'user' }: JobsWorkspaceViewP
               {logs.length === 0 && (
                 <p className="text-zinc-500">Nenhum log registrado em subcoleção logs/.</p>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+      {queuePromptModalOpen && nextInQueue && (
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/80 backdrop-blur-sm flex justify-end">
+          <div className="w-full max-w-2xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800 shrink-0">
+              <div className="min-w-0">
+                <h3 className="text-sm font-black text-white truncate">
+                  Prompt do Trabalho em Fila · {nextInQueue.title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setQueuePromptModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-300 hover:text-white border border-zinc-800 shrink-0"
+              >
+                Fechar
+              </button>
+            </div>
+            <div className="p-5 overflow-y-auto flex-1">
+              {loadingQueuePrompt || !queuePromptPreview ? (
+                <div className="flex items-center justify-center py-20 gap-2 text-xs text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
+                  <span>Compilando prompt na nuvem...</span>
+                </div>
+              ) : (
+                <RichMarkdownPrompt content={queuePromptPreview} />
+              )}
+            </div>
+            <div className="px-5 py-3.5 border-t border-zinc-800 bg-[#0a0a0a] shrink-0 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleCopyNextPrompt}
+                disabled={loadingQueuePrompt || !queuePromptPreview}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-xs font-bold text-black shadow-lg hover:opacity-95 disabled:opacity-50"
+              >
+                {copiedNext ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedNext ? 'Prompt Copiado!' : 'Copiar Prompt'}
+              </button>
             </div>
           </div>
         </div>

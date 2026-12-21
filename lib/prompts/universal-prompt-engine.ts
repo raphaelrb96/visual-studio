@@ -22,13 +22,33 @@ export type UniversalPromptKind =
   | 'object_create_edit'
   | 'style_create_edit'
   | 'animated_text_create_edit'
-  | 'reference_extract_8in1';
+  | 'reference_extract_8in1'
+  | 'temporary_model_audio'
+  | 'noble_assets'
+  | 'polish_qa'
+  | 'queue_dispatch';
+
+export const STUDIO_SKILLS_CATALOG = [
+  { id: 'hyperframes', label: 'HyperFrames', desc: 'Renderização HTML → vídeo, timeline e preview.' },
+  { id: 'hyperframes-cli', label: 'HyperFrames CLI', desc: 'Scaffold, check frames, render e timeline JSON.' },
+  { id: 'video-script-architect', label: 'Video Script Architect', desc: 'Roteiro beat-by-beat + síntese TTS + mixagem BGM/SFX.' },
+  { id: 'humanizer-copy', label: 'Humanizer Copy', desc: 'Reescreve hooks, títulos e narração sem clichês de IA.' },
+  { id: 'cinema-director-opus', label: 'Cinema Director Opus', desc: 'Ritmo cinematográfico, transições nativas e readcheck.' },
+  { id: 'cartoon-world-director', label: 'Cartoon World Director', desc: 'Direção 2D/2.5D, 8 camadas, tinta plum e luz de cena.' },
+  { id: 'motion-style-replicator', label: 'Motion Style Replicator', desc: 'Compilação para HyperFrames, Remotion e FFmpeg.' },
+  { id: 'impeccable-visual-qa', label: 'Impeccable Visual QA', desc: 'QA visual por contact-sheet, anti-repetição e ritmo.' },
+  { id: 'design-system-extractor', label: 'Design System Extractor', desc: 'Engenharia reversa de vídeo de referência em 8 ativos.' },
+  { id: 'studio-assets-craftsman', label: 'Studio Assets Craftsman', desc: 'Refinamento de efeitos 360×640, estilos e modelos.' },
+  { id: 'roto-cutout-compositor', label: 'Roto Cutout Compositor', desc: 'Recorte alfa, Z-layers e composição em profundidade.' },
+  { id: 'archive-org-visual-db', label: 'Archive.org Visual DB', desc: 'Busca de B-roll, texturas e loops CC0 no Internet Archive.' },
+] as const;
 
 export interface PromptKindMeta {
   kind: UniversalPromptKind;
   label: string;
   description: string;
   defaultTopics: string[];
+  defaultSkills?: string[];
   responseSchemaJson: string;
 }
 
@@ -38,6 +58,7 @@ export interface PromptTemplateOverride {
   extraInstructions?: string;
   negativeRules?: string;
   enabledTopics?: string[];
+  enabledSkills?: string[];
   topicOverrides?: Record<string, string>;
   updatedAtIso?: string;
   updatedByAdminUid?: string;
@@ -57,6 +78,16 @@ export interface UniversalPromptParams {
   currentItem?: Record<string, unknown>;
   instruction?: string;
   scenesBatch?: unknown[];
+  /** Define se o prompt vai para chamada interna de API (sem comandos HTTP) ou cópia manual (com comandos HTTP de callback) */
+  deliveryMode?: 'internal_api' | 'manual_copy';
+  appUrl?: string;
+  uid?: string;
+  brandId?: string;
+  jobId?: string;
+  jobToken?: string;
+  planId?: string;
+  targetId?: string;
+  targetCollection?: string;
 }
 
 export const ALL_PROMPT_TOPICS = [
@@ -74,8 +105,8 @@ export const ALL_PROMPT_TOPICS = [
   { id: 'reference_analysis', label: '12. Análise de Referência Visual' },
   { id: 'external_media', label: '13. Mídias da Marca & Busca Externa CC0' },
   { id: 'ondemand_assets', label: '14. Geração Sob Demanda (2.5D IA / SVG)' },
-  { id: 'response_schema', label: '15. Schema JSON Estrito de Retorno (Obrigatório)' },
-  { id: 'bootstrap_setup', label: '16. Manual de Instalação (Bibliotecas & Repositórios)' },
+  { id: 'bootstrap_setup', label: '15. Manual de Instalação (Bibliotecas & Repositórios)' },
+  { id: 'response_schema', label: '16. Schema JSON Estrito de Retorno (Obrigatório)' },
 ] as const;
 
 export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> = {
@@ -83,6 +114,13 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     kind: 'planning',
     label: 'Planejamento de Vídeo (Roteiro + Blueprint)',
     description: 'Usado na criação de novos vídeos via API Gemini e via Colagem Manual.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: [
       'brand_identity',
       'narration_first',
@@ -123,6 +161,13 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     kind: 'worker_job',
     label: 'Prompt de Trabalho (Render / Worker)',
     description: 'Usado na execução de trabalhos na fila local ou cloud.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: [
       'brand_identity',
       'narration_first',
@@ -156,6 +201,13 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     kind: 'scene_enrichment',
     label: 'Enriquecimento de Cenas (Micro-Lotes)',
     description: 'Preenche variáveis, slots de mídia, textos animados e ações por lote de cenas.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: [
       'brand_identity',
       'animated_texts',
@@ -166,22 +218,53 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'response_schema',
     ],
     responseSchemaJson: `{
-  "enriched": [
+  "soundtrackRoute": "global/audio/bgm/...",
+  "temporaryModel": { "styleId": "id_unico", "totalDurationSec": 45 },
+  "generatedCustomAssets": [],
+  "scenes": [
     {
       "sceneIndex": 1,
+      "effectId": "id_ativo_do_catalogo",
+      "worldId": "id_ambiente_opcional",
+      "characterIds": [],
+      "propIds": [],
       "variablesOverride": { "headline": "<=28c", "subtitle": "<=48c", "items": ["..."] },
       "slotAssignments": { "hero": "brandRoute:... ou publicSearch:..." },
       "extendedItems": [],
       "animatedTextLayers": [],
       "proceduralAction": "talk-gesture | walk-cycle | wave-hand | point-to-target | idle-breathe"
     }
-  ]
+  ],
+  "polishManifest": {
+    "transitions": [{ "fromScene": 1, "toScene": 2, "transitionId": "whip-up", "durationSec": 0.45 }],
+    "microFxCues": [{ "atSec": 1.2, "kind": "zoom-punch", "intensity": 0.7 }],
+    "extraSfxCues": [{ "atSec": 1.2, "sfxRole": "impact", "vol": 0.36 }]
+  }
+}`,
+  },
+  queue_dispatch: {
+    kind: 'queue_dispatch',
+    label: 'Despacho de Fila de Trabalhos',
+    description: 'Orquestra a fila sequencial de trabalhos pendentes e puxa o próximo job automaticamente.',
+    defaultSkills: ['hyperframes', 'hyperframes-cli', 'motion-style-replicator', 'impeccable-visual-qa'],
+    defaultTopics: ['narration_first', 'video_models', 'effects', 'sound_design', 'bootstrap_setup', 'response_schema'],
+    responseSchemaJson: `{
+  "queueStatus": "dispatched",
+  "nextJobId": "...",
+  "renderedOutputs": []
 }`,
   },
   effect_create_edit: {
     kind: 'effect_create_edit',
-    label: 'Criar / Editar Efeito Visual (ADM)',
+    label: 'Editor de Efeitos Visuais',
     description: 'Edição assistida por IA de HTML/CSS/GSAP, slots e SFX de um efeito.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: ['brand_identity', 'sound_design', 'transitions', 'response_schema'],
     responseSchemaJson: `{
   "summary": "Resumo curto em PT-BR",
@@ -191,8 +274,15 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   model_create_edit: {
     kind: 'model_create_edit',
-    label: 'Criar / Editar Modelo de Vídeo (ADM)',
+    label: 'Editor de Modelos de Vídeo',
     description: 'Edição assistida de cenas, roteiro, narração, objetos e SFX de um modelo.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: [
       'narration_first',
       'effects',
@@ -213,8 +303,15 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   world_create_edit: {
     kind: 'world_create_edit',
-    label: 'Criar / Editar Ambiente 2D/2.5D (ADM)',
+    label: 'Editor de Ambientes 2D/2.5D',
     description: 'Edição de Pipeline de 8 Camadas, chão calibrado e atmosfera.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: ['worlds', 'sound_design', 'ondemand_assets', 'response_schema'],
     responseSchemaJson: `{
   "summary": "Resumo curto em PT-BR",
@@ -224,8 +321,15 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   character_create_edit: {
     kind: 'character_create_edit',
-    label: 'Criar / Editar Personagem 2D (ADM)',
+    label: 'Editor de Personagens 2D',
     description: 'Edição de rig, traits anatômicos, cores fiéis vs uniforme e SFX.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: ['brand_identity', 'characters', 'sound_design', 'response_schema'],
     responseSchemaJson: `{
   "summary": "Resumo curto em PT-BR",
@@ -235,8 +339,15 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   object_create_edit: {
     kind: 'object_create_edit',
-    label: 'Criar / Editar Objeto 2D (ADM)',
+    label: 'Editor de Objetos 2D',
     description: 'Edição de motionPreset, propConfig, cores e SVG.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: ['brand_identity', 'objects', 'sound_design', 'ondemand_assets', 'response_schema'],
     responseSchemaJson: `{
   "summary": "Resumo curto em PT-BR",
@@ -246,8 +357,15 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   style_create_edit: {
     kind: 'style_create_edit',
-    label: 'Criar / Editar Tema & Estilo (ADM)',
+    label: 'Editor de Temas & Estilos',
     description: 'Edição de Design Tokens, surfaceFx, fontes e diretrizes de IA.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: ['styles', 'sound_design', 'response_schema'],
     responseSchemaJson: `{
   "summary": "Resumo curto em PT-BR",
@@ -257,8 +375,15 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   animated_text_create_edit: {
     kind: 'animated_text_create_edit',
-    label: 'Criar / Editar Texto Animado (ADM)',
+    label: 'Editor de Textos Animados',
     description: 'Edição de tema de legenda, animações de entrada/saída e sincronia.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: ['animated_texts', 'sound_design', 'response_schema'],
     responseSchemaJson: `{
   "summary": "Resumo curto em PT-BR",
@@ -266,10 +391,92 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   "proposedPatch": { "layer": { "themeId": "hormozi-pop", "text": "..." } }
 }`,
   },
+  temporary_model_audio: {
+    kind: 'temporary_model_audio',
+    label: 'Modelo Temporário & Trilha Sonora',
+    description: 'Gera modelo temporário enriquecido de cenas, narração e trilha sonora/SFX base.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
+    defaultTopics: [
+      'narration_first',
+      'video_models',
+      'sound_design',
+      'effects',
+      'response_schema',
+    ],
+    responseSchemaJson: `{
+  "temporaryModel": { "name": "...", "scenes": [] },
+  "bgmTrack": { "assetId": "...", "volume": 0.18 },
+  "sfxCues": []
+}`,
+  },
+  noble_assets: {
+    kind: 'noble_assets',
+    label: 'Geração de Ativos Nobres (2D/2.5D)',
+    description: 'Gera ativos nobres inéditos (ambientes 2.5D, personagens, objetos e cenas) sob demanda.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
+    defaultTopics: [
+      'brand_identity',
+      'styles',
+      'worlds',
+      'characters',
+      'objects',
+      'ondemand_assets',
+      'response_schema',
+    ],
+    responseSchemaJson: `{
+  "generatedAssets": [
+    { "type": "world | character | object", "id": "...", "payload": {} }
+  ]
+}`,
+  },
+  polish_qa: {
+    kind: 'polish_qa',
+    label: 'Polimento & Check-up Final',
+    description: 'Auditoria visual final, ritmo, transições cinematográficas, anti-repetição e mixagem.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
+    defaultTopics: [
+      'narration_first',
+      'effects',
+      'animated_texts',
+      'transitions',
+      'sound_design',
+      'response_schema',
+    ],
+    responseSchemaJson: `{
+  "qaPassed": true,
+  "issuesFound": [],
+  "polishedScenesPatch": []
+}`,
+  },
   reference_extract_8in1: {
     kind: 'reference_extract_8in1',
-    label: 'Extração 8-em-1 de Vídeo de Referência',
+    label: 'Extrator 8-em-1 de Referência',
     description: 'Engenharia reversa de vídeo de referência em 8 ativos desacoplados.',
+    defaultSkills: [
+      'hyperframes',
+      'hyperframes-cli',
+      'motion-style-replicator',
+      'video-script-architect',
+      'impeccable-visual-qa',
+    ],
     defaultTopics: [
       'brand_identity',
       'narration_first',
@@ -369,9 +576,76 @@ export function getDefaultTopicTemplates(
     ondemand_assets:
       '### 14. GERAÇÃO SOB DEMANDA (2.5D IA / SVG CC0)\n- Quando a cena precisar de cenário inédito, preencha aiPrompt com plano de chão limpo para ancoragem de avatar.',
     bootstrap_setup:
-      '### 16. MANUAL DE INSTALAÇÃO (AMBIENTE ZERADO — BIBLIOTECAS & REPOSITÓRIOS)\nSe estiver rodando em um projeto/máquina 100% zerada, verifique e instale antes de iniciar o Passo 1:\n- **CLI obrigatórias**: `node` (v20+), `ffmpeg` e `ffprobe` no PATH (composição, transições e mixagem -14 LUFS).\n- **Pacotes Node/Render**: `npm install` (garante `gsap`, `firebase-admin`, `edge-tts-universal`, `@hyperframes/core`, `@revideo/core`) e `npx playwright install chromium` (render determinístico 30fps do palco HTML/GSAP).\n- **Repositórios & Mídias**: acesse rotas públicas do Firebase Storage (`global/...`), Google Fonts e acervos CC0 (Openverse, Wikimedia Commons, Iconify) sem chaves extras.',
-    response_schema: `### 15. CONTRATO / SCHEMA JSON ESTRITO DE RETORNO (OBRIGATÓRIO)\nRetorne APENAS JSON válido seguindo exatamente esta estrutura:\n${meta.responseSchemaJson}`,
+      '### 15. SKILLS & MOTOR DETERMINÍSTICO LOCAL (EXECUÇÃO REAL)\n**Skills obrigatórias**:\n- `hyperframes` (`SKILL.md`) e `hyperframes-cli` (`SKILL.md`) — renderização HTML → vídeo, timeline e preview.\n- `motion-style-replicator` (`SKILL.md`) — instanciação de projetos e compilação para HyperFrames / Remotion / FFmpeg.\n- `video-script-architect` (`SKILL.md`) — roteiro beat-by-beat + TTS + BGM/SFX.\n- `impeccable-visual-qa` (`SKILL.md`) — revisão visual com contact sheet antes de fechar o MP4 final.\n\n**Scripts do Motor Determinístico Local**:\n- `validate_scene_blueprint.js` (validação estrita do blueprint de cenas)\n- `fetch_public_media.js` (coleta de mídias públicas/CC0)\n- `v4_audio_builder.js` (síntese TTS + mixagem de BGM/SFX)\n- `compile_v4_video.js` (compilação e encode do MP4 final)\n\n**REGRA DE EXECUÇÃO & FILA**: NÃO pare apenas gerando JSON! Execute o pipeline completo com as skills e scripts acima até entregar o `.mp4` final. **Última etapa obrigatória**: após entregar o vídeo pronto e enviar a telemetria de conclusão, consulte imediatamente o próximo vídeo da fila (`GET /api/studio/jobs/next`).',
+    response_schema: `### 16. CONTRATO / SCHEMA JSON ESTRITO DE RETORNO (OBRIGATÓRIO)\nRetorne APENAS JSON válido seguindo exatamente esta estrutura:\n${meta.responseSchemaJson}`,
   };
+}
+
+const KIND_TO_CATALOG_COLLECTION: Partial<Record<UniversalPromptKind, string>> = {
+  effect_create_edit: 'effects',
+  model_create_edit: 'video_models',
+  world_create_edit: 'procedural_worlds',
+  character_create_edit: 'procedural_characters',
+  object_create_edit: 'procedural_objects',
+  style_create_edit: 'styles',
+  animated_text_create_edit: 'animated_texts',
+};
+
+function buildManualHttpCallbackBlock(
+  kind: UniversalPromptKind,
+  params: UniversalPromptParams
+): string | null {
+  if (params.deliveryMode !== 'manual_copy') return null;
+  const baseUrl = (params.appUrl || 'http://localhost:3000').replace(/\/$/, '');
+  const uid = params.uid || '<UID_DO_USUARIO>';
+  const brandId = params.brandId || '<BRAND_ID>';
+
+  if (kind === 'worker_job' || kind === 'scene_enrichment') {
+    const jobId = params.jobId || '<JOB_ID>';
+    const jobToken = params.jobToken || '<JOB_TOKEN>';
+    return `### 17. COMANDOS HTTP DE TELEMETRIA, LOGS E ENTREGA NA NUVEM (MODO MANUAL)
+Como este trabalho foi iniciado manualmente em motor externo, reporte CADA etapa, log, checkpoint e a entrega final diretamente no banco da nuvem:
+- **Endpoint de Telemetria / Logs / Progresso / Entrega**: \`POST ${baseUrl}/api/studio/jobs/${jobId}/telemetry\`
+- **Headers**: \`Content-Type: application/json\` e \`x-job-token: ${jobToken}\`
+- **Payload base (início, progresso dos 11 passos e logs)**:
+\`\`\`json
+{
+  "uid": "${uid}",
+  "brandId": "${brandId}",
+  "jobToken": "${jobToken}",
+  "status": "tts_audio | temporary_model | checkpoint_1 | generating_assets | enriching | validating | rendering | polishing | checkpoint_2 | mixing | done",
+  "workflowStepNumber": 2,
+  "progress": 25,
+  "currentStep": "Descrição curta da etapa atual",
+  "log": { "level": "INFO", "step": "Passo 2", "message": "Mensagem do log" }
+}
+\`\`\`
+- **Checkpoints 1 e 2 (consultar aprovação do usuário)**: \`GET ${baseUrl}/api/studio/jobs/${jobId}/approve?uid=${uid}&brandId=${brandId}&token=${jobToken}\`
+- **Conclusão (status \`done\`)**: inclua \`outputUrl\`, \`thumbnailUrl\`, \`durationMs\` e \`tokensUsed\` no POST de telemetria.`;
+  }
+
+  if (kind === 'planning') {
+    const planId = params.planId || '';
+    return `### 17. COMANDO HTTP PARA SALVAR O PLANEJAMENTO NA NUVEM (MODO MANUAL)
+Ao concluir o JSON do planejamento, envie-o diretamente para atualizar o banco de dados:
+- **Endpoint**: \`POST ${baseUrl}/api/studio/plans\`
+- **Payload**: \`{ "uid": "${uid}", "brandId": "${brandId}"${planId ? `, "planId": "${planId}"` : ''}, "plans": [ <JSON_DO_PLANO> ] }\``;
+  }
+
+  const catalogCollection = params.targetCollection || KIND_TO_CATALOG_COLLECTION[kind];
+  if (catalogCollection) {
+    const targetId =
+      params.targetId ||
+      (typeof params.currentItem?.id === 'string' ? params.currentItem.id : '') ||
+      '<ID_DO_DOCUMENTO>';
+    return `### 17. COMANDO HTTP PARA GRAVAR NO CATÁLOGO NA NUVEM (MODO MANUAL)
+Ao concluir o JSON do ativo, grave diretamente no documento correto do Firestore:
+- **Endpoint**: \`PUT ${baseUrl}/api/admin/catalog\`
+- **Payload**: \`{ "collection": "${catalogCollection}", "id": "${targetId}", "data": <JSON_DO_ATIVO> }\``;
+  }
+
+  return `### 17. COMANDO HTTP DE PERSISTÊNCIA NA NUVEM (MODO MANUAL)
+Ao concluir, envie o resultado JSON para \`POST ${baseUrl}/api/studio/effects/extract\` (ou \`PUT ${baseUrl}/api/admin/catalog\` no escopo ADM) informando \`uid: "${uid}"\` e \`brandId: "${brandId}"\`.`;
 }
 
 /**
@@ -442,6 +716,16 @@ export function buildUniversalPrompt(args: {
     if (has(topic.id)) renderTopic(topic.id);
   }
 
+  // Skills exclusivas ativadas para este prompt
+  const activeSkills = override?.enabledSkills ?? meta.defaultSkills ?? [];
+  if (activeSkills.length > 0) {
+    const skillLines = activeSkills.map((sid) => {
+      const sk = STUDIO_SKILLS_CATALOG.find((s) => s.id === sid);
+      return `- \`.agents/skills/${sid}/SKILL.md\`${sk ? ` — ${sk.desc}` : ''}`;
+    });
+    sections.push(`### SKILLS ATIVAS PARA ESTE PROMPT\n${skillLines.join('\n')}`);
+  }
+
   // Dados específicos de edição ou lote
   if (params.scenesBatch && params.scenesBatch.length > 0) {
     sections.push(`## LOTE DE CENAS PARA ENRIQUECIMENTO\n${JSON.stringify(params.scenesBatch, null, 2)}`);
@@ -458,8 +742,14 @@ export function buildUniversalPrompt(args: {
     sections.push(`## REGRAS NEGATIVAS / PROIBIÇÕES DO ADM\n${override.negativeRules.trim()}`);
   }
 
-  // 15. Schema JSON Estrito de Retorno (SEMPRE no final)
+  // 16. Schema JSON Estrito de Retorno (SEMPRE no final)
   renderTopic('response_schema');
+
+  // 17. Comandos HTTP de Callback (SOMENTE quando deliveryMode === 'manual_copy')
+  const manualHttpBlock = buildManualHttpCallbackBlock(kind, params);
+  if (manualHttpBlock) {
+    sections.push(manualHttpBlock);
+  }
 
   const prompt = sections.join('\n\n');
   return {

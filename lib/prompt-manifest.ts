@@ -1,4 +1,4 @@
-import { JobManifestAsset } from '@/types/job-queue';
+﻿import { JobManifestAsset } from '@/types/job-queue';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
 import { BUILTIN_VISUAL_STYLES, getVisualStyleById } from '@/lib/visual-styles';
 import { BUILTIN_VIDEO_MODELS } from '@/lib/video-models';
@@ -318,7 +318,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
     `\nPERSONAGENS 2D CONTÍNUOS + 6 VISEMAS PT-BR (DUAL-COLOR: pele/cabelo fiéis + roupa/crachá da marca):\n${formatCompactCharactersForPrompt()}`,
   ].join('\n');
 
-  return `# VIDEO TURBO v5.0 — PROMPT DE EXECUÇÃO ENXUTO & CLOUD-READY (JOB ${params.jobId})
+  return `# VIDEO TURBO v12.0 — PROMPT DE EXECUÇÃO ENXUTO & CLOUD-READY (JOB ${params.jobId})
 
 ## [1. RESUMO PARA LEITURA RÁPIDA]
 - **Projeto**: **${params.title}** (\`${params.projectId}\`) | **Marca**: **${brandName}** (TTS: \`${ttsPronunciation}\`)
@@ -336,7 +336,7 @@ export function buildLocalExecutionPrompt(params: LocalPromptParams): string {
 
 > **PASSO 0 — TELEMETRIA INICIAL OBRIGATÓRIA (COM \`modelUsed\`)**:
 \`\`\`powershell
-curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"script_generation\\",\\"progress\\":5,\\"step\\":\\"Etapa 1: Motor v5.0 conectado\\",\\"modelUsed\\":\\"<NOME_EXATO_DO_MODELO_IA>\\",\\"level\\":\\"INFO\\",\\"message\\":\\"Motor v5.0 conectado (Estilo: ${resolvedStyle.id} | Storage Público)\\"}"
+curl.exe -s -X POST "${telemetryUrl}" -H "Content-Type: application/json" -d "{\\"uid\\":\\"${params.uid}\\",\\"brandId\\":\\"${params.brandId}\\",\\"jobToken\\":\\"${params.jobToken}\\",\\"status\\":\\"script_generation\\",\\"progress\\":5,\\"step\\":\\"Etapa 1: Motor v12.0 conectado\\",\\"modelUsed\\":\\"<NOME_EXATO_DO_MODELO_IA>\\",\\"level\\":\\"INFO\\",\\"message\\":\\"Motor v12.0 conectado (Estilo: ${resolvedStyle.id} | Storage Público)\\"}"
 \`\`\`
 ${manualBlock}
 ## [2. BRIEFING & DIREÇÃO DE CONTEÚDO]
@@ -355,7 +355,7 @@ ${compactNarrativeAssets}
 ${modelSection}
 ${formatMotionCraftPromptBlock('detailed')}
 
-## [3. MANIFESTO JSON v5.0 (MAPA DE ROTAS PÚBLICAS — ZERO URL ASSINADA)]
+## [3. MANIFESTO JSON v12.0 (MAPA DE ROTAS PÚBLICAS — ZERO URL ASSINADA)]
 \`\`\`json
 ${JSON.stringify(executionManifestJson, null, 2)}
 \`\`\`
@@ -363,7 +363,7 @@ ${JSON.stringify(executionManifestJson, null, 2)}
 ## [4. ÍNDICE COMPACTO DOS 45 EFEITOS v4.2 (SEM HTML/CSS)]
 ${compactEffectsList}
 
-## [5. FILA OFICIAL DE EXECUÇÃO v5.0 (8 ETAPAS ESCALÁVEIS)]
+## [5. FILA OFICIAL DE EXECUÇÃO v12.0 (8 ETAPAS ESCALÁVEIS)]
 
 ### FASE 1 — Referências do Usuário, Direção Criativa & Modelo Efêmero (5% → 28%)
 1. **Etapa 1 · Análise Automática & Escalável de Referências do Usuário (\`status: "downloading_assets"\` · 10%)**:
@@ -704,7 +704,7 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
     preselectedHints.push(`- **Efeitos Visuais Pré-Selecionados (${params.preferredEffectIds.length})**: ${params.preferredEffectIds.map((id) => `\`${id}\``).join(', ')}`);
   }
 
-  return `# VIDEO TURBO v5.0 — GERADOR DE PLANEJAMENTO ESTRATÉGICO ULTRA-DETALHADO
+  return `# VIDEO TURBO v12.0 — GERADOR DE PLANEJAMENTO ESTRATÉGICO ULTRA-DETALHADO
 
 ## [1. CONTEXTO DA MARCA (BRAND LOCK v7.0)]
 - **UID**: \`${params.uid}\` | **BRAND_ID**: \`${params.brand.id}\`
@@ -716,14 +716,14 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
 - **Mídias Essenciais Obrigatórias (${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => `\`${e.filename}\``).join(', ') : 'Nenhuma marcada'}
 
 ## [2. MISSÃO]
-Crie **${params.count} planejamento(s) inédito(s) e ultra-detalhado(s)** no padrão **Arquitetura v5.0** com duração-alvo de **${params.durationSec}s** e **${totalScenes} cenas de ${sceneDur}s** cada (${aspectRatio} · ${fps}fps)${params.campaignTopic ? `, focados na ideia:\n> **${params.campaignTopic}**` : ', propondo ângulos estratégicos originais para a marca'}.
+Crie **${params.count} planejamento(s) inédito(s) e ultra-detalhado(s)** no padrão **Arquitetura v12.0** com duração-alvo de **${params.durationSec}s** e **${totalScenes} cenas de ${sceneDur}s** cada (${aspectRatio} · ${fps}fps)${params.campaignTopic ? `, focados na ideia:\n> **${params.campaignTopic}**` : ', propondo ângulos estratégicos originais para a marca'}.
 - **Trilha Sonora (BGM)**: ${includeBgm ? 'ATIVADA (incluir BGM coerente com ducking sob a narração)' : 'DESATIVADA (`include_bgm: false` — apenas narração + SFX nativo dos efeitos)'}
 - **Liberdade Visual nos Espaços de Mídia**: ${allowPolymorphic ? 'ATIVADA (`slotAssignments` pode usar `image`, `gif`, `video`, `ai_image`, `html_gsap` ou `json_lottie`)' : 'Somente fotos e vídeos tradicionais'}
 - **Adaptação de Duração/Itens**: ${allowExtension ? 'ATIVADA (estender listas/cards se o roteiro exigir)' : 'Duração fixa padrão'}
 ${preselectedHints.length > 0 ? `${preselectedHints.join('\n')}` : ''}
 ${params.extraBriefingBlock ? `\n## [2.1. DIRETRIZES ADICIONAIS DO USUÁRIO]\n${params.extraBriefingBlock}` : ''}
 
-## [3. ARQUITETURA v5.0 — REGRAS DE PRIORIDADE, ESTILO ÚNICO E CENAS CONCEITUAIS]
+## [3. ARQUITETURA v12.0 — REGRAS DE PRIORIDADE, ESTILO ÚNICO E CENAS CONCEITUAIS]
 1. **Regra de Prioridade de Assets**: Ao escolher qualquer asset ou referência, siga estritamente esta ordem: **(1º) Essencial da Marca** → **(2º) Favorito da Marca** → **(3º) Escolha livre da IA** no catálogo global.
 2. **Estilo & Tema ÚNICO para o Vídeo Todo (\`styleId\`)**: Escolha **apenas 1 \`styleId\`** para o vídeo inteiro (consultando a marca para priorizar o estilo oficial da marca, se houver). **NUNCA** gere ou varie \`styleId\` por cena individual — o tema/estilo cobre o vídeo todo de forma uniforme.
 3. **Lista de Cenas Conceituais (\`scenes[]\`)**: Primeiro analise frame a frame quaisquer imagens/vídeos anexados, escreva **\`fullNarration\`** (locução contínua em PT-BR, sem cortes) e monte \`scenes[]\` com durações livres e variadas (ex.: 3s, 7s, 10s, 15s). **Cada cena deve mapear**: \`effectId\` (efeito visual), \`characterIds\` (personagens 2D), \`worldId\` (ambiente 2D/2.5D), \`propIds\` (objetos 2D) e \`sfxRoles\` (efeitos sonoros) — **exceto \`styleId\`**.

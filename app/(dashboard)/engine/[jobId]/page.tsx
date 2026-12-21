@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
+import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
 import { deleteDoc, doc, onSnapshot } from 'firebase/firestore';
 import {
   Activity,
@@ -194,14 +195,14 @@ export default function JobDetailsPage() {
   const isActive = Boolean(job && ACTIVE_JOB_STATUSES.includes(job.status));
 
   useEffect(() => {
-    if (!job || !user?.uid) {
+    if (!job || !targetUid) {
       setPreloadedPrompt('');
       return;
     }
     setPreloadedPrompt(job.promptText || '');
     let cancelled = false;
     fetch(
-      `/api/studio/jobs/next?uid=${encodeURIComponent(user.uid)}&brandId=${encodeURIComponent(job.brandId)}&jobId=${encodeURIComponent(job.id)}&token=${encodeURIComponent(job.jobToken)}`
+      `/api/studio/jobs/next?uid=${encodeURIComponent(targetUid)}&brandId=${encodeURIComponent(job.brandId)}&jobId=${encodeURIComponent(job.id)}&token=${encodeURIComponent(job.jobToken || '')}`
     )
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -213,7 +214,7 @@ export default function JobDetailsPage() {
     return () => {
       cancelled = true;
     };
-  }, [job?.id, job?.brandId, job?.jobToken, job?.promptText, user?.uid]);
+  }, [job?.id, job?.brandId, job?.jobToken, job?.promptText, targetUid]);
 
   const fetchUniversalWorkerPrompt = async (): Promise<string> => {
     if (!job) return '';
@@ -224,6 +225,12 @@ export default function JobDetailsPage() {
         body: JSON.stringify({
           kind: 'worker_job',
           params: {
+            deliveryMode: 'manual_copy',
+            appUrl: typeof window !== 'undefined' ? window.location.origin : undefined,
+            uid: user?.uid || job.uid,
+            brandId: job.brandId,
+            jobId: job.id,
+            jobToken: job.jobToken,
             title: job.title,
             idea: job.title,
             styleId: job.styleId,
@@ -262,6 +269,7 @@ export default function JobDetailsPage() {
 
   const handleOpenPromptPreview = async () => {
     if (!job) return;
+    setPromptPreview('');
     setLoadingPrompt(true);
     try {
       const text = await fetchUniversalWorkerPrompt();
@@ -270,7 +278,7 @@ export default function JobDetailsPage() {
         return;
       }
       const res = await fetch(
-        `/api/studio/jobs/next?uid=${encodeURIComponent(user?.uid || job.uid)}&brandId=${encodeURIComponent(job.brandId)}&jobId=${encodeURIComponent(job.id)}&token=${encodeURIComponent(job.jobToken)}`
+        `/api/studio/jobs/next?uid=${encodeURIComponent(targetUid || job.uid)}&brandId=${encodeURIComponent(job.brandId)}&jobId=${encodeURIComponent(job.id)}&token=${encodeURIComponent(job.jobToken || '')}`
       );
       if (res.ok) {
         const data = await res.json();
@@ -365,21 +373,10 @@ export default function JobDetailsPage() {
             <button
               onClick={handleOpenPromptPreview}
               disabled={loadingPrompt}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-semibold text-zinc-200 border border-zinc-700"
-            >
-              Ver Prompt
-            </button>
-            <button
-              onClick={handleCopyJobPrompt}
-              disabled={loadingPrompt}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-xs font-bold text-black shadow-lg hover:opacity-95"
             >
-              {copiedJson ? (
-                <Check className="w-3.5 h-3.5" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-              {copiedJson ? 'Prompt Copiado!' : 'Copiar Prompt'}
+              <Copy className="w-3.5 h-3.5" />
+              Copiar Prompt
             </button>
 
             {isActive && user?.uid ? (
@@ -883,20 +880,60 @@ export default function JobDetailsPage() {
       </div>
 
       {promptPreview !== null && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl max-h-[85vh] bg-[#0a0a0a] border border-zinc-800 rounded-2xl flex flex-col overflow-hidden">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800">
-              <h3 className="text-sm font-black text-white">Prompt Enriquecido v3.0 (Runtime)</h3>
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/80 backdrop-blur-sm flex justify-end">
+          <div className="w-full max-w-2xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-zinc-800 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-sm font-black text-white">Prompt Universal de Trabalho</h3>
+                {loadingPrompt && (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gold-400">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Atualizando da nuvem...
+                  </span>
+                )}
+              </div>
               <button
                 onClick={() => setPromptPreview(null)}
-                className="px-3 py-1 rounded-lg bg-zinc-800 text-xs font-bold text-zinc-300 hover:text-white"
+                className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-xs font-bold text-zinc-300 hover:text-white border border-zinc-800"
               >
                 Fechar
               </button>
             </div>
-            <pre className="p-5 text-xs font-mono text-zinc-200 whitespace-pre-wrap overflow-y-auto flex-1">
-              {promptPreview}
-            </pre>
+            <div className="p-5 overflow-y-auto flex-1">
+              {promptPreview ? (
+                <RichMarkdownPrompt content={promptPreview} />
+              ) : loadingPrompt ? (
+                <div className="flex items-center justify-center py-20 gap-2 text-xs text-zinc-400">
+                  <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
+                  <span>Compilando prompt na nuvem...</span>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-20 gap-3 text-xs text-zinc-400">
+                  <p>Não foi possível carregar o prompt para este trabalho.</p>
+                  <button
+                    type="button"
+                    onClick={handleOpenPromptPreview}
+                    className="px-3 py-1.5 rounded-lg bg-gold-500 text-black font-bold text-xs"
+                  >
+                    Tentar Novamente
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3.5 border-t border-zinc-800 bg-[#0a0a0a] shrink-0 flex items-center justify-end gap-2">
+              <button
+                onClick={handleCopyJobPrompt}
+                disabled={loadingPrompt || !promptPreview}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-xs font-bold text-black shadow-lg hover:opacity-95 disabled:opacity-50"
+              >
+                {copiedJson ? (
+                  <Check className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                {copiedJson ? 'Prompt Copiado!' : 'Copiar Prompt'}
+              </button>
+            </div>
           </div>
         </div>
       )}

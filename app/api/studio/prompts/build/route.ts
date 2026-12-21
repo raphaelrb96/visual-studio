@@ -33,9 +33,20 @@ export async function POST(request: Request) {
       getPromptTemplateOverride(body.kind, Boolean(body.forceRefresh)),
     ]);
 
+    const inferredOrigin = (() => {
+      try {
+        return new URL(request.url).origin;
+      } catch {
+        return undefined;
+      }
+    })();
+
     const built = buildUniversalPrompt({
       kind: body.kind,
-      params: body.params || {},
+      params: {
+        appUrl: inferredOrigin,
+        ...(body.params || {}),
+      },
       snapshot,
       override,
     });
@@ -48,6 +59,9 @@ export async function POST(request: Request) {
     });
   } catch (err) {
     console.error('[POST /api/studio/prompts/build] error:', err);
-    return NextResponse.json({ error: 'Failed to build universal prompt' }, { status: 500 });
+    return NextResponse.json(
+      { error: 'Failed to build universal prompt', detail: err instanceof Error ? err.message : String(err) },
+      { status: 500 }
+    );
   }
 }

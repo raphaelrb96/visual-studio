@@ -5,12 +5,24 @@ import type {
 } from '@/lib/prompts/universal-prompt-engine';
 
 export const PROMPT_TEMPLATES_COLLECTION = 'prompt_templates';
+export const GLOBAL_TOPICS_DOC_ID = '_global_topics';
 
-let cache: { map: Map<UniversalPromptKind, PromptTemplateOverride>; expiresAt: number } | null = null;
+let cache: {
+  map: Map<UniversalPromptKind, PromptTemplateOverride>;
+  globalTopicOverrides: Record<string, string>;
+  expiresAt: number;
+} | null = null;
 const TTL_MS = 30_000;
 
 export function invalidatePromptTemplatesCache(): void {
   cache = null;
+}
+
+export async function getGlobalTopicOverrides(
+  forceRefresh = false
+): Promise<Record<string, string>> {
+  await getAllPromptTemplateOverrides(forceRefresh);
+  return cache?.globalTopicOverrides || {};
 }
 
 export async function getAllPromptTemplateOverrides(
@@ -22,9 +34,17 @@ export async function getAllPromptTemplateOverrides(
   }
 
   const map = new Map<UniversalPromptKind, PromptTemplateOverride>();
+  let globalTopicOverrides: Record<string, string> = {};
   try {
     const snap = await adminDb.collection(PROMPT_TEMPLATES_COLLECTION).get();
     for (const d of snap.docs) {
+      if (d.id === GLOBAL_TOPICS_DOC_ID) {
+        const gData = d.data() || {};
+        if (gData.topicOverrides && typeof gData.topicOverrides === 'object') {
+          globalTopicOverrides = gData.topicOverrides as Record<string, string>;
+        }
+        continue;
+      }
       const data = d.data() as Partial<PromptTemplateOverride>;
       map.set(d.id as UniversalPromptKind, {
         kind: d.id as UniversalPromptKind,
@@ -32,6 +52,7 @@ export async function getAllPromptTemplateOverrides(
         extraInstructions: data.extraInstructions,
         negativeRules: data.negativeRules,
         enabledTopics: Array.isArray(data.enabledTopics) ? data.enabledTopics : undefined,
+        enabledSkills: Array.isArray(data.enabledSkills) ? data.enabledSkills : undefined,
         topicOverrides:
           data.topicOverrides && typeof data.topicOverrides === 'object'
             ? (data.topicOverrides as Record<string, string>)
@@ -44,7 +65,7 @@ export async function getAllPromptTemplateOverrides(
     console.warn('[prompt-templates-store] Failed to load overrides:', err);
   }
 
-  cache = { map, expiresAt: now + TTL_MS };
+  cache = { map, globalTopicOverrides, expiresAt: now + TTL_MS };
   return map;
 }
 
@@ -53,5 +74,15 @@ export async function getPromptTemplateOverride(
   forceRefresh = false
 ): Promise<PromptTemplateOverride | null> {
   const map = await getAllPromptTemplateOverrides(forceRefresh);
-  return map.get(kind) || null;
+  const globalTopics = cache?.globalTopicOverrides || {};
+  const specific = map.get(kind) || null;
+  if (!specific && Object.keys(globalTopics).length === 0) return null;
+  return {
+    kind,
+    ...(specific || {}),
+    topicOverrides: {
+      ...(specific?.topicOverrides || {}),
+      ...globalTopics,
+    },
+  };
 }
