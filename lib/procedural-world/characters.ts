@@ -27,17 +27,45 @@ import {
 } from '@/lib/studio-2d';
 import type { StudioAssetScope } from './objects';
 import type { SceneLightContext } from './environment-pipeline';
+import {
+  isStudioBespokeArchetype,
+  renderStudioBespokeCharacterSvg,
+} from './studio-characters-2d';
 
 export type LipSyncViseme = 'sil' | 'aa' | 'ih' | 'ou' | 'ee' | 'oh';
 
 /** Mantemos aliases legados no union para compatibilidade retroativa com documentos Firestore antigos */
 export type CharacterRenderMode =
   | '2d-vector-rig'
+  | 'studio-svg-2d'
+  | 'cutout-puppet-25d'
+  | 'rive-state-machine'
   | 'ultrarealistic-photo-rig'
   | 'ultrarealistic-video-avatar'
   | '3d-procedural-rig'
   | '3d-avatar-gltf'
   | '3d-vrm-avatar';
+
+export interface CharacterPuppetParts {
+  headUrl?: string;
+  torsoUrl?: string;
+  leftArmUrl?: string;
+  rightArmUrl?: string;
+  leftLegUrl?: string;
+  rightLegUrl?: string;
+  eyesClosedUrl?: string;
+  accessoryUrl?: string;
+  mouthVisemes?: Partial<Record<LipSyncViseme, string>>;
+}
+
+export interface CharacterRiveConfig {
+  srcUrl?: string;
+  artboardName?: string;
+  stateMachineName?: string;
+  actionInputName?: string;
+  speakingInputName?: string;
+  visemeInputName?: string;
+}
 
 export type CharacterFraming = 'full-body-rig' | 'editorial-bust';
 export type CharacterRealismTier = 'flat-2d' | 'cartoon' | 'stylized-3d' | 'ultrarealistic';
@@ -59,6 +87,11 @@ export type CharacterArchetype =
   | 'stick-explainer'
   | 'blob-agent'
   | 'shadow-artisan'
+  | 'micro-clapper-play'
+  | 'vt-director-chibi'
+  | 'vt-robot-camera'
+  | 'vt-fox-creator'
+  | 'vt-clapper-play'
   // Aliases legados
   | 'humanoid-flat'
   | 'robot-cute'
@@ -137,6 +170,12 @@ export interface CharacterBlueprint {
   /** Escopo do ativo na Biblioteca de Mídia: global da plataforma ou exclusivo da marca */
   scope?: StudioAssetScope;
   brandId?: string | null;
+  /** Marca este personagem como Oficial Obrigatório da marca (prioridade máxima em todos os vídeos da marca) */
+  isOfficialBrandCharacter?: boolean;
+  /** Peças transparentes por camada para o motor 'cutout-puppet-25d' (Live2D / Spine) */
+  puppetParts?: CharacterPuppetParts;
+  /** Configuração de arquivo .riv e State Machine para o motor 'rive-state-machine' */
+  riveConfig?: CharacterRiveConfig;
   /** URL de foto/cutout PNG para 'ultrarealistic-photo-rig' */
   mediaUrl?: string;
   /** URL de vídeo para 'ultrarealistic-video-avatar' */
@@ -1286,9 +1325,27 @@ export function renderCharacter2DSvg(
   const expression = bp.expression ?? 'happy';
   const framing = bp.framing ?? 'full-body-rig';
 
+  // Motor Vetorial 2D Nível Estúdio (Duolingo / Kurzgesagt) para arquétipos exclusivos de marca
+  if (isStudioBespokeArchetype(bp.archetype)) {
+    return renderStudioBespokeCharacterSvg({
+      bp,
+      pose,
+      viseme: activeViseme,
+      expression,
+      framing,
+      brand,
+      style,
+      t,
+      isSpeaking,
+      includeStageBackdrop,
+      sceneLight,
+    });
+  }
+
   const isCat = bp.archetype === 'cat-mascot';
   const isRobot = bp.archetype === 'robot-ai-assistant' || bp.archetype === 'robot-cute';
   const isFox = bp.archetype === 'fox-mascot';
+  const isClapper = bp.archetype === 'micro-clapper-play';
   const isAstronaut = bp.archetype === 'astronaut-explorer';
   const isFemaleHair =
     bp.archetype === 'executive-host' || bp.archetype === 'creative-designer';
@@ -1605,7 +1662,30 @@ export function renderCharacter2DSvg(
     expression === 'serious' ? 5 : expression === 'surprised' || expression === 'excited' ? -4 : 0;
 
   let headInnerSvg = '';
-  if (isRobot) {
+  if (isClapper) {
+    const clapAngle = isSpeaking ? (-12 - Math.abs(Math.sin(t * 7.5)) * 10).toFixed(1) : (-8 + Math.sin(t * 2.2) * 3).toFixed(1);
+    headInnerSvg = `
+      <g ${partShadow}>
+        <!-- Haste articulada da claquete no topo -->
+        <g transform="translate(86, 52) rotate(${clapAngle})">
+          <rect x="0" y="-12" width="68" height="12" rx="3" fill="#18181B" stroke="#241726" stroke-width="2.2"/>
+          <polygon points="8,-12 18,-12 12,0 2,0" fill="${brand.primary}"/>
+          <polygon points="28,-12 38,-12 32,0 22,0" fill="${brand.primary}"/>
+          <polygon points="48,-12 58,-12 52,0 42,0" fill="${brand.primary}"/>
+        </g>
+        <!-- Corpo principal da claquete com brilho de estúdio -->
+        <rect x="84" y="52" width="72" height="60" rx="12" fill="#18181B" stroke="#241726" stroke-width="2.4"/>
+        <rect x="86" y="54" width="68" height="10" rx="3" fill="#27272A"/>
+        <polygon points="94,54 104,54 98,64 88,64" fill="${brand.accent}"/>
+        <polygon points="116,54 126,54 120,64 110,64" fill="${brand.accent}"/>
+        <polygon points="138,54 148,54 142,64 132,64" fill="${brand.accent}"/>
+        <!-- Olhos expressivos + núcleo Play dourado -->
+        ${renderStyleEyePair({ cxL: 106, cxR: 134, cy: 82, lookX, lookY, eyeScaleY, eyeScale, geometryMode: style.geometryMode, accentHex: brand.accent })}
+        <polygon points="117,84 126,89 117,94" fill="${brand.primary}" opacity="0.92"/>
+        ${renderStyledVisemeMouth(activeViseme, expression, 120, 102, true, brand.accent, style.geometryMode)}
+      </g>
+    `;
+  } else if (isRobot) {
     headInnerSvg = `
       <g ${partShadow}>
         <line x1="120" y1="42" x2="120" y2="54" stroke="${matOutfit.stroke !== 'none' ? matOutfit.stroke : brand.primary}" stroke-width="4" stroke-linecap="round"/>

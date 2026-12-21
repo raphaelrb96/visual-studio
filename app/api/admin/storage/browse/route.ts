@@ -14,9 +14,10 @@ export async function GET(request: Request) {
 
     const bucket = getAdminBucket();
     const bucketName = getDefaultStorageBucketName();
+    const flat = searchParams.get('flat') === '1';
     const [files, , apiResponse] = await bucket.getFiles({
       prefix,
-      delimiter: '/',
+      ...(flat ? {} : { delimiter: '/' }),
       autoPaginate: false,
       maxResults: 500,
     });

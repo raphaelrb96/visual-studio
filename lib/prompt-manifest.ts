@@ -505,6 +505,8 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
   const essentialList = params.brand.essentialAssets || [];
   const favoriteList = params.brand.favoriteAssets || [];
   const favoriteAudioList = params.brand.favoriteAudioIds || [];
+  const officialCharId = params.brand.officialCharacterId || '';
+  const favCharIds = params.brand.favoriteCharacterIds || [];
   const essentialManifestSample = essentialList.map((e) => ({
     name: e.filename,
     storageUrl: e.url || e.storage_path || '',
@@ -513,6 +515,8 @@ export function buildPlanningAgentPrompt(params: PlanningAgentPromptParams): str
   }));
 
   const brandAssetsCatalogBlock = [
+    `- **Personagem Oficial Obrigatório da Marca (Prioridade Absoluta)**: ${officialCharId ? `\`${officialCharId}\` (usar obrigatoriamente quando a cena pedir personagem)` : 'Nenhum fixado'}`,
+    `- **Personagens Favoritos Exclusivos da Marca (${favCharIds.length})**: ${favCharIds.length > 0 ? favCharIds.map((id) => `\`${id}\``).join(', ') : 'Nenhum marcado'}`,
     `- **Mídias Essenciais Obrigatórias (Prioridade 1 — ${essentialList.length})**: ${essentialList.length > 0 ? essentialList.map((e) => `\`${e.filename}\``).join(', ') : 'Nenhuma marcada'}`,
     `- **Mídias Favoritas da Marca (Prioridade 2 — ${favoriteList.length})**: ${favoriteList.length > 0 ? favoriteList.map((f) => `\`${f.filename}\``).join(', ') : 'Nenhuma marcada'}`,
     `- **Áudios/SFX Favoritos da Marca (${favoriteAudioList.length})**: ${favoriteAudioList.length > 0 ? favoriteAudioList.map((id) => `\`${id}\``).join(', ') : 'Nenhum marcado'}`,

@@ -60,6 +60,10 @@ export interface UserBrandKit extends Partial<BrandKit> {
   segment?: string;
   tagline?: string;
   defaultVoice?: string;
+  /** Personagem oficial obrigatório da marca (prioridade máxima em todos os vídeos que usarem personagem) */
+  officialCharacterId?: string;
+  /** Lista de personagens favoritos/oficiais exclusivos da marca (ex.: quarteto Vídeo Turbo) */
+  favoriteCharacterIds?: string[];
   defaultFormat?: string;
   defaultFps?: number;
   ttsPronunciation?: string;

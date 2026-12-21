@@ -67,7 +67,7 @@ const COLLECTION_CONFIG: Record<
   procedural_characters: {
     slug: 'characters',
     label: 'Personagens 2D',
-    studioEndpoint: '/api/studio/characters?includeInactive=1',
+    studioEndpoint: '/api/studio/characters?includeInactive=1&allBrands=1',
     responseKey: 'characters',
   },
   procedural_objects: {
@@ -160,10 +160,10 @@ export function CatalogSectionView({
         ) as Array<Record<string, unknown>>;
 
         // Mantém apenas ativos globais da plataforma (não mistura ativos privados de marcas de usuários)
-        const globalOnly = rawList.filter((raw) => raw.scope !== 'brand');
+        const visibleList = collection === 'procedural_characters' ? rawList : rawList.filter((raw) => raw.scope !== 'brand');
 
         setItems(
-          globalOnly.map((raw) => {
+          visibleList.map((raw) => {
             const id = String(raw.id || '');
             const scenes = Array.isArray(raw.scenes) ? raw.scenes : [];
             const audioObj =

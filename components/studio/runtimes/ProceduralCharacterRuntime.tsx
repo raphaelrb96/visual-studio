@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  poseAt,
   renderCharacter2DSvg,
   type CharacterActionKind,
   type CharacterBlueprint,
@@ -131,6 +132,8 @@ export default function ProceduralCharacterRuntime({
   const svg2dMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-photo-rig' && blueprint.mediaUrl) return '';
     if (renderMode === 'ultrarealistic-video-avatar' && blueprint.videoUrl) return '';
+    if (renderMode === 'cutout-puppet-25d' && (blueprint.puppetParts?.headUrl || blueprint.puppetParts?.torsoUrl)) return '';
+    if (renderMode === 'rive-state-machine' && blueprint.riveConfig?.srcUrl) return '';
     return renderCharacter2DSvg(
       blueprint,
       activeTime,
@@ -157,6 +160,71 @@ export default function ProceduralCharacterRuntime({
     standaloneStage,
     sceneLight,
   ]);
+
+  const livePose = useMemo(
+    () => poseAt(effectiveAction, activeTime, effectiveSpeaking, targetPoint),
+    [effectiveAction, activeTime, effectiveSpeaking, targetPoint]
+  );
+
+  const riveIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const riveSrcDoc = useMemo(() => {
+    if (renderMode !== 'rive-state-machine' || !blueprint.riveConfig?.srcUrl) return '';
+    const cfg = blueprint.riveConfig;
+    return `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>html,body,canvas{margin:0;padding:0;width:100%;height:100%;background:transparent;overflow:hidden;display:block;}</style><script src="https://unpkg.com/@rive-app/canvas@2.24.0"></script></head><body><canvas id="c"></canvas><script>
+      var r = null;
+      function boot(){
+        if (typeof rive === 'undefined') { setTimeout(boot, 40); return; }
+        var canvas = document.getElementById('c');
+        r = new rive.Rive({
+          src: ${JSON.stringify(cfg.srcUrl)},
+          canvas: canvas,
+          autoplay: true,
+          artboard: ${cfg.artboardName ? JSON.stringify(cfg.artboardName) : 'undefined'},
+          stateMachines: ${cfg.stateMachineName ? JSON.stringify(cfg.stateMachineName) : 'undefined'},
+          onLoad: function(){ r.resizeDrawingSurfaceToCanvas(); }
+        });
+        window.addEventListener('resize', function(){ if (r) r.resizeDrawingSurfaceToCanvas(); });
+      }
+      window.addEventListener('message', function(ev){
+        var d = ev.data;
+        if (!d || d.type !== 'RIVE_STATE' || !r) return;
+        try {
+          var sm = ${cfg.stateMachineName ? JSON.stringify(cfg.stateMachineName) : 'null'};
+          if (!sm) return;
+          var inputs = r.stateMachineInputs(sm) || [];
+          inputs.forEach(function(inp){
+            if (inp.name === ${JSON.stringify(cfg.speakingInputName || 'isSpeaking')}) inp.value = Boolean(d.isSpeaking);
+            if (inp.name === ${JSON.stringify(cfg.actionInputName || 'action')}) inp.value = d.action;
+            if (inp.name === ${JSON.stringify(cfg.visemeInputName || 'viseme')}) inp.value = d.viseme;
+          });
+        } catch(e){}
+      });
+      boot();
+    </script></body></html>`;
+  }, [renderMode, blueprint.riveConfig]);
+
+  useEffect(() => {
+    if (renderMode !== 'rive-state-machine' || !blueprint.riveConfig?.srcUrl) return;
+    riveIframeRef.current?.contentWindow?.postMessage(
+      {
+        type: 'RIVE_STATE',
+        action: effectiveAction,
+        isSpeaking: effectiveSpeaking,
+        viseme: viseme || 'sil',
+      },
+      '*'
+    );
+  }, [renderMode, blueprint.riveConfig?.srcUrl, effectiveAction, effectiveSpeaking, viseme]);
+
+  const riveElasticStyle = useMemo<React.CSSProperties>(() => {
+    if (renderMode !== 'rive-state-machine' || isStatic) return {};
+    const squash = 1 + Math.sin(activeTime * 4.2) * 0.024;
+    const stretch = 1 - Math.sin(activeTime * 4.2) * 0.02;
+    return {
+      transform: `scaleX(${squash.toFixed(3)}) scaleY(${stretch.toFixed(3)})`,
+      transformOrigin: 'center bottom',
+    };
+  }, [renderMode, isStatic, activeTime]);
 
   const photoRigStyle = useMemo<React.CSSProperties>(() => {
     if (isStatic) return {};
@@ -188,8 +256,130 @@ export default function ProceduralCharacterRuntime({
     return filters.length > 0 ? { filter: filters.join(' ') } : {};
   }, [styleProfile.cssFilter, sceneLight, renderMode]);
 
+  const hasCutoutParts =
+    renderMode === 'cutout-puppet-25d' &&
+    Boolean(blueprint.puppetParts?.headUrl || blueprint.puppetParts?.torsoUrl);
+  const activeMouthUrl =
+    blueprint.puppetParts?.mouthVisemes?.[viseme || (effectiveSpeaking ? 'aa' : 'sil')] ||
+    blueprint.puppetParts?.mouthVisemes?.sil;
+
   const innerContent =
-    renderMode === 'ultrarealistic-video-avatar' && blueprint.videoUrl ? (
+    renderMode === 'rive-state-machine' && blueprint.riveConfig?.srcUrl ? (
+      <div className="w-full h-full relative overflow-hidden" style={filterWrapStyle}>
+        <iframe
+          ref={riveIframeRef}
+          title={`${blueprint.name} (Rive)`}
+          sandbox="allow-scripts"
+          srcDoc={riveSrcDoc}
+          className="w-full h-full border-0 pointer-events-none bg-transparent"
+        />
+      </div>
+    ) : hasCutoutParts && blueprint.puppetParts ? (
+      <div
+        className="relative w-full h-full flex items-center justify-center overflow-hidden"
+        style={filterWrapStyle}
+      >
+        <div
+          className="relative w-[220px] h-[260px]"
+          style={{
+            transform: `translate3d(${livePose.rootX.toFixed(1)}px, ${livePose.rootY.toFixed(1)}px, 0)`,
+          }}
+        >
+          {blueprint.puppetParts.leftLegUrl && (
+            <img
+              src={blueprint.puppetParts.leftLegUrl}
+              alt=""
+              className="absolute left-[36%] top-[62%] w-[24%] h-[34%] object-contain pointer-events-none"
+              style={{
+                transformOrigin: 'top center',
+                transform: `rotate(${livePose.leftThighDeg.toFixed(1)}deg)`,
+              }}
+            />
+          )}
+          {blueprint.puppetParts.rightLegUrl && (
+            <img
+              src={blueprint.puppetParts.rightLegUrl}
+              alt=""
+              className="absolute right-[36%] top-[62%] w-[24%] h-[34%] object-contain pointer-events-none"
+              style={{
+                transformOrigin: 'top center',
+                transform: `rotate(${livePose.rightThighDeg.toFixed(1)}deg)`,
+              }}
+            />
+          )}
+          <div
+            className="absolute inset-0"
+            style={{
+              transformOrigin: '50% 68%',
+              transform: `rotate(${livePose.torsoTilt.toFixed(1)}deg)`,
+            }}
+          >
+            {blueprint.puppetParts.leftArmUrl && (
+              <img
+                src={blueprint.puppetParts.leftArmUrl}
+                alt=""
+                className="absolute left-[14%] top-[40%] w-[26%] h-[32%] object-contain pointer-events-none"
+                style={{
+                  transformOrigin: 'top right',
+                  transform: `rotate(${livePose.leftUpperArmDeg.toFixed(1)}deg)`,
+                }}
+              />
+            )}
+            {blueprint.puppetParts.torsoUrl && (
+              <img
+                src={blueprint.puppetParts.torsoUrl}
+                alt=""
+                className="absolute left-[26%] top-[38%] w-[48%] h-[34%] object-contain pointer-events-none"
+              />
+            )}
+            {blueprint.puppetParts.rightArmUrl && (
+              <img
+                src={blueprint.puppetParts.rightArmUrl}
+                alt=""
+                className="absolute right-[14%] top-[40%] w-[26%] h-[32%] object-contain pointer-events-none"
+                style={{
+                  transformOrigin: 'top left',
+                  transform: `rotate(${livePose.rightUpperArmDeg.toFixed(1)}deg)`,
+                }}
+              />
+            )}
+            {blueprint.puppetParts.headUrl && (
+              <div
+                className="absolute left-[20%] top-[4%] w-[60%] h-[42%] pointer-events-none"
+                style={{
+                  transformOrigin: 'bottom center',
+                  transform: `rotate(${livePose.headTilt.toFixed(1)}deg)`,
+                }}
+              >
+                <img
+                  src={
+                    livePose.eyeBlink > 0.55 && blueprint.puppetParts.eyesClosedUrl
+                      ? blueprint.puppetParts.eyesClosedUrl
+                      : blueprint.puppetParts.headUrl
+                  }
+                  alt={blueprint.name}
+                  className="w-full h-full object-contain"
+                />
+                {activeMouthUrl && (
+                  <img
+                    src={activeMouthUrl}
+                    alt=""
+                    className="absolute left-[34%] bottom-[16%] w-[32%] h-[18%] object-contain"
+                  />
+                )}
+                {blueprint.puppetParts.accessoryUrl && (
+                  <img
+                    src={blueprint.puppetParts.accessoryUrl}
+                    alt=""
+                    className="absolute inset-0 w-full h-full object-contain"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    ) : renderMode === 'ultrarealistic-video-avatar' && blueprint.videoUrl ? (
       <div
         className="w-full h-full flex items-end justify-center overflow-hidden"
         style={filterWrapStyle}
@@ -223,6 +413,7 @@ export default function ProceduralCharacterRuntime({
       >
         <div
           className={`w-full ${standaloneStage ? 'h-full' : 'h-[90%]'} flex items-center justify-center [&>svg]:w-full [&>svg]:h-full`}
+          style={riveElasticStyle}
           dangerouslySetInnerHTML={{ __html: svg2dMarkup }}
         />
         {(renderMode === 'ultrarealistic-photo-rig' ||

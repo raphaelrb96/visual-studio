@@ -43,6 +43,12 @@ export default function AdminMediaStoragePage() {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [playingAudioPath, setPlayingAudioPath] = useState<string | null>(null);
   const [favorites, setFavorites] = useState<Record<string, boolean>>({});
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [adminView, setAdminView] = useState<'storage' | 'biblioteca'>('storage');
+  const [mediaScope, setMediaScope] = useState<'global' | 'brands'>('global');
+  const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('');
+
+  const scopeMode: 'global' | 'users' = prefix.startsWith('users/') ? 'users' : 'global';
 
   useEffect(() => {
     try {
@@ -82,7 +88,14 @@ export default function AdminMediaStoragePage() {
   const loadDir = async (targetPrefix = prefix) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ prefix: targetPrefix });
+      const effectivePrefix =
+        adminView === 'biblioteca'
+          ? mediaScope === 'global'
+            ? 'global/'
+            : 'users/'
+          : targetPrefix;
+      const params = new URLSearchParams({ prefix: effectivePrefix });
+      if (adminView === 'biblioteca') params.set('flat', '1');
       if (search.trim()) params.set('q', search.trim());
       if (typeFilter) params.set('type', typeFilter);
       const res = await fetch(`/api/admin/storage/browse?${params.toString()}`);
@@ -100,7 +113,7 @@ export default function AdminMediaStoragePage() {
   useEffect(() => {
     loadDir(prefix);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [prefix, typeFilter]);
+  }, [prefix, typeFilter, adminView, mediaScope]);
 
   const handleCreateFolder = async () => {
     const name = window.prompt(`Nome da nova subpasta dentro de /${prefix}:`);
@@ -134,20 +147,32 @@ export default function AdminMediaStoragePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => loadDir(prefix)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-zinc-200 hover:bg-zinc-800"
-          >
-            <RefreshCw className="w-3.5 h-3.5 text-gold-400" /> Atualizar
-          </button>
-          <button
-            type="button"
-            onClick={() => setAuditOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs font-semibold text-amber-300 hover:bg-zinc-800"
-          >
-            <ShieldCheck className="w-3.5 h-3.5" /> Auditoria Órfãos
-          </button>
+          <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setAdminView('storage')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                adminView === 'storage' ? 'bg-gold-500 text-black' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Storage
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setAdminView('biblioteca');
+                if (prefix === 'global/' || !prefix) {
+                  setMediaScope('global');
+                  setPrefix('global/audio/');
+                }
+              }}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                adminView === 'biblioteca' ? 'bg-gold-500 text-black' : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              Biblioteca
+            </button>
+          </div>
           <button
             type="button"
             onClick={() => setUploadOpen(true)}
@@ -158,6 +183,184 @@ export default function AdminMediaStoragePage() {
         </div>
       </div>
 
+      {adminView === 'biblioteca' ? (
+        <div className="rounded-2xl border border-zinc-800 bg-[#0a0a0a]/90 p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-black text-white flex items-center gap-2">
+                <Folder className="w-4 h-4 text-gold-400" />
+                Arquivos & Cofre de Mídia
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Logomarcas, imagens, vídeos, trilhas e SFX. <span className="text-gold-300 font-semibold">Favoritos</span> ficam no topo.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setMediaScope('brands');
+                  setSelectedFile(null);
+                  setPrefix('users/');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  mediaScope === 'brands' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Marcas
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMediaScope('global');
+                  setSelectedFile(null);
+                  setPrefix('global/audio/');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  mediaScope === 'global' ? 'bg-white text-black' : 'text-zinc-400 hover:text-white'
+                }`}
+              >
+                Globais da Plataforma
+              </button>
+            </div>
+          </div>
+
+          {mediaScope === 'brands' && (
+            <div className="flex flex-wrap items-center gap-2 bg-zinc-950/70 border border-zinc-800 rounded-xl p-2.5">
+              <span className="text-[11px] font-bold text-zinc-400">Marca:</span>
+              <select
+                value={selectedBrandFilter}
+                onChange={(e) => setSelectedBrandFilter(e.target.value)}
+                className="rounded-lg bg-zinc-900 border border-zinc-800 px-3 py-1.5 text-xs text-white focus:outline-none focus:border-gold-500/50"
+              >
+                <option value="">Todas as Marcas</option>
+                {Array.from(
+                  new Set(
+                    files
+                      .map((f) => {
+                        const m = f.storagePath.match(/users\/[^/]+\/brands\/([^/]+)\//);
+                        return m ? m[1] : '';
+                      })
+                      .filter(Boolean)
+                  )
+                ).map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[
+              { id: '', label: 'Todos' },
+              { id: 'image', label: 'Imagens & Logos' },
+              { id: 'video', label: 'Vídeos' },
+              { id: 'audio', label: 'Áudios & SFX' },
+              { id: 'other', label: 'Códigos & Docs' },
+            ].map((t) => (
+              <button
+                key={t.id || 'all'}
+                type="button"
+                onClick={() => setTypeFilter(t.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  typeFilter === t.id
+                    ? 'bg-gold-500/15 text-gold-300 border-gold-500/50'
+                    : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-white'
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() => setOnlyFavorites((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                onlyFavorites
+                  ? 'bg-gold-500/20 text-gold-300 border-gold-400'
+                  : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-white'
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-gold-400' : ''}`} />
+              Favoritos
+            </button>
+          </div>
+
+          {loading ? (
+            <div className="py-16 flex flex-col items-center justify-center gap-3 text-zinc-400">
+              <Loader2 className="w-6 h-6 animate-spin text-gold-400" />
+              <p className="text-xs font-semibold text-zinc-300">
+                Buscando arquivos na nuvem...
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
+              {files
+                .filter((f) => {
+                  if (onlyFavorites && !favorites[f.storagePath]) return false;
+                  if (mediaScope === 'brands' && selectedBrandFilter) {
+                    if (!f.storagePath.includes(`/brands/${selectedBrandFilter}/`)) return false;
+                  }
+                  if (typeFilter === 'image') return f.contentType.startsWith('image/');
+                  if (typeFilter === 'video') return f.contentType.startsWith('video/');
+                  if (typeFilter === 'audio') return f.contentType.startsWith('audio/');
+                  if (typeFilter === 'other') {
+                    return (
+                      !f.contentType.startsWith('image/') &&
+                      !f.contentType.startsWith('video/') &&
+                      !f.contentType.startsWith('audio/')
+                    );
+                  }
+                  return true;
+                })
+                .map((file) => {
+                  const isImg = file.contentType.startsWith('image/');
+                  const isVid = file.contentType.startsWith('video/');
+                  return (
+                    <div
+                      key={file.storagePath}
+                      className="rounded-xl border border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40 overflow-hidden flex flex-col"
+                    >
+                      <div className="aspect-video w-full bg-[#070709] border-b border-zinc-800/80 flex items-center justify-center relative overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => toggleFavorite(file.storagePath)}
+                          title={favorites[file.storagePath] ? 'Remover dos favoritos' : 'Favoritar'}
+                          className={`absolute top-2 right-2 z-10 p-1.5 rounded-lg border transition-colors ${
+                            favorites[file.storagePath]
+                              ? 'bg-gold-500/20 border-gold-400 text-gold-300'
+                              : 'bg-black/60 border-zinc-700 text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          <Star className={`w-3.5 h-3.5 ${favorites[file.storagePath] ? 'fill-gold-400' : ''}`} />
+                        </button>
+                        {isImg ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={file.streamUrl} alt={file.name} className="w-full h-full object-cover" />
+                        ) : isVid ? (
+                          <video src={file.streamUrl} muted playsInline preload="metadata" className="w-full h-full object-cover" />
+                        ) : (
+                          <FileAudio className="w-7 h-7 text-gold-400" />
+                        )}
+                      </div>
+                      <div className="p-3">
+                        <p className="text-xs font-semibold text-zinc-100 truncate">
+                          {file.firestoreDoc?.title || file.name}
+                        </p>
+                        <p className="text-[10px] font-mono text-zinc-500 truncate mt-0.5">
+                          {(file.sizeBytes / 1024).toFixed(1)} KB
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          )}
+        </div>
+      ) : (
+      <>
       {/* Split-View Explorer */}
       <div className="rounded-2xl border border-zinc-800 bg-[#111111]/60 flex h-[calc(100vh-11rem)] overflow-hidden">
         <StorageDirectoryTree
@@ -280,7 +483,7 @@ export default function AdminMediaStoragePage() {
 
                 {viewMode === 'grid' ? (
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 pt-1">
-                    {files.map((file) => {
+                    {(onlyFavorites ? files.filter((f) => favorites[f.storagePath]) : files).map((file) => {
                       const isSel = selectedFile?.storagePath === file.storagePath;
                       const isImg = file.contentType.startsWith('image/');
                       const isVid = file.contentType.startsWith('video/');
@@ -376,7 +579,7 @@ export default function AdminMediaStoragePage() {
                     })}
                   </div>
                 ) : (
-                  files.map((file) => {
+                  (onlyFavorites ? files.filter((f) => favorites[f.storagePath]) : files).map((file) => {
                     const isSel = selectedFile?.storagePath === file.storagePath;
                     const Icon = file.contentType.startsWith('audio/')
                       ? FileAudio
@@ -441,6 +644,8 @@ export default function AdminMediaStoragePage() {
           }}
         />
       </div>
+      </>
+      )}
 
       <MediaUploadModal
         open={uploadOpen}

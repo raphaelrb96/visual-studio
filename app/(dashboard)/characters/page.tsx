@@ -110,7 +110,8 @@ export default function CharactersPage() {
 
   const loadCharacters = () => {
     setLoading(true);
-    fetch('/api/studio/characters')
+    const qs = activeBrand?.id ? `?brandId=${encodeURIComponent(activeBrand.id)}` : '';
+    fetch(`/api/studio/characters${qs}`)
       .then((r) => r.json())
       .then((data) => {
         if (Array.isArray(data?.characters) && data.characters.length > 0) {
@@ -123,7 +124,8 @@ export default function CharactersPage() {
 
   useEffect(() => {
     loadCharacters();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeBrand?.id]);
 
   const handleTestRealLipSync = async () => {
     stopTtsTest();

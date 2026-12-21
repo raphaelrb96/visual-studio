@@ -15,13 +15,26 @@ const DEPRECATED_3D_BUILTIN_CHAR_IDS = new Set([
   'char-3d-avatar-gltf',
 ]);
 
+const VALID_RENDER_MODES = new Set([
+  '2d-vector-rig',
+  'studio-svg-2d',
+  'cutout-puppet-25d',
+  'rive-state-machine',
+  'ultrarealistic-photo-rig',
+  'ultrarealistic-video-avatar',
+]);
+
 /**
  * GET /api/studio/characters
- * Retorna o catálogo completo de Personagens 2D Editorial Dual-Color (com 6 Visemas PT-BR) + Avatares Reais.
+ * Retorna o catálogo de Personagens 2D/2.5D (motores 2d-vector-rig, studio-svg-2d, cutout-puppet-25d, rive-state-machine e avatares reais).
+ * Quando ?brandId=... é informado, isola estritamente personagens scope='brand' para aquela marca.
  */
 export async function GET(req: NextRequest) {
   try {
-    const includeInactive = new URL(req.url).searchParams.get('includeInactive') === '1';
+    const { searchParams } = new URL(req.url);
+    const includeInactive = searchParams.get('includeInactive') === '1';
+    const filterBrandId = searchParams.get('brandId')?.trim() || '';
+    const includeAllBrands = searchParams.get('allBrands') === '1';
     const snap = await adminDb.collection('procedural_characters').get();
     const byId = new Map<string, CharacterBlueprint>();
 
@@ -43,24 +56,33 @@ export async function GET(req: NextRequest) {
       if (DEPRECATED_3D_BUILTIN_CHAR_IDS.has(docSnap.id) && data.source === 'builtin') return;
 
       const normalizedMode =
-        data.renderMode === 'ultrarealistic-photo-rig' ||
-        data.renderMode === 'ultrarealistic-video-avatar'
+        data.renderMode && VALID_RENDER_MODES.has(data.renderMode)
           ? data.renderMode
           : '2d-vector-rig';
+      const resolvedScope = data.scope || (data.brandId ? 'brand' : 'global');
 
       byId.set(docSnap.id, {
         ...(byId.get(docSnap.id) || ({} as CharacterBlueprint)),
         ...(data as CharacterBlueprint),
         id: docSnap.id,
         renderMode: normalizedMode,
-        scope: data.scope || (data.brandId ? 'brand' : 'global'),
+        scope: resolvedScope,
       });
+    });
+
+    const filtered = Array.from(byId.values()).filter((ch) => {
+      if (includeAllBrands) return true;
+      if (ch.scope === 'brand') {
+        if (!filterBrandId) return false;
+        return ch.brandId === filterBrandId;
+      }
+      return true;
     });
 
     return NextResponse.json({
       ok: true,
-      characters: Array.from(byId.values()),
-      count: byId.size,
+      characters: filtered,
+      count: filtered.length,
     });
   } catch (err) {
     console.error('[GET /api/studio/characters] fallback builtin:', err);
@@ -113,8 +135,7 @@ export async function POST(req: NextRequest) {
         ...body.character,
         id,
         renderMode:
-          body.character.renderMode === 'ultrarealistic-photo-rig' ||
-          body.character.renderMode === 'ultrarealistic-video-avatar'
+          body.character.renderMode && VALID_RENDER_MODES.has(body.character.renderMode)
             ? body.character.renderMode
             : '2d-vector-rig',
         scope: body.character.scope || (body.character.brandId ? 'brand' : 'global'),
