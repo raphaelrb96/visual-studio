@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { deleteDoc, doc, onSnapshot } from 'firebase/firestore';
 import {
   Activity,
@@ -72,12 +72,18 @@ function getTimestampMs(val: unknown): number {
 
 export default function JobDetailsPage() {
   const router = useRouter();
+  const pathname = usePathname();
   const params = useParams<{ jobId: string }>();
   const searchParams = useSearchParams();
+  const isAdminRoute = pathname?.startsWith('/admin') ?? false;
+  const jobsListHref = isAdminRoute ? '/admin/jobs' : '/engine';
+  const videosHref = isAdminRoute ? '/admin/videos' : '/videos';
+  const engineBaseHref = isAdminRoute ? '/admin/engine' : '/engine';
   const jobId = params?.jobId;
   const brandId = searchParams.get('brandId') || '';
 
   const { user } = useAuth();
+  const targetUid = (isAdminRoute && searchParams.get('uid')) || user?.uid || '';
   const [job, setJob] = useState<RenderJobRecord | null>(null);
   const [allJobs, setAllJobs] = useState<RenderJobRecord[]>([]);
   const [brandIds, setBrandIds] = useState<string[]>([]);
@@ -93,26 +99,26 @@ export default function JobDetailsPage() {
   const terminalEndRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (!user?.uid) return;
-    const unsub = subscribeUserBrands(user.uid, (list) => {
+    if (!targetUid) return;
+    const unsub = subscribeUserBrands(targetUid, (list) => {
       setBrandIds(list.map((b) => b.id));
     });
     return () => unsub();
-  }, [user?.uid]);
+  }, [targetUid]);
 
   useEffect(() => {
-    if (!user?.uid || brandIds.length === 0) return;
-    const unsub = subscribeUserJobs(user.uid, brandIds, setAllJobs);
+    if (!targetUid || brandIds.length === 0) return;
+    const unsub = subscribeUserJobs(targetUid, brandIds, setAllJobs);
     return () => unsub();
-  }, [user?.uid, brandIds]);
+  }, [targetUid, brandIds]);
 
   useEffect(() => {
-    if (!user?.uid || !brandId || !jobId) {
+    if (!targetUid || !brandId || !jobId) {
       setLoading(false);
       return;
     }
 
-    const jobRef = doc(db, 'users', user.uid, 'brands', brandId, 'jobs', jobId);
+    const jobRef = doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId);
     const unsub = onSnapshot(
       jobRef,
       (snap: { exists: () => boolean; id: string; data: () => unknown }) => {
@@ -121,7 +127,7 @@ export default function JobDetailsPage() {
             ...(snap.data() as Omit<RenderJobRecord, 'id'>),
             id: snap.id,
             brandId,
-            uid: user.uid,
+            uid: targetUid,
           });
         } else {
           setJob(null);
@@ -132,11 +138,11 @@ export default function JobDetailsPage() {
     );
 
     return () => unsub();
-  }, [user?.uid, brandId, jobId]);
+  }, [targetUid, brandId, jobId]);
 
   useEffect(() => {
-    if (!user?.uid || !brandId || !jobId) return;
-    const unsub = subscribeJobLogs(user.uid, brandId, jobId, (entries) => {
+    if (!targetUid || !brandId || !jobId) return;
+    const unsub = subscribeJobLogs(targetUid, brandId, jobId, (entries) => {
       setLogs(entries);
     });
     return () => unsub();
@@ -285,7 +291,7 @@ export default function JobDetailsPage() {
   const handleDeleteJob = async () => {
     if (!user?.uid || !job) return;
     await deleteDoc(doc(db, 'users', user.uid, 'brands', job.brandId, 'jobs', job.id));
-    router.push('/engine');
+    router.push(jobsListHref);
   };
 
   if (loading) {
@@ -301,7 +307,7 @@ export default function JobDetailsPage() {
     return (
       <div className="p-8 max-w-4xl mx-auto space-y-4">
         <Link
-          href="/engine"
+          href={jobsListHref}
           className="inline-flex items-center gap-2 text-xs font-bold text-zinc-400 hover:text-white"
         >
           <ArrowLeft className="w-4 h-4" />
@@ -319,7 +325,7 @@ export default function JobDetailsPage() {
       {/* Navegação & Header */}
       <div className="space-y-3">
         <Link
-          href="/engine"
+          href={jobsListHref}
           className="inline-flex items-center gap-1.5 text-xs font-bold text-zinc-400 hover:text-gold-300 transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -349,7 +355,7 @@ export default function JobDetailsPage() {
           <div className="flex items-center gap-2 shrink-0">
             {job.status === 'done' && (
               <Link
-                href={`/videos?videoId=${encodeURIComponent(job.id)}`}
+                href={`${videosHref}?videoId=${encodeURIComponent(job.id)}`}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-xs font-bold text-emerald-300 border border-emerald-500/40"
               >
                 <Play className="w-3.5 h-3.5" />
@@ -492,7 +498,7 @@ export default function JobDetailsPage() {
                 <p className="text-xs text-zinc-300 leading-relaxed">
                   O trabalho{' '}
                   <Link
-                    href={`/engine/${queueContext.runningJob.id}?brandId=${encodeURIComponent(queueContext.runningJob.brandId)}`}
+                    href={`${engineBaseHref}/${queueContext.runningJob.id}?brandId=${encodeURIComponent(queueContext.runningJob.brandId)}${isAdminRoute && targetUid ? `&uid=${encodeURIComponent(targetUid)}` : ''}`}
                     className="text-gold-300 font-bold underline hover:text-gold-200"
                   >
                     {queueContext.runningJob.title}
@@ -513,7 +519,7 @@ export default function JobDetailsPage() {
                 <p className="text-xs text-zinc-300 leading-relaxed">
                   Não há nenhum trabalho rodando no momento, mas{' '}
                   <Link
-                    href={`/engine/${queueContext.firstQueued.id}?brandId=${encodeURIComponent(queueContext.firstQueued.brandId)}`}
+                    href={`${engineBaseHref}/${queueContext.firstQueued.id}?brandId=${encodeURIComponent(queueContext.firstQueued.brandId)}${isAdminRoute && targetUid ? `&uid=${encodeURIComponent(targetUid)}` : ''}`}
                     className="text-gold-300 font-bold underline hover:text-gold-200"
                   >
                     {queueContext.firstQueued.title}
@@ -862,7 +868,7 @@ export default function JobDetailsPage() {
                       {log.details.outputFilename ? `(${log.details.outputFilename})` : ''}
                     </span>
                     <Link
-                      href={`/videos?videoId=${encodeURIComponent(log.details.videoId || job.id)}`}
+                      href={`${videosHref}?videoId=${encodeURIComponent(log.details.videoId || job.id)}`}
                       className="px-3 py-1 rounded-lg bg-emerald-500 text-zinc-950 font-bold hover:bg-emerald-400"
                     >
                       Abrir Vídeo Gerado →

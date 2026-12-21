@@ -54,6 +54,68 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if isSignedIn() && (request.auth.uid == uid || isAnyAdmin());
       allow write: if false;
+
+      // Subcoleções do usuário (brands, assets, jobs, plans, videos, etc.)
+      match /{subcollection=**} {
+        allow read: if isSignedIn() && (request.auth.uid == uid || isAnyAdmin());
+        allow write: if isSignedIn() && request.auth.uid == uid;
+      }
+    }
+
+    // Catálogo Global do Studio (leitura aberta/autenticada; escrita exclusiva via Admin SDK)
+    match /styles/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /effects/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /animated_texts/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /procedural_worlds/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /procedural_objects/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /procedural_characters/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /video_models/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+    match /global_audio_assets/{docId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Configurações da plataforma (admin)
+    match /platform_config/{docId} {
+      allow read: if isAnyAdmin();
+      allow write: if false;
+    }
+
+    // Biblioteca de assets por categoria (assets/{cat}/items/{itemId})
+    match /assets/{document=**} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
+    // Render jobs na raiz
+    match /render_jobs/{jobId} {
+      allow read, write: if isSignedIn() && (
+        resource == null ||
+        resource.data.userId == request.auth.uid ||
+        resource.data.uid == request.auth.uid ||
+        isAnyAdmin()
+      );
     }
 
     // Vídeos / Jobs: leitura pelo dono ou admin

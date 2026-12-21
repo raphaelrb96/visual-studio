@@ -168,7 +168,7 @@ export default function ControleDeCaixaPage() {
       <CashControlCharts entries={entries} />
 
       {drawerDir && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/60 flex justify-end">
           <form
             onSubmit={handleSubmit}
             className="w-full max-w-md bg-[#0a0a0a] border-l border-zinc-800 p-6 space-y-4 overflow-y-auto"

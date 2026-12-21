@@ -70,6 +70,7 @@ import {
 } from '@/components/studio/PlanVisualSelectors';
 import type { StageBrandPalette, StageSkinStyle } from '@/components/effects/EffectStageFrame';
 import { buildPlanningAgentPrompt } from '@/lib/prompt-manifest';
+import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
 import type { JobManifestAsset } from '@/types/job-queue';
 
 const TRANSITION_OPTIONS = [
@@ -1067,16 +1068,6 @@ export default function VideoPlanningPage() {
           <div className="flex items-center gap-2.5">
             <button
               type="button"
-              onClick={handleClearAll}
-              className="px-3.5 py-2.5 rounded-xl bg-zinc-950 hover:bg-zinc-900 border border-zinc-800 text-xs font-bold text-zinc-400 hover:text-white flex items-center gap-1.5 transition-colors"
-              title="Limpar todos os campos do planejamento"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Limpar tudo</span>
-            </button>
-
-            <button
-              type="button"
               disabled={savingDraft}
               onClick={handleSaveDraft}
               className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/45 text-xs font-extrabold text-white flex items-center gap-1.5 transition-colors"
@@ -1088,17 +1079,7 @@ export default function VideoPlanningPage() {
               ) : (
                 <Save className="w-3.5 h-3.5 text-gold-400" />
               )}
-              <span>{savedDraft ? 'Rascunho Salvo!' : 'Salvar Rascunho'}</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={executingJob}
-              onClick={handleGeneratePlan}
-              className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors"
-            >
-              {executingJob ? <Loader2 className="w-3.5 h-3.5 animate-spin text-gold-400" /> : <Send className="w-3.5 h-3.5 text-gold-400" />}
-              <span>{executingJob ? 'Salvando...' : 'Gerar Plano'}</span>
+              <span>{savedDraft ? 'Salvo!' : 'Salvar'}</span>
             </button>
 
             <button
@@ -2111,12 +2092,9 @@ export default function VideoPlanningPage() {
                 </span>
               </div>
 
-              <textarea
-                readOnly
-                value={generatedPrompt}
-                rows={22}
-                className="w-full xl:flex-1 xl:min-h-0 rounded-xl bg-black/80 border border-zinc-800 p-4 text-[11px] font-mono text-zinc-200 leading-relaxed focus:outline-none resize-none overflow-y-auto"
-              />
+              <div className="w-full xl:flex-1 xl:min-h-0 max-h-[540px] xl:max-h-none rounded-xl bg-black/80 border border-zinc-800 p-4 overflow-y-auto">
+                <RichMarkdownPrompt content={generatedPrompt} />
+              </div>
 
               <button
                 type="button"

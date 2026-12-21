@@ -38,6 +38,7 @@ export interface PromptTemplateOverride {
   extraInstructions?: string;
   negativeRules?: string;
   enabledTopics?: string[];
+  topicOverrides?: Record<string, string>;
   updatedAtIso?: string;
   updatedByAdminUid?: string;
 }
@@ -74,6 +75,7 @@ export const ALL_PROMPT_TOPICS = [
   { id: 'external_media', label: '13. Mídias da Marca & Busca Externa CC0' },
   { id: 'ondemand_assets', label: '14. Geração Sob Demanda (2.5D IA / SVG)' },
   { id: 'response_schema', label: '15. Schema JSON Estrito de Retorno (Obrigatório)' },
+  { id: 'bootstrap_setup', label: '16. Manual de Instalação (Bibliotecas & Repositórios)' },
 ] as const;
 
 export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> = {
@@ -96,6 +98,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'reference_analysis',
       'external_media',
       'ondemand_assets',
+      'bootstrap_setup',
       'response_schema',
     ],
     responseSchemaJson: `{
@@ -298,6 +301,79 @@ export function estimateTokens(text: string): number {
   return Math.ceil((text || '').length / 3.8);
 }
 
+function resolveTopicCloudData(
+  topicId: string,
+  params: UniversalPromptParams,
+  snapshot: LiveCloudCatalogSnapshot
+): string {
+  switch (topicId) {
+    case 'video_models':
+      return snapshot.models.length > 0 ? formatSnapshotModels(snapshot) : '(nenhum modelo ativo)';
+    case 'effects':
+      return snapshot.effects.length > 0 ? formatSnapshotEffects(snapshot) : '(nenhum efeito ativo)';
+    case 'styles':
+      return snapshot.styles.length > 0 ? formatSnapshotStyles(snapshot) : '(nenhum estilo ativo)';
+    case 'worlds':
+      return snapshot.worlds.length > 0 ? formatSnapshotWorlds(snapshot) : '(nenhum ambiente ativo)';
+    case 'characters':
+      return snapshot.characters.length > 0 ? formatSnapshotCharacters(snapshot) : '(nenhum personagem ativo)';
+    case 'objects':
+      return snapshot.objects.length > 0 ? formatSnapshotObjects(snapshot) : '(nenhum objeto ativo)';
+    case 'animated_texts':
+      return snapshot.animatedTexts.length > 0 ? formatSnapshotAnimatedTexts(snapshot) : '(nenhum texto ativo)';
+    case 'transitions':
+      return formatMotionCraftPromptBlock();
+    case 'sound_design': {
+      const sfxBlock =
+        snapshot.audioAssets.length > 0
+          ? formatSnapshotAudioSfx(snapshot, 40)
+          : 'Use os SFX nativos sincronizados dos efeitos/modelos.';
+      const bgmLine = params.bgmRoutes?.length
+        ? `TRILHAS BGM DISPONÍVEIS: ${JSON.stringify(params.bgmRoutes)}\n`
+        : '';
+      return `${bgmLine}${sfxBlock}`;
+    }
+    case 'reference_analysis':
+      return params.referenceNotes || '';
+    case 'external_media':
+      return params.brandAssetRoutes?.length
+        ? `MÍDIAS PRIVADAS DA MARCA: ${JSON.stringify(params.brandAssetRoutes)}`
+        : '';
+    default:
+      return '';
+  }
+}
+
+export function getDefaultTopicTemplates(
+  kind: UniversalPromptKind
+): Record<string, string> {
+  const meta = PROMPT_KIND_REGISTRY[kind];
+  return {
+    brand_identity:
+      '### 1. IDENTIDADE & PALETA DA MARCA\n- Textos Animados, Efeitos e Objetos herdam a paleta oficial da marca.\n- Ambientes e Personagens preservam suas cores naturais (Sistema Dual-Color) e recebem o shader do estilo.\n- ZERO logomarca automática em ativos globais.',
+    narration_first:
+      '### 2. LEI NARRATIVA-PRIMEIRO (NARRATION-FIRST)\n- Escreva narração contínua em PT-BR natural, humana e rítmica (sem clichês de IA).\n- A duração real da fala na nuvem sempre comanda durationSec, startSec, textos e gatilhos de SFX.',
+    video_models: '### 3. CATÁLOGO VIVO DE MODELOS DE VÍDEO\n{{CLOUD_MODELS}}',
+    effects:
+      '### 4. CATÁLOGO VIVO DE EFEITOS VISUAIS (não repita effectId consecutivo)\n{{CLOUD_EFFECTS}}',
+    styles: '### 5. CATÁLOGO VIVO DE TEMAS & ESTILOS\n{{CLOUD_STYLES}}',
+    worlds: '### 6. AMBIENTES 2D/2.5D & PIPELINE 8 CAMADAS\n{{CLOUD_WORLDS}}',
+    characters: '### 7. PERSONAGENS 2D\n{{CLOUD_CHARACTERS}}',
+    objects: '### 8. OBJETOS 2D\n{{CLOUD_OBJECTS}}',
+    animated_texts: '### 9. TEXTOS ANIMADOS & 10 TEMAS DE LEGENDA\n{{CLOUD_TEXTS}}',
+    transitions: '### 10. TRANSIÇÕES CINEMATOGRÁFICAS NATIVAS\n{{CLOUD_TRANSITIONS}}',
+    sound_design: '### 11. DESIGN SONORO: SFX & TRILHAS (CLOUD)\n{{CLOUD_AUDIO}}',
+    reference_analysis: '### 12. ANÁLISE DE REFERÊNCIA VISUAL\n{{CLOUD_REFERENCE}}',
+    external_media:
+      '### 13. MÍDIAS DA MARCA & BUSCA EXTERNA\n{{CLOUD_BRAND_MEDIA}}\n- Use "brandRoute:<path>" para ativos da marca ou "publicSearch:<query_fotografica_em_ingles>" para mídia externa/CC0.',
+    ondemand_assets:
+      '### 14. GERAÇÃO SOB DEMANDA (2.5D IA / SVG CC0)\n- Quando a cena precisar de cenário inédito, preencha aiPrompt com plano de chão limpo para ancoragem de avatar.',
+    bootstrap_setup:
+      '### 16. MANUAL DE INSTALAÇÃO (AMBIENTE ZERADO — BIBLIOTECAS & REPOSITÓRIOS)\nSe estiver rodando em um projeto/máquina 100% zerada, verifique e instale antes de iniciar o Passo 1:\n- **CLI obrigatórias**: `node` (v20+), `ffmpeg` e `ffprobe` no PATH (composição, transições e mixagem -14 LUFS).\n- **Pacotes Node/Render**: `npm install` (garante `gsap`, `firebase-admin`, `edge-tts-universal`, `@hyperframes/core`, `@revideo/core`) e `npx playwright install chromium` (render determinístico 30fps do palco HTML/GSAP).\n- **Repositórios & Mídias**: acesse rotas públicas do Firebase Storage (`global/...`), Google Fonts e acervos CC0 (Openverse, Wikimedia Commons, Iconify) sem chaves extras.',
+    response_schema: `### 15. CONTRATO / SCHEMA JSON ESTRITO DE RETORNO (OBRIGATÓRIO)\nRetorne APENAS JSON válido seguindo exatamente esta estrutura:\n${meta.responseSchemaJson}`,
+  };
+}
+
 /**
  * Função Universal de Geração de Prompts Enriquecidos (100% Cloud-First).
  * Usada de forma idêntica pela API Gemini automática e pela Colagem Manual.
@@ -344,63 +420,26 @@ export function buildUniversalPrompt(args: {
     sections.push(`## CONTEXTO DA EXECUÇÃO\n${ctxLines.join('\n')}`);
   }
 
-  // 15 Tópicos Modulares alimentados 100% pelo Snapshot Cloud
-  if (has('brand_identity')) {
-    sections.push(
-      `### 1. IDENTIDADE & PALETA DA MARCA\n- Textos Animados, Efeitos e Objetos herdam a paleta oficial da marca.\n- Ambientes e Personagens preservam suas cores naturais (Sistema Dual-Color) e recebem o shader do estilo.\n- ZERO logomarca automática em ativos globais.`
-    );
-  }
-  if (has('narration_first')) {
-    sections.push(
-      `### 2. LEI NARRATIVA-PRIMEIRO (NARRATION-FIRST)\n- Escreva narração contínua em PT-BR natural, humana e rítmica (sem clichês de IA).\n- A duração real da fala na nuvem sempre comanda durationSec, startSec, textos e gatilhos de SFX.`
-    );
-  }
-  if (has('video_models') && snapshot.models.length > 0) {
-    sections.push(`### 3. CATÁLOGO VIVO DE MODELOS DE VÍDEO (${snapshot.models.length} ativos na nuvem)\n${formatSnapshotModels(snapshot)}`);
-  }
-  if (has('effects') && snapshot.effects.length > 0) {
-    sections.push(`### 4. CATÁLOGO VIVO DE EFEITOS VISUAIS (${snapshot.effects.length} ativos na nuvem — não repita effectId consecutivo)\n${formatSnapshotEffects(snapshot)}`);
-  }
-  if (has('styles') && snapshot.styles.length > 0) {
-    sections.push(`### 5. CATÁLOGO VIVO DE TEMAS & ESTILOS (${snapshot.styles.length} ativos na nuvem)\n${formatSnapshotStyles(snapshot)}`);
-  }
-  if (has('worlds') && snapshot.worlds.length > 0) {
-    sections.push(`### 6. AMBIENTES 2D/2.5D & PIPELINE 8 CAMADAS (${snapshot.worlds.length} ativos na nuvem)\n${formatSnapshotWorlds(snapshot)}`);
-  }
-  if (has('characters') && snapshot.characters.length > 0) {
-    sections.push(`### 7. PERSONAGENS 2D (${snapshot.characters.length} ativos na nuvem)\n${formatSnapshotCharacters(snapshot)}`);
-  }
-  if (has('objects') && snapshot.objects.length > 0) {
-    sections.push(`### 8. OBJETOS 2D (${snapshot.objects.length} ativos na nuvem)\n${formatSnapshotObjects(snapshot)}`);
-  }
-  if (has('animated_texts') && snapshot.animatedTexts.length > 0) {
-    sections.push(`### 9. TEXTOS ANIMADOS & 10 TEMAS DE LEGENDA (${snapshot.animatedTexts.length} ativos na nuvem)\n${formatSnapshotAnimatedTexts(snapshot)}`);
-  }
-  if (has('transitions')) {
-    sections.push(`### 10. TRANSIÇÕES CINEMATOGRÁFICAS NATIVAS\n${formatMotionCraftPromptBlock()}`);
-  }
-  if (has('sound_design')) {
-    const sfxBlock = snapshot.audioAssets.length > 0
-      ? formatSnapshotAudioSfx(snapshot, 40)
-      : 'Use os SFX nativos sincronizados dos efeitos/modelos.';
-    const bgmLine = params.bgmRoutes?.length ? `TRILHAS BGM DISPONÍVEIS: ${JSON.stringify(params.bgmRoutes)}\n` : '';
-    sections.push(`### 11. DESIGN SONORO: SFX & TRILHAS (CLOUD)\n${bgmLine}${sfxBlock}`);
-  }
-  if (has('reference_analysis') && params.referenceNotes) {
-    sections.push(`### 12. ANÁLISE DE REFERÊNCIA VISUAL\n${params.referenceNotes}`);
-  }
-  if (has('external_media')) {
-    const routesLine = params.brandAssetRoutes?.length
-      ? `MÍDIAS PRIVADAS DA MARCA: ${JSON.stringify(params.brandAssetRoutes)}\n`
-      : '';
-    sections.push(
-      `### 13. MÍDIAS DA MARCA & BUSCA EXTERNA\n${routesLine}- Use "brandRoute:<path>" para ativos da marca ou "publicSearch:<query_fotografica_em_ingles>" para mídia externa/CC0.`
-    );
-  }
-  if (has('ondemand_assets')) {
-    sections.push(
-      `### 14. GERAÇÃO SOB DEMANDA (2.5D IA / SVG CC0)\n- Quando a cena precisar de cenário inédito, preencha aiPrompt com plano de chão limpo para ancoragem de avatar.`
-    );
+  // 15 Tópicos Modulares alimentados 100% pelo Snapshot Cloud + Overrides manuais por tópico
+  const defaultTemplates = getDefaultTopicTemplates(kind);
+  const topicOverrides = override?.topicOverrides || {};
+
+  const renderTopic = (topicId: string) => {
+    const rawTemplate = topicOverrides[topicId]?.trim() || defaultTemplates[topicId] || '';
+    if (!rawTemplate) return;
+    const cloudData = resolveTopicCloudData(topicId, params, snapshot);
+    if (topicId === 'reference_analysis' && !params.referenceNotes && !topicOverrides[topicId]) {
+      return;
+    }
+    const compiled = /\{\{CLOUD_[A-Z0-9_]+\}\}/.test(rawTemplate)
+      ? rawTemplate.replace(/\{\{CLOUD_[A-Z0-9_]+\}\}/g, cloudData)
+      : rawTemplate;
+    if (compiled.trim()) sections.push(compiled.trim());
+  };
+
+  for (const topic of ALL_PROMPT_TOPICS) {
+    if (topic.id === 'response_schema') continue; // sempre por último
+    if (has(topic.id)) renderTopic(topic.id);
   }
 
   // Dados específicos de edição ou lote
@@ -420,9 +459,7 @@ export function buildUniversalPrompt(args: {
   }
 
   // 15. Schema JSON Estrito de Retorno (SEMPRE no final)
-  sections.push(
-    `### 15. CONTRATO / SCHEMA JSON ESTRITO DE RETORNO (OBRIGATÓRIO)\nRetorne APENAS JSON válido seguindo exatamente esta estrutura:\n${meta.responseSchemaJson}`
-  );
+  renderTopic('response_schema');
 
   const prompt = sections.join('\n\n');
   return {

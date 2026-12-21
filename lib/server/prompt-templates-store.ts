@@ -32,6 +32,10 @@ export async function getAllPromptTemplateOverrides(
         extraInstructions: data.extraInstructions,
         negativeRules: data.negativeRules,
         enabledTopics: Array.isArray(data.enabledTopics) ? data.enabledTopics : undefined,
+        topicOverrides:
+          data.topicOverrides && typeof data.topicOverrides === 'object'
+            ? (data.topicOverrides as Record<string, string>)
+            : undefined,
         updatedAtIso: data.updatedAtIso,
         updatedByAdminUid: data.updatedByAdminUid,
       });

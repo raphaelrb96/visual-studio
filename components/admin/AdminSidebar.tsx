@@ -1,5 +1,7 @@
 'use client';
 
+import { BrandLogoIcon } from '@/components/BrandLogoIcon';
+
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -7,7 +9,9 @@ import {
   Activity,
   BarChart3,
   BookOpen,
+  Braces,
   Box,
+  CalendarClock,
   ChevronRight,
   Cpu,
   FileCode2,
@@ -15,17 +19,24 @@ import {
   Flag,
   FolderOpen,
   Globe,
+  HeartPulse,
   LayoutDashboard,
   LogOut,
   Palette,
   PanelLeftClose,
   Plug,
+  RefreshCw,
   Settings,
+  Shield,
+  Sliders,
+  Tag,
+  Webhook,
   ShieldCheck,
   Sparkles,
   Type,
   UserRound,
   Users,
+  Video,
   Wallet,
   Zap,
 } from 'lucide-react';
@@ -43,7 +54,9 @@ const NAV_GROUPS = [
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
       { href: '/admin/metrics', label: 'Métricas & Dados', icon: BarChart3, prefix: '/admin/metrics' },
-      { href: '/admin/jobs', label: 'Trabalhos & Workers', icon: Activity, prefix: '/admin/jobs' },
+      { href: '/admin/planning', label: 'Planejamentos', icon: CalendarClock, prefix: '/admin/planning' },
+      { href: '/admin/jobs', label: 'Trabalhos', icon: Activity, prefix: '/admin/jobs' },
+      { href: '/admin/videos', label: 'Vídeos Gerados', icon: Video, prefix: '/admin/videos' },
       { href: '/admin/users', label: 'Usuários & Planos', icon: Users, prefix: '/admin/users' },
     ],
   },
@@ -69,6 +82,12 @@ const NAV_GROUPS = [
       { href: '/admin/ledger', label: 'Data Ledger', icon: BookOpen, prefix: '/admin/ledger' },
       { href: '/admin/flags', label: 'Feature Flags', icon: Flag, prefix: '/admin/flags' },
       { href: '/admin/prompts', label: 'Prompt Studio (IA)', icon: FileCode2, prefix: '/admin/prompts' },
+      { href: '/admin/schema', label: 'Estrutura de Dados', icon: Braces, prefix: '/admin/schema' },
+      { href: '/admin/plans', label: 'Planos & Feature Flags', icon: Sliders, prefix: '/admin/plans' },
+      { href: '/admin/webhooks', label: 'Webhooks & Alertas', icon: Webhook, prefix: '/admin/webhooks' },
+      { href: '/admin/health', label: 'Saúde do Sistema', icon: HeartPulse, prefix: '/admin/health' },
+      { href: '/admin/cache', label: 'Cache & Revalidação', icon: RefreshCw, prefix: '/admin/cache' },
+      { href: '/admin/releases', label: 'Changelog & Releases', icon: Tag, prefix: '/admin/releases' },
       { href: '/admin/settings', label: 'Configurações Globais', icon: Settings, prefix: '/admin/settings' },
     ],
   },
@@ -79,6 +98,15 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
   const { signOut } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
 
+  const parts = pathname.split('/').filter(Boolean);
+  const isImmersiveEditor =
+    (parts[0] === 'admin' && parts[1] === 'catalog' && parts.length >= 4) ||
+    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 3);
+
+  if (isImmersiveEditor) {
+    return null;
+  }
+
   return (
     <aside
       className={`${
@@ -88,8 +116,8 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
       {/* Header Fixo */}
       <div className="p-4 border-b border-zinc-800/80 flex items-center justify-between gap-2 shrink-0">
         <Link href="/admin" className="flex items-center gap-3 min-w-0 group">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30 shrink-0 group-hover:scale-105 transition-transform">
-            <Zap className="w-5 h-5 text-black fill-black" />
+          <div className="w-10 h-10 rounded-xl bg-[#F5B800] flex items-center justify-center shadow-lg shadow-[#F5B800]/20 shrink-0 group-hover:scale-105 transition-transform">
+            <BrandLogoIcon className="w-7 h-7 text-[#0D0E12]" />
           </div>
           {!collapsed && (
             <div className="min-w-0">

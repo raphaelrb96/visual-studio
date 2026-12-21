@@ -9,6 +9,7 @@ import {
 } from '@/lib/server/prompt-templates-store';
 import {
   ALL_PROMPT_TOPICS,
+  getDefaultTopicTemplates,
   PROMPT_KIND_REGISTRY,
   type PromptTemplateOverride,
   type UniversalPromptKind,
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
     const overridesMap = await getAllPromptTemplateOverrides(true);
     const items = Object.values(PROMPT_KIND_REGISTRY).map((meta) => ({
       ...meta,
+      defaultTopicContents: getDefaultTopicTemplates(meta.kind),
       override: overridesMap.get(meta.kind) || null,
     }));
 
@@ -59,6 +61,10 @@ export async function PUT(request: Request) {
       enabledTopics: Array.isArray(body.enabledTopics)
         ? body.enabledTopics
         : PROMPT_KIND_REGISTRY[body.kind].defaultTopics,
+      topicOverrides:
+        body.topicOverrides && typeof body.topicOverrides === 'object'
+          ? body.topicOverrides
+          : {},
       updatedByAdminUid: session.uid,
       updatedAtIso: new Date().toISOString(),
     };

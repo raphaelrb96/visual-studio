@@ -27,6 +27,28 @@ export interface AdminJobItem {
   durationMs: number;
   createdAtIso: string;
   updatedAtIso: string;
+  raw?: Record<string, unknown>;
+}
+
+function serializeFirestoreValue(val: unknown): unknown {
+  if (val === null || val === undefined) return val;
+  if (typeof val === 'object' && 'toDate' in (val as Record<string, unknown>) && typeof (val as { toDate?: unknown }).toDate === 'function') {
+    try {
+      const d = (val as { toDate: () => Date }).toDate();
+      return { seconds: Math.floor(d.getTime() / 1000), iso: d.toISOString() };
+    } catch {
+      return null;
+    }
+  }
+  if (Array.isArray(val)) return val.map(serializeFirestoreValue);
+  if (typeof val === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+      out[k] = serializeFirestoreValue(v);
+    }
+    return out;
+  }
+  return val;
 }
 
 function toIso(val: unknown): string {
@@ -52,14 +74,18 @@ function parseTenantFromPath(docPath: string): { uid: string; brandId: string } 
   };
 }
 
-function normalizeDoc(doc: FirebaseFirestore.QueryDocumentSnapshot, tab: AdminJobTab): AdminJobItem {
+function normalizeDoc(
+  doc: FirebaseFirestore.QueryDocumentSnapshot,
+  tab: AdminJobTab,
+  includeRaw = false
+): AdminJobItem {
   const data = doc.data() || {};
   const docPath = doc.ref.path;
   const tenant = parseTenantFromPath(docPath);
   const createdAtIso = toIso(data.createdAt) || String(data.createdAtIso || '');
   const updatedAtIso = toIso(data.updatedAt) || String(data.updatedAtIso || createdAtIso);
 
-  return {
+  const item: AdminJobItem = {
     id: doc.id,
     docPath,
     tab,
@@ -80,15 +106,27 @@ function normalizeDoc(doc: FirebaseFirestore.QueryDocumentSnapshot, tab: AdminJo
     createdAtIso,
     updatedAtIso,
   };
+
+  if (includeRaw) {
+    item.raw = {
+      id: doc.id,
+      userId: item.uid,
+      brandId: item.brandId,
+      ...(serializeFirestoreValue(data) as Record<string, unknown>),
+    };
+  }
+
+  return item;
 }
 
 async function fetchSubcollectionItems(
   tab: AdminJobTab,
-  limitCount: number
+  limitCount: number,
+  includeRaw = false
 ): Promise<AdminJobItem[]> {
   try {
     const snap = await adminDb.collectionGroup(tab).limit(limitCount).get();
-    return snap.docs.map((d) => normalizeDoc(d, tab));
+    return snap.docs.map((d) => normalizeDoc(d, tab, includeRaw));
   } catch (err) {
     console.warn(`[GET /api/admin/jobs] collectionGroup('${tab}') fallback triggered:`, err);
     const items: AdminJobItem[] = [];
@@ -98,7 +136,7 @@ async function fetchSubcollectionItems(
       for (const brandDoc of brandsSnap.docs) {
         const subSnap = await brandDoc.ref.collection(tab).limit(20).get();
         for (const d of subSnap.docs) {
-          items.push(normalizeDoc(d, tab));
+          items.push(normalizeDoc(d, tab, includeRaw));
           if (items.length >= limitCount) return items;
         }
       }
@@ -136,9 +174,10 @@ export async function GET(request: Request) {
     const tab: AdminJobTab =
       tabParam === 'plans' || tabParam === 'videos' ? tabParam : 'jobs';
     const status = searchParams.get('status')?.trim() || '';
+    const includeRaw = searchParams.get('full') === '1' || searchParams.get('full') === 'true';
     const limitParam = Math.min(Number(searchParams.get('limit') || '150'), 400);
 
-    let items = await fetchSubcollectionItems(tab, limitParam);
+    let items = await fetchSubcollectionItems(tab, limitParam, includeRaw);
     if (status) {
       items = items.filter((i) => i.status === status);
     }

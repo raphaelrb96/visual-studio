@@ -1,5 +1,7 @@
 'use client';
 
+import { BrandLogoIcon } from '@/components/BrandLogoIcon';
+
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -168,8 +170,8 @@ export default function DashboardLayout({
       {/* Mobile Header */}
       <div className="md:hidden flex items-center justify-between p-4 border-b border-zinc-800 bg-[#0a0a0a]">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30">
-            <Zap className="w-5 h-5 text-black fill-black" />
+          <div className="w-9 h-9 rounded-xl bg-[#F5B800] flex items-center justify-center shadow-lg shadow-[#F5B800]/20">
+            <BrandLogoIcon className="w-7 h-7 text-[#0D0E12]" />
           </div>
           <span className="font-black text-lg tracking-tight text-white">VideoTurbo</span>
         </Link>
@@ -191,8 +193,8 @@ export default function DashboardLayout({
           {/* Logo */}
           <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-start'} mb-7`}>
             <Link href="/dashboard" className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-gold-600 via-gold-400 to-gold-500 flex items-center justify-center shadow-lg shadow-gold-600/30 shrink-0">
-                <Zap className="w-5 h-5 text-black fill-black" />
+              <div className="w-10 h-10 rounded-xl bg-[#F5B800] flex items-center justify-center shadow-lg shadow-[#F5B800]/20 shrink-0">
+                <BrandLogoIcon className="w-7 h-7 text-[#0D0E12]" />
               </div>
               {!isCollapsed && (
                 <div>

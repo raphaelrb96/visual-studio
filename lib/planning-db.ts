@@ -471,8 +471,11 @@ export async function updatePlannedJob(
   partial: Partial<Omit<PlannedJobRecord, 'id' | 'uid'>>,
   sourceCollection: 'plans' | 'scheduled_jobs' = 'plans'
 ): Promise<void> {
+  const cleanPartial = Object.fromEntries(
+    Object.entries(partial).filter(([, v]) => v !== undefined)
+  );
   await updateDoc(doc(db, 'users', uid, 'brands', brandId, sourceCollection, id), {
-    ...partial,
+    ...cleanPartial,
     updatedAt: serverTimestamp(),
   });
 }

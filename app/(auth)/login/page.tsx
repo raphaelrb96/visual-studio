@@ -1,5 +1,7 @@
 'use client';
 
+import { BrandLogoIcon } from '@/components/BrandLogoIcon';
+
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Film, Lock, Mail, ArrowRight, Sparkles, CheckCircle2, Zap } from 'lucide-react';
@@ -111,8 +113,8 @@ export default function LoginPage() {
                 <h2 className="text-2xl font-bold text-white tracking-tight">Entrar na Conta</h2>
                 <p className="text-xs text-zinc-400 mt-1">Gere e baixe seus vídeos instantaneamente</p>
               </div>
-              <span className="p-2 rounded-xl bg-gold-500/10 text-gold-400 border border-gold-500/20">
-                <Zap className="w-5 h-5" />
+              <span className="p-2 rounded-xl bg-[#F5B800] text-[#0D0E12]">
+                <BrandLogoIcon className="w-6 h-6 text-[#0D0E12]" />
               </span>
             </div>
 

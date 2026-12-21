@@ -19,5 +19,6 @@ Thumbs.db
 # Temporary files
 temp/
 *.tmp
+.tmp_*/
 
 cloned_motions_repo/

@@ -93,7 +93,7 @@ export default function AiLogsPage() {
       </div>
 
       {selected && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex justify-end">
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/60 flex justify-end">
           <div className="w-full max-w-lg bg-[#0a0a0a] border-l border-zinc-800 p-6 overflow-y-auto">
             <div className="flex items-center justify-between mb-4">
               <h2 className="text-sm font-bold text-zinc-100">Detalhes da Execução</h2>

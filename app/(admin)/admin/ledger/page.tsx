@@ -135,7 +135,7 @@ export default function AdminLedgerPage() {
 
       {/* Side-by-side Diff Modal */}
       {selected && (
-        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+        <div className="fixed inset-0 !mt-0 z-50 bg-black/75 flex items-center justify-center p-4">
           <div className="w-full max-w-3xl max-h-[85vh] rounded-2xl bg-[#0a0a0a] border border-zinc-800 p-6 overflow-y-auto space-y-4 text-xs">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-bold text-zinc-100">
