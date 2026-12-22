@@ -1,4 +1,12 @@
-export type AiProvider = 'gemini' | 'openai' | 'anthropic' | (string & {});
+export type AiProvider = 'gemini' | 'openai' | 'anthropic' | 'self_hosted_oss' | (string & {});
+
+export type AiProviderProfile = 'gemini_platform' | 'gemini_byok' | 'self_hosted_oss';
+
+export interface AiGpuUsage {
+  gpuModel: 'nvidia-l4' | 'nvidia-a100' | (string & {});
+  gpuSeconds: number;
+  workerStage?: 'tts_audio' | 'generating_assets' | 'lipsync' | 'other';
+}
 
 export type AiWorkTopic =
   | 'conversations'
@@ -47,6 +55,7 @@ export interface AiUsageLog {
   latencyMs: number;
   tokens: AiTokenUsage;
   media?: AiMediaUsage;
+  gpu?: AiGpuUsage;
   costUsd: number;
   exchangeRateBrl: number;
   costBrl: number;

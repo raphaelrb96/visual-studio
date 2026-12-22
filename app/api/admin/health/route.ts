@@ -67,10 +67,74 @@ export async function GET() {
       : 'GEMINI_API_KEY não detectada no env (verifique o Cofre de Integrações).',
   });
 
-  // 4. Render Engine / Next.js Runtime
+  // 4. ai-gpu-worker (Cloud Run GPU L4)
+  const gpuUrl = (process.env.AI_GPU_WORKER_URL || '').replace(/\/$/, '');
+  if (gpuUrl) {
+    const gStart = Date.now();
+    try {
+      const r = await fetch(`${gpuUrl}/health`, { cache: 'no-store' });
+      checks.push({
+        id: 'ai-gpu-worker',
+        name: 'ai-gpu-worker (NVIDIA L4 · Scale-to-Zero)',
+        status: r.ok ? 'operational' : 'degraded',
+        latencyMs: Date.now() - gStart,
+        detail: r.ok ? `Online em ${gpuUrl}` : `HTTP ${r.status} em ${gpuUrl}`,
+      });
+    } catch (err) {
+      checks.push({
+        id: 'ai-gpu-worker',
+        name: 'ai-gpu-worker (NVIDIA L4 · Scale-to-Zero)',
+        status: 'offline',
+        latencyMs: Date.now() - gStart,
+        detail: err instanceof Error ? err.message : 'Worker GPU inacessível',
+      });
+    }
+  } else {
+    checks.push({
+      id: 'ai-gpu-worker',
+      name: 'ai-gpu-worker (NVIDIA L4 · Scale-to-Zero)',
+      status: 'degraded',
+      latencyMs: 0,
+      detail: 'AI_GPU_WORKER_URL não configurada (aguardando deploy Cloud Run GPU).',
+    });
+  }
+
+  // 5. render-worker (Cloud Run CPU-only · Playwright + FFmpeg)
+  const renderUrl = (process.env.RENDER_WORKER_URL || '').replace(/\/$/, '');
+  if (renderUrl) {
+    const rStart = Date.now();
+    try {
+      const r = await fetch(`${renderUrl}/health`, { cache: 'no-store' });
+      checks.push({
+        id: 'render-worker',
+        name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',
+        status: r.ok ? 'operational' : 'degraded',
+        latencyMs: Date.now() - rStart,
+        detail: r.ok ? `Online em ${renderUrl}` : `HTTP ${r.status} em ${renderUrl}`,
+      });
+    } catch (err) {
+      checks.push({
+        id: 'render-worker',
+        name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',
+        status: 'offline',
+        latencyMs: Date.now() - rStart,
+        detail: err instanceof Error ? err.message : 'Worker de Render inacessível',
+      });
+    }
+  } else {
+    checks.push({
+      id: 'render-worker',
+      name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',
+      status: 'degraded',
+      latencyMs: 0,
+      detail: 'RENDER_WORKER_URL não configurada (aguardando deploy Cloud Run CPU).',
+    });
+  }
+
+  // 6. Next.js Runtime
   checks.push({
     id: 'runtime',
-    name: 'Next.js Runtime & Render Engine',
+    name: 'Next.js Runtime',
     status: 'operational',
     latencyMs: 1,
     detail: `Node ${process.version} · Memória RSS ${Math.round(process.memoryUsage().rss / 1024 / 1024)} MB`,

@@ -370,8 +370,9 @@ ${compactEffectsList}
   \`\`\`powershell
   npm install playwright; npx playwright install chromium
   \`\`\`
-- **Renderização Fiel ao Editor**: utilize \`node render-engine/v8_deterministic_renderer.js --manifest render_manifest.json --out output.mp4 --appUrl ${baseUrl}\` conectado à rota \`/stage-render\` (que aplica os 33+ estilos reais, 45+ efeitos, ambientes em 8 camadas, personagens 2D e transições \`SceneTransitionStage\`).
-- **Equilíbrio de Áudio (-14 LUFS)**: normalize a BGM para \`-20 LUFS\` com ducking suave (\`ratio=2.5\`, \`threshold=0.03\`) e mantenha os SFX reais da nuvem em \`volume=0.85\` (sem atenuação extra no barramento).
+- **Renderização Fiel ao Editor**: utilize \`node render-engine/v8_deterministic_renderer.js --manifest render_manifest.json --out output.mp4 --appUrl ${baseUrl}\` conectado à rota \`/stage-render\` (que aplica os 33+ estilos reais, 64 efeitos, ambientes em 8 camadas, personagens 2D e transições \`SceneTransitionStage\`).
+- **Sincronia Automática de SFX × GSAP (OBRIGATÓRIO)**: importe \`render-engine/lib/sync_sfx_cues.js\` (\`buildSyncedSceneSfxEvents\`) ao montar \`audio.sfxCues[]\`. Ele dispara o SFX de transição em \`startSec + 0.04s\`, lê \`effect.audio.sfxCues[]\` de \`/api/studio/effects\` (e, quando vazio, extrai automaticamente os timestamps reais do \`effect.gsapTimeline\`) e compensa \`transitionDurationSec * 0.5\` para cada pop/click/impact bater no frame exato da animação.
+- **Equilíbrio de Áudio (-14 LUFS)**: normalize a BGM para \`-20 LUFS\` com ducking suave (\`ratio=2.5\`, \`threshold=0.03\`) e mantenha o barramento \`sfx_bus\` em \`volume=1.15\` (\`normalize=0\`) para SFX nítidos e táteis.
 
 ### FASE 1 — Referências do Usuário, Direção Criativa & Modelo Efêmero (5% → 28%)
 1. **Etapa 1 · Análise Automática & Escalável de Referências do Usuário (\`status: "downloading_assets"\` · 10%)**:

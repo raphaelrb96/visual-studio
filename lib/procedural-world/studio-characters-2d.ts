@@ -99,10 +99,10 @@ function renderOrganicArm(
 ): string {
   return `
     <g transform="translate(${sx}, ${sy}) rotate(${upperDeg})">
-      <rect x="-7.5" y="-3" width="15" height="24" rx="7.5" fill="${sleeveColor}"/>
+      <rect x="-7" y="-2" width="14" height="23" rx="7" fill="${sleeveColor}"/>
       <g transform="translate(0, 19) rotate(${forearmDeg})">
-        <rect x="-6.5" y="-2" width="13" height="20" rx="6.5" fill="${shadeHex(sleeveColor, 0.05)}"/>
-        <rect x="-7" y="12.5" width="14" height="5" rx="2.5" fill="${cuffColor}"/>
+        <rect x="-6.2" y="0" width="12.4" height="18" rx="6.2" fill="${sleeveColor}"/>
+        <rect x="-6.8" y="12.5" width="13.6" height="4.5" rx="2.2" fill="${cuffColor}" stroke="none"/>
         ${
           isGlove
             ? `<g transform="translate(0, 22)">
@@ -146,28 +146,41 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
   const { bp, pose, viseme, expression, framing, brand, style, t, isSpeaking, includeStageBackdrop, sceneLight } = args;
   const uid = sanitizeSvgId(`vt-${bp.id}-${bp.archetype}`);
 
-  const modeStr = String(style.mode || '');
-  const geoMode = String(style.geometryMode || '');
-  const isThermal = geoMode === 'thermal-ir';
-  const isSilhouette = geoMode === 'sand-silhouette' || geoMode === 'rubber-hose';
-  const isNeon = modeStr.includes('neon') || modeStr.includes('cyber');
-  const isBlueprint = modeStr.includes('blueprint');
-  const isSketch = geoMode === 'comic-cel' || modeStr.includes('sketch') || modeStr.includes('ink') || modeStr.includes('comic') || modeStr.includes('cartoon');
-  const styleAccent = brand.primary || '#E6B94D';
+  // Resolução Semântica Oficial de Materiais (mesmo motor dos 33 estilos em characters.ts)
+  const outlineScale = Math.max(0.5, Math.min(2.0, bp.traits?.outlineWeight ?? 1));
+  const matSkin = style.resolveMaterial('skin', '#F4C5A3', uid, brand, outlineScale);
+  const matHair = style.resolveMaterial('hair', '#6B422B', uid, brand, outlineScale);
+  const matOutfit = style.resolveMaterial('outfit-primary', '#2B2E38', uid, brand, outlineScale);
+  const matAccent = style.resolveMaterial('outfit-accent', '#E6B94D', uid, brand, outlineScale);
+  const matPaper = style.resolveMaterial('paper', '#F7F1E1', uid, brand, outlineScale);
+  const matMetal = style.resolveMaterial('metal', '#3A3E4C', uid, brand, outlineScale);
+  const matPants = style.resolveMaterial('structure', '#1C1E26', uid, brand, outlineScale);
+  const matFox = style.resolveMaterial('outfit-accent', '#E58A3C', uid, brand, outlineScale);
 
-  const gold = isThermal ? `url(#${uid}-thermal)` : isSilhouette ? '#18181B' : isNeon || isBlueprint ? styleAccent : '#E6B94D';
-  const goldBright = isThermal ? '#FEF08A' : isSilhouette ? '#27272A' : isNeon || isBlueprint ? shadeHex(styleAccent, -0.15) : '#F6D365';
-  const goldDeep = isThermal ? '#EC4899' : isSilhouette ? '#09090B' : isNeon || isBlueprint ? shadeHex(styleAccent, 0.25) : '#B88928';
-  const charcoal = isThermal ? `url(#${uid}-thermal-dark)` : isSilhouette ? '#18181B' : isBlueprint ? '#102A4C' : '#2B2E38';
-  const charcoalLight = isThermal ? '#EC4899' : isSilhouette ? '#27272A' : isBlueprint ? '#1B437A' : '#3A3E4C';
-  const charcoalDark = isThermal ? '#3B0764' : isSilhouette ? '#09090B' : isBlueprint ? '#0A192F' : '#1C1E26';
-  const cream = isThermal ? '#FEF08A' : isSilhouette ? '#F4F4F5' : '#F7F1E1';
-  const foxOrange = isThermal ? `url(#${uid}-thermal)` : isSilhouette ? '#18181B' : '#E58A3C';
-  const foxOrangeLight = isThermal ? '#F97316' : isSilhouette ? '#27272A' : '#F4A95A';
-  const foxCream = isThermal ? '#FEF08A' : isSilhouette ? '#E4E4E7' : '#FBF2DE';
-  const styleStrokeAttr = isSketch || isNeon || isBlueprint || isThermal
-    ? `stroke="${isThermal ? '#F97316' : isNeon || isBlueprint ? styleAccent : '#241726'}" stroke-width="${isSketch ? 2.2 : 1.5}" stroke-linejoin="round" paint-order="stroke fill"`
-    : '';
+  const artFilter = style.getArtGroupFilterAttr(uid);
+  const subjectShadow = style.perPieceDropShadow ? '' : style.getSubjectShadowAttr(uid);
+  const useSemanticOverride =
+    matOutfit.isWireframe ||
+    style.geometryMode === 'thermal-ir' ||
+    style.geometryMode === 'sand-silhouette' ||
+    style.geometryMode === 'rubber-hose' ||
+    matOutfit.fill !== '#2B2E38';
+
+  const gold = useSemanticOverride ? matAccent.fill : '#E6B94D';
+  const goldBright = useSemanticOverride ? matAccent.fill : '#F6D365';
+  const goldDeep = useSemanticOverride ? matAccent.shadow : '#B88928';
+  const charcoal = useSemanticOverride ? matOutfit.fill : '#2B2E38';
+  const charcoalLight = useSemanticOverride ? matMetal.fill : '#3A3E4C';
+  const charcoalDark = useSemanticOverride ? matPants.fill : '#1C1E26';
+  const cream = useSemanticOverride ? matPaper.fill : '#F7F1E1';
+  const foxOrange = useSemanticOverride ? matFox.fill : '#E58A3C';
+  const foxOrangeLight = useSemanticOverride ? matFox.fill : '#F4A95A';
+  const foxCream = useSemanticOverride ? matPaper.fill : '#FBF2DE';
+
+  const styleStrokeAttr =
+    !style.zeroInkOutline && matOutfit.strokeWidth > 0
+      ? `stroke="${matOutfit.stroke}" stroke-width="${Math.max(0.8, matOutfit.strokeWidth * 0.7).toFixed(2)}" stroke-linejoin="round" paint-order="stroke fill"`
+      : '';
 
   const breathY = Math.sin(t * 2.4) * 1.4;
   const headBob = Math.sin(t * 2.4 + 0.5) * 1.1 + (isSpeaking ? Math.sin(t * 14) * 0.7 : 0);
@@ -205,9 +218,9 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
   // 01 — VITO (Micro-Diretor Humano Chibi: Boné, Fone Dourado, Hoodie + Megafone)
   // ============================================================================
   if (bp.archetype === 'vt-director-chibi') {
-    const skin = '#F4C5A3';
-    const skinShadow = '#E2A983';
-    const hair = '#6B422B';
+    const skin = useSemanticOverride ? matSkin.fill : '#F4C5A3';
+    const skinShadow = useSemanticOverride ? matSkin.shadow : '#E2A983';
+    const hair = useSemanticOverride ? matHair.fill : '#6B422B';
 
     bodySvg = `
       <g transform="translate(0, ${breathY})">
@@ -247,15 +260,16 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
 
           <!-- Rosto -->
           <ellipse cx="0" cy="4" rx="35" ry="33" fill="url(#${uid}-skin)"/>
-          <ellipse cx="-21" cy="12" rx="6.5" ry="3.5" fill="#F29489" opacity="0.38"/>
-          <ellipse cx="21" cy="12" rx="6.5" ry="3.5" fill="#F29489" opacity="0.38"/>
+          <!-- Bochechas (sem stroke de contorno) -->
+          <ellipse cx="-21" cy="12" rx="6.5" ry="3.5" fill="#F29489" opacity="0.38" stroke="none"/>
+          <ellipse cx="21" cy="12" rx="6.5" ry="3.5" fill="#F29489" opacity="0.38" stroke="none"/>
 
           <!-- Cabelo saindo sob o boné -->
           <path d="M -33 -6 C -30 -20 -12 -24 0 -24 C 12 -24 30 -20 33 -6 C 24 -12 14 -14 4 -10 C -4 -14 -16 -13 -33 -6 Z" fill="${hair}"/>
           <path d="M -18 -14 Q -8 -7 2 -13" fill="none" stroke="${shadeHex(hair, 0.2)}" stroke-width="2" stroke-linecap="round"/>
 
-          <!-- Olhos com piscada natural -->
-          <g transform="translate(0, 5) scale(1, ${eyeScaleY})">
+          <!-- Olhos com piscada natural (sem stroke externo) -->
+          <g transform="translate(0, 5) scale(1, ${eyeScaleY})" stroke="none">
             <ellipse cx="-13" cy="0" rx="4.2" ry="5.6" fill="#231815"/>
             <circle cx="-14.3" cy="-2" r="1.6" fill="#FFFFFF"/>
             <circle cx="-11.5" cy="1.8" r="0.8" fill="#FFFFFF" opacity="0.65"/>
@@ -511,19 +525,9 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
     : '';
 
   return `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%" data-studio-2d="true" data-style-mode="${style.mode}">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%" shape-rendering="${style.shapeRendering}" data-studio-2d="true" data-style-mode="${style.mode}" data-geometry-mode="${style.geometryMode}">
       <defs>
-        <linearGradient id="${uid}-thermal" x1="0%" y1="100%" x2="0%" y2="0%">
-          <stop offset="0%" stop-color="#3B0764"/>
-          <stop offset="45%" stop-color="#EC4899"/>
-          <stop offset="78%" stop-color="#F97316"/>
-          <stop offset="100%" stop-color="#FEF08A"/>
-        </linearGradient>
-        <linearGradient id="${uid}-thermal-dark" x1="0%" y1="100%" x2="0%" y2="0%">
-          <stop offset="0%" stop-color="#1E0538"/>
-          <stop offset="55%" stop-color="#9D174D"/>
-          <stop offset="100%" stop-color="#EA580C"/>
-        </linearGradient>
+        ${style.buildSvgDefs(uid, brand.accent, t)}
         <linearGradient id="${uid}-gold" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stop-color="${goldBright}"/>
           <stop offset="100%" stop-color="${goldDeep}"/>
@@ -537,37 +541,31 @@ export function renderStudioBespokeCharacterSvg(args: Studio2DCharacterRenderArg
           <stop offset="100%" stop-color="${charcoalDark}"/>
         </linearGradient>
         <linearGradient id="${uid}-metal" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#4B5060"/>
-          <stop offset="100%" stop-color="#282B35"/>
+          <stop offset="0%" stop-color="${useSemanticOverride ? matMetal.fill : '#4B5060'}"/>
+          <stop offset="100%" stop-color="${useSemanticOverride ? matMetal.shadow : '#282B35'}"/>
         </linearGradient>
         <linearGradient id="${uid}-skin" x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stop-color="#FAD4B8"/>
-          <stop offset="100%" stop-color="#EBB48F"/>
+          <stop offset="0%" stop-color="${useSemanticOverride ? matSkin.fill : '#FAD4B8'}"/>
+          <stop offset="100%" stop-color="${useSemanticOverride ? matSkin.shadow : '#EBB48F'}"/>
         </linearGradient>
         <linearGradient id="${uid}-fox" x1="0%" y1="0%" x2="0%" y2="100%">
           <stop offset="0%" stop-color="${foxOrangeLight}"/>
           <stop offset="100%" stop-color="${foxOrange}"/>
         </linearGradient>
-        <filter id="${uid}-glow" x="-30%" y="-30%" width="160%" height="160%">
-          <feGaussianBlur stdDeviation="2.5" result="blur"/>
-          <feMerge>
-            <feMergeNode in="blur"/>
-            <feMergeNode in="SourceGraphic"/>
-          </feMerge>
-        </filter>
         <filter id="${uid}-shadow" x="-15%" y="-15%" width="130%" height="130%">
           <feDropShadow dx="${rimDx}" dy="3" stdDeviation="2.5" flood-color="${hexToRgba(sceneShadowHex, 0.25)}"/>
         </filter>
       </defs>
-      ${backdrop}
+      ${includeStageBackdrop ? style.buildStageBackdropMarkup(uid, 240, 296, t) : backdrop}
       <!-- Sombra de chão -->
       <ellipse cx="120" cy="242" rx="44" ry="8" fill="${hexToRgba(sceneShadowHex, 0.34)}"/>
-      <!-- Tint de luz da cena + estilo ativo -->
-      <g filter="url(#${uid}-shadow)" ${styleStrokeAttr}>
-        ${bodySvg}
+      <!-- Motor oficial de filtros e sombra dos 33 estilos -->
+      <g id="${uid}-art" ${artFilter}>
+        <g ${subjectShadow || `filter="url(#${uid}-shadow)"`} ${styleStrokeAttr}>
+          ${bodySvg}
+        </g>
       </g>
-      <circle cx="120" cy="120" r="100" fill="${hexToRgba(sceneKeyHex, sceneTintStrength * 0.1)}" pointer-events="none"/>
-      <circle cx="120" cy="120" r="100" fill="${hexToRgba(sceneTintHex, sceneTintStrength * 0.06)}" pointer-events="none"/>
+      ${includeStageBackdrop ? style.buildOverlayMarkup(uid, 240, 296, t) : ''}
     </svg>
   `;
 }

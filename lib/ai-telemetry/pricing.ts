@@ -1,5 +1,6 @@
 import type {
   AiExecutionMode,
+  AiGpuUsage,
   AiMediaUsage,
   AiModelPricing,
   AiTokenUsage,
@@ -8,15 +9,29 @@ import type {
 export const DEFAULT_USD_TO_BRL = 5.85;
 export const DEFAULT_BRL_VARIANCE_MARGIN = 0.3;
 
+// Cloud Run GPU NVIDIA L4 (~$0.80/hora -> ~$0.000222/segundo)
+export const GPU_USD_PER_SECOND: Record<string, number> = {
+  'nvidia-l4': 0.000222,
+  'nvidia-a100': 0.000833,
+};
+
 export function calculateAiCostUsd(params: {
   pricing?: AiModelPricing['pricing'];
   supportsFlex50PercentOff?: boolean;
   mode: AiExecutionMode;
   tokens: AiTokenUsage;
   media?: AiMediaUsage;
+  gpu?: AiGpuUsage;
 }): number {
-  const { pricing, supportsFlex50PercentOff, mode, tokens, media } = params;
-  if (!pricing) return 0;
+  const { pricing, supportsFlex50PercentOff, mode, tokens, media, gpu } = params;
+
+  let gpuCost = 0;
+  if (gpu && gpu.gpuSeconds > 0) {
+    const rate = GPU_USD_PER_SECOND[gpu.gpuModel] ?? GPU_USD_PER_SECOND['nvidia-l4'];
+    gpuCost = gpu.gpuSeconds * rate;
+  }
+
+  if (!pricing) return Number(gpuCost.toFixed(6));
 
   let tokenCost =
     (tokens.input / 1_000_000) * (pricing.inputPer1MUsd || 0) +
@@ -42,7 +57,7 @@ export function calculateAiCostUsd(params: {
     }
   }
 
-  return Number((tokenCost + mediaCost).toFixed(6));
+  return Number((tokenCost + mediaCost + gpuCost).toFixed(6));
 }
 
 export function getBrlCostRange(
