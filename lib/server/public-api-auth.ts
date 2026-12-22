@@ -1,0 +1,76 @@
+import crypto from 'node:crypto';
+import { adminDb } from '@/app/lib/firebase-admin';
+
+export interface ApiKeyContext {
+  keyId: string;
+  ownerUid: string;
+  tier: 'internal' | 'pro' | 'enterprise';
+  scopes: string[];
+}
+
+export class PublicApiAuthError extends Error {
+  status: number;
+  constructor(message: string, status = 401) {
+    super(message);
+    this.name = 'PublicApiAuthError';
+    this.status = status;
+  }
+}
+
+export function hashApiKey(rawKey: string): string {
+  return crypto.createHash('sha256').update(rawKey).digest('hex');
+}
+
+/**
+ * Valida chaves de API externas/internas via `Authorization: Bearer vt_live_...` ou `x-api-key`.
+ * Suporta também `x-worker-secret` para chamadas internas de serviço-a-serviço.
+ */
+export async function requirePublicApiKey(request: Request): Promise<ApiKeyContext> {
+  const authHeader = request.headers.get('authorization') || '';
+  const bearer = authHeader.toLowerCase().startsWith('bearer ')
+    ? authHeader.slice(7).trim()
+    : '';
+  const rawKey = bearer || (request.headers.get('x-api-key') || '').trim();
+  const workerSecret = (request.headers.get('x-worker-secret') || '').trim();
+
+  if (
+    process.env.WORKER_SHARED_SECRET &&
+    workerSecret &&
+    workerSecret === process.env.WORKER_SHARED_SECRET
+  ) {
+    return {
+      keyId: 'internal_worker',
+      ownerUid: 'platform',
+      tier: 'internal',
+      scopes: ['*'],
+    };
+  }
+
+  if (!rawKey) {
+    throw new PublicApiAuthError(
+      'API Key ausente. Envie Authorization: Bearer vt_live_... ou header x-api-key.',
+      401
+    );
+  }
+
+  const keyHash = hashApiKey(rawKey);
+  const snap = await adminDb
+    .collection('api_keys')
+    .where('keyHash', '==', keyHash)
+    .where('isActive', '==', true)
+    .limit(1)
+    .get();
+
+  if (snap.empty) {
+    throw new PublicApiAuthError('API Key inválida ou revogada.', 401);
+  }
+
+  const doc = snap.docs[0];
+  const data = doc.data() || {};
+  return {
+    keyId: doc.id,
+    ownerUid: String(data.ownerUid || ''),
+    tier: (data.tier as ApiKeyContext['tier']) || 'pro',
+    scopes: Array.isArray(data.scopes) ? (data.scopes as string[]) : ['*'],
+  };
+}

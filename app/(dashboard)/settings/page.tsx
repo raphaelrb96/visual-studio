@@ -13,6 +13,7 @@ import {
   Terminal,
   Copy,
   CheckCircle2,
+  KeyRound,
 } from 'lucide-react';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
@@ -42,6 +43,46 @@ export default function SettingsPage() {
   const [localStudioVersion, setLocalStudioVersion] = useState<string | null>(null);
   const [copiedBootstrap, setCopiedBootstrap] = useState(false);
   const [bootBusy, setBootBusy] = useState(false);
+
+  // Gemini BYOK (Multi-Tenant User API Key)
+  const [byokInput, setByokInput] = useState('');
+  const [byokMasked, setByokMasked] = useState<string | null>(null);
+  const [byokSaving, setByokSaving] = useState(false);
+  const [byokSaved, setByokSaved] = useState(false);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    fetch(`/api/user/byok?uid=${encodeURIComponent(user.uid)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data?.maskedKey) setByokMasked(data.maskedKey);
+      })
+      .catch(() => {});
+  }, [user?.uid]);
+
+  const handleSaveByok = async (clear = false) => {
+    if (!user?.uid) return;
+    setByokSaving(true);
+    try {
+      const res = await fetch('/api/user/byok', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: user.uid,
+          geminiApiKey: clear ? '' : byokInput.trim(),
+        }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setByokMasked(json.maskedKey || null);
+        setByokInput('');
+        setByokSaved(true);
+        setTimeout(() => setByokSaved(false), 2500);
+      }
+    } finally {
+      setByokSaving(false);
+    }
+  };
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -369,6 +410,66 @@ export default function SettingsPage() {
               )}
               {copiedBootstrap ? 'JSON de Bootstrap Copiado!' : 'Inicializar Máquina Local'}
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Gemini API Key (BYOK — Multi-Tenant) */}
+      {user?.uid && (
+        <div className="glass-panel rounded-2xl p-6 space-y-4 border border-gold-500/25">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-gold-500/15 border border-gold-500/30 flex items-center justify-center shrink-0">
+                <KeyRound className="w-4 h-4 text-gold-400" />
+              </div>
+              <div>
+                <h2 className="text-sm font-extrabold text-white">
+                  Sua Chave Gemini API (BYOK · Geração 100% na Nuvem)
+                </h2>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  Cadastre sua própria API Key do Google AI Studio para rodar o perfil <code>gemini_byok</code> sem usar a chave da plataforma.
+                </p>
+              </div>
+            </div>
+            {byokMasked ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-xs font-mono text-emerald-300">
+                <CheckCircle2 className="w-3.5 h-3.5" />
+                Ativa: {byokMasked}
+              </span>
+            ) : (
+              <span className="px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-xs text-zinc-400">
+                Não configurada
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="password"
+              value={byokInput}
+              onChange={(e) => setByokInput(e.target.value)}
+              placeholder="Cole sua Gemini API Key (AIza...)"
+              className="flex-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3.5 py-2.5 text-xs font-mono text-white focus:outline-none focus:border-gold-500/50"
+            />
+            <button
+              type="button"
+              disabled={byokSaving || !byokInput.trim()}
+              onClick={() => handleSaveByok(false)}
+              className="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black text-xs font-bold flex items-center justify-center gap-1.5 disabled:opacity-50"
+            >
+              {byokSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : byokSaved ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
+              {byokSaved ? 'Chave Salva!' : 'Salvar Chave'}
+            </button>
+            {byokMasked && (
+              <button
+                type="button"
+                disabled={byokSaving}
+                onClick={() => handleSaveByok(true)}
+                className="px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-rose-500/20 text-zinc-300 hover:text-rose-300 border border-zinc-800 text-xs font-semibold"
+              >
+                Remover
+              </button>
+            )}
           </div>
         </div>
       )}
