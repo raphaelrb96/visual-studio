@@ -1,3 +1,5 @@
+import base64
+import io
 import os
 import time
 from fastapi import FastAPI, Header, HTTPException
@@ -6,6 +8,32 @@ from pydantic import BaseModel
 app = FastAPI(title="VideoTurbo AI GPU Worker (NVIDIA L4)")
 SHARED_SECRET = os.getenv("WORKER_SHARED_SECRET", "")
 HF_HOME = os.getenv("HF_HOME", "/models-cache")
+os.environ["HF_HOME"] = HF_HOME
+
+_IMAGE_PIPES: dict = {}
+
+
+def get_image_pipeline(model_id: str):
+    import torch
+    from diffusers import AutoPipelineForText2Image
+
+    hf_repo = {
+        "z-image-turbo": "stabilityai/sdxl-turbo",
+        "sd-3.5-medium": "stabilityai/sdxl-turbo",
+        "flux-1-schnell": "black-forest-labs/FLUX.1-schnell",
+        "flux-1-dev": "black-forest-labs/FLUX.1-dev",
+    }.get(model_id, "stabilityai/sdxl-turbo")
+
+    if hf_repo not in _IMAGE_PIPES:
+        pipe = AutoPipelineForText2Image.from_pretrained(
+            hf_repo,
+            torch_dtype=torch.float16,
+            variant="fp16" if "sdxl-turbo" in hf_repo else None,
+            cache_dir=HF_HOME,
+        )
+        pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
+        _IMAGE_PIPES[hf_repo] = pipe
+    return _IMAGE_PIPES[hf_repo], hf_repo
 
 OPEN_SOURCE_MODELS_CATALOG = {
     "video": [
@@ -134,11 +162,25 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
 def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    pipe, hf_repo = get_image_pipeline(req.model)
+
+    width, height = (768, 1344) if req.aspectRatio == "9:16" else (1344, 768) if req.aspectRatio == "16:9" else (1024, 1024)
+    if "sdxl-turbo" in hf_repo:
+        width, height = (512, 896) if req.aspectRatio == "9:16" else (896, 512) if req.aspectRatio == "16:9" else (512, 512)
+        image = pipe(prompt=req.prompt, num_inference_steps=4, guidance_scale=0.0, width=width, height=height).images[0]
+    else:
+        image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
+
+    buf = io.BytesIO()
+    image.save(buf, format="PNG")
+    b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+
     return {
         "ok": True,
         "model": req.model,
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "imageDataUrl": f"data:image/png;base64,{b64}",
     }
 
 

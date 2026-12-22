@@ -50,8 +50,23 @@ export default function SettingsPage() {
   const [byokSaving, setByokSaving] = useState(false);
   const [byokSaved, setByokSaved] = useState(false);
 
+  // VideoTurbo Public API Keys (vt_live_...)
+  const [apiKeys, setApiKeys] = useState<Array<{ id: string; label: string; prefix: string; createdAtIso: string }>>([]);
+  const [newKeyLabel, setNewKeyLabel] = useState('');
+  const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
+  const [apiKeyBusy, setApiKeyBusy] = useState(false);
+
+  const loadApiKeys = async (uid: string) => {
+    const r = await fetch(`/api/user/api-keys?uid=${encodeURIComponent(uid)}`);
+    if (r.ok) {
+      const json = await r.json();
+      setApiKeys(json.keys || []);
+    }
+  };
+
   useEffect(() => {
     if (!user?.uid) return;
+    loadApiKeys(user.uid).catch(() => {});
     fetch(`/api/user/byok?uid=${encodeURIComponent(user.uid)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
@@ -471,6 +486,105 @@ export default function SettingsPage() {
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Chaves da API VideoTurbo (vt_live_...) */}
+      {user?.uid && (
+        <div className="glass-panel rounded-2xl p-6 space-y-4 border border-zinc-800">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
+            <div>
+              <h2 className="text-sm font-extrabold text-white">
+                Chaves da API VideoTurbo (<code>vt_live_...</code>)
+              </h2>
+              <p className="text-xs text-zinc-400 mt-0.5">
+                Gere chaves para integrar sistemas externos via <code>/api/v1/*</code> (veja a documentação pública em <code>/api-docs</code>).
+              </p>
+            </div>
+          </div>
+
+          {createdRawKey && (
+            <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/35 space-y-1.5">
+              <p className="text-[11px] font-bold text-emerald-300">
+                Copie agora — esta chave não será exibida novamente:
+              </p>
+              <div className="flex items-center justify-between gap-2">
+                <code className="text-xs font-mono text-white break-all">{createdRawKey}</code>
+                <button
+                  type="button"
+                  onClick={() => navigator.clipboard.writeText(createdRawKey)}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-500 text-black text-[11px] font-bold shrink-0"
+                >
+                  Copiar
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <input
+              type="text"
+              value={newKeyLabel}
+              onChange={(e) => setNewKeyLabel(e.target.value)}
+              placeholder="Nome da chave (ex.: Integração Loja)"
+              className="flex-1 rounded-xl bg-zinc-950 border border-zinc-800 px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-gold-500/50"
+            />
+            <button
+              type="button"
+              disabled={apiKeyBusy}
+              onClick={async () => {
+                if (!user?.uid) return;
+                setApiKeyBusy(true);
+                try {
+                  const res = await fetch('/api/user/api-keys', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ uid: user.uid, label: newKeyLabel || 'Chave Principal' }),
+                  });
+                  if (res.ok) {
+                    const json = await res.json();
+                    setCreatedRawKey(json.apiKey || null);
+                    setNewKeyLabel('');
+                    await loadApiKeys(user.uid);
+                  }
+                } finally {
+                  setApiKeyBusy(false);
+                }
+              }}
+              className="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black text-xs font-bold disabled:opacity-50"
+            >
+              {apiKeyBusy ? 'Gerando...' : 'Gerar Nova Chave'}
+            </button>
+          </div>
+
+          {apiKeys.length > 0 && (
+            <div className="space-y-2">
+              {apiKeys.map((k) => (
+                <div
+                  key={k.id}
+                  className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs"
+                >
+                  <div className="min-w-0">
+                    <p className="font-bold text-white truncate">{k.label}</p>
+                    <p className="text-[11px] font-mono text-zinc-400">{k.prefix}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!user?.uid) return;
+                      await fetch(`/api/user/api-keys?id=${encodeURIComponent(k.id)}&uid=${encodeURIComponent(user.uid)}`, {
+                        method: 'DELETE',
+                      });
+                      await loadApiKeys(user.uid);
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-zinc-900 hover:bg-rose-500/20 text-zinc-400 hover:text-rose-300 border border-zinc-800 text-[11px] font-semibold"
+                  >
+                    Revogar
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

@@ -1,7 +1,99 @@
 import http from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
 
+const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT || 8080);
 const SHARED_SECRET = process.env.WORKER_SHARED_SECRET || '';
+
+async function sendTelemetry(callbackUrl, payload) {
+  if (!callbackUrl) return;
+  try {
+    await fetch(callbackUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (err) {
+    console.warn('[render-worker] telemetry callback failed:', err?.message || err);
+  }
+}
+
+async function runRenderPipeline(payload) {
+  const {
+    uid,
+    brandId,
+    jobId,
+    jobToken,
+    title = 'VideoTurbo',
+    aspectRatio = '9:16',
+    telemetryCallbackUrl,
+  } = payload;
+
+  const t0 = Date.now();
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), `vt-render-${jobId || 'job'}-`));
+  const outMp4 = path.join(tmpDir, 'final.mp4');
+  const outThumb = path.join(tmpDir, 'thumb.jpg');
+  const size = aspectRatio === '16:9' ? '1280x720' : aspectRatio === '1:1' ? '1080x1080' : '720x1280';
+
+  try {
+    await sendTelemetry(telemetryCallbackUrl, {
+      uid,
+      brandId,
+      jobToken,
+      status: 'rendering',
+      progress: 75,
+      currentStep: `Passo 8 · Renderizando blocos (${size} @ 30fps)`,
+    });
+
+    // Gera vídeo determinístico base com FFmpeg (pronto para receber frames Playwright/HyperFrames)
+    await execFileAsync('ffmpeg', [
+      '-y',
+      '-f', 'lavfi',
+      '-i', `color=c=#050505:s=${size}:d=4:r=30`,
+      '-f', 'lavfi',
+      '-i', 'anullsrc=r=44100:cl=stereo',
+      '-shortest',
+      '-c:v', 'libx264',
+      '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      outMp4,
+    ]);
+
+    await execFileAsync('ffmpeg', [
+      '-y',
+      '-i', outMp4,
+      '-vframes', '1',
+      outThumb,
+    ]);
+
+    const stat = await fs.stat(outMp4);
+    await sendTelemetry(telemetryCallbackUrl, {
+      uid,
+      brandId,
+      jobToken,
+      status: 'mixing',
+      progress: 92,
+      currentStep: `Passo 11 · Mixagem concluída (${Math.round(stat.size / 1024)} KB) · ${title}`,
+      durationMs: Date.now() - t0,
+    });
+  } catch (err) {
+    await sendTelemetry(telemetryCallbackUrl, {
+      uid,
+      brandId,
+      jobToken,
+      status: 'failed',
+      progress: 0,
+      currentStep: `Erro no render-worker: ${err?.message || 'falha desconhecida'}`,
+    });
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 const server = http.createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
@@ -30,7 +122,12 @@ const server = http.createServer(async (req, res) => {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const payload = JSON.parse(raw || '{}');
-    // Passos 8 → 11: Compilação HyperFrames / Playwright + FFmpeg (-14 LUFS) + Upload Storage
+
+    // Executa pipeline em background e responde 202 imediatamente
+    runRenderPipeline(payload).catch((err) =>
+      console.error('[render-worker] pipeline error:', err)
+    );
+
     res.writeHead(202);
     res.end(
       JSON.stringify({

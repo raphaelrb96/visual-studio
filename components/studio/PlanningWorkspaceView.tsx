@@ -101,6 +101,9 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
     isAdmin ? 'ALL' : 'PENDING'
   );
   const [executionMode, setExecutionMode] = useState<'turbo' | 'manual'>('turbo');
+  const [aiProviderProfile, setAiProviderProfile] = useState<'self_hosted_oss' | 'gemini_byok' | 'gemini_platform'>(
+    isAdmin ? 'gemini_platform' : 'self_hosted_oss'
+  );
   const [items, setItems] = useState<PlannedJobRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -355,6 +358,22 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
       },
       item.sourceCollection
     );
+
+    // Dispara Orquestrador Cloud (Passos 1 → 11)
+    await fetch('/api/studio/jobs/run-cloud', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        uid: item.userId || user.uid,
+        brandId: item.brandId,
+        jobId,
+        planId: item.id,
+        aiProviderProfile,
+        executionMode,
+        isAdmin,
+        allowOssFallback: true,
+      }),
+    }).catch(() => {});
   };
 
   const displayedItems = useMemo(() => {

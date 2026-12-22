@@ -1,8 +1,11 @@
-# ai-gpu-worker (Cloud Run GPU NVIDIA L4 24GB · Scale-to-Zero)
+# ai-gpu-worker (Cloud Run GPU NVIDIA L4 24GB · Scale-to-Zero · Real Inference)
 FROM nvidia/cuda:12.1.1-runtime-ubuntu22.04
 
 RUN apt-get update && apt-get install -y python3 python3-pip ffmpeg && rm -rf /var/lib/apt/lists/*
-RUN pip3 install --no-cache-dir fastapi uvicorn pydantic
+RUN pip3 install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cu121 \
+    torch torchvision \
+    fastapi uvicorn pydantic pillow \
+    diffusers transformers accelerate safetensors
 
 WORKDIR /app
 COPY main.py ./main.py
