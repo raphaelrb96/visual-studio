@@ -1,15 +1,22 @@
 import { NextResponse } from 'next/server';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
+import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import { saveGeneratedMediaToStorage } from '@/lib/server/storage-media-save';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
+  let ownerUid = 'unknown';
+  const model = 'facefusion-3';
   try {
-    await requirePublicApiKey(request);
+    const auth = await requirePublicApiKey(request);
+    ownerUid = auth.ownerUid;
     const body = (await request.json()) as {
       sourceFaceUrl?: string;
       targetVideoUrl?: string;
       enhanceFace?: boolean;
+      brandId?: string;
     };
     if (!body.sourceFaceUrl?.trim() || !body.targetVideoUrl?.trim()) {
       return NextResponse.json(
@@ -32,13 +39,53 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         sourceFaceUrl: body.sourceFaceUrl.trim(),
         targetVideoUrl: body.targetVideoUrl.trim(),
-        model: 'facefusion-3',
+        model,
         enhanceFace: body.enhanceFace !== false,
       }),
     });
 
-    const json = await res.json().catch(() => ({}));
-    return NextResponse.json({ ok: res.ok, ...json }, { status: res.status });
+    const json = (await res.json().catch(() => ({}))) as {
+      ok?: boolean;
+      videoDataUrl?: string;
+      gpuSeconds?: number;
+      detail?: string;
+    };
+    const gpuSeconds = Number(json.gpuSeconds || 0);
+
+    let outputUrl: string | null = null;
+    let storagePath: string | null = null;
+    if (res.ok && json.videoDataUrl) {
+      const saved = await saveGeneratedMediaToStorage({
+        ownerUid,
+        brandId: body.brandId,
+        folder: 'faceswap',
+        extension: 'mp4',
+        contentType: 'video/mp4',
+        dataUrl: json.videoDataUrl,
+      });
+      outputUrl = saved.publicUrl;
+      storagePath = saved.storagePath;
+    }
+
+    await recordAiUsage({
+      provider: 'self_hosted_oss',
+      model,
+      category: 'video',
+      feature: 'api_v1_media_faceswap',
+      status: res.ok ? 'success' : 'error',
+      latencyMs: Date.now() - startedAt,
+      tokens: {},
+      gpu: { gpuModel: 'nvidia-l4', gpuSeconds, workerStage: 'generating_assets' },
+      inputSummary: body.targetVideoUrl.trim().slice(0, 120),
+      outputSummary: storagePath || (res.ok ? 'ok' : 'error'),
+      ...(res.ok ? {} : { errorMessage: json.detail || `HTTP ${res.status}` }),
+      triggeredBy: ownerUid,
+    });
+
+    return NextResponse.json(
+      { ok: res.ok, outputUrl, storagePath, gpuSeconds },
+      { status: res.status }
+    );
   } catch (err) {
     if (err instanceof PublicApiAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

@@ -1,7 +1,7 @@
 /**
  * Visual Studio v11.6 — 6 Ambientes Minimalistas de Estúdio + Camada 2.5D Gerada por IA com Chão Calibrado
  *
- * Arquitetura v11.6 (ZERO WebGL / ZERO Three.js / ZERO clip-art poluído / ZERO logo automática):
+ * Arquitetura v13.0 (Polimórfica 2D/2.5D + Cinema 3D + IA Realista · ZERO clip-art poluído / ZERO logo automática):
  * 1. `world-minimal-dark-studio`  — Estúdio Dark Profundo (luz radial da marca + vinheta cinematográfica)
  * 2. `world-editorial-paper`      — Papel Editorial & Documentário (estilo Vox / Johnny Harris para recortes)
  * 3. `world-blueprint-grid`       — Blueprint & Grade Técnica (quadriculado arquitetônico com paralaxe suave)

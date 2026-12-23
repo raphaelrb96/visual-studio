@@ -1,3 +1,17 @@
+import type { AiProviderProfile } from '@/types/ai';
+import type { MicrojobGraphState } from '@/lib/microjobs/types';
+
+export type {
+  MicrojobApiRequest,
+  MicrojobApiResponse,
+  MicrojobExecutionResult,
+  MicrojobGraphState,
+  MicrojobNode,
+  MicrojobNodeStatus,
+  MicrojobStepCode,
+  SceneEngineMode,
+} from '@/lib/microjobs/types';
+
 export type RenderJobStatus =
   | 'queued'
   | 'downloading_assets'
@@ -76,6 +90,8 @@ export interface RenderJobRecord {
   status: RenderJobStatus;
   executionMode?: ExecutionMode;
   executionEngine?: 'local' | 'cloud_api';
+  providerProfile?: AiProviderProfile;
+  microjobGraph?: MicrojobGraphState;
   approvalGate?: JobApprovalGate;
   priority: JobPriority;
   progress: number;

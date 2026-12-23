@@ -12,6 +12,7 @@ import {
   Braces,
   Box,
   CalendarClock,
+  ChevronDown,
   ChevronRight,
   Cpu,
   FileCode2,
@@ -20,6 +21,7 @@ import {
   FolderOpen,
   Globe,
   HeartPulse,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Network,
@@ -55,14 +57,18 @@ const NAV_GROUPS = [
     items: [
       { href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
       { href: '/admin/metrics', label: 'Métricas & Dados', icon: BarChart3, prefix: '/admin/metrics' },
-      { href: '/admin/planning', label: 'Planejamentos', icon: CalendarClock, prefix: '/admin/planning' },
-      { href: '/admin/jobs', label: 'Trabalhos', icon: Activity, prefix: '/admin/jobs' },
-      { href: '/admin/videos', label: 'Vídeos Gerados', icon: Video, prefix: '/admin/videos' },
-      { href: '/admin/users', label: 'Usuários & Planos', icon: Users, prefix: '/admin/users' },
     ],
   },
   {
-    label: 'Biblioteca de Catálogos',
+    label: 'Produção de Vídeos',
+    items: [
+      { href: '/admin/planning', label: 'Planejamentos', icon: CalendarClock, prefix: '/admin/planning' },
+      { href: '/admin/jobs', label: 'Trabalhos', icon: Activity, prefix: '/admin/jobs' },
+      { href: '/admin/videos', label: 'Vídeos Gerados', icon: Video, prefix: '/admin/videos' },
+    ],
+  },
+  {
+    label: 'Catálogo 2D/2.5D',
     items: [
       { href: '/admin/catalog/models', label: 'Modelos de Vídeo', icon: Film, prefix: '/admin/catalog/models' },
       { href: '/admin/catalog/effects', label: 'Efeitos Visuais', icon: Sparkles, prefix: '/admin/catalog/effects' },
@@ -71,24 +77,50 @@ const NAV_GROUPS = [
       { href: '/admin/catalog/objects', label: 'Objetos 2D', icon: Box, prefix: '/admin/catalog/objects' },
       { href: '/admin/catalog/styles', label: 'Temas & Estilos (41)', icon: Palette, prefix: '/admin/catalog/styles' },
       { href: '/admin/catalog/animated-texts', label: 'Textos Animados', icon: Type, prefix: '/admin/catalog/animated-texts' },
-      { href: '/admin/media', label: 'Mídia & Storage', icon: FolderOpen, prefix: '/admin/media' },
     ],
   },
   {
-    label: 'Gerenciamento Geral',
+    label: 'Mídia & Storage',
     items: [
-      { href: '/admin/integrations', label: 'Integrações & APIs', icon: Plug, prefix: '/admin/integrations' },
-      { href: '/admin/ia/analise', label: 'IA & Custos', icon: Cpu, prefix: '/admin/ia' },
-      { href: '/admin/financeiro/controle-de-caixa', label: 'Financeiro & Caixa', icon: Wallet, prefix: '/admin/financeiro' },
-      { href: '/admin/ledger', label: 'Data Ledger', icon: BookOpen, prefix: '/admin/ledger' },
-      { href: '/admin/flags', label: 'Feature Flags', icon: Flag, prefix: '/admin/flags' },
-      { href: '/admin/prompts', label: 'Prompt Studio (IA)', icon: FileCode2, prefix: '/admin/prompts' },
-      { href: '/admin/schema', label: 'Estrutura de Dados', icon: Braces, prefix: '/admin/schema' },
-      { href: '/admin/code-graph', label: 'Code Graph (Estudo)', icon: Network, prefix: '/admin/code-graph' },
-      { href: '/admin/plans', label: 'Planos & Feature Flags', icon: Sliders, prefix: '/admin/plans' },
+      { href: '/admin/media', label: 'Mídia & Storage', icon: FolderOpen, prefix: '/admin/media' },
+      { href: '/admin/cache', label: 'Cache & Modelos GPU', icon: RefreshCw, prefix: '/admin/cache' },
+    ],
+  },
+  {
+    label: 'IA & Prompts',
+    items: [
+      { href: '/admin/prompts', label: 'Prompt Studio', icon: FileCode2, prefix: '/admin/prompts' },
+      { href: '/admin/ia/playground', label: 'Playground da API', icon: Sparkles, prefix: '/admin/ia/playground' },
+      { href: '/admin/ia/analise', label: 'Análise & Custos', icon: Cpu, prefix: '/admin/ia/analise' },
+      { href: '/admin/ia/extrato', label: 'Extrato de IA', icon: Wallet, prefix: '/admin/ia/extrato' },
+      { href: '/admin/ia/logs', label: 'Logs de IA', icon: BookOpen, prefix: '/admin/ia/logs' },
+      { href: '/admin/ia/modelos', label: 'Modelos & Preços', icon: Sliders, prefix: '/admin/ia/modelos' },
+    ],
+  },
+  {
+    label: 'API & Integrações',
+    items: [
+      { href: '/admin/api-keys', label: 'API Keys Globais', icon: KeyRound, prefix: '/admin/api-keys' },
+      { href: '/admin/integrations', label: 'Integrações & Cofre', icon: Plug, prefix: '/admin/integrations' },
       { href: '/admin/webhooks', label: 'Webhooks & Alertas', icon: Webhook, prefix: '/admin/webhooks' },
+    ],
+  },
+  {
+    label: 'Financeiro & Contas',
+    items: [
+      { href: '/admin/financeiro/controle-de-caixa', label: 'Controle de Caixa', icon: Wallet, prefix: '/admin/financeiro/controle-de-caixa' },
+      { href: '/admin/financeiro/movimentacoes', label: 'Livro-Caixa', icon: BookOpen, prefix: '/admin/financeiro/movimentacoes' },
+      { href: '/admin/users', label: 'Usuários & Contas', icon: Users, prefix: '/admin/users' },
+      { href: '/admin/plans', label: 'Planos & Feature Flags', icon: Flag, prefix: '/admin/plans' },
+    ],
+  },
+  {
+    label: 'Governança & Sistema',
+    items: [
       { href: '/admin/health', label: 'Saúde do Sistema', icon: HeartPulse, prefix: '/admin/health' },
-      { href: '/admin/cache', label: 'Cache & Revalidação', icon: RefreshCw, prefix: '/admin/cache' },
+      { href: '/admin/ledger', label: 'Data Ledger', icon: BookOpen, prefix: '/admin/ledger' },
+      { href: '/admin/schema', label: 'Estrutura de Dados', icon: Braces, prefix: '/admin/schema' },
+      { href: '/admin/code-graph', label: 'Code Graph', icon: Network, prefix: '/admin/code-graph' },
       { href: '/admin/releases', label: 'Changelog & Releases', icon: Tag, prefix: '/admin/releases' },
       { href: '/admin/settings', label: 'Configurações Globais', icon: Settings, prefix: '/admin/settings' },
     ],
@@ -99,11 +131,20 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
   const pathname = usePathname();
   const { signOut } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    'Visão Geral': true,
+    'Produção de Vídeos': true,
+  });
+
+  const toggleGroup = (label: string) => {
+    setOpenGroups((prev) => ({ ...prev, [label]: !prev[label] }));
+  };
 
   const parts = pathname.split('/').filter(Boolean);
   const isImmersiveEditor =
     (parts[0] === 'admin' && parts[1] === 'catalog' && parts.length >= 4) ||
-    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2);
+    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2) ||
+    (parts[0] === 'admin' && parts[1] === 'engine' && parts[3] === 'editor');
 
   if (isImmersiveEditor) {
     return null;
@@ -142,16 +183,33 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
         </button>
       </div>
 
-      {/* Navegação com Scroll Interno Independente */}
-      <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 space-y-5">
-        {NAV_GROUPS.map((group) => (
+      {/* Navegação com Scroll Interno Independente (8 Grupos Expansíveis estilo Firebase) */}
+      <nav className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-3 space-y-2.5">
+        {NAV_GROUPS.map((group) => {
+          const hasActiveChild = group.items.some((item) =>
+            item.exact
+              ? pathname === item.href
+              : pathname === item.href || (item.prefix && pathname.startsWith(item.prefix))
+          );
+          const isOpen = collapsed || hasActiveChild || Boolean(openGroups[group.label]);
+
+          return (
           <div key={group.label} className="space-y-1">
             {!collapsed && (
-              <p className="px-3 text-[10px] font-bold uppercase tracking-[0.16em] text-zinc-500 mb-1.5">
-                {group.label}
-              </p>
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.label)}
+                className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-[0.14em] text-zinc-400 hover:text-gold-300 hover:bg-zinc-900/60 transition-colors"
+              >
+                <span>{group.label}</span>
+                {isOpen ? (
+                  <ChevronDown className="w-3.5 h-3.5 text-zinc-500" />
+                ) : (
+                  <ChevronRight className="w-3.5 h-3.5 text-zinc-500" />
+                )}
+              </button>
             )}
-            {group.items.map((item) => {
+            {isOpen && group.items.map((item) => {
               const Icon = item.icon;
               const isActive = item.exact
                 ? pathname === item.href
@@ -181,7 +239,8 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
               );
             })}
           </div>
-        ))}
+          );
+        })}
       </nav>
 
       {/* Rodapé Fixo */}

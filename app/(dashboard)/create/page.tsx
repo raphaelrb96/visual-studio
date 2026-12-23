@@ -72,6 +72,8 @@ import {
 import type { StageBrandPalette, StageSkinStyle } from '@/components/effects/EffectStageFrame';
 import { buildPlanningAgentPrompt } from '@/lib/prompt-manifest';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
+import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
+import type { AiProviderProfile } from '@/types/ai';
 import type { JobManifestAsset } from '@/types/job-queue';
 
 const TRANSITION_OPTIONS = [
@@ -162,19 +164,22 @@ export default function VideoPlanningPage() {
   const [savingPreset, setSavingPreset] = useState(false);
   const [savedPreset, setSavedPreset] = useState(false);
 
-  // Modo: Automático vs Manual
-  const [mode, setMode] = useState<'auto' | 'manual'>('manual');
+  // Modo: Automático vs Manual (sempre inicia no Automático)
+  const [mode, setMode] = useState<'auto' | 'manual'>('auto');
   const [autoSummary, setAutoSummary] = useState('');
 
-  // Accordions abertos
+  // Accordions (todos recolhidos por padrão)
   const [openAccordions, setOpenAccordions] = useState<Record<AccordionKey, boolean>>({
-    briefing: true,
-    format: true,
+    briefing: false,
+    format: false,
     visual: false,
     narration: false,
     audio: false,
     delivery: false,
   });
+  const [strategyStoryboardOpen, setStrategyStoryboardOpen] = useState(false);
+  const [confirmModal, setConfirmModal] = useState<null | 'generate_plan' | 'generate_video'>(null);
+  const [createdPlanId, setCreatedPlanId] = useState<string | null>(null);
 
   // 1. Briefing
   const [brandOrTopic, setBrandOrTopic] = useState('');
@@ -295,6 +300,11 @@ export default function VideoPlanningPage() {
   const [generatingWithAi, setGeneratingWithAi] = useState(false);
 
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
+  useEffect(() => {
+    if (!selectedBrandId && !urlBrand && brands.length > 0) {
+      setSelectedBrandId(brands[0].id);
+    }
+  }, [selectedBrandId, urlBrand, brands]);
 
   // Carrega catálogos reais em paralelo
   useEffect(() => {
@@ -805,20 +815,23 @@ export default function VideoPlanningPage() {
     extraNotes,
   ]);
 
-  // Salvar Rascunho (status: 'draft')
-  const handleSaveDraft = async () => {
-    if (!user?.uid) return;
+  // Salvar Rascunho (preserva status 'ready' se já estiver pronto; retorna sempre o planId salvo)
+  const handleSaveDraft = async (): Promise<string | null> => {
+    if (!user?.uid) return null;
     const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
     if (!targetBrand) {
       alert('Selecione uma marca no Resumo do Manifesto antes de salvar o rascunho.');
-      return;
+      return null;
     }
 
     setSavingDraft(true);
+    let resolvedPlanId: string | null = activePlanId || createdPlanId || null;
     try {
       const title =
-        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Rascunho de Vídeo';
-      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
+        brandOrTopic.trim() || (mode === 'manual' ? mainMessage.trim() : autoSummary.trim()).slice(0, 60) || loadedPlan?.title || 'Rascunho de Vídeo';
+      const idea = mode === 'manual'
+        ? (mainMessage.trim() || autoSummary.trim())
+        : (autoSummary.trim() || mainMessage.trim());
 
       const production_config = {
         ...(loadedPlan?.production_config || {}),
@@ -853,7 +866,8 @@ export default function VideoPlanningPage() {
             cast: [heroCharacter],
             worlds: [heroEnvironment],
             selectedEffectIds,
-            status: 'draft',
+            status: loadedPlan.status === 'ready' ? 'ready' : 'draft',
+            fullNarration: mainMessage || loadedPlan.fullNarration || '',
             strategy,
             production_config,
             scheduledFor: scheduledFor || undefined,
@@ -864,7 +878,7 @@ export default function VideoPlanningPage() {
           loadedPlan.sourceCollection
         );
       } else {
-        await createPlannedJob(user.uid, {
+        const createdId = await createPlannedJob(user.uid, {
           brandId: targetBrand,
           styleId: selectedStyleId,
           modelId: selectedModelId || undefined,
@@ -879,6 +893,7 @@ export default function VideoPlanningPage() {
           priority: 'normal',
           order: 99,
           status: 'draft',
+          fullNarration: mainMessage || '',
           strategy,
           production_config,
           scheduledFor: scheduledFor || undefined,
@@ -887,9 +902,16 @@ export default function VideoPlanningPage() {
           preflight: planPreflight,
           beats: planBeats,
         });
+        resolvedPlanId = createdId;
+        setCreatedPlanId(createdId);
       }
       setSavedDraft(true);
       setTimeout(() => setSavedDraft(false), 2400);
+      return resolvedPlanId;
+    } catch (err) {
+      console.error('Erro ao salvar planejamento:', err);
+      alert('Não foi possível salvar o planejamento. Verifique sua conexão e tente novamente.');
+      return null;
     } finally {
       setSavingDraft(false);
     }
@@ -907,8 +929,10 @@ export default function VideoPlanningPage() {
     setExecutingJob(true);
     try {
       const title =
-        brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Rascunho de Planejamento';
-      const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
+        brandOrTopic.trim() || (mode === 'manual' ? mainMessage.trim() : autoSummary.trim()).slice(0, 60) || loadedPlan?.title || 'Rascunho de Planejamento';
+      const idea = mode === 'manual'
+        ? (mainMessage.trim() || autoSummary.trim())
+        : (autoSummary.trim() || mainMessage.trim());
 
       const production_config = {
         ...(loadedPlan?.production_config || {}),
@@ -946,7 +970,8 @@ export default function VideoPlanningPage() {
             cast: [heroCharacter],
             worlds: [heroEnvironment],
             selectedEffectIds,
-            status: 'draft',
+            status: loadedPlan.status === 'ready' ? 'ready' : 'draft',
+            fullNarration: mainMessage || loadedPlan.fullNarration || '',
             strategy,
             production_config,
             scheduledFor: scheduledFor || undefined,
@@ -988,17 +1013,26 @@ export default function VideoPlanningPage() {
     }
   };
 
-  // Gera o Planejamento completo automaticamente via API Gemini (status: 'ready')
-  const handleCreateWithAi = async () => {
+  // Gera o Planejamento completo automaticamente via API (respeitando motor e observações do usuário)
+  const handleCreateWithAi = async (opts?: {
+    providerProfile?: AiProviderProfile;
+    llmModel?: string;
+    userObservations?: string;
+  }) => {
     if (!user?.uid) return;
     const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
     if (!targetBrand) {
       alert('Selecione uma marca no Resumo do Manifesto antes de criar com IA.');
       return;
     }
+    if (!autoSummary.trim() && !mainMessage.trim() && !brandOrTopic.trim()) {
+      alert('Preencha pelo menos a ideia principal ou o assunto do vídeo antes de gerar o plano.');
+      return;
+    }
 
     setGeneratingWithAi(true);
     try {
+      const savedPlanId = await handleSaveDraft();
       const title =
         brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Planejamento';
       const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
@@ -1017,11 +1051,17 @@ export default function VideoPlanningPage() {
         body: JSON.stringify({
           uid: user.uid,
           brandId: targetBrand,
-          planId: activePlanId || undefined,
+          planId: savedPlanId || activePlanId || undefined,
           sourceCollection: loadedPlan?.sourceCollection,
-          promptText: generatedPrompt,
+          promptText: opts?.userObservations
+            ? `${generatedPrompt}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${opts.userObservations}`
+            : generatedPrompt,
+          providerProfile: opts?.providerProfile || 'self_hosted_oss',
+          llmModel: opts?.llmModel,
           title,
-          idea,
+          idea: [idea, mainMessage, objective ? `Objetivo: ${objective}` : '', ctaText ? `CTA: ${ctaText}` : '']
+            .filter(Boolean)
+            .join('\n'),
           styleId: selectedStyleId,
           modelId: selectedModelId || undefined,
           selectedEffectIds,
@@ -1038,10 +1078,98 @@ export default function VideoPlanningPage() {
         alert(data?.error || 'Não foi possível gerar com IA.');
         return;
       }
-      router.push('/planning');
+      const plan = data.plan || {};
+      if (typeof plan.title === 'string' && plan.title.trim()) {
+        setBrandOrTopic(plan.title.trim());
+      }
+      if (typeof plan.fullNarration === 'string' && plan.fullNarration.trim()) {
+        setMainMessage(plan.fullNarration.trim());
+        setAutoSummary(plan.fullNarration.trim());
+      }
+      if (typeof plan.styleId === 'string' && plan.styleId.trim()) {
+        setSelectedStyleId(plan.styleId.trim());
+      }
+      const rawScenes = Array.isArray(plan.beats) && plan.beats.length > 0
+        ? plan.beats
+        : Array.isArray(plan.scenes)
+          ? plan.scenes
+          : [];
+      if (rawScenes.length > 0) {
+        const mappedBeats: PlanBeat[] = rawScenes.map((s: Record<string, unknown>, idx: number) => ({
+          order: Number(s.order ?? idx + 1),
+          title: String(s.title || s.effectId || `Cena ${idx + 1}`),
+          startSec: Number(s.startSec ?? idx * sceneDurationSec),
+          endSec: Number(s.endSec ?? (idx + 1) * sceneDurationSec),
+          effectId: String(s.effectId || ''),
+          spoken: String(s.spoken || s.narrationSegment || ''),
+          onScreenText: String(s.onScreenText || s.headline || ''),
+          visualIntent: String(s.visualIntent || s.visualDescription || ''),
+          characterIds: Array.isArray(s.characterIds) ? (s.characterIds as string[]) : [],
+          worldId: typeof s.worldId === 'string' ? s.worldId : undefined,
+          propIds: Array.isArray(s.propIds) ? (s.propIds as string[]) : [],
+          sfxRoles: Array.isArray(s.sfxRoles) ? (s.sfxRoles as string[]) : [],
+        }));
+        setPlanBeats(mappedBeats);
+        setStrategyStoryboardOpen(true);
+      }
+      setLoadedPlan((prev) => (prev ? { ...prev, ...plan, beats: rawScenes.length > 0 ? rawScenes : prev.beats, status: 'ready' } : prev));
+      setSavedDraft(true);
+      setTimeout(() => setSavedDraft(false), 2500);
     } catch (err) {
       console.error('Erro ao criar com IA:', err);
       alert('Erro ao conectar com a API Gemini.');
+    } finally {
+      setGeneratingWithAi(false);
+    }
+  };
+
+  const handleCreateVideo = async (opts?: {
+    providerProfile?: AiProviderProfile;
+    llmModel?: string;
+    userObservations?: string;
+  }) => {
+    if (!user?.uid) return;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!targetBrand) {
+      alert('Selecione uma marca antes de criar o vídeo.');
+      return;
+    }
+    if (!autoSummary.trim() && !mainMessage.trim() && !brandOrTopic.trim()) {
+      alert('Preencha pelo menos a ideia principal ou o assunto do vídeo antes de criar o vídeo.');
+      return;
+    }
+    setGeneratingWithAi(true);
+    try {
+      const savedPlanId = await handleSaveDraft();
+      if (!savedPlanId) return;
+      const newJobId = `job_${Date.now()}`;
+      await fetch('/api/studio/microjobs/step_1_init', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid: user.uid,
+          brandId: targetBrand,
+          jobId: newJobId,
+          taskId: 'step_1_init',
+          providerProfile: opts?.providerProfile || 'self_hosted_oss',
+          input: {
+            planId: savedPlanId,
+            title: brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Vídeo',
+            idea: autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '',
+            mainMessage,
+            userObservations: opts?.userObservations || '',
+            llmModel: opts?.llmModel,
+            styleId: selectedStyleId,
+            modelId: selectedModelId || undefined,
+            durationSec,
+          },
+        }),
+      });
+      const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
+      router.push(`${isAdminRoute ? '/admin/engine' : '/engine'}/${encodeURIComponent(newJobId)}?brandId=${encodeURIComponent(targetBrand)}`);
+    } catch (err) {
+      console.error('Erro ao criar vídeo:', err);
+      alert('Erro ao iniciar a geração do vídeo.');
     } finally {
       setGeneratingWithAi(false);
     }
@@ -1127,11 +1255,21 @@ export default function VideoPlanningPage() {
             <button
               type="button"
               disabled={generatingWithAi}
-              onClick={handleCreateWithAi}
+              onClick={() => setConfirmModal('generate_plan')}
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-gold-600/25 transition-all"
             >
               {generatingWithAi ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              <span>{generatingWithAi ? 'Gerando...' : 'Criar com IA'}</span>
+              <span>{generatingWithAi ? 'Gerando...' : 'Gerar Plano'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={generatingWithAi}
+              onClick={() => setConfirmModal('generate_video')}
+              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 transition-all"
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Criar Vídeo</span>
             </button>
           </div>
         </div>
@@ -2177,25 +2315,63 @@ export default function VideoPlanningPage() {
               </div>
             )}
 
-            {/* Agendamento e Mídias da Marca (oculto no modo Automático para manter simplicidade) */}
+            {/* Estratégia, Agendamento & Storyboard por Cena (Expansível · Recolhido por padrão) */}
             {mode === 'manual' && (
-              <BrandVaultPlanPanel
-                uid={user?.uid}
-                activeBrand={activeBrand}
-                topicTitle={brandOrTopic}
-                strategy={strategy}
-                onStrategyChange={setStrategy}
-                scheduledFor={scheduledFor}
-                onScheduledForChange={setScheduledFor}
-                outputFilename={outputFilename}
-                onOutputFilenameChange={setOutputFilename}
-                manifestAssets={planAssets}
-                onManifestAssetsChange={setPlanAssets}
-                beats={planBeats}
-                onBeatsChange={setPlanBeats}
-                sceneDurationSec={sceneDurationSec}
-              />
+              <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setStrategyStoryboardOpen((v) => !v)}
+                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
+                >
+                  <div>
+                    <div className="text-xs font-black uppercase tracking-wider text-gold-400">
+                      Estratégia, Agendamento & Storyboard por Cena
+                    </div>
+                    <div className="text-[11px] text-zinc-400 mt-0.5">
+                      {planBeats.length} cena(s) configurada(s) · Clique para {strategyStoryboardOpen ? 'recolher' : 'expandir'}
+                    </div>
+                  </div>
+                  <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${strategyStoryboardOpen ? 'rotate-180' : ''}`} />
+                </button>
+                {strategyStoryboardOpen && (
+                  <div className="p-4 border-t border-zinc-800/80">
+                    <BrandVaultPlanPanel
+                      uid={user?.uid}
+                      activeBrand={activeBrand}
+                      topicTitle={brandOrTopic}
+                      strategy={strategy}
+                      onStrategyChange={setStrategy}
+                      scheduledFor={scheduledFor}
+                      onScheduledForChange={setScheduledFor}
+                      outputFilename={outputFilename}
+                      onOutputFilenameChange={setOutputFilename}
+                      manifestAssets={planAssets}
+                      onManifestAssetsChange={setPlanAssets}
+                      beats={planBeats}
+                      onBeatsChange={setPlanBeats}
+                      sceneDurationSec={sceneDurationSec}
+                    />
+                  </div>
+                )}
+              </div>
             )}
+
+            {/* Gaveta Lateral Universal de IA (Gerar Plano / Criar Vídeo) */}
+            <NewPlanAiDrawer
+              open={Boolean(confirmModal)}
+              onClose={() => setConfirmModal(null)}
+              uid={user?.uid || ''}
+              brandId={selectedBrandId || urlBrand || loadedPlan?.brandId || brands[0]?.id || ''}
+              brandName={activeBrand?.name}
+              title={confirmModal === 'generate_video' ? 'Criar Vídeo com IA' : 'Gerar Plano com IA'}
+              actionLabel={confirmModal === 'generate_video' ? 'Iniciar Vídeo' : 'Gerar Plano'}
+              onConfirmExecute={(opts) => {
+                const action = confirmModal;
+                setConfirmModal(null);
+                if (action === 'generate_video') return handleCreateVideo(opts);
+                return handleCreateWithAi(opts);
+              }}
+            />
           </div>
 
           {/* COLUNA 3 (Direita · 4 cols · Fixa na tela, apenas o prompt interno scrollável) */}

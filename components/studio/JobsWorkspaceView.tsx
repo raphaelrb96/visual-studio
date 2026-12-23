@@ -551,8 +551,35 @@ export default function JobsWorkspaceView({ scope = 'user' }: JobsWorkspaceViewP
                       <ArrowRight className="w-3.5 h-3.5 text-gold-400" />
                     </Link>
 
+                    <Link
+                      href={`${isAdmin ? '/admin/engine' : '/engine'}/${job.id}/editor?brandId=${encodeURIComponent(job.brandId)}${isAdmin && job.userId ? `&uid=${encodeURIComponent(job.userId)}` : ''}`}
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-gold-500/15 hover:bg-gold-500/25 text-gold-300 border border-gold-500/30 text-xs font-bold transition-colors"
+                    >
+                      Editor
+                    </Link>
+
                     {isAdmin && job._docPath && (
                       <>
+                        {(job.status === 'checkpoint_1' || job.status === 'checkpoint_2') && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              await fetch(
+                                `/api/studio/jobs/${encodeURIComponent(job.id)}/approve?uid=${encodeURIComponent(job.userId || '')}&brandId=${encodeURIComponent(job.brandId)}&token=${encodeURIComponent(job.jobToken || '')}`,
+                                {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ approved: true }),
+                                }
+                              );
+                              loadAdminJobs();
+                            }}
+                            title="Aprovar Checkpoint"
+                            className="px-2.5 py-2.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold"
+                          >
+                            Aprovar
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => openLogs(job)}

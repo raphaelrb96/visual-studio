@@ -1,7 +1,7 @@
 /**
  * Visual Studio v11.0 — Engine 100% 2D Editorial de Personagens & Rigging Contínuo
  *
- * Arquitetura v11.0 (ZERO WebGL / ZERO Three.js / ZERO .GLB/.VRM / ZERO logomarca automática):
+ * Arquitetura v13.0 (Polimórfica 2D/2.5D + Cinema 3D + IA Realista · ZERO logomarca automática):
  * - Ilustrações vetoriais 2D de alta sofisticação (curvas Bézier contínuas, sombras suaves, follow-through em cabelo/capa/gravata,
  *   rastreamento ocular + piscar natural, solver IK de 2 ossos e 6 visemas fonéticos PT-BR para Lip-Sync real com Edge TTS).
  * - Dois enquadramentos nativos:

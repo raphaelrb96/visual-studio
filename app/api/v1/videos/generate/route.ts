@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
+import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const startedAt = Date.now();
   try {
     const auth = await requirePublicApiKey(request);
     const body = (await request.json()) as {
@@ -49,6 +51,19 @@ export async function POST(request: Request) {
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
+
+    await recordAiUsage({
+      provider: 'self_hosted_oss',
+      model: body.quality || 'studio',
+      category: 'video',
+      feature: 'api_v1_videos_generate',
+      status: 'success',
+      latencyMs: Date.now() - startedAt,
+      tokens: {},
+      inputSummary: `${body.title.trim()} (${body.aspectRatio || '9:16'})`,
+      outputSummary: `jobId=${jobRef.id}`,
+      triggeredBy: auth.ownerUid,
+    });
 
     return NextResponse.json(
       {

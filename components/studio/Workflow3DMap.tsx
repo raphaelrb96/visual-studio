@@ -406,10 +406,21 @@ export default function Workflow3DMap() {
           labCustomPrompt && labCustomPrompt !== selectedStep.aiPromptPreview ? labCustomPrompt : undefined,
       };
 
-      const res = await fetch('/api/studio/cloud-ai/step', {
+      const stepMap: Record<string, string> = {
+        'step-0-3-plan': 'step_1_init',
+        'step-1-1-refs': 'step_5_assets',
+        'step-1-2-ephemeral': 'step_3_temp_model',
+        'step-2-1-enrich': 'step_6_enrich',
+        'step-2-2-validate': 'step_7_validate',
+      };
+      const mappedStepCode = stepMap[String(selectedStep.testableApiStepId || '')] || 'step_1_init';
+      const res = await fetch(`/api/studio/microjobs/${encodeURIComponent(mappedStepCode)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...payload,
+          input: payload,
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data?.ok) {

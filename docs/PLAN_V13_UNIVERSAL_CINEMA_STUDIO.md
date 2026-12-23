@@ -225,3 +225,22 @@ Evolução do `worker/` para suportar **DAG (Grafo de Etapas)** por Job, em vez 
 | **Fase 3 — Vídeos IA Realistas & Cache Cloud** | `ai_media_cache` + `RealisticVideoStageRuntime` + `worker/src/services/ai-video.ts` + conectores no `/admin/integrations`. | Cenas realistas geradas por IA dentro da mesma timeline |
 | **Fase 4 — Face Swap & Lip-Sync Realista** | `face_identities` (com consentimento) + `worker/src/services/{face-swap,lip-sync}.ts` + integração com áudio PT-BR da nuvem. | Troca de rosto + fala realista sincronizada |
 | **Fase 5 — Governança Admin, Custos & QA Final** | Precificação por créditos, flags v13, auditoria Ledger, testes automatizados em `verify_studio_integrity.js`. | Universal Cinema Studio v13.0 completo em produção |
+
+---
+
+## 8. Melhorias de Enriquecimento Visual & Coesão Cinematográfica (v13.1)
+
+Para garantir que cortes entre **2D/2.5D**, **Cinema 3D** e **Vídeo IA Realista** pareçam parte do **mesmo filme** (e não três ferramentas coladas), o plano incorpora 5 camadas de enriquecimento visual direto sobre a engenharia atual:
+
+1. **Color Grading & Look-Dev Unificado (`environment-pipeline.ts` Pass 8 → 3 Motores)**:
+   - Todos os 3 motores passam pelo mesmo perfil de pós-processamento (`warmBlackLift` `#231314`, LUT cinematográfica, vinheta óptica e film grain sutil).
+   - Evita preto morto (`#000000`) e garante que uma cena `ai-video-realistic` tenha exatamente a mesma temperatura de cor da cena `3d-cinema` seguinte.
+2. **Continuidade de Luz (`SceneLightContext` → 3D & Prompt IA)**:
+   - `extractSceneLightContext()` (já ativo no 2D) passa a alimentar também as luzes do `Cinema3DStageRuntime` (`keyColor`, `shadowColor`, `lightSide`) e a enriquecer automaticamente `aiVideoSpec.prompt` com `aiDirectives.lightingDirective` + `colorGradingLut` do estilo ativo.
+3. **Gramática Automática de Planos & Câmera (IA Diretora de Fotografia)**:
+   - `universal-prompt-engine.ts` gera `cameraTrack` seguindo regras reais de cinema: *Establishing Shot (Plano Geral)* na abertura → *Medium Shot* no desenvolvimento → *Over-the-Shoulder / Close-Up* nos diálogos de novela → *Slow Dolly-In* no clímax.
+4. **Transições Cinematográficas Nativas entre Motores (`motion-transitions.ts` + `SceneTransitionStage.tsx`)**:
+   - Usar as **16 transições** já existentes (`pickSmartSceneTransition`) para conectar cortes entre `2d-vector`, `3d-cinema` e `ai-video-realistic` (incluindo *Whip-Pan*, *Zoom-Through*, *Light-Leak* e *Match-Cut* sincronizados com SFX).
+5. **Micro-Vida & Imperfeição Orgânica**:
+   - No `3d-cinema`: micro-respiração de câmera (*handheld* sutil de 0.3°), partículas atmosféricas em suspensão (poeira/bokeh) e profundidade de campo (`BokehPass`) focada no rosto do falante.
+   - No `ai-video-realistic`: estabilização de cor pré-composição + *fade* de borda suave quando houver elementos `L4` (Textos/Legendas) sobrepostos, garantindo leitura 100% nítida.

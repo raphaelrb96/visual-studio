@@ -3,9 +3,10 @@ FROM nvidia/cuda:12.1.1-runtime-ubuntu22.04
 
 RUN apt-get update && apt-get install -y python3 python3-pip ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN pip3 install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cu121 \
-    torch torchvision \
+    torch torchvision torchaudio \
     fastapi uvicorn pydantic pillow \
-    diffusers transformers accelerate safetensors
+    diffusers transformers accelerate safetensors sentencepiece \
+    soundfile scipy imageio imageio-ffmpeg
 
 WORKDIR /app
 COPY main.py ./main.py

@@ -51,6 +51,7 @@ import SceneEffectOptionsCard, {
   EffectStrategyBadge,
 } from '@/components/studio/SceneEffectOptionsCard';
 import Select from '@/components/ui/Select';
+import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
 import type { AdminJobItem } from '@/app/api/admin/jobs/route';
 
 const STATUS_META: Record<PlannedJobStatus, { label: string; badgeClass: string }> = {
@@ -97,6 +98,7 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
   const { user } = useAuth();
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('ALL');
+  const [newPlanDrawerOpen, setNewPlanDrawerOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'PENDING' | 'ALL' | 'DISPATCHED' | 'DONE'>(
     isAdmin ? 'ALL' : 'PENDING'
   );
@@ -359,19 +361,20 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
       item.sourceCollection
     );
 
-    // Dispara Orquestrador Cloud (Passos 1 → 11)
-    await fetch('/api/studio/jobs/run-cloud', {
+    // Dispara Orquestrador em Grafo DAG (Passo 1: Inicialização & Manifesto)
+    await fetch('/api/studio/microjobs/step_1_init', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         uid: item.userId || user.uid,
         brandId: item.brandId,
         jobId,
-        planId: item.id,
-        aiProviderProfile,
-        executionMode,
-        isAdmin,
-        allowOssFallback: true,
+        taskId: 'step_1_init',
+        providerProfile: aiProviderProfile,
+        input: {
+          planId: item.id,
+          executionMode,
+        },
       }),
     }).catch(() => {});
   };
@@ -752,7 +755,7 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
         </div>
         <button
           type="button"
-          onClick={() => router.push(isAdmin ? '/admin/create' : '/create')}
+          onClick={() => setNewPlanDrawerOpen(true)}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0"
         >
           <Sparkles className="w-4 h-4" />
@@ -1275,6 +1278,20 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
           </aside>
         </div>
       )}
+
+      {/* Gaveta Lateral Imersiva de Chat IA para Novo Planejamento */}
+      <NewPlanAiDrawer
+        open={newPlanDrawerOpen}
+        onClose={() => setNewPlanDrawerOpen(false)}
+        uid={user?.uid || ''}
+        brandId={
+          (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id) || ''
+        }
+        brandName={
+          brands.find((b) => b.id === (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id))?.name
+        }
+        isAdmin={isAdmin}
+      />
 
       {/* Modal Lateral (Drawer) ocultado — fluxo unificado em /create */}
       {false && showAiPlanModal && (

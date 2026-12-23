@@ -38,6 +38,7 @@ import {
   RenderJobRecord,
 } from '@/types/job-queue';
 import { buildSecureDispatchJson } from '@/lib/prompt-manifest';
+import { JobNodeGraphCanvas } from '@/components/studio/JobNodeGraphCanvas';
 
 const LEVEL_COLOR: Record<JobLogLevel, string> = {
   INFO: 'text-zinc-300',
@@ -600,6 +601,17 @@ export default function JobDetailsPage() {
               {job.progress}%
             </span>
           </div>
+        </div>
+
+        <div className="mb-4">
+          <JobNodeGraphCanvas
+            uid={targetUid}
+            brandId={job.brandId || brandId}
+            jobId={job.id || jobId}
+            initialGraph={job.microjobGraph || null}
+            initialProviderProfile={job.providerProfile}
+            isAdmin={isAdminRoute}
+          />
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2">

@@ -1,11 +1,36 @@
 'use client';
 
-import React, { useState } from 'react';
-import { Check, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Check, Cpu, Loader2, RefreshCw, Trash2 } from 'lucide-react';
+
+interface CachedModelInfo {
+  modelFolder: string;
+  filesCount: number;
+  totalBytes: number;
+}
 
 export default function AdminCachePage() {
   const [loadingTarget, setLoadingTarget] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<{ target: string; at: string } | null>(null);
+  const [gpuModels, setGpuModels] = useState<CachedModelInfo[]>([]);
+  const [gpuLoading, setGpuLoading] = useState(true);
+
+  const loadGpuCache = async () => {
+    setGpuLoading(true);
+    try {
+      const r = await fetch('/api/admin/cache', { cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        setGpuModels(j.models || []);
+      }
+    } finally {
+      setGpuLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadGpuCache();
+  }, []);
 
   const triggerRevalidate = async (target: 'catalog' | 'prompts' | 'all') => {
     setLoadingTarget(target);
@@ -96,6 +121,52 @@ export default function AdminCachePage() {
             Limpar Tudo Agora
           </button>
         </div>
+      </div>
+
+      {/* Cache de Modelos GPU (videoturbobr-ai-models) */}
+      <div className="glass-panel rounded-2xl p-5 border border-zinc-800/80 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-gold-400" />
+            <h2 className="text-sm font-bold text-white">
+              Cache de Modelos GPU (<code>gs://videoturbobr-ai-models</code>)
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={loadGpuCache}
+            disabled={gpuLoading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-semibold text-zinc-300"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 text-gold-400 ${gpuLoading ? 'animate-spin' : ''}`} />
+            Atualizar Bucket
+          </button>
+        </div>
+
+        {gpuLoading ? (
+          <p className="text-xs text-zinc-400">Consultando bucket de modelos...</p>
+        ) : gpuModels.length === 0 ? (
+          <p className="text-xs text-zinc-500">
+            Nenhum modelo baixado no bucket ainda. Os pesos serão salvos automaticamente na 1ª execução da GPU.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {gpuModels.map((m) => (
+              <div
+                key={m.modelFolder}
+                className="rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-xs font-mono font-bold text-white truncate">{m.modelFolder}</p>
+                  <p className="text-[11px] text-zinc-400">{m.filesCount} arquivos</p>
+                </div>
+                <span className="text-xs font-mono font-bold text-gold-300 shrink-0">
+                  {(m.totalBytes / 1024 / 1024 / 1024).toFixed(2)} GB
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

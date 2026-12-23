@@ -25,6 +25,8 @@ export interface AdminJobItem {
   errorMessage: string;
   priority: string;
   durationMs: number;
+  microjobNodesDone?: number;
+  microjobNodesTotal?: number;
   createdAtIso: string;
   updatedAtIso: string;
   raw?: Record<string, unknown>;
@@ -103,6 +105,8 @@ function normalizeDoc(
     errorMessage: String(data.errorMessage || data.error || ''),
     priority: String(data.priority || 'normal'),
     durationMs: Number(data.durationMs || data.renderDurationMs || 0),
+    microjobNodesDone: typeof data.microjobGraph?.completedNodes === 'number' ? data.microjobGraph.completedNodes : undefined,
+    microjobNodesTotal: typeof data.microjobGraph?.totalNodes === 'number' ? data.microjobGraph.totalNodes : undefined,
     createdAtIso,
     updatedAtIso,
   };

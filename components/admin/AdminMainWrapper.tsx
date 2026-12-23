@@ -8,7 +8,8 @@ export function AdminMainWrapper({ children }: { children: React.ReactNode }) {
   const parts = pathname.split('/').filter(Boolean);
   const isImmersiveEditor =
     (parts[0] === 'admin' && parts[1] === 'catalog' && parts.length >= 4) ||
-    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2);
+    (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2) ||
+    (parts[0] === 'admin' && parts[1] === 'engine' && parts[3] === 'editor');
 
   if (isImmersiveEditor) {
     return (

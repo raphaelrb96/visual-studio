@@ -2,6 +2,7 @@ import admin, { adminDb } from '@/app/lib/firebase-admin';
 import type {
   AiActivityCategory,
   AiExecutionMode,
+  AiGpuUsage,
   AiMediaUsage,
   AiModelPricing,
   AiProvider,
@@ -72,6 +73,7 @@ export interface RecordAiUsageInput {
   latencyMs: number;
   tokens: Partial<AiTokenUsage>;
   media?: AiMediaUsage;
+  gpu?: AiGpuUsage;
   exchangeRateBrl?: number;
   inputSummary: string;
   outputSummary: string;
@@ -110,6 +112,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
       mode,
       tokens,
       media: input.media,
+      gpu: input.gpu,
     });
     const costBrl = Number((costUsd * exchangeRateBrl).toFixed(4));
 
@@ -125,6 +128,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
       latencyMs: Math.round(input.latencyMs),
       tokens,
       ...(input.media ? { media: input.media } : {}),
+      ...(input.gpu ? { gpu: input.gpu } : {}),
       costUsd,
       exchangeRateBrl,
       costBrl,

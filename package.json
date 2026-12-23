@@ -21,6 +21,7 @@
     "@revideo/core": "^0.11.0",
     "@revideo/player-react": "^0.11.0",
     "@types/three": "^0.186.0",
+    "@xyflow/react": "^13.1.0",
     "clsx": "^2.1.1",
     "edge-tts-universal": "^1.4.0",
     "firebase": "^10.12.2",

@@ -5,23 +5,29 @@ import path from 'path';
 export const dynamic = 'force-dynamic';
 
 export type LayerId =
-  | 'cloud'
-  | 'narration'
-  | 'engine2d'
-  | 'stage'
-  | 'admin'
+  | 'root'
+  | 'app'
+  | 'components'
+  | 'lib'
   | 'render'
-  | 'api'
   | 'types'
   | 'other';
 
+export type NodeKind = 'root' | 'folder' | 'file';
+
 export interface CodeGraphNode {
   id: string;
+  parentId: string | null;
+  kind: NodeKind;
+  depth: number;
   label: string;
+  simpleLabel: string;
   path: string;
   layer: LayerId;
   summary: string;
+  simpleSummary: string;
   lines: number;
+  childrenCount: number;
   inDegree: number;
   outDegree: number;
   isCore: boolean;
@@ -30,137 +36,178 @@ export interface CodeGraphNode {
 export interface CodeGraphEdge {
   source: string;
   target: string;
+  kind: 'hierarchy' | 'synapse';
 }
 
 export interface CodeGraphLayer {
   id: LayerId;
   name: string;
+  simpleName: string;
   description: string;
   color: string;
   count: number;
 }
 
 const LAYERS_META: Record<LayerId, Omit<CodeGraphLayer, 'count'>> = {
-  cloud: {
-    id: 'cloud',
-    name: '1. Nuvem & Dados',
-    description: 'Firebase Admin, Firestore, Storage e Cofre AES-256-GCM (única fonte da verdade).',
+  root: {
+    id: 'root',
+    name: 'Raiz do Projeto',
+    simpleName: 'Cérebro Central',
+    description: 'O ponto de partida que conecta todas as áreas do Visual Studio.',
+    color: '#F5B800',
+  },
+  app: {
+    id: 'app',
+    name: 'Telas & Rotas (app)',
+    simpleName: 'Telas & Portas',
+    description: 'Onde as pessoas entram, clicam e onde ficam as portas de entrada (APIs).',
     color: '#38bdf8',
   },
-  narration: {
-    id: 'narration',
-    name: '2. Narração & IA',
-    description: 'Motor Cloud de Narração (Narrativa-Primeiro), orquestrador de IA e resolvedor de modelos.',
-    color: '#a855f7',
-  },
-  engine2d: {
-    id: 'engine2d',
-    name: '3. Motor 2D/2.5D & 8 Camadas',
-    description: 'Ambientes, pipeline de 8 camadas, personagens, objetos e 33+ estilos estruturais.',
+  components: {
+    id: 'components',
+    name: 'Componentes (components)',
+    simpleName: 'Peças de Montar (LEGO)',
+    description: 'Blocos visuais reutilizáveis como botões, palcos, timelines e painéis.',
     color: '#10b981',
   },
-  stage: {
-    id: 'stage',
-    name: '4. Palco & Compositor',
-    description: 'Compositor de cena (9:16, 16:9, 1:1), canvas virtual, modal fullscreen e inspetor 1→8.',
-    color: '#f59e0b',
-  },
-  admin: {
-    id: 'admin',
-    name: '5. Admin Manager Studio',
-    description: '7 editores imersivos, Super Timeline bidirecional, Storage Explorer e métricas.',
-    color: '#F5B800',
+  lib: {
+    id: 'lib',
+    name: 'Motores & Regras (lib)',
+    simpleName: 'Motores & Cérebro',
+    description: 'Onde as decisões, cálculos, IA, narração e desenhos 2D acontecem.',
+    color: '#a855f7',
   },
   render: {
     id: 'render',
-    name: '6. Render Determinístico',
-    description: 'Renderizador offline, stage-render e worker HyperFrames.',
+    name: 'Render & Worker',
+    simpleName: 'Fábrica de Vídeos',
+    description: 'Onde o vídeo final é montado e gravado quadro a quadro.',
     color: '#f43f5e',
-  },
-  api: {
-    id: 'api',
-    name: 'APIs & Rotas',
-    description: 'Endpoints Next.js App Router para estúdio, catálogo, mídia e admin.',
-    color: '#6366f1',
   },
   types: {
     id: 'types',
-    name: 'Contratos & Tipos',
-    description: 'Interfaces TypeScript compartilhadas entre front, back e pipeline.',
+    name: 'Tipos & Contratos (types)',
+    simpleName: 'Moldes & Regras',
+    description: 'O formato exato que cada peça precisa seguir para se encaixar.',
     color: '#64748b',
   },
   other: {
     id: 'other',
-    name: 'Utilitários & App',
-    description: 'Páginas de usuário, hooks e componentes auxiliares.',
+    name: 'Outros',
+    simpleName: 'Apoio',
+    description: 'Arquivos auxiliares do sistema.',
     color: '#71717a',
   },
 };
 
-const CORE_SUMMARIES: Record<string, { summary: string; layer?: LayerId }> = {
+const FRIENDLY_NAMES: Record<string, { simpleLabel: string; simpleSummary: string; techSummary?: string }> = {
+  'root': {
+    simpleLabel: 'Cérebro do Visual Studio',
+    simpleSummary: 'Tudo começa aqui. Clique em qualquer área ao redor para abrir e explorar por dentro.',
+  },
+  'app': {
+    simpleLabel: 'Telas & Portas',
+    simpleSummary: 'Todas as páginas que o usuário vê e as portas secretas (APIs) que conversam com a nuvem.',
+  },
+  'components': {
+    simpleLabel: 'Peças de Montar (LEGO)',
+    simpleSummary: 'Pedaços visuais prontos (palco, timeline, botões) que se encaixam nas telas.',
+  },
+  'lib': {
+    simpleLabel: 'Motores & Cérebro',
+    simpleSummary: 'Os motores invisíveis que desenham cenários, geram voz e organizam a IA.',
+  },
+  'render-engine': {
+    simpleLabel: 'Fábrica de Vídeos',
+    simpleSummary: 'Máquina que transforma as cenas em um arquivo de vídeo final.',
+  },
+  'worker': {
+    simpleLabel: 'Operários em Segundo Plano',
+    simpleSummary: 'Trabalhadores que gravam vídeos pesados sem travar a tela do usuário.',
+  },
+  'types': {
+    simpleLabel: 'Moldes & Regras',
+    simpleSummary: 'Desenhos de como cada informação deve ser organizada para não dar erro.',
+  },
   'lib/server/model-narration-cloud.ts': {
-    summary: 'Motor Cloud de Narração: calcula hash sha1(voice|text) e sincroniza .mp3 no Firebase Storage.',
-    layer: 'narration',
+    simpleLabel: 'Motor de Voz na Nuvem',
+    simpleSummary: 'Transforma texto em voz (.mp3), salva na nuvem e avisa quanto tempo a cena deve durar.',
+    techSummary: 'Calcula hash sha1(voice|text) e sincroniza narrações no Firebase Storage.',
   },
   'lib/server/cloud-ai-orchestrator.ts': {
-    summary: 'Orquestrador de IA na nuvem para gerar roteiros, cenas e blueprints.',
-    layer: 'narration',
+    simpleLabel: 'Maestro da Inteligência Artificial',
+    simpleSummary: 'Pede para a IA criar roteiros, cenas e ideias de vídeo completas.',
+    techSummary: 'Orquestrador de IA na nuvem para gerar roteiros, cenas e blueprints.',
   },
   'lib/ai-telemetry/modelResolver.ts': {
-    summary: 'Resolve qual modelo de IA padrão usar com base nas integrações configuradas.',
-    layer: 'narration',
+    simpleLabel: 'Escolhedor de IA',
+    simpleSummary: 'Decide qual inteligência artificial está disponível e pronta para trabalhar.',
+    techSummary: 'Resolve qual modelo de IA padrão usar com base nas integrações configuradas.',
   },
   'lib/video-models.ts': {
-    summary: 'Define modelos de vídeo e resolve gatilhos de SFX coerentes por cena.',
-    layer: 'narration',
+    simpleLabel: 'Catálogo de Modelos & Sons',
+    simpleSummary: 'Guarda os modelos de vídeo e escolhe os efeitos sonoros certos para cada momento.',
+    techSummary: 'Define modelos de vídeo e resolve gatilhos de SFX coerentes por cena.',
   },
   'lib/procedural-world/environments.ts': {
-    summary: 'Configuração dos 6 palcos minimalistas + 1 cenário 2.5D com plano de chão calibrado.',
-    layer: 'engine2d',
+    simpleLabel: 'Construtor de Cenários',
+    simpleSummary: 'Cria os palcos e fundos onde os personagens e objetos aparecem.',
+    techSummary: 'Configuração dos 6 palcos minimalistas + 1 cenário 2.5D com plano de chão.',
   },
   'lib/procedural-world/environment-pipeline.ts': {
-    summary: 'Pipeline cinematográfico de 8 camadas independentes (model → post-processing).',
-    layer: 'engine2d',
+    simpleLabel: 'Pintor em 8 Camadas',
+    simpleSummary: 'Pinta o cenário passo a passo: contorno, cor, textura, sombra, sol, neblina, chuva e acabamento.',
+    techSummary: 'Pipeline cinematográfico de 8 camadas independentes (model → post-processing).',
   },
   'lib/procedural-world/characters.ts': {
-    summary: 'Runtime de personagens 2D: contorno plum, piscada em 4 estágios e luz da cena.',
-    layer: 'engine2d',
+    simpleLabel: 'Criador de Personagens',
+    simpleSummary: 'Desenha os personagens 2D, faz eles piscarem e receberem a luz do cenário.',
+    techSummary: 'Runtime de personagens 2D com contorno plum, piscada e integração de luz.',
   },
   'lib/procedural-world/objects.ts': {
-    summary: 'Runtime de objetos 2D com integração de luz da cena.',
-    layer: 'engine2d',
+    simpleLabel: 'Criador de Objetos',
+    simpleSummary: 'Desenha móveis, ícones e objetos que combinam com a luz da cena.',
+    techSummary: 'Runtime de objetos 2D com integração de luz da cena.',
   },
   'lib/studio-2d/style-shader-2d.ts': {
-    summary: 'Motor de imersão 2D: mapeia 33+ estilos para modos estruturais e FPS.',
-    layer: 'engine2d',
+    simpleLabel: 'Trocador de Estilo Visual',
+    simpleSummary: 'Muda o visual de tudo (estilo desenho, neon, papel, retrô) com um clique.',
+    techSummary: 'Motor de imersão 2D: mapeia 33+ estilos para modos estruturais e FPS.',
   },
   'components/studio/SceneMasterCompositor.tsx': {
-    summary: 'Compositor principal do palco: une ambiente, personagens, objetos, textos e luz.',
-    layer: 'stage',
+    simpleLabel: 'Diretor do Palco',
+    simpleSummary: 'Junta cenário, personagem, objeto e texto na mesma tela, como um diretor de cinema.',
+    techSummary: 'Compositor principal do palco: une ambiente, personagens, objetos, textos e luz.',
   },
   'components/studio/VirtualStageCanvas.tsx': {
-    summary: 'Canvas responsivo com resolução nativa (9:16, 16:9, 1:1) e reflow horizontal.',
-    layer: 'stage',
+    simpleLabel: 'Tela Elástica (9:16 / 16:9)',
+    simpleSummary: 'Ajusta o vídeo para celular em pé, TV deitada ou quadrado sem cortar nada.',
+    techSummary: 'Canvas responsivo com resolução nativa e reflow horizontal.',
   },
   'components/studio/StudioFullscreenPreviewModal.tsx': {
-    summary: 'Modal 100vw×100vh full-bleed com seletor de formato e Super Timeline.',
-    layer: 'stage',
+    simpleLabel: 'Cinema em Tela Cheia',
+    simpleSummary: 'Abre o vídeo grande na tela inteira junto com a linha do tempo embaixo.',
+    techSummary: 'Modal 100vw×100vh full-bleed com seletor de formato e Super Timeline.',
   },
   'components/studio/EnvironmentPipelineInspector.tsx': {
-    summary: 'Inspetor 1→8 com presets de look, DoF e slider de comparação.',
-    layer: 'stage',
+    simpleLabel: 'Mesa de Luz (1 a 8)',
+    simpleSummary: 'Permite ligar e desligar cada uma das 8 camadas de pintura do cenário.',
+    techSummary: 'Inspetor 1→8 com presets de look, DoF e slider de comparação.',
   },
   'components/admin/AdminSidebar.tsx': {
-    summary: 'Navegação lateral do Admin Manager Studio v12.0.',
-    layer: 'admin',
+    simpleLabel: 'Menu Lateral do Admin',
+    simpleSummary: 'A barra de botões à esquerda que leva para cada ferramenta do painel.',
+    techSummary: 'Navegação lateral do Admin Manager Studio v12.0.',
   },
   'app/lib/firebase-admin.ts': {
-    summary: 'Inicialização do Firebase Admin SDK (Firestore + Storage) no servidor.',
-    layer: 'cloud',
+    simpleLabel: 'Cofre da Nuvem',
+    simpleSummary: 'Conecta o sistema ao banco de dados e ao depósito de arquivos na nuvem.',
+    techSummary: 'Inicialização do Firebase Admin SDK (Firestore + Storage) no servidor.',
   },
   'types/pipeline-contracts.ts': {
-    summary: 'Contratos de QA visual e estrutura de dados do pipeline.',
-    layer: 'types',
+    simpleLabel: 'Regras de Qualidade',
+    simpleSummary: 'Lista de verificação para garantir que o vídeo não tenha erros visuais.',
+    techSummary: 'Contratos de QA visual e estrutura de dados do pipeline.',
   },
 };
 
@@ -185,15 +232,13 @@ function walkFiles(dir: string, rootDir: string, out: string[] = []): string[] {
 }
 
 function classifyLayer(relPath: string): LayerId {
-  if (CORE_SUMMARIES[relPath]?.layer) return CORE_SUMMARIES[relPath].layer!;
-  if (relPath.startsWith('types/')) return 'types';
-  if (relPath.startsWith('app/api/')) return 'api';
-  if (relPath.startsWith('render-engine/') || relPath.startsWith('worker/') || relPath.includes('stage-render')) return 'render';
-  if (relPath.includes('firebase') || relPath.includes('storage') || relPath.includes('vault') || relPath.includes('firestore')) return 'cloud';
-  if (relPath.includes('narration') || relPath.includes('ai-') || relPath.includes('orchestrator') || relPath.includes('video-models')) return 'narration';
-  if (relPath.startsWith('lib/procedural-world/') || relPath.startsWith('lib/studio-2d/')) return 'engine2d';
-  if (relPath.startsWith('components/studio/') || relPath.startsWith('components/effects/')) return 'stage';
-  if (relPath.startsWith('app/(admin)/') || relPath.startsWith('components/admin/') || relPath.startsWith('lib/admin/')) return 'admin';
+  if (relPath === 'root') return 'root';
+  const top = relPath.split('/')[0];
+  if (top === 'app') return 'app';
+  if (top === 'components') return 'components';
+  if (top === 'lib') return 'lib';
+  if (top === 'types') return 'types';
+  if (top === 'render-engine' || top === 'worker') return 'render';
   return 'other';
 }
 
@@ -234,7 +279,7 @@ export async function GET() {
     }
 
     const fileSet = new Set(allFiles);
-    const edges: CodeGraphEdge[] = [];
+    const synapseEdges: CodeGraphEdge[] = [];
     const edgeKeys = new Set<string>();
     const inDegree = new Map<string, number>();
     const outDegree = new Map<string, number>();
@@ -262,7 +307,7 @@ export async function GET() {
           const key = `${rel}->${target}`;
           if (!edgeKeys.has(key)) {
             edgeKeys.add(key);
-            edges.push({ source: rel, target });
+            synapseEdges.push({ source: rel, target, kind: 'synapse' });
             outDegree.set(rel, (outDegree.get(rel) || 0) + 1);
             inDegree.set(target, (inDegree.get(target) || 0) + 1);
           }
@@ -270,28 +315,111 @@ export async function GET() {
       }
     }
 
-    const layerCounts = new Map<LayerId, number>();
-    const nodes: CodeGraphNode[] = allFiles.map((rel) => {
+    // Build directory hierarchy (root -> folders -> files)
+    const folderSet = new Set<string>();
+    for (const rel of allFiles) {
+      const parts = rel.split('/');
+      for (let i = 1; i < parts.length; i++) {
+        folderSet.add(parts.slice(0, i).join('/'));
+      }
+    }
+
+    const childrenCountMap = new Map<string, number>();
+    const hierarchyEdges: CodeGraphEdge[] = [];
+
+    // Root node
+    const rootNode: CodeGraphNode = {
+      id: 'root',
+      parentId: null,
+      kind: 'root',
+      depth: 0,
+      label: 'visual-studio',
+      simpleLabel: FRIENDLY_NAMES['root'].simpleLabel,
+      path: '/',
+      layer: 'root',
+      summary: 'Raiz do repositório Visual Studio.',
+      simpleSummary: FRIENDLY_NAMES['root'].simpleSummary,
+      lines: 0,
+      childrenCount: 0,
+      inDegree: 0,
+      outDegree: 0,
+      isCore: true,
+    };
+
+    const folderNodes: CodeGraphNode[] = Array.from(folderSet).map((folderPath) => {
+      const parts = folderPath.split('/');
+      const parentId = parts.length === 1 ? 'root' : parts.slice(0, -1).join('/');
+      childrenCountMap.set(parentId, (childrenCountMap.get(parentId) || 0) + 1);
+      hierarchyEdges.push({ source: parentId, target: folderPath, kind: 'hierarchy' });
+
+      const layer = classifyLayer(folderPath);
+      const friendly = FRIENDLY_NAMES[folderPath];
+      const baseName = parts[parts.length - 1];
+
+      return {
+        id: folderPath,
+        parentId,
+        kind: 'folder',
+        depth: parts.length,
+        label: baseName,
+        simpleLabel: friendly?.simpleLabel || `Pasta ${baseName}`,
+        path: folderPath,
+        layer,
+        summary: `Diretório ${folderPath}`,
+        simpleSummary:
+          friendly?.simpleSummary || `Guarda os arquivos e subpastas de "${baseName}".`,
+        lines: 0,
+        childrenCount: 0,
+        inDegree: 0,
+        outDegree: 0,
+        isCore: parts.length <= 2,
+      };
+    });
+
+    const fileNodes: CodeGraphNode[] = allFiles.map((rel) => {
+      const parts = rel.split('/');
+      const parentId = parts.length === 1 ? 'root' : parts.slice(0, -1).join('/');
+      childrenCountMap.set(parentId, (childrenCountMap.get(parentId) || 0) + 1);
+      hierarchyEdges.push({ source: parentId, target: rel, kind: 'hierarchy' });
+
       const layer = classifyLayer(rel);
-      layerCounts.set(layer, (layerCounts.get(layer) || 0) + 1);
       const inDeg = inDegree.get(rel) || 0;
       const outDeg = outDegree.get(rel) || 0;
-      const coreInfo = CORE_SUMMARIES[rel];
-      const isCore = Boolean(coreInfo) || inDeg >= 5 || outDeg >= 8;
+      const friendly = FRIENDLY_NAMES[rel];
+      const isCore = Boolean(friendly) || inDeg >= 5 || outDeg >= 8;
+      const baseName = path.posix.basename(rel);
 
       return {
         id: rel,
-        label: path.posix.basename(rel),
+        parentId,
+        kind: 'file',
+        depth: parts.length,
+        label: baseName,
+        simpleLabel: friendly?.simpleLabel || baseName.replace(/\.(tsx?|jsx?)$/, ''),
         path: rel,
         layer,
         summary:
-          coreInfo?.summary ||
-          `Módulo da camada ${LAYERS_META[layer].name} (${inDeg} dependentes, ${outDeg} imports).`,
+          friendly?.techSummary ||
+          `Módulo ${LAYERS_META[layer].name} (${inDeg} dependentes, ${outDeg} imports).`,
+        simpleSummary:
+          friendly?.simpleSummary ||
+          `Peça que faz parte de "${LAYERS_META[layer].simpleName}". Conversa com ${inDeg + outDeg} outras peças.`,
         lines: lineCounts.get(rel) || 0,
+        childrenCount: 0,
         inDegree: inDeg,
         outDegree: outDeg,
         isCore,
       };
+    });
+
+    const allNodes = [rootNode, ...folderNodes, ...fileNodes].map((n) => ({
+      ...n,
+      childrenCount: childrenCountMap.get(n.id) || 0,
+    }));
+
+    const layerCounts = new Map<LayerId, number>();
+    fileNodes.forEach((n) => {
+      layerCounts.set(n.layer, (layerCounts.get(n.layer) || 0) + 1);
     });
 
     const layers: CodeGraphLayer[] = (Object.keys(LAYERS_META) as LayerId[]).map((id) => ({
@@ -300,13 +428,15 @@ export async function GET() {
     }));
 
     return NextResponse.json({
-      nodes,
-      edges,
+      nodes: allNodes,
+      hierarchyEdges,
+      synapseEdges,
       layers,
       stats: {
-        totalFiles: nodes.length,
-        totalEdges: edges.length,
-        coreFiles: nodes.filter((n) => n.isCore).length,
+        totalFiles: fileNodes.length,
+        totalFolders: folderNodes.length,
+        totalSynapses: synapseEdges.length,
+        coreFiles: fileNodes.filter((n) => n.isCore).length,
       },
     });
   } catch (err) {

@@ -1,7 +1,7 @@
 /**
  * Visual Studio v11.3 — Engine Estrutural 100% 2D para os 19 Objetos & Elementos (33 Estilos + propConfig Numérico)
  *
- * ZERO WebGL / ZERO Three.js / ZERO injeção automática de logomarca em ativos globais.
+ * Arquitetura v13.0 (Polimórfica 2D/2.5D + Cinema 3D + IA Realista) · ZERO injeção automática de logomarca em ativos globais.
  *
  * REVOLUÇÃO ESTRUTURAL ETAPA 3:
  * - Substituição Semântica Completa de Materiais (`style.resolveMaterial`) em TODOS os 19 objetos 2D:

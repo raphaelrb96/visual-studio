@@ -74,6 +74,8 @@ export default function AdminLedgerPage() {
           <option value="effects">effects</option>
           <option value="styles">styles</option>
           <option value="media">media</option>
+          <option value="prompt_template">prompt_template</option>
+          <option value="api_keys">api_keys</option>
           <option value="cash_entry">cash_entry</option>
           <option value="wallet">wallet</option>
           <option value="job">job</option>
@@ -91,6 +93,21 @@ export default function AdminLedgerPage() {
           <option value="status_change">status_change</option>
           <option value="adjustment">adjustment</option>
         </select>
+        <button
+          type="button"
+          onClick={() => {
+            const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `data-ledger-${new Date().toISOString().slice(0, 10)}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+          }}
+          className="px-3 py-2 rounded-lg bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/35 text-xs font-bold text-gold-300"
+        >
+          Exportar JSON
+        </button>
       </div>
 
       <div className="space-y-2">

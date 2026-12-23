@@ -1,16 +1,24 @@
 import base64
 import io
+import json
 import os
+import shlex
+import subprocess
+import tempfile
 import time
+import urllib.request
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
-app = FastAPI(title="VideoTurbo AI GPU Worker (NVIDIA L4)")
+app = FastAPI(title="VideoTurbo AI GPU Worker (NVIDIA L4 · Real Inference)")
 SHARED_SECRET = os.getenv("WORKER_SHARED_SECRET", "")
 HF_HOME = os.getenv("HF_HOME", "/models-cache")
 os.environ["HF_HOME"] = HF_HOME
 
 _IMAGE_PIPES: dict = {}
+_VIDEO_PIPES: dict = {}
+_LLM_CACHE: dict = {}
+_TTS_CACHE: dict = {}
 
 
 def get_image_pipeline(model_id: str):
@@ -27,13 +35,101 @@ def get_image_pipeline(model_id: str):
     if hf_repo not in _IMAGE_PIPES:
         pipe = AutoPipelineForText2Image.from_pretrained(
             hf_repo,
-            torch_dtype=torch.float16,
-            variant="fp16" if "sdxl-turbo" in hf_repo else None,
+            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            variant="fp16" if ("sdxl-turbo" in hf_repo and torch.cuda.is_available()) else None,
             cache_dir=HF_HOME,
         )
         pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
         _IMAGE_PIPES[hf_repo] = pipe
     return _IMAGE_PIPES[hf_repo], hf_repo
+
+
+def get_llm_pipeline(model_id: str):
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    hf_repo = {
+        "qwen3-coder": "Qwen/Qwen2.5-Coder-7B-Instruct",
+        "deepseek-v4": "deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct",
+        "codestral-22b": "Qwen/Qwen2.5-Coder-7B-Instruct",
+        "starcoder2-15b": "bigcode/starcoder2-15b",
+        "qwen3-14b": "Qwen/Qwen2.5-7B-Instruct",
+        "llama-3.1-8b-instruct": "meta-llama/Llama-3.1-8B-Instruct",
+        "mistral-nemo-12b": "mistralai/Mistral-Nemo-Instruct-2407",
+        "gemma-2-9b-it": "google/gemma-2-9b-it",
+    }.get(model_id, "Qwen/Qwen2.5-Coder-7B-Instruct")
+
+    if hf_repo not in _LLM_CACHE:
+        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=HF_HOME)
+        model = AutoModelForCausalLM.from_pretrained(
+            hf_repo,
+            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            device_map="auto" if torch.cuda.is_available() else None,
+            cache_dir=HF_HOME,
+        )
+        _LLM_CACHE[hf_repo] = (tokenizer, model)
+    return _LLM_CACHE[hf_repo], hf_repo
+
+
+def get_tts_pipeline(voice_id: str):
+    import torch
+    from transformers import AutoTokenizer, VitsModel
+
+    hf_repo = {
+        "fish-speech-1.5": "facebook/mms-tts-por",
+        "xtts-v2": "facebook/mms-tts-por",
+        "f5-tts": "facebook/mms-tts-por",
+        "kokoro-82m": "facebook/mms-tts-por",
+    }.get(voice_id, "facebook/mms-tts-por")
+
+    if hf_repo not in _TTS_CACHE:
+        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=HF_HOME)
+        model = VitsModel.from_pretrained(hf_repo, cache_dir=HF_HOME)
+        if torch.cuda.is_available():
+            model = model.to("cuda")
+        _TTS_CACHE[hf_repo] = (tokenizer, model)
+    return _TTS_CACHE[hf_repo], hf_repo
+
+
+def get_video_pipeline(model_id: str):
+    import torch
+    from diffusers import DiffusionPipeline
+
+    hf_repo = {
+        "wan-2.2-5b": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+        "ltx-2.5": "Lightricks/LTX-Video",
+        "hunyuanvideo-1.5": "tencent/HunyuanVideo",
+        "cogvideox-5b": "THUDM/CogVideoX-2b",
+    }.get(model_id, "Lightricks/LTX-Video")
+
+    if hf_repo not in _VIDEO_PIPES:
+        pipe = DiffusionPipeline.from_pretrained(
+            hf_repo,
+            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            cache_dir=HF_HOME,
+        )
+        pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
+        _VIDEO_PIPES[hf_repo] = pipe
+    return _VIDEO_PIPES[hf_repo], hf_repo
+
+
+def run_external_media_cmd(env_var: str, replacements: dict[str, str], friendly_name: str):
+    cmd_template = os.getenv(env_var, "").strip()
+    if not cmd_template:
+        raise HTTPException(
+            status_code=503,
+            detail=f"O motor {friendly_name} ainda não está configurado no servidor GPU ({env_var}).",
+        )
+    cmd = cmd_template
+    for k, v in replacements.items():
+        cmd = cmd.replace(f"{{{k}}}", v)
+    proc = subprocess.run(shlex.split(cmd), capture_output=True, text=True, timeout=600)
+    if proc.returncode != 0:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Falha ao executar {friendly_name}: {(proc.stderr or proc.stdout)[-300:]}",
+        )
+
 
 OPEN_SOURCE_MODELS_CATALOG = {
     "video": [
@@ -121,6 +217,7 @@ class LlmRequest(BaseModel):
     prompt: str
     model: str = "qwen3-coder"
     responseFormat: str = "json"
+    maxNewTokens: int = 1024
 
 
 @app.get("/health")
@@ -149,10 +246,31 @@ def list_models():
 @app.post("/tts/fish")
 def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
+    if not req.text.strip():
+        raise HTTPException(status_code=400, detail="Texto da narração vazio.")
     t0 = time.time()
+    import soundfile as sf
+    import torch
+
+    (tokenizer, model), hf_repo = get_tts_pipeline(req.voice)
+    inputs = tokenizer(req.text.strip(), return_tensors="pt")
+    if torch.cuda.is_available():
+        inputs = {k: v.to("cuda") for k, v in inputs.items()}
+    with torch.no_grad():
+        waveform = model(**inputs).waveform[0].cpu().numpy()
+
+    sr = int(getattr(model.config, "sampling_rate", 16000))
+    duration_sec = round(len(waveform) / float(sr), 3)
+    buf = io.BytesIO()
+    sf.write(buf, waveform, sr, format="WAV")
+    b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+
     return {
         "ok": True,
         "engine": req.voice,
+        "hfRepo": hf_repo,
+        "durationSec": duration_sec,
+        "audioDataUrl": f"data:audio/wav;base64,{b64}",
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
     }
@@ -178,6 +296,7 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
     return {
         "ok": True,
         "model": req.model,
+        "hfRepo": hf_repo,
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
         "imageDataUrl": f"data:image/png;base64,{b64}",
@@ -188,9 +307,29 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
 def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    from diffusers.utils import export_to_video
+
+    pipe, hf_repo = get_video_pipeline(req.model)
+    num_frames = max(16, min(65, int(req.durationSec * 8)))
+    output = pipe(prompt=req.prompt, num_frames=num_frames, num_inference_steps=20)
+    frames = output.frames[0]
+
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+        out_path = tmp.name
+    try:
+        export_to_video(frames, out_path, fps=8)
+        with open(out_path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+    finally:
+        if os.path.exists(out_path):
+            os.remove(out_path)
+
     return {
         "ok": True,
         "model": req.model,
+        "hfRepo": hf_repo,
+        "durationSec": req.durationSec,
+        "videoDataUrl": f"data:video/mp4;base64,{b64}",
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
     }
@@ -200,9 +339,24 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
 def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        in_video = os.path.join(tmpdir, "in.mp4")
+        in_audio = os.path.join(tmpdir, "in.wav")
+        out_video = os.path.join(tmpdir, "out.mp4")
+        urllib.request.urlretrieve(req.videoUrl, in_video)
+        urllib.request.urlretrieve(req.audioUrl, in_audio)
+        run_external_media_cmd(
+            "LATENTSYNC_CMD",
+            {"video": in_video, "audio": in_audio, "output": out_video, "model": req.model},
+            f"LipSync ({req.model})",
+        )
+        with open(out_video, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+
     return {
         "ok": True,
         "model": req.model,
+        "videoDataUrl": f"data:video/mp4;base64,{b64}",
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
     }
@@ -212,10 +366,25 @@ def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=No
 def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    with tempfile.TemporaryDirectory() as tmpdir:
+        src_face = os.path.join(tmpdir, "face.png")
+        tgt_video = os.path.join(tmpdir, "target.mp4")
+        out_video = os.path.join(tmpdir, "out.mp4")
+        urllib.request.urlretrieve(req.sourceFaceUrl, src_face)
+        urllib.request.urlretrieve(req.targetVideoUrl, tgt_video)
+        run_external_media_cmd(
+            "FACEFUSION_CMD",
+            {"face": src_face, "video": tgt_video, "output": out_video, "model": req.model},
+            f"FaceSwap ({req.model})",
+        )
+        with open(out_video, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+
     return {
         "ok": True,
         "model": req.model,
         "enhanceFace": req.enhanceFace,
+        "videoDataUrl": f"data:video/mp4;base64,{b64}",
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
     }
@@ -225,10 +394,39 @@ def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(de
 def llm_generate(req: LlmRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    import torch
+
+    (tokenizer, model), hf_repo = get_llm_pipeline(req.model)
+    inputs = tokenizer(req.prompt, return_tensors="pt")
+    if torch.cuda.is_available():
+        inputs = {k: v.to("cuda") for k, v in inputs.items()}
+
+    with torch.no_grad():
+        output_ids = model.generate(
+            **inputs,
+            max_new_tokens=max(64, min(4096, req.maxNewTokens)),
+            do_sample=False,
+        )
+
+    prompt_len = inputs["input_ids"].shape[1]
+    generated_text = tokenizer.decode(output_ids[0][prompt_len:], skip_special_tokens=True).strip()
+    parsed_json = None
+    if req.responseFormat == "json":
+        try:
+            start = generated_text.find("{")
+            end = generated_text.rfind("}")
+            if start != -1 and end > start:
+                parsed_json = json.loads(generated_text[start : end + 1])
+        except Exception:
+            parsed_json = None
+
     return {
         "ok": True,
         "model": req.model,
+        "hfRepo": hf_repo,
         "responseFormat": req.responseFormat,
+        "text": generated_text,
+        "parsedJson": parsed_json,
         "gpuModel": "nvidia-l4",
         "gpuSeconds": round(max(0.1, time.time() - t0), 3),
     }
