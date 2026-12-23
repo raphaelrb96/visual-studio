@@ -68,7 +68,7 @@ const NAV_GROUPS = [
     ],
   },
   {
-    label: 'Catálogo 2D/2.5D',
+    label: 'Artefatos Digitais',
     items: [
       { href: '/admin/catalog/models', label: 'Modelos de Vídeo', icon: Film, prefix: '/admin/catalog/models' },
       { href: '/admin/catalog/effects', label: 'Efeitos Visuais', icon: Sparkles, prefix: '/admin/catalog/effects' },

@@ -8,6 +8,131 @@ export type StudioLayerKind =
   | '3d'
   | 'audio';
 
+export type EasingCurveId =
+  | 'linear'
+  | 'ease-out'
+  | 'ease-in-out'
+  | 'expo-out'
+  | 'power2-out'
+  | 'back-out'
+  | 'spring';
+
+export interface LayerTransform {
+  /** Deslocamento horizontal em % do palco (-100..100, 0 = centro) */
+  x: number;
+  /** Deslocamento vertical em % do palco (-100..100, 0 = centro) */
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  rotationDeg: number;
+  opacity: number;
+  blendMode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten';
+  camera3d?: {
+    orbitYawDeg: number;
+    orbitPitchDeg: number;
+    distance: number;
+    fov: number;
+  };
+}
+
+export type KeyframeProperty =
+  | 'x'
+  | 'y'
+  | 'scaleX'
+  | 'scaleY'
+  | 'rotationDeg'
+  | 'opacity'
+  | 'volume'
+  | 'cameraYaw'
+  | 'cameraPitch'
+  | 'cameraDistance'
+  | 'dofBlur';
+
+export interface KeyframePoint {
+  id: string;
+  /** Tempo relativo ao startSec do clipe (em segundos) */
+  offsetSec: number;
+  value: number;
+  easing: EasingCurveId;
+}
+
+export interface ClipTransitionConfig {
+  /** SceneTransitionId de lib/studio-2d/motion-transitions.ts */
+  transitionId: string;
+  durationSec: number;
+  autoSfx?: boolean;
+}
+
+export interface AudioEnvelopeConfig {
+  /** Ganho linear (0..2, permite até +6dB) */
+  volume: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+  /** Balanço estéreo (-1 = L, 0 = C, +1 = R) */
+  pan?: number;
+  /** Reduz automaticamente o volume quando há narração ativa na pista A1 */
+  autoDucking?: boolean;
+  /** Profundidade do ducking em dB (ex.: -12) */
+  duckingDepthDb?: number;
+  /** Offset interno no arquivo de áudio original */
+  trimInSec?: number;
+  /** Magnetic Link: ID do clipe visual pai para mover SFX em conjunto */
+  linkedClipId?: string;
+  /** Amostras normalizadas (0..1) para renderização da waveform em Canvas */
+  waveformPeaks?: number[];
+}
+
+export interface ClipGenerationMeta {
+  status: 'ready' | 'queued' | 'generating' | 'error';
+  stepName?: string;
+  progressPct?: number;
+  errorMessage?: string;
+  providerProfile?: 'gemini_platform' | 'gemini_byok' | 'self_hosted_oss';
+  /** Escudo Humano: se true, atualizações automáticas do Job Cloud nunca sobrescrevem este clipe */
+  userLocked?: boolean;
+  lastAiPrompt?: string;
+}
+
+export interface TimelineMarker {
+  id: string;
+  timeSec: number;
+  label: string;
+  color: string;
+  kind: 'scene' | 'beat' | 'note' | 'checkpoint';
+}
+
+export interface TimelineWordTiming {
+  word: string;
+  startSec: number;
+  endSec: number;
+  sceneIndex?: number;
+}
+
+export interface ExportVariantRecord {
+  id: string;
+  label: string;
+  aspectRatio: '9:16' | '16:9' | '1:1';
+  fps: number;
+  revisionNumber: number;
+  status: 'queued' | 'rendering' | 'done' | 'error';
+  progressPct?: number;
+  videoUrl?: string;
+  thumbnailUrl?: string;
+  durationSec?: number;
+  createdAt: string;
+  errorMessage?: string;
+}
+
+export const DEFAULT_LAYER_TRANSFORM: LayerTransform = {
+  x: 0,
+  y: 0,
+  scaleX: 1,
+  scaleY: 1,
+  rotationDeg: 0,
+  opacity: 1,
+  blendMode: 'normal',
+};
+
 export type StudioVariableInputType =
   | 'text'
   | 'textarea'
@@ -67,6 +192,15 @@ export interface StudioTimelineClip {
   // Variáveis editáveis do elemento (abertas no modal ao clicar)
   variables: Record<string, string | number | boolean>;
   variableSchema?: StudioVariableField[];
+  // ── Extensões Super Editor V2 (100% opcionais e retrocompatíveis) ──
+  transform?: LayerTransform;
+  keyframes?: Partial<Record<KeyframeProperty, KeyframePoint[]>>;
+  inTransition?: ClipTransitionConfig;
+  outTransition?: ClipTransitionConfig;
+  audioEnvelope?: AudioEnvelopeConfig;
+  groupId?: string;
+  generation?: ClipGenerationMeta;
+  environmentPipelineOverride?: Record<string, unknown>;
 }
 
 export interface StudioTimelineProject {
@@ -75,6 +209,23 @@ export interface StudioTimelineProject {
   totalDurationSec: number;
   tracks: StudioTimelineTrack[];
   clips: StudioTimelineClip[];
+  // ── Extensões Super Editor V2 ──
+  schemaVersion?: 2;
+  aspectRatio?: '9:16' | '16:9' | '1:1';
+  fps?: number;
+  styleId?: string;
+  captionThemeId?: string;
+  narrationWords?: TimelineWordTiming[];
+  markers?: TimelineMarker[];
+  brandPaletteLock?: {
+    enabled: boolean;
+    primary: string;
+    accent: string;
+    background?: string;
+  };
+  revisionNumber?: number;
+  /** Múltiplas variantes MP4 geradas a partir deste mesmo projeto de trabalho */
+  exportVariants?: ExportVariantRecord[];
 }
 
 export const LAYER_KIND_META: Record<

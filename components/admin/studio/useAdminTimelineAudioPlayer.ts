@@ -2,99 +2,78 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import type { StudioTimelineClip, StudioTimelineProject } from '@/types/studio-timeline';
+import {
+  resolveAudioClipUrl,
+  WebAudioMultiBusEngine,
+  type VuMeterLevels,
+} from '@/lib/studio-audio/web-audio-engine';
 
-function resolvePlayableUrl(clip: StudioTimelineClip): string | null {
-  if (clip.audioUrl) return clip.audioUrl;
-  if (clip.assetId) {
-    if (clip.assetId.startsWith('http://') || clip.assetId.startsWith('https://') || clip.assetId.startsWith('/api/')) {
-      return clip.assetId;
-    }
-    return `/api/studio/effects/audio/${encodeURIComponent(clip.assetId)}`;
-  }
-  return null;
-}
-
+/**
+ * Hook de Áudio da Timeline v13.0 — Alimentado pelo WebAudioMultiBusEngine.
+ * Suporta seek instantâneo no meio de narrações/BGM, Auto-Ducking em tempo real,
+ * cache de AudioBuffer + waveformPeaks e leitura de VU Meter estéreo.
+ */
 export function useAdminTimelineAudioPlayer(params: {
   project: StudioTimelineProject;
   currentTimeSec: number;
   isPlaying: boolean;
+  playbackRate?: number;
 }) {
-  const { project, currentTimeSec, isPlaying } = params;
-  const triggeredRef = useRef<Set<string>>(new Set());
-  const activeAudiosRef = useRef<HTMLAudioElement[]>([]);
-  const prevTimeRef = useRef<number>(currentTimeSec);
+  const { project, currentTimeSec, isPlaying, playbackRate = 1 } = params;
+  const engineRef = useRef<WebAudioMultiBusEngine | null>(null);
+
+  const getEngine = useCallback(() => {
+    if (!engineRef.current) {
+      engineRef.current = new WebAudioMultiBusEngine();
+    }
+    return engineRef.current;
+  }, []);
+
+  // Pré-carrega URLs de áudio do projeto para garantir waveforms e seek instantâneo
+  useEffect(() => {
+    const engine = getEngine();
+    const urls = new Set<string>();
+    for (const clip of project.clips) {
+      if (clip.kind !== 'audio') continue;
+      const url = resolveAudioClipUrl(clip);
+      if (url) urls.add(url);
+    }
+    for (const url of urls) {
+      void engine.preloadUrl(url);
+    }
+  }, [project.clips, getEngine]);
+
+  // Sincroniza reprodução contínua, seek e auto-ducking
+  useEffect(() => {
+    const engine = getEngine();
+    engine.sync(project, currentTimeSec, isPlaying, playbackRate);
+  }, [project, currentTimeSec, isPlaying, playbackRate, getEngine]);
+
+  // Limpeza ao desmontar
+  useEffect(() => {
+    return () => {
+      engineRef.current?.dispose();
+      engineRef.current = null;
+    };
+  }, []);
 
   const stopAll = useCallback(() => {
-    for (const audio of activeAudiosRef.current) {
-      try {
-        audio.pause();
-        audio.currentTime = 0;
-      } catch {
-        // ignore
-      }
-    }
-    activeAudiosRef.current = [];
+    engineRef.current?.stopAll();
   }, []);
 
-  const testSingleClip = useCallback((clip: StudioTimelineClip) => {
-    const url = resolvePlayableUrl(clip);
-    if (!url) return;
-    try {
-      const audio = new Audio(url);
-      audio.volume = Math.min(1, Math.max(0, Number(clip.volume ?? 0.9)));
-      activeAudiosRef.current.push(audio);
-      audio.play().catch(() => {});
-      const maxDur = Number(clip.maxDurationSec || clip.durationSec || 5);
-      if (maxDur > 0 && maxDur < 30) {
-        window.setTimeout(() => {
-          try {
-            audio.pause();
-          } catch {
-            // ignore
-          }
-        }, Math.round(maxDur * 1000));
-      }
-    } catch {
-      // ignore
+  const testSingleClip = useCallback(
+    (clip: StudioTimelineClip) => {
+      void getEngine().auditionClip(clip);
+    },
+    [getEngine]
+  );
+
+  const getMeterLevels = useCallback((): VuMeterLevels => {
+    if (!engineRef.current) {
+      return { rmsDb: -60, peakDb: -60, normalized: 0, clipping: false };
     }
+    return engineRef.current.getMeterLevels();
   }, []);
 
-  useEffect(() => {
-    if (!isPlaying) {
-      stopAll();
-      triggeredRef.current.clear();
-      prevTimeRef.current = currentTimeSec;
-      return;
-    }
-
-    // Detect seek backwards / loop restart
-    if (currentTimeSec + 0.05 < prevTimeRef.current) {
-      stopAll();
-      triggeredRef.current.clear();
-    }
-
-    const mutedTrackIds = new Set(
-      project.tracks.filter((t) => t.muted).map((t) => t.id)
-    );
-
-    const audioClips = project.clips.filter(
-      (c) => c.kind === 'audio' && !mutedTrackIds.has(c.trackId)
-    );
-
-    for (const clip of audioClips) {
-      if (triggeredRef.current.has(clip.id)) continue;
-      if (currentTimeSec >= clip.startSec && currentTimeSec <= clip.startSec + 0.18) {
-        triggeredRef.current.add(clip.id);
-        testSingleClip(clip);
-      }
-    }
-
-    prevTimeRef.current = currentTimeSec;
-  }, [currentTimeSec, isPlaying, project, stopAll, testSingleClip]);
-
-  useEffect(() => {
-    return () => stopAll();
-  }, [stopAll]);
-
-  return { testSingleClip, stopAll };
+  return { testSingleClip, stopAll, getMeterLevels };
 }

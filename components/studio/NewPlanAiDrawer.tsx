@@ -1,10 +1,146 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Loader2, Send, Sparkles, X, Bot, User } from 'lucide-react';
+import {
+  Bot,
+  ChevronDown,
+  Cpu,
+  Film,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Mic,
+  Send,
+  Sparkles,
+  User,
+  Wand2,
+  X,
+} from 'lucide-react';
 
 import type { AiProviderProfile } from '@/types/ai';
+
+export type AiAssistantTaskType =
+  | 'planning'
+  | 'job_execution'
+  | 'text'
+  | 'code'
+  | 'image'
+  | 'video'
+  | 'audio';
+
+interface ModelOption {
+  id: string;
+  label: string;
+  badge?: string;
+}
+
+interface TaskTypeSpec {
+  label: string;
+  subtitle: string;
+  icon: React.ComponentType<{ className?: string }>;
+  geminiModels: ModelOption[];
+  ossModels: ModelOption[];
+}
+
+const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
+  planning: {
+    label: 'Planejamento de Roteiro & Cenas',
+    subtitle: 'Exibindo apenas modelos de raciocínio e narrativa compatíveis com planejamento.',
+    icon: Layers,
+    geminiModels: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Precisão' },
+    ],
+    ossModels: [
+      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Raciocínio' },
+      { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Equilibrado' },
+      { id: 'llama-3.1-8b-instruct', label: 'Llama 3.1 8B', badge: 'Veloz' },
+      { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B', badge: 'PT-BR' },
+    ],
+  },
+  job_execution: {
+    label: 'Orquestração & Execução de Trabalho',
+    subtitle: 'Exibindo apenas motores aptos para enriquecimento JSON, código e direção de cenas.',
+    icon: Wand2,
+    geminiModels: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Padrão' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Avançado' },
+    ],
+    ossModels: [
+      { id: 'qwen3-coder', label: 'Qwen 3 Coder', badge: 'Código/JSON' },
+      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Direção' },
+      { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Rápido' },
+    ],
+  },
+  text: {
+    label: 'Copywriting & Texto',
+    subtitle: 'Exibindo apenas modelos de linguagem otimizados para roteiro e copy.',
+    icon: Sparkles,
+    geminiModels: [
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Editorial' },
+    ],
+    ossModels: [
+      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Copy' },
+      { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Geral' },
+      { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B', badge: 'Natural' },
+    ],
+  },
+  code: {
+    label: 'Geração de Código Visual (HTML/GSAP/3D)',
+    subtitle: 'Exibindo apenas modelos especialistas em código estruturado e motion.',
+    icon: Cpu,
+    geminiModels: [
+      { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Código Pro' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
+    ],
+    ossModels: [
+      { id: 'qwen3-coder', label: 'Qwen 3 Coder', badge: 'Especialista' },
+      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Arquitetura' },
+    ],
+  },
+  image: {
+    label: 'Geração de Imagem',
+    subtitle: 'Exibindo apenas modelos de geração de imagem compatíveis.',
+    icon: ImageIcon,
+    geminiModels: [
+      { id: 'imagen-3.0-generate-002', label: 'Imagen 3', badge: 'Fotorrealismo' },
+      { id: 'gemini-2.5-flash-image', label: 'Gemini Flash Image', badge: 'Rápido' },
+    ],
+    ossModels: [
+      { id: 'z-image-turbo', label: 'Z-Image Turbo', badge: 'Ultra Rápido' },
+      { id: 'flux-1-schnell', label: 'FLUX.1 Schnell', badge: 'Alta Qualidade' },
+      { id: 'flux-1-dev', label: 'FLUX.1 Dev FP8', badge: 'Cinematográfico' },
+    ],
+  },
+  video: {
+    label: 'Geração de Vídeo Generativo',
+    subtitle: 'Exibindo apenas modelos de síntese de vídeo compatíveis.',
+    icon: Film,
+    geminiModels: [
+      { id: 'veo-2.0-generate-001', label: 'Veo 2', badge: 'Cinema' },
+    ],
+    ossModels: [
+      { id: 'wan-2.2-5b', label: 'Wan 2.2 (5B)', badge: 'L4 Otimizado' },
+      { id: 'ltx-2.5', label: 'LTX 2.5', badge: 'Rápido' },
+      { id: 'hunyuan-video-1.5', label: 'HunyuanVideo 1.5', badge: 'Realista' },
+    ],
+  },
+  audio: {
+    label: 'Síntese de Voz & Áudio',
+    subtitle: 'Exibindo apenas modelos de voz e áudio compatíveis.',
+    icon: Mic,
+    geminiModels: [
+      { id: 'gemini-2.5-flash-preview-tts', label: 'Gemini TTS', badge: 'Natural' },
+    ],
+    ossModels: [
+      { id: 'fish-audio-s2-pro', label: 'Fish Audio S2-Pro', badge: 'Clonagem' },
+      { id: 'fish-speech-1.5', label: 'Fish Speech 1.5', badge: 'Estável' },
+      { id: 'kokoro-82m', label: 'Kokoro 82M', badge: 'Instantâneo' },
+    ],
+  },
+};
 
 interface ChatMessage {
   id: string;
@@ -21,6 +157,10 @@ interface NewPlanAiDrawerProps {
   isAdmin?: boolean;
   title?: string;
   actionLabel?: string;
+  /** Definido exclusivamente pelo sistema/algoritmo conforme o contexto da página */
+  taskType?: AiAssistantTaskType;
+  /** Modo controlado apenas pelo sistema (nunca alternável livremente pelo usuário) */
+  interactionMode?: 'chat' | 'quick';
   onConfirmExecute?: (opts: {
     providerProfile: AiProviderProfile;
     llmModel: string;
@@ -37,15 +177,30 @@ export function NewPlanAiDrawer({
   isAdmin = false,
   title = 'Assistente IA',
   actionLabel = 'Executar com IA',
+  taskType,
+  interactionMode,
   onConfirmExecute,
 }: NewPlanAiDrawerProps) {
   const router = useRouter();
-  const [drawerMode, setDrawerMode] = useState<'chat' | 'quick'>('chat');
+
+  // O sistema decide automaticamente o modo e o tipo de trabalho com base no contexto
+  const resolvedMode: 'chat' | 'quick' = interactionMode ?? (onConfirmExecute ? 'quick' : 'chat');
+  const resolvedTaskType: AiAssistantTaskType =
+    taskType ?? (onConfirmExecute ? 'job_execution' : 'planning');
+
+  const taskSpec = TASK_TYPE_CATALOG[resolvedTaskType];
+  const TaskIcon = taskSpec.icon;
+
   const [input, setInput] = useState('');
   const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
     isAdmin ? 'gemini_platform' : 'self_hosted_oss'
   );
-  const [llmModel, setLlmModel] = useState<string>(isAdmin ? 'gemini-2.5-flash' : 'qwen3-coder');
+
+  const availableModels = useMemo<ModelOption[]>(() => {
+    return providerProfile === 'self_hosted_oss' ? taskSpec.ossModels : taskSpec.geminiModels;
+  }, [providerProfile, taskSpec]);
+
+  const [llmModel, setLlmModel] = useState<string>(availableModels[0]?.id || 'gemini-2.5-flash');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -54,6 +209,13 @@ export function NewPlanAiDrawer({
       text: `Olá! Me conte sua ideia para o novo vídeo${brandName ? ` da marca ${brandName}` : ''}. Vou estruturar a narrativa completa, escolher o estilo visual e montar todas as cenas automaticamente para você.`,
     },
   ]);
+
+  // Sempre garante que o modelo selecionado pertence à lista filtrada do tipo de trabalho atual
+  useEffect(() => {
+    if (!availableModels.some((m) => m.id === llmModel)) {
+      setLlmModel(availableModels[0]?.id || '');
+    }
+  }, [availableModels, llmModel]);
 
   if (!open) return null;
 
@@ -71,7 +233,7 @@ export function NewPlanAiDrawer({
         {
           id: `s_${Date.now()}`,
           role: 'assistant',
-          text: `Iniciando execução com ${llmModel}... Aplicando suas observações principais ao final do prompt.`,
+          text: `Iniciando "${taskSpec.label}" com ${llmModel}...`,
         },
       ]);
       try {
@@ -83,6 +245,7 @@ export function NewPlanAiDrawer({
       }
       return;
     }
+
     if (!uid || !brandId) {
       setMessages((prev) => [
         ...prev,
@@ -177,92 +340,87 @@ export function NewPlanAiDrawer({
     }
   };
 
+  /** Seletor profissional de Motor & Modelo posicionado ao lado do botão de ação */
+  const renderEngineModelControls = () => (
+    <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
+      <div className="relative">
+        <select
+          aria-label="Motor de IA"
+          value={providerProfile}
+          onChange={(e) => setProviderProfile(e.target.value as AiProviderProfile)}
+          disabled={loading}
+          className="appearance-none pl-2.5 pr-7 py-2 rounded-xl bg-[#0D0D10] hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-[11px] font-semibold text-zinc-200 focus:outline-none focus:border-gold-500/60 transition cursor-pointer"
+        >
+          <option value="self_hosted_oss">Motor Nuvem GPU</option>
+          <option value="gemini_byok">Gemini (Sua Chave)</option>
+          {isAdmin && <option value="gemini_platform">Gemini Plataforma (ADM)</option>}
+        </select>
+        <ChevronDown className="w-3.5 h-3.5 text-zinc-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+      </div>
+
+      <div className="relative flex-1 min-w-[140px]">
+        <select
+          aria-label="Modelo de IA"
+          value={llmModel}
+          onChange={(e) => setLlmModel(e.target.value)}
+          disabled={loading}
+          className="w-full appearance-none pl-2.5 pr-7 py-2 rounded-xl bg-[#0D0D10] hover:bg-zinc-900 border border-gold-500/30 hover:border-gold-500/60 text-[11px] font-bold text-gold-300 focus:outline-none focus:border-gold-400 transition cursor-pointer"
+        >
+          {availableModels.map((m) => (
+            <option key={m.id} value={m.id}>
+              {m.label}{m.badge ? ` · ${m.badge}` : ''}
+            </option>
+          ))}
+        </select>
+        <ChevronDown className="w-3.5 h-3.5 text-gold-400/80 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
+      </div>
+    </div>
+  );
+
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/70 backdrop-blur-sm">
+    <div className="fixed inset-0 !mt-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
       <div className="w-full max-w-lg h-full bg-[#09090b] border-l border-zinc-800 flex flex-col shadow-2xl">
         {/* Cabeçalho Fixo */}
-        <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/90 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gold-500/15 border border-gold-500/35 flex items-center justify-center text-gold-400">
+        <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between bg-[#050505] shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gold-500/15 border border-gold-500/35 flex items-center justify-center text-gold-400 shrink-0">
               <Sparkles className="w-4 h-4" />
             </div>
-            <div>
-              <h3 className="text-sm font-black text-white">{title}</h3>
-              <p className="text-[11px] text-zinc-400">
-                Escolha o motor, envie sua ideia e aguarde o redirecionamento
+            <div className="min-w-0">
+              <h3 className="text-sm font-black text-white truncate">{title}</h3>
+              <p className="text-[11px] text-zinc-400 truncate">
+                {brandName ? `Marca ativa: ${brandName}` : 'Assistente inteligente contextual'}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setDrawerMode('chat')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-                drawerMode === 'chat' ? 'bg-gold-500 text-black' : 'bg-zinc-900 text-zinc-400 hover:text-white'
-              }`}
-            >
-              Chat Livre
-            </button>
-            <button
-              type="button"
-              onClick={() => setDrawerMode('quick')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition ${
-                drawerMode === 'quick' ? 'bg-gold-500 text-black' : 'bg-zinc-900 text-zinc-400 hover:text-white'
-              }`}
-            >
-              Ação Rápida
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={loading}
+            className="p-2 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Faixa Explícita do Tipo de Trabalho (define os modelos listados) */}
+        <div className="px-5 py-2.5 border-b border-zinc-800/80 bg-zinc-950/80 flex items-start gap-2.5 shrink-0">
+          <div className="w-7 h-7 rounded-lg bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
+            <TaskIcon className="w-3.5 h-3.5" />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <span className="text-[10px] font-mono uppercase tracking-wider text-zinc-500">
+                Tipo de Trabalho:
+              </span>
+              <span className="text-[11px] font-bold text-gold-300">{taskSpec.label}</span>
+            </div>
+            <p className="text-[11px] text-zinc-400 leading-snug mt-0.5">{taskSpec.subtitle}</p>
           </div>
         </div>
 
-        {/* Seletor de Motor & Modelo de IA */}
-        <div className="px-5 py-2.5 border-b border-zinc-800/80 bg-zinc-950/70 flex flex-wrap items-center gap-2">
-          <select
-            value={providerProfile}
-            onChange={(e) => {
-              const p = e.target.value as AiProviderProfile;
-              setProviderProfile(p);
-              setLlmModel(p === 'self_hosted_oss' ? 'qwen3-coder' : 'gemini-2.5-flash');
-            }}
-            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-zinc-200 focus:outline-none focus:border-gold-500/60"
-          >
-            <option value="self_hosted_oss">API Interna GPU (Open-Source)</option>
-            <option value="gemini_byok">Gemini (Chave Própria)</option>
-            {isAdmin && <option value="gemini_platform">Gemini Plataforma (ADM)</option>}
-          </select>
-
-          <select
-            value={llmModel}
-            onChange={(e) => setLlmModel(e.target.value)}
-            className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-amber-300 focus:outline-none focus:border-gold-500/60"
-          >
-            {providerProfile === 'self_hosted_oss' ? (
-              <>
-                <option value="qwen3-coder">qwen3-coder</option>
-                <option value="qwen3-14b">qwen3-14b</option>
-                <option value="deepseek-v4">deepseek-v4</option>
-                <option value="llama-3.1-8b-instruct">llama-3.1-8b-instruct</option>
-                <option value="mistral-nemo-12b">mistral-nemo-12b</option>
-              </>
-            ) : (
-              <>
-                <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                <option value="gemini-2.5-pro">gemini-2.5-pro</option>
-              </>
-            )}
-          </select>
-        </div>
-
-        {/* Corpo: Modo Chat Livre ou Modo Ação Rápida */}
-        {drawerMode === 'chat' ? (
+        {/* Corpo controlado pelo algoritmo (chat ou ação rápida) */}
+        {resolvedMode === 'chat' ? (
           <>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               {messages.map((m) => (
@@ -296,29 +454,30 @@ export function NewPlanAiDrawer({
               )}
             </div>
 
-            {/* Input Fixo no Rodapé (mais alto para prompt livre) */}
-            <form onSubmit={handleSend} className="p-4 border-t border-zinc-800 bg-zinc-950/95 shrink-0">
-              <div className="flex items-end gap-2">
-                <textarea
-                  rows={4}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSend();
-                    }
-                  }}
-                  disabled={loading}
-                  placeholder="Descreva sua ideia de vídeo ou instrução livre para a IA..."
-                  className="flex-1 resize-none rounded-xl bg-zinc-900 border border-zinc-800 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500/60"
-                />
+            {/* Rodapé com Input + Seletor de Motor/Modelo ao lado do botão Enviar */}
+            <form onSubmit={handleSend} className="p-4 border-t border-zinc-800 bg-[#050505] space-y-2.5 shrink-0">
+              <textarea
+                rows={3}
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    void handleSend();
+                  }
+                }}
+                disabled={loading}
+                placeholder="Descreva sua ideia de vídeo ou instrução para a IA..."
+                className="w-full resize-none rounded-xl bg-zinc-900/90 border border-zinc-800 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500/60"
+              />
+              <div className="flex items-center justify-between gap-2">
+                {renderEngineModelControls()}
                 <button
                   type="submit"
                   disabled={loading || !input.trim()}
-                  className="px-4 py-3 rounded-xl bg-gold-500 hover:bg-gold-400 disabled:opacity-40 text-black font-black text-xs flex items-center gap-1.5 transition shrink-0"
+                  className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 disabled:opacity-40 text-black font-black text-xs flex items-center gap-1.5 transition shrink-0"
                 >
-                  {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                   <span>Enviar</span>
                 </button>
               </div>
@@ -328,29 +487,32 @@ export function NewPlanAiDrawer({
           <>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
               <div className="p-4 rounded-2xl bg-zinc-900/70 border border-zinc-800 space-y-2">
-                <div className="text-xs font-bold text-white">Modo Ação Rápida</div>
+                <div className="text-xs font-bold text-white">Observações Opcionais</div>
                 <p className="text-xs text-zinc-400 leading-relaxed">
-                  Dispare a criação do planejamento diretamente usando o motor <span className="text-amber-300 font-semibold">{llmModel}</span> sem precisar digitar no chat.
+                  Adicione instruções extras (opcional) que serão anexadas ao final do prompt antes de executar{' '}
+                  <span className="text-gold-300 font-semibold">{taskSpec.label}</span>.
                 </p>
+                <textarea
+                  rows={4}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  disabled={loading}
+                  placeholder="Ex.: Foque em tom mais cinematográfico, ritmo ágil nos primeiros 3 segundos..."
+                  className="w-full mt-2 resize-none rounded-xl bg-[#050505] border border-zinc-800 px-3.5 py-2.5 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500/60"
+                />
               </div>
             </div>
-            {/* Footer Fixo com Botões de Ação */}
-            <div className="p-4 border-t border-zinc-800 bg-zinc-950/95 flex items-center justify-end gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={onClose}
-                disabled={loading}
-                className="px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-300"
-              >
-                Fechar
-              </button>
+
+            {/* Rodapé Fixo com Motor/Modelo ao lado do botão de Execução */}
+            <div className="p-4 border-t border-zinc-800 bg-[#050505] flex items-center justify-between gap-2 shrink-0">
+              {renderEngineModelControls()}
               <button
                 type="button"
                 disabled={loading}
                 onClick={() => void handleSend()}
-                className="px-4 py-2.5 rounded-xl bg-gold-500 hover:bg-gold-400 text-black text-xs font-black flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 disabled:opacity-50 text-black text-xs font-black flex items-center gap-1.5 transition shrink-0"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
                 <span>{actionLabel}</span>
               </button>
             </div>

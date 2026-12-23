@@ -52,10 +52,15 @@ export const LEARNING_TRAILS: LearningTrail[] = [
   },
 ];
 
+const COL_GAP_X = 360;
+const ROW_GAP_Y = 185;
+
 /**
- * Computes a clean, non-overlapping radial tree layout for currently visible nodes.
- * Each expanded branch fans outward along its parent's angle so parent->child
- * relationships look like an organized neural tree.
+ * Computes a clean, linear left-to-right sub-leveled grid/tree layout.
+ * - Depth 0 (root) at column 0
+ * - Depth 1 at column 1, Depth 2 at column 2, etc. (always growing to the right)
+ * - Each parent is vertically centered over its visible children band,
+ *   keeping every sub-level grouped right next to its parent without overlaps.
  */
 export function computeNeuralRadialLayout(
   visibleNodes: CodeGraphNode[]
@@ -64,10 +69,7 @@ export function computeNeuralRadialLayout(
   if (visibleNodes.length === 0) return positions;
 
   const childrenByParent = new Map<string, CodeGraphNode[]>();
-  const nodeMap = new Map<string, CodeGraphNode>();
-
   for (const n of visibleNodes) {
-    nodeMap.set(n.id, n);
     if (n.parentId) {
       const list = childrenByParent.get(n.parentId) || [];
       list.push(n);
@@ -84,52 +86,33 @@ export function computeNeuralRadialLayout(
     });
   }
 
-  // Calculate subtree weight (number of visible leaves) for proportional angular space
-  const weightCache = new Map<string, number>();
-  function getWeight(id: string): number {
-    if (weightCache.has(id)) return weightCache.get(id)!;
-    const kids = childrenByParent.get(id) || [];
-    if (kids.length === 0) {
-      weightCache.set(id, 1);
-      return 1;
-    }
-    const sum = kids.reduce((acc, k) => acc + getWeight(k.id), 0);
-    weightCache.set(id, Math.max(1, sum));
-    return Math.max(1, sum);
-  }
-
   const root = visibleNodes.find((n) => n.kind === 'root') || visibleNodes[0];
-  positions.set(root.id, { x: 0, y: 0 });
 
-  function placeChildren(
-    parentId: string,
-    startAngle: number,
-    endAngle: number,
-    depth: number
-  ) {
-    const kids = childrenByParent.get(parentId) || [];
-    if (kids.length === 0) return;
+  let nextLeafRow = 0;
 
-    const totalWeight = kids.reduce((acc, k) => acc + getWeight(k.id), 0);
-    // Generous radius per depth level so cards never collide
-    const radius = depth === 1 ? 420 : 420 + (depth - 1) * 360;
+  function placeSubtree(nodeId: string, depth: number): number {
+    const kids = childrenByParent.get(nodeId) || [];
+    const x = depth * COL_GAP_X;
 
-    let currentAngle = startAngle;
-    for (const kid of kids) {
-      const w = getWeight(kid.id);
-      const span = ((endAngle - startAngle) * w) / Math.max(1, totalWeight);
-      const midAngle = currentAngle + span / 2;
-
-      positions.set(kid.id, {
-        x: Math.cos(midAngle) * radius,
-        y: Math.sin(midAngle) * radius,
-      });
-
-      placeChildren(kid.id, currentAngle, currentAngle + span, depth + 1);
-      currentAngle += span;
+    if (kids.length === 0) {
+      const y = nextLeafRow * ROW_GAP_Y;
+      nextLeafRow += 1;
+      positions.set(nodeId, { x, y });
+      return y;
     }
+
+    const childYs: number[] = [];
+    for (const kid of kids) {
+      childYs.push(placeSubtree(kid.id, depth + 1));
+    }
+
+    const minY = childYs[0];
+    const maxY = childYs[childYs.length - 1];
+    const centerY = (minY + maxY) / 2;
+    positions.set(nodeId, { x, y: centerY });
+    return centerY;
   }
 
-  placeChildren(root.id, -Math.PI, Math.PI, 1);
+  placeSubtree(root.id, 0);
   return positions;
 }
