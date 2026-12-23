@@ -9,6 +9,8 @@ RUN pip3 install --no-cache-dir --extra-index-url https://download.pytorch.org/w
     soundfile scipy imageio imageio-ffmpeg
 
 WORKDIR /app
+ENV HF_HOME=/models-cache
+RUN python3 -c "from transformers import AutoTokenizer, AutoModelForCausalLM; AutoTokenizer.from_pretrained('Qwen/Qwen2.5-Coder-1.5B-Instruct', cache_dir='/models-cache'); AutoModelForCausalLM.from_pretrained('Qwen/Qwen2.5-Coder-1.5B-Instruct', cache_dir='/models-cache')"
 COPY main.py ./main.py
 
 ENV PORT=8080

@@ -86,9 +86,9 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
           prompt: systemInstruction,
           model: selectedModel,
           responseFormat: 'json',
-          maxNewTokens: 2048,
+          maxNewTokens: 900,
         }),
-        signal: AbortSignal.timeout(95000),
+        signal: AbortSignal.timeout(180000),
       });
       if (!gpuRes.ok) {
         const errJson = await gpuRes.json().catch(() => ({}));

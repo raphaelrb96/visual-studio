@@ -1,411 +1,216 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  Brain,
-  Compass,
-  FolderOpen,
-  Minimize2,
-  RefreshCw,
-  Search,
-  Sparkles,
-} from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { ArrowLeft, RefreshCw, Search, Sparkles } from 'lucide-react';
 import type {
-  CodeGraphEdge,
-  CodeGraphLayer,
-  CodeGraphNode,
-  LayerId,
+  DomainId,
+  GalaxyDomainMeta,
+  GalaxyEdge,
+  GalaxyNode,
 } from '@/app/api/admin/code-graph/route';
-import { LEARNING_TRAILS, type LearningTrail } from '@/lib/admin/code-graph-layout';
 import { CodeGraphFlowCanvas } from './CodeGraphFlowCanvas';
 
-interface GraphPayload {
-  nodes: CodeGraphNode[];
-  hierarchyEdges: CodeGraphEdge[];
-  synapseEdges: CodeGraphEdge[];
-  layers: CodeGraphLayer[];
+interface GalaxyPayload {
+  nodes: GalaxyNode[];
+  structureEdges: GalaxyEdge[];
+  synapseEdges: GalaxyEdge[];
+  domains: GalaxyDomainMeta[];
   stats: {
     totalFiles: number;
-    totalFolders: number;
+    totalSubmodules: number;
+    totalDomains: number;
     totalSynapses: number;
-    coreFiles: number;
   };
 }
 
 export function CodeGraphExplorer() {
-  const [data, setData] = useState<GraphPayload | null>(null);
+  const [data, setData] = useState<GalaxyPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [simpleMode, setSimpleMode] = useState(true);
+  const [selectedDomain, setSelectedDomain] = useState<DomainId | 'all'>('all');
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [showSynapses, setShowSynapses] = useState(true);
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set(['root']));
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>('root');
-  const [activeTrailId, setActiveTrailId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [zoomCommand, setZoomCommand] = useState<{ level: 1 | 2 | 3; ts: number } | null>(null);
 
-  const loadGraph = async () => {
+  const loadGalaxy = async () => {
     setLoading(true);
     setError(null);
     try {
       const res = await fetch('/api/admin/code-graph', { cache: 'no-store' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json: GraphPayload = await res.json();
+      const json: GalaxyPayload = await res.json();
       setData(json);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Falha ao carregar Code Graph');
+      setError(err instanceof Error ? err.message : 'Falha ao carregar Galáxia de Código');
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    loadGraph();
+    loadGalaxy();
   }, []);
 
-  const nodeMap = useMemo(() => {
-    const map = new Map<string, CodeGraphNode>();
-    data?.nodes.forEach((n) => map.set(n.id, n));
-    return map;
-  }, [data]);
-
-  const layerMap = useMemo(() => {
-    const map = new Map<LayerId, CodeGraphLayer>();
-    data?.layers.forEach((l) => map.set(l.id, l));
-    return map;
-  }, [data]);
-
-  const toggleExpand = useCallback((id: string) => {
-    setActiveTrailId(null);
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
-      return next;
-    });
-  }, []);
-
-  const collapseAll = () => {
-    setActiveTrailId(null);
-    setSearch('');
-    setExpandedIds(new Set(['root']));
-    setSelectedNodeId('root');
-  };
-
-  const activateTrail = (trail: LearningTrail) => {
-    setSearch('');
-    setActiveTrailId(trail.id);
-    setExpandedIds(new Set(trail.expandIds));
-    setSelectedNodeId(trail.focusNodeIds[0] || 'root');
-  };
-
-  const focusIds = useMemo(() => {
-    if (!activeTrailId) return new Set<string>();
-    const trail = LEARNING_TRAILS.find((t) => t.id === activeTrailId);
-    return new Set(trail?.focusNodeIds || []);
-  }, [activeTrailId]);
-
-  // Visible nodes: root + any node whose parent is in expandedIds (or matched by search)
-  const visibleNodes = useMemo(() => {
+  const filteredNodes = useMemo(() => {
     if (!data) return [];
     const q = search.trim().toLowerCase();
 
-    if (!q) {
-      return data.nodes.filter(
-        (n) => n.kind === 'root' || (n.parentId && expandedIds.has(n.parentId))
-      );
-    }
-
-    // Search mode: find matches and include all their ancestors so the tree stays connected
-    const matched = data.nodes.filter(
-      (n) =>
-        n.label.toLowerCase().includes(q) ||
-        n.simpleLabel.toLowerCase().includes(q) ||
-        n.path.toLowerCase().includes(q) ||
-        n.simpleSummary.toLowerCase().includes(q)
-    );
-
-    const includeSet = new Set<string>(['root']);
-    for (const m of matched.slice(0, 25)) {
-      let cur: CodeGraphNode | undefined = m;
-      while (cur) {
-        includeSet.add(cur.id);
-        cur = cur.parentId ? nodeMap.get(cur.parentId) : undefined;
+    return data.nodes.filter((n) => {
+      if (n.level === 0) return true;
+      if (selectedDomain !== 'all' && n.domain !== selectedDomain) return false;
+      if (q) {
+        if (n.level <= 2) return true;
+        return (
+          n.label.toLowerCase().includes(q) ||
+          n.path.toLowerCase().includes(q) ||
+          n.summary.toLowerCase().includes(q)
+        );
       }
-    }
-
-    return data.nodes.filter((n) => includeSet.has(n.id));
-  }, [data, expandedIds, search, nodeMap]);
-
-  const selectedNode = useMemo(
-    () => (selectedNodeId ? nodeMap.get(selectedNodeId) || null : null),
-    [nodeMap, selectedNodeId]
-  );
-
-  const selectedIncoming = useMemo(() => {
-    if (!data || !selectedNodeId) return [];
-    return data.synapseEdges
-      .filter((e) => e.target === selectedNodeId)
-      .map((e) => nodeMap.get(e.source))
-      .filter((n): n is CodeGraphNode => Boolean(n));
-  }, [data, selectedNodeId, nodeMap]);
-
-  const selectedOutgoing = useMemo(() => {
-    if (!data || !selectedNodeId) return [];
-    return data.synapseEdges
-      .filter((e) => e.source === selectedNodeId)
-      .map((e) => nodeMap.get(e.target))
-      .filter((n): n is CodeGraphNode => Boolean(n));
-  }, [data, selectedNodeId, nodeMap]);
-
-  const jumpToNode = (id: string) => {
-    // Expand all ancestors so the target node becomes visible
-    const nextExpanded = new Set(expandedIds);
-    let cur = nodeMap.get(id);
-    while (cur && cur.parentId) {
-      nextExpanded.add(cur.parentId);
-      cur = nodeMap.get(cur.parentId);
-    }
-    setExpandedIds(nextExpanded);
-    setSelectedNodeId(id);
-  };
+      return true;
+    });
+  }, [data, selectedDomain, search]);
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[70vh] text-zinc-400 gap-3">
+      <div className="w-full h-full flex items-center justify-center bg-[#050508] text-zinc-400 gap-3">
         <RefreshCw className="w-5 h-5 animate-spin text-[#F5B800]" />
-        <span>Montando o Cérebro Neural do Visual Studio...</span>
+        <span>Construindo a Galáxia de Conhecimento do Video Turbo...</span>
       </div>
     );
   }
 
   if (error || !data) {
     return (
-      <div className="p-6 rounded-xl border border-red-500/30 bg-red-500/10 text-red-200">
-        <p className="font-medium">Não foi possível gerar o Code Graph.</p>
-        <p className="text-sm text-red-300/80 mt-1">{error}</p>
-        <button
-          onClick={loadGraph}
-          className="mt-3 px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-sm"
-        >
-          Tentar novamente
-        </button>
+      <div className="w-full h-full flex items-center justify-center bg-[#050508] p-6">
+        <div className="p-6 rounded-2xl border border-red-500/30 bg-red-500/10 text-red-200 max-w-md text-center">
+          <p className="font-medium">Erro ao carregar o mapa.</p>
+          <p className="text-xs text-red-300/80 mt-1">{error}</p>
+          <button
+            onClick={loadGalaxy}
+            className="mt-4 px-4 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-xs font-medium"
+          >
+            Tentar novamente
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* Header & Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-zinc-900/70 border border-zinc-800/80">
-        <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Brain className="w-5 h-5 text-[#F5B800]" />
-            Cérebro do Visual Studio
-          </h1>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            {data.stats.totalFolders} pastas · {data.stats.totalFiles} peças ·{' '}
-            {data.stats.totalSynapses} conversas (sinapses)
-          </p>
-        </div>
+    <div className="relative w-full h-full bg-[#050508] overflow-hidden">
+      {/* Fullscreen Immersive Canvas */}
+      <CodeGraphFlowCanvas
+        nodes={filteredNodes}
+        structureEdges={data.structureEdges}
+        synapseEdges={data.synapseEdges}
+        domains={data.domains}
+        selectedNodeId={selectedNodeId}
+        showSynapses={showSynapses}
+        zoomCommand={zoomCommand}
+        onSelectNode={setSelectedNodeId}
+      />
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar peça ou pasta..."
-              className="pl-9 pr-3 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-[#F5B800]/60 w-52"
-            />
+      {/* Top-Left Floating Back Button + Title */}
+      <div className="absolute top-4 left-4 z-20 flex items-center gap-2.5">
+        <Link
+          href="/admin"
+          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-950/85 hover:bg-zinc-900 backdrop-blur-md border border-zinc-800 text-xs font-medium text-zinc-200 shadow-lg transition-colors"
+        >
+          <ArrowLeft className="w-4 h-4 text-[#F5B800]" />
+          Voltar
+        </Link>
+        <div className="hidden sm:block px-3.5 py-1.5 rounded-xl bg-zinc-950/75 backdrop-blur-md border border-zinc-800/80">
+          <div className="text-xs font-bold text-white">Galáxia Video Turbo</div>
+          <div className="text-[10px] text-zinc-400">
+            {data.stats.totalDomains} domínios · {data.stats.totalSubmodules} constelações ·{' '}
+            {data.stats.totalFiles} estrelas
           </div>
-
-          <button
-            onClick={() => setSimpleMode((v) => !v)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors flex items-center gap-1.5 ${
-              simpleMode
-                ? 'bg-[#F5B800]/15 text-[#F5B800] border-[#F5B800]/40'
-                : 'bg-zinc-950 text-zinc-300 border-zinc-800 hover:text-white'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            {simpleMode ? 'Modo Simples (12 anos)' : 'Modo Técnico'}
-          </button>
-
-          <button
-            onClick={() => setShowSynapses((v) => !v)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-              showSynapses
-                ? 'bg-zinc-800 text-white border-zinc-600'
-                : 'bg-zinc-950 text-zinc-400 border-zinc-800 hover:text-zinc-200'
-            }`}
-          >
-            {showSynapses ? 'Sinapses: Ligadas' : 'Sinapses: Ocultas'}
-          </button>
-
-          <button
-            onClick={collapseAll}
-            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-zinc-950 border border-zinc-800 text-zinc-300 hover:text-white flex items-center gap-1.5"
-            title="Voltar para a visão inicial limpa"
-          >
-            <Minimize2 className="w-3.5 h-3.5" />
-            Recolher Tudo
-          </button>
         </div>
       </div>
 
-      {/* Guided Learning Trails */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-zinc-400 flex items-center gap-1.5 mr-1">
-          <Compass className="w-4 h-4 text-[#F5B800]" />
-          Trilhas Guiadas:
-        </span>
-        {LEARNING_TRAILS.map((trail) => {
-          const active = activeTrailId === trail.id;
-          return (
-            <button
-              key={trail.id}
-              onClick={() => activateTrail(trail)}
-              title={trail.subtitle}
-              className={`px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${
-                active
-                  ? 'bg-zinc-800 text-white border-[#F5B800]/70 shadow-sm'
-                  : 'bg-zinc-900/60 text-zinc-300 border-zinc-800 hover:border-zinc-700'
-              }`}
-            >
-              {trail.title}
-            </button>
-          );
-        })}
-      </div>
+      {/* Top-Right Floating Controls: 3 Zoom Levels + Search + Synapses */}
+      <div className="absolute top-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2 max-w-[65vw]">
+        <div className="flex items-center rounded-xl bg-zinc-950/85 backdrop-blur-md border border-zinc-800 p-1 shadow-lg">
+          <button
+            onClick={() => setZoomCommand({ level: 1, ts: Date.now() })}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-zinc-300 hover:text-white hover:bg-zinc-800"
+          >
+            1. Galáxia
+          </button>
+          <button
+            onClick={() => setZoomCommand({ level: 2, ts: Date.now() })}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-zinc-300 hover:text-white hover:bg-zinc-800"
+          >
+            2. Constelações
+          </button>
+          <button
+            onClick={() => setZoomCommand({ level: 3, ts: Date.now() })}
+            className="px-2.5 py-1 rounded-lg text-[11px] font-medium text-zinc-300 hover:text-white hover:bg-zinc-800"
+          >
+            3. Estrelas
+          </button>
+        </div>
 
-      {/* Main Split: Neural Canvas + Didactic Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-8 rounded-2xl border border-zinc-800/80 bg-[#060609] overflow-hidden">
-          <CodeGraphFlowCanvas
-            visibleNodes={visibleNodes}
-            hierarchyEdges={data.hierarchyEdges}
-            synapseEdges={data.synapseEdges}
-            layers={data.layers}
-            expandedIds={expandedIds}
-            selectedNodeId={selectedNodeId}
-            focusIds={focusIds}
-            simpleMode={simpleMode}
-            showSynapses={showSynapses}
-            onSelectNode={setSelectedNodeId}
-            onToggleExpand={toggleExpand}
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar estrela..."
+            className="pl-8 pr-3 py-1.5 rounded-xl bg-zinc-950/85 backdrop-blur-md border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-[#F5B800]/60 w-44 shadow-lg"
           />
         </div>
 
-        {/* Didactic Inspector */}
-        <div className="lg:col-span-4 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-4 flex flex-col gap-4 max-h-[650px] overflow-y-auto">
-          {selectedNode ? (
-            <>
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: layerMap.get(selectedNode.layer)?.color }}
-                  />
-                  <span className="text-xs font-medium text-zinc-400">
-                    {simpleMode
-                      ? layerMap.get(selectedNode.layer)?.simpleName
-                      : layerMap.get(selectedNode.layer)?.name}
-                  </span>
-                </div>
-                <h2 className="text-base font-bold text-white break-words">
-                  {simpleMode ? selectedNode.simpleLabel : selectedNode.label}
-                </h2>
-                <p className="text-[11px] font-mono text-zinc-500 break-all mt-0.5">
-                  {selectedNode.path}
-                </p>
-              </div>
+        <button
+          onClick={() => setShowSynapses((v) => !v)}
+          className={`px-3 py-1.5 rounded-xl text-xs font-medium border backdrop-blur-md shadow-lg flex items-center gap-1.5 ${
+            showSynapses
+              ? 'bg-[#F5B800]/15 text-[#F5B800] border-[#F5B800]/40'
+              : 'bg-zinc-950/85 text-zinc-400 border-zinc-800 hover:text-white'
+          }`}
+        >
+          <Sparkles className="w-3.5 h-3.5" />
+          Sinapses
+        </button>
+      </div>
 
-              <div className="p-3 rounded-xl bg-zinc-950/80 border border-zinc-800/80 text-xs text-zinc-200 leading-relaxed">
-                {simpleMode ? selectedNode.simpleSummary : selectedNode.summary}
-              </div>
-
-              {selectedNode.parentId && nodeMap.get(selectedNode.parentId) && (
-                <button
-                  onClick={() => jumpToNode(selectedNode.parentId!)}
-                  className="flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800/80 text-xs text-zinc-300"
-                >
-                  <span className="flex items-center gap-2 truncate">
-                    <FolderOpen className="w-3.5 h-3.5 text-[#F5B800] shrink-0" />
-                    <span className="truncate">
-                      Mora dentro de:{' '}
-                      <strong className="text-white">
-                        {simpleMode
-                          ? nodeMap.get(selectedNode.parentId)!.simpleLabel
-                          : nodeMap.get(selectedNode.parentId)!.label}
-                      </strong>
-                    </span>
-                  </span>
-                </button>
-              )}
-
-              {selectedNode.kind === 'file' && (
-                <>
-                  <div>
-                    <h3 className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5 mb-2">
-                      <ArrowLeft className="w-3.5 h-3.5 text-emerald-400" />
-                      {simpleMode
-                        ? `Quem pede ajuda para esta peça (${selectedIncoming.length})`
-                        : `Quem importa este arquivo (${selectedIncoming.length})`}
-                    </h3>
-                    <div className="space-y-1 max-h-36 overflow-y-auto">
-                      {selectedIncoming.length === 0 ? (
-                        <p className="text-xs text-zinc-500">Nenhuma peça interna chama esta.</p>
-                      ) : (
-                        selectedIncoming.map((n) => (
-                          <button
-                            key={n.id}
-                            onClick={() => jumpToNode(n.id)}
-                            className="w-full text-left px-2.5 py-1.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800/60 text-xs text-zinc-200 truncate"
-                          >
-                            {simpleMode ? n.simpleLabel : n.path}
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <h3 className="text-xs font-semibold text-zinc-300 flex items-center gap-1.5 mb-2">
-                      <ArrowRight className="w-3.5 h-3.5 text-sky-400" />
-                      {simpleMode
-                        ? `De quem esta peça precisa (${selectedOutgoing.length})`
-                        : `O que este arquivo importa (${selectedOutgoing.length})`}
-                    </h3>
-                    <div className="space-y-1 max-h-36 overflow-y-auto">
-                      {selectedOutgoing.length === 0 ? (
-                        <p className="text-xs text-zinc-500">Não precisa de outras peças internas.</p>
-                      ) : (
-                        selectedOutgoing.map((n) => (
-                          <button
-                            key={n.id}
-                            onClick={() => jumpToNode(n.id)}
-                            className="w-full text-left px-2.5 py-1.5 rounded-lg bg-zinc-950/70 hover:bg-zinc-800/70 border border-zinc-800/60 text-xs text-zinc-200 truncate"
-                          >
-                            {simpleMode ? n.simpleLabel : n.path}
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                </>
-              )}
-            </>
-          ) : (
-            <p className="text-xs text-zinc-500">Clique em qualquer neurônio para explorar.</p>
-          )}
-        </div>
+      {/* Bottom-Center Floating Conceptual Domain Pills */}
+      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-wrap items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-zinc-950/80 backdrop-blur-md border border-zinc-800/90 shadow-xl max-w-[90vw]">
+        <button
+          onClick={() => {
+            setSelectedDomain('all');
+            setZoomCommand({ level: 1, ts: Date.now() });
+          }}
+          className={`px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors ${
+            selectedDomain === 'all'
+              ? 'bg-white text-black'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+        >
+          Todos
+        </button>
+        {data.domains.map((dom) => (
+          <button
+            key={dom.id}
+            onClick={() => {
+              setSelectedDomain(dom.id);
+              setSelectedNodeId(`dom:${dom.id}`);
+              setZoomCommand({ level: 2, ts: Date.now() });
+            }}
+            className={`px-2.5 py-1 rounded-full text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
+              selectedDomain === dom.id
+                ? 'bg-zinc-800 text-white'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <span className="w-2 h-2 rounded-full" style={{ backgroundColor: dom.color }} />
+            {dom.name}
+          </button>
+        ))}
       </div>
     </div>
   );

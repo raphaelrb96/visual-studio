@@ -197,9 +197,31 @@ export function NewPlanAiDrawer({
     isAdmin ? 'gemini_platform' : 'self_hosted_oss'
   );
 
+  const [cloudModels, setCloudModels] = useState<Array<ModelOption & { provider: string; category: string }>>([]);
+
+  useEffect(() => {
+    if (!open) return;
+    fetch('/api/studio/ai-models')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && Array.isArray(d.models) && d.models.length > 0) {
+          setCloudModels(d.models);
+        }
+      })
+      .catch(() => {});
+  }, [open]);
+
   const availableModels = useMemo<ModelOption[]>(() => {
+    if (cloudModels.length > 0) {
+      const filtered = cloudModels.filter((m) =>
+        providerProfile === 'self_hosted_oss'
+          ? m.provider === 'self_hosted_oss' || m.provider === 'oss'
+          : m.provider === 'gemini' || m.provider === providerProfile
+      );
+      if (filtered.length > 0) return filtered;
+    }
     return providerProfile === 'self_hosted_oss' ? taskSpec.ossModels : taskSpec.geminiModels;
-  }, [providerProfile, taskSpec]);
+  }, [providerProfile, taskSpec, cloudModels]);
 
   const [llmModel, setLlmModel] = useState<string>(availableModels[0]?.id || 'gemini-2.5-flash');
   const [loading, setLoading] = useState(false);

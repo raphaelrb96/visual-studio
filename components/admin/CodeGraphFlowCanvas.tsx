@@ -1,401 +1,401 @@
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import {
   ReactFlow,
+  ReactFlowProvider,
   Background,
   Controls,
   MiniMap,
   Handle,
   Position,
   MarkerType,
+  useReactFlow,
+  useViewport,
   type Node,
   type Edge,
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { Brain, ChevronDown, ChevronRight, FileCode2, Folder } from 'lucide-react';
+import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import type {
-  CodeGraphEdge,
-  CodeGraphLayer,
-  CodeGraphNode,
-  LayerId,
+  GalaxyDomainMeta,
+  GalaxyEdge,
+  GalaxyNode,
+  DomainId,
 } from '@/app/api/admin/code-graph/route';
-import { computeNeuralRadialLayout } from '@/lib/admin/code-graph-layout';
+import { computeGalaxyLayout } from '@/lib/admin/code-graph-layout';
 
-interface NeuralNodeData extends Record<string, unknown> {
-  node: CodeGraphNode;
-  layerColor: string;
-  layerName: string;
-  simpleMode: boolean;
-  isExpanded: boolean;
+interface GalaxyStarData extends Record<string, unknown> {
+  node: GalaxyNode;
+  color: string;
+  domainName: string;
   isSelected: boolean;
   isConnected: boolean;
   isDimmed: boolean;
-  onToggleExpand: (id: string) => void;
+  incomingCount: number;
+  outgoingCount: number;
+  incomingNames: string[];
+  outgoingNames: string[];
+  onCloseCard: () => void;
+  onJumpTo: (id: string) => void;
 }
 
-function BrainRootNode({ data }: NodeProps<Node<NeuralNodeData>>) {
-  const { node, simpleMode, isSelected } = data;
-  return (
-    <div
-      className={`w-[240px] rounded-full border-2 bg-zinc-950/95 px-5 py-4 text-center shadow-2xl transition-all ${
-        isSelected
-          ? 'border-[#F5B800] ring-4 ring-[#F5B800]/25'
-          : 'border-[#F5B800]/70 hover:border-[#F5B800]'
-      }`}
-    >
-      <Handle type="source" position={Position.Right} className="!opacity-0" />
-      <Handle type="target" position={Position.Left} className="!opacity-0" />
-      <div className="mx-auto w-9 h-9 rounded-full bg-[#F5B800]/20 flex items-center justify-center mb-1.5">
-        <Brain className="w-5 h-5 text-[#F5B800]" />
-      </div>
-      <div className="text-sm font-bold text-white">
-        {simpleMode ? node.simpleLabel : node.label}
-      </div>
-      <p className="text-[11px] text-zinc-400 mt-1 leading-snug">
-        {simpleMode ? node.simpleSummary : node.summary}
-      </p>
-    </div>
-  );
-}
-
-function FolderNeuronNode({ data }: NodeProps<Node<NeuralNodeData>>) {
+function GalaxyStarNode({ data }: NodeProps<Node<GalaxyStarData>>) {
+  const { zoom } = useViewport();
   const {
     node,
-    layerColor,
-    simpleMode,
-    isExpanded,
+    color,
+    domainName,
     isSelected,
     isConnected,
     isDimmed,
-    onToggleExpand,
+    incomingNames,
+    outgoingNames,
+    onCloseCard,
   } = data;
 
-  return (
-    <div
-      className={`w-[260px] rounded-2xl border bg-zinc-950/95 backdrop-blur-md p-3 shadow-xl transition-all ${
-        isSelected
-          ? 'border-[#F5B800] ring-2 ring-[#F5B800]/30'
-          : isConnected
-          ? 'border-zinc-400 bg-zinc-900/95'
-          : 'border-zinc-800 hover:border-zinc-600'
-      } ${isDimmed ? 'opacity-35' : 'opacity-100'}`}
-    >
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="!w-2.5 !h-2.5 !border-2 !border-zinc-950"
-        style={{ backgroundColor: layerColor }}
-      />
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <div
-            className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0"
-            style={{ backgroundColor: `${layerColor}20`, color: layerColor }}
-          >
-            <Folder className="w-4 h-4" />
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-white truncate">
-              {simpleMode ? node.simpleLabel : node.label}
-            </div>
-            <div className="text-[10px] text-zinc-500 font-mono truncate">
-              {node.childrenCount} {node.childrenCount === 1 ? 'item dentro' : 'itens dentro'}
-            </div>
-          </div>
-        </div>
+  // Dot diameter by conceptual level
+  const size =
+    node.level === 0
+      ? 34
+      : node.level === 1
+      ? 22
+      : node.level === 2
+      ? 13
+      : node.isCore
+      ? 9
+      : 6;
 
-        {node.childrenCount > 0 && (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleExpand(node.id);
-            }}
-            className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700/80 flex items-center gap-1 shrink-0"
-          >
-            {isExpanded ? (
-              <>
-                <ChevronDown className="w-3 h-3" />
-                Fechar
-              </>
-            ) : (
-              <>
-                <ChevronRight className="w-3 h-3" />
-                Abrir
-              </>
-            )}
-          </button>
-        )}
-      </div>
-
-      <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2 leading-relaxed">
-        {simpleMode ? node.simpleSummary : node.summary}
-      </p>
-
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="!w-2.5 !h-2.5 !border-2 !border-zinc-950"
-        style={{ backgroundColor: layerColor }}
-      />
-    </div>
-  );
-}
-
-function FileNeuronNode({ data }: NodeProps<Node<NeuralNodeData>>) {
-  const { node, layerColor, layerName, simpleMode, isSelected, isConnected, isDimmed } = data;
+  // Semantic zoom: show labels progressively across the 3 zoom levels
+  const showLabel =
+    isSelected ||
+    isConnected ||
+    node.level === 0 ||
+    node.level === 1 ||
+    (node.level === 2 && zoom >= 0.48) ||
+    (node.level === 3 && zoom >= 1.05);
 
   return (
     <div
-      className={`w-[250px] rounded-xl border bg-zinc-950/95 backdrop-blur-md p-3 shadow-lg transition-all ${
-        isSelected
-          ? 'border-[#F5B800] ring-2 ring-[#F5B800]/30'
-          : isConnected
-          ? 'border-zinc-400 bg-zinc-900/95'
-          : 'border-zinc-800/90 hover:border-zinc-700'
-      } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
+      className={`relative flex flex-col items-center select-none transition-opacity duration-200 ${
+        isDimmed ? 'opacity-20' : 'opacity-100'
+      }`}
     >
-      <Handle
-        type="target"
-        position={Position.Left}
-        className="!w-2 !h-2 !border-2 !border-zinc-950"
-        style={{ backgroundColor: layerColor }}
+      <Handle type="target" position={Position.Left} className="!opacity-0 !w-1 !h-1" />
+      <Handle type="source" position={Position.Right} className="!opacity-0 !w-1 !h-1" />
+
+      {/* Glowing Galaxy Dot / Star */}
+      <div
+        className="rounded-full transition-transform duration-200 hover:scale-125 cursor-pointer"
+        style={{
+          width: size,
+          height: size,
+          backgroundColor: color,
+          boxShadow: isSelected
+            ? `0 0 24px 6px ${color}, 0 0 0 3px #ffffff`
+            : node.level <= 1
+            ? `0 0 18px 3px ${color}99`
+            : `0 0 8px 1px ${color}80`,
+        }}
       />
 
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <span
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium"
-          style={{
-            color: layerColor,
-            backgroundColor: `${layerColor}18`,
-          }}
+      {/* Minimal label under dot */}
+      {showLabel && !isSelected && (
+        <div
+          className={`mt-1.5 px-2 py-0.5 rounded-full whitespace-nowrap pointer-events-none ${
+            node.level === 0
+              ? 'text-xs font-bold text-white bg-zinc-950/90 border border-[#F5B800]/50'
+              : node.level === 1
+              ? 'text-[11px] font-semibold text-zinc-100 bg-zinc-950/85 border border-zinc-800'
+              : node.level === 2
+              ? 'text-[10px] font-medium text-zinc-300 bg-zinc-950/80'
+              : 'text-[9px] font-mono text-zinc-400 bg-zinc-950/75'
+          }`}
         >
-          <FileCode2 className="w-3 h-3" />
-          {layerName}
-        </span>
-        {node.isCore && (
-          <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-[#F5B800]/15 text-[#F5B800] font-semibold">
-            Essencial
-          </span>
-        )}
-      </div>
-
-      <div className="text-xs font-bold text-white truncate">
-        {simpleMode ? node.simpleLabel : node.label}
-      </div>
-      {!simpleMode && (
-        <div className="font-mono text-[10px] text-zinc-500 truncate">{node.path}</div>
+          {node.label}
+        </div>
       )}
 
-      <p className="text-[11px] text-zinc-300/90 mt-1.5 line-clamp-2 leading-relaxed">
-        {simpleMode ? node.simpleSummary : node.summary}
-      </p>
+      {/* ONE-AT-A-TIME Rich Card anchored directly to the selected dot */}
+      {isSelected && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute left-8 -top-4 z-50 w-[300px] rounded-2xl border border-zinc-700/90 bg-zinc-950/95 backdrop-blur-xl p-4 shadow-2xl text-left cursor-default"
+          style={{ boxShadow: `0 12px 40px -8px rgba(0,0,0,0.85), 0 0 0 1px ${color}55` }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+              style={{ color, backgroundColor: `${color}20` }}
+            >
+              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
+              {domainName} · Nível {node.level}
+            </span>
+            <button
+              onClick={onCloseCard}
+              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+              title="Fechar card"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
-      <div className="mt-2 pt-1.5 border-t border-zinc-800/80 flex items-center justify-between text-[10px] text-zinc-400">
-        <span>{node.lines} linhas</span>
-        <div className="flex items-center gap-2">
-          <span className="text-emerald-400" title="Quem pede ajuda para esta peça">
-            ↓ {node.inDegree}
-          </span>
-          <span className="text-sky-400" title="De quem esta peça precisa">
-            ↑ {node.outDegree}
-          </span>
+          <h3 className="text-sm font-bold text-white mt-2 break-words">{node.label}</h3>
+          <p className="text-[10px] font-mono text-zinc-500 break-all mt-0.5">{node.path}</p>
+
+          <p className="text-xs text-zinc-300 mt-2.5 leading-relaxed">{node.summary}</p>
+
+          <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400">
+            {node.level < 3 ? (
+              <span>{node.childrenCount} elementos conectados</span>
+            ) : (
+              <span>{node.lines} linhas de código</span>
+            )}
+            {node.level === 3 && (
+              <div className="flex items-center gap-2.5">
+                <span className="text-emerald-400 font-medium">↓ {node.inDegree}</span>
+                <span className="text-sky-400 font-medium">↑ {node.outDegree}</span>
+              </div>
+            )}
+          </div>
+
+          {node.level === 3 && (incomingNames.length > 0 || outgoingNames.length > 0) && (
+            <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 space-y-2 text-[11px]">
+              {incomingNames.length > 0 && (
+                <div>
+                  <div className="text-emerald-400 font-medium flex items-center gap-1 mb-1">
+                    <ArrowLeft className="w-3 h-3" /> Recebe chamadas de:
+                  </div>
+                  <div className="text-zinc-400 font-mono text-[10px] truncate">
+                    {incomingNames.slice(0, 3).join(', ')}
+                    {incomingNames.length > 3 ? ` +${incomingNames.length - 3}` : ''}
+                  </div>
+                </div>
+              )}
+              {outgoingNames.length > 0 && (
+                <div>
+                  <div className="text-sky-400 font-medium flex items-center gap-1 mb-1">
+                    <ArrowRight className="w-3 h-3" /> Conversa com:
+                  </div>
+                  <div className="text-zinc-400 font-mono text-[10px] truncate">
+                    {outgoingNames.slice(0, 3).join(', ')}
+                    {outgoingNames.length > 3 ? ` +${outgoingNames.length - 3}` : ''}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      </div>
-
-      <Handle
-        type="source"
-        position={Position.Right}
-        className="!w-2 !h-2 !border-2 !border-zinc-950"
-        style={{ backgroundColor: layerColor }}
-      />
+      )}
     </div>
   );
 }
 
 const nodeTypes = {
-  brainRoot: BrainRootNode,
-  folderNeuron: FolderNeuronNode,
-  fileNeuron: FileNeuronNode,
+  galaxyStar: GalaxyStarNode,
 };
 
-interface CodeGraphFlowCanvasProps {
-  visibleNodes: CodeGraphNode[];
-  hierarchyEdges: CodeGraphEdge[];
-  synapseEdges: CodeGraphEdge[];
-  layers: CodeGraphLayer[];
-  expandedIds: Set<string>;
+interface CanvasInnerProps {
+  nodes: GalaxyNode[];
+  structureEdges: GalaxyEdge[];
+  synapseEdges: GalaxyEdge[];
+  domains: GalaxyDomainMeta[];
   selectedNodeId: string | null;
-  focusIds: Set<string>;
-  simpleMode: boolean;
   showSynapses: boolean;
-  onSelectNode: (id: string) => void;
-  onToggleExpand: (id: string) => void;
+  zoomCommand: { level: 1 | 2 | 3; ts: number } | null;
+  onSelectNode: (id: string | null) => void;
 }
 
-export function CodeGraphFlowCanvas({
-  visibleNodes,
-  hierarchyEdges,
+function GalaxyCanvasInner({
+  nodes,
+  structureEdges,
   synapseEdges,
-  layers,
-  expandedIds,
+  domains,
   selectedNodeId,
-  focusIds,
-  simpleMode,
   showSynapses,
+  zoomCommand,
   onSelectNode,
-  onToggleExpand,
-}: CodeGraphFlowCanvasProps) {
-  const layerMap = useMemo(() => {
-    const map = new Map<LayerId, CodeGraphLayer>();
-    layers.forEach((l) => map.set(l.id, l));
+}: CanvasInnerProps) {
+  const { fitView, setCenter } = useReactFlow();
+
+  const domainMap = useMemo(() => {
+    const map = new Map<DomainId, GalaxyDomainMeta>();
+    domains.forEach((d) => map.set(d.id, d));
     return map;
-  }, [layers]);
+  }, [domains]);
 
-  const positions = useMemo(() => computeNeuralRadialLayout(visibleNodes), [visibleNodes]);
+  const nodeMap = useMemo(() => {
+    const map = new Map<string, GalaxyNode>();
+    nodes.forEach((n) => map.set(n.id, n));
+    return map;
+  }, [nodes]);
 
-  const activeSelection = useMemo(() => {
-    const set = new Set<string>(focusIds);
-    if (selectedNodeId) set.add(selectedNodeId);
-    return set;
-  }, [focusIds, selectedNodeId]);
+  const positions = useMemo(() => computeGalaxyLayout(nodes), [nodes]);
+
+  // Handle explicit 3-level zoom commands
+  useEffect(() => {
+    if (!zoomCommand) return;
+    if (zoomCommand.level === 1) {
+      fitView({ padding: 0.14, duration: 500 });
+    } else if (zoomCommand.level === 2) {
+      const targetPos = selectedNodeId ? positions.get(selectedNodeId) : { x: 0, y: 0 };
+      setCenter(targetPos?.x ?? 0, targetPos?.y ?? 0, { zoom: 0.72, duration: 500 });
+    } else if (zoomCommand.level === 3) {
+      const targetPos = selectedNodeId
+        ? positions.get(selectedNodeId)
+        : positions.get(nodes.find((n) => n.level === 2)?.id || 'core');
+      setCenter(targetPos?.x ?? 0, targetPos?.y ?? 0, { zoom: 1.35, duration: 500 });
+    }
+  }, [zoomCommand, fitView, setCenter, selectedNodeId, positions, nodes]);
 
   const connectedIds = useMemo(() => {
     const set = new Set<string>();
-    if (activeSelection.size === 0) return set;
+    if (!selectedNodeId) return set;
     synapseEdges.forEach((e) => {
-      if (activeSelection.has(e.source)) set.add(e.target);
-      if (activeSelection.has(e.target)) set.add(e.source);
+      if (e.source === selectedNodeId) set.add(e.target);
+      if (e.target === selectedNodeId) set.add(e.source);
+    });
+    structureEdges.forEach((e) => {
+      if (e.source === selectedNodeId) set.add(e.target);
+      if (e.target === selectedNodeId) set.add(e.source);
     });
     return set;
-  }, [synapseEdges, activeSelection]);
+  }, [synapseEdges, structureEdges, selectedNodeId]);
 
-  const flowNodes: Node<NeuralNodeData>[] = useMemo(() => {
-    return visibleNodes.map((node) => {
-      const layerMeta = layerMap.get(node.layer);
+  const flowNodes: Node<GalaxyStarData>[] = useMemo(() => {
+    return nodes.map((node) => {
+      const dom = domainMap.get(node.domain);
+      const color = node.domain === 'core' ? '#F5B800' : dom?.color || '#71717a';
       const pos = positions.get(node.id) || { x: 0, y: 0 };
-      const isSelected = activeSelection.has(node.id);
+      const isSelected = node.id === selectedNodeId;
       const isConnected = connectedIds.has(node.id);
-      const isDimmed =
-        activeSelection.size > 0 && !isSelected && !isConnected && node.kind !== 'root';
+      const isDimmed = Boolean(selectedNodeId && !isSelected && !isConnected);
 
-      const type =
-        node.kind === 'root'
-          ? 'brainRoot'
-          : node.kind === 'folder'
-          ? 'folderNeuron'
-          : 'fileNeuron';
+      const incomingNames = isSelected
+        ? synapseEdges
+            .filter((e) => e.target === node.id)
+            .map((e) => nodeMap.get(e.source)?.label || e.source)
+        : [];
+      const outgoingNames = isSelected
+        ? synapseEdges
+            .filter((e) => e.source === node.id)
+            .map((e) => nodeMap.get(e.target)?.label || e.target)
+        : [];
 
       return {
         id: node.id,
-        type,
+        type: 'galaxyStar',
         position: pos,
+        zIndex: isSelected ? 1000 : node.level <= 1 ? 20 : 1,
         data: {
           node,
-          layerColor: layerMeta?.color || '#71717a',
-          layerName: simpleMode
-            ? layerMeta?.simpleName || node.layer
-            : layerMeta?.name || node.layer,
-          simpleMode,
-          isExpanded: expandedIds.has(node.id),
+          color,
+          domainName: node.domain === 'core' ? 'Núcleo' : dom?.name || node.domain,
           isSelected,
           isConnected,
           isDimmed,
-          onToggleExpand,
+          incomingCount: node.inDegree,
+          outgoingCount: node.outDegree,
+          incomingNames,
+          outgoingNames,
+          onCloseCard: () => onSelectNode(null),
+          onJumpTo: (id: string) => onSelectNode(id),
         },
       };
     });
-  }, [
-    visibleNodes,
-    layerMap,
-    positions,
-    activeSelection,
-    connectedIds,
-    simpleMode,
-    expandedIds,
-    onToggleExpand,
-  ]);
+  }, [nodes, domainMap, positions, selectedNodeId, connectedIds, synapseEdges, nodeMap, onSelectNode]);
 
   const flowEdges: Edge[] = useMemo(() => {
-    const visibleSet = new Set(visibleNodes.map((n) => n.id));
-    const nodeLayerMap = new Map(visibleNodes.map((n) => [n.id, n.layer]));
-
-    // 1. Solid structural hierarchy edges (Parent -> Child)
-    const hEdges: Edge[] = hierarchyEdges
+    const visibleSet = new Set(nodes.map((n) => n.id));
+    const sEdges: Edge[] = structureEdges
       .filter((e) => visibleSet.has(e.source) && visibleSet.has(e.target))
       .map((e) => {
-        const targetLayer = nodeLayerMap.get(e.target) || 'other';
-        const color = layerMap.get(targetLayer)?.color || '#52525b';
+        const targetNode = nodeMap.get(e.target);
+        const color =
+          targetNode?.domain === 'core'
+            ? '#F5B800'
+            : domainMap.get(targetNode?.domain || 'core')?.color || '#52525b';
+        const isHigh = e.source === selectedNodeId || e.target === selectedNodeId;
+        const isMacro = (targetNode?.level ?? 3) <= 2;
+
         return {
-          id: `h:${e.source}->${e.target}`,
+          id: `st:${e.source}->${e.target}`,
           source: e.source,
           target: e.target,
-          type: 'smoothstep',
+          type: 'straight',
           style: {
             stroke: color,
-            strokeWidth: 2.2,
-            opacity: 0.65,
+            strokeWidth: isHigh ? 2 : isMacro ? 1.4 : 0.6,
+            opacity: selectedNodeId ? (isHigh ? 0.85 : 0.08) : isMacro ? 0.45 : 0.16,
           },
         };
       });
 
-    if (!showSynapses) return hEdges;
+    if (!showSynapses || !selectedNodeId) return sEdges;
 
-    // 2. Subtle dashed synapse edges (Imports / Conversations)
-    const sEdges: Edge[] = synapseEdges
-      .filter((e) => visibleSet.has(e.source) && visibleSet.has(e.target))
-      .map((e, idx) => {
-        const isHighlighted =
-          activeSelection.has(e.source) || activeSelection.has(e.target);
+    // Show glowing animated synapses ONLY for the selected star (zero clutter!)
+    const synEdges: Edge[] = synapseEdges
+      .filter(
+        (e) =>
+          visibleSet.has(e.source) &&
+          visibleSet.has(e.target) &&
+          (e.source === selectedNodeId || e.target === selectedNodeId)
+      )
+      .map((e, idx) => ({
+        id: `syn:${e.source}->${e.target}-${idx}`,
+        source: e.source,
+        target: e.target,
+        type: 'default',
+        animated: true,
+        style: {
+          stroke: '#F5B800',
+          strokeWidth: 1.8,
+          opacity: 0.9,
+        },
+        markerEnd: {
+          type: MarkerType.ArrowClosed,
+          color: '#F5B800',
+          width: 12,
+          height: 12,
+        },
+      }));
 
-        return {
-          id: `s:${e.source}->${e.target}-${idx}`,
-          source: e.source,
-          target: e.target,
-          type: 'default',
-          animated: isHighlighted,
-          style: {
-            stroke: isHighlighted ? '#F5B800' : '#52525b',
-            strokeWidth: isHighlighted ? 2 : 0.9,
-            strokeDasharray: isHighlighted ? undefined : '4 4',
-            opacity: activeSelection.size > 0 ? (isHighlighted ? 0.95 : 0.08) : 0.22,
-          },
-          markerEnd: isHighlighted
-            ? {
-                type: MarkerType.ArrowClosed,
-                color: '#F5B800',
-                width: 14,
-                height: 14,
-              }
-            : undefined,
-        };
-      });
-
-    return [...hEdges, ...sEdges];
-  }, [visibleNodes, hierarchyEdges, synapseEdges, layerMap, showSynapses, activeSelection]);
+    return [...sEdges, ...synEdges];
+  }, [nodes, structureEdges, synapseEdges, nodeMap, domainMap, selectedNodeId, showSynapses]);
 
   return (
-    <div className="w-full h-[650px] bg-[#060609]">
-      <ReactFlow
-        nodes={flowNodes}
-        edges={flowEdges}
-        nodeTypes={nodeTypes}
-        onNodeClick={(_, node) => onSelectNode(node.id)}
-        fitView
-        fitViewOptions={{ padding: 0.22 }}
-        minZoom={0.15}
-        maxZoom={1.8}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background color="#27272a" gap={26} size={1} />
-        <Controls className="!bg-zinc-900 !border-zinc-800 !text-zinc-200 [&>button]:!bg-zinc-900 [&>button]:!border-zinc-800 [&>button:hover]:!bg-zinc-800" />
-        <MiniMap
-          nodeColor={(n) => (n.data as NeuralNodeData)?.layerColor || '#52525b'}
-          maskColor="rgba(6, 6, 9, 0.78)"
-          className="!bg-zinc-950 !border !border-zinc-800 !rounded-xl"
-        />
-      </ReactFlow>
-    </div>
+    <ReactFlow
+      nodes={flowNodes}
+      edges={flowEdges}
+      nodeTypes={nodeTypes}
+      onNodeClick={(_, node) => onSelectNode(node.id === selectedNodeId ? null : node.id)}
+      onPaneClick={() => onSelectNode(null)}
+      fitView
+      fitViewOptions={{ padding: 0.14 }}
+      minZoom={0.12}
+      maxZoom={2.4}
+      proOptions={{ hideAttribution: true }}
+    >
+      <Background color="#1e1e26" gap={32} size={1} />
+      <Controls
+        position="bottom-left"
+        className="!bg-zinc-900/90 !border-zinc-800 !text-zinc-200 [&>button]:!bg-zinc-900 [&>button]:!border-zinc-800 [&>button:hover]:!bg-zinc-800"
+      />
+      <MiniMap
+        position="bottom-right"
+        nodeColor={(n) => (n.data as GalaxyStarData)?.color || '#52525b'}
+        maskColor="rgba(5, 5, 8, 0.8)"
+        className="!bg-zinc-950/90 !border !border-zinc-800 !rounded-xl"
+      />
+    </ReactFlow>
+  );
+}
+
+export function CodeGraphFlowCanvas(props: CanvasInnerProps) {
+  return (
+    <ReactFlowProvider>
+      <GalaxyCanvasInner {...props} />
+    </ReactFlowProvider>
   );
 }

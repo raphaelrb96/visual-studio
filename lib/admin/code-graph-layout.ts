@@ -1,118 +1,94 @@
-import type { CodeGraphNode } from '@/app/api/admin/code-graph/route';
-
-export interface LearningTrail {
-  id: string;
-  title: string;
-  subtitle: string;
-  color: string;
-  /** Folders that should be expanded to reveal the trail nodes */
-  expandIds: string[];
-  /** Target file/folder IDs that form the story */
-  focusNodeIds: string[];
-}
-
-export const LEARNING_TRAILS: LearningTrail[] = [
-  {
-    id: 'narration-first',
-    title: '1. Como a voz comanda o vídeo',
-    subtitle: 'Veja como o texto vira áudio na nuvem e define o tempo de cada cena.',
-    color: '#a855f7',
-    expandIds: ['root', 'lib', 'lib/server', 'app', 'app/api'],
-    focusNodeIds: [
-      'lib/server/model-narration-cloud.ts',
-      'lib/video-models.ts',
-      'lib/server/cloud-ai-orchestrator.ts',
-    ],
-  },
-  {
-    id: 'eight-layers',
-    title: '2. Pintura em 8 camadas',
-    subtitle: 'Descubra como o cenário é pintado passo a passo: contorno, cor, luz e clima.',
-    color: '#10b981',
-    expandIds: ['root', 'lib', 'lib/procedural-world', 'components', 'components/studio'],
-    focusNodeIds: [
-      'lib/procedural-world/environments.ts',
-      'lib/procedural-world/environment-pipeline.ts',
-      'lib/procedural-world/characters.ts',
-      'components/studio/EnvironmentPipelineInspector.tsx',
-    ],
-  },
-  {
-    id: 'stage-director',
-    title: '3. O Diretor do Palco',
-    subtitle: 'Como cenário, personagem e texto se juntam na tela em 9:16, 16:9 ou 1:1.',
-    color: '#38bdf8',
-    expandIds: ['root', 'components', 'components/studio', 'lib', 'lib/studio-2d'],
-    focusNodeIds: [
-      'components/studio/SceneMasterCompositor.tsx',
-      'components/studio/VirtualStageCanvas.tsx',
-      'components/studio/StudioFullscreenPreviewModal.tsx',
-      'lib/studio-2d/style-shader-2d.ts',
-    ],
-  },
-];
-
-const COL_GAP_X = 360;
-const ROW_GAP_Y = 185;
+import type { GalaxyNode } from '@/app/api/admin/code-graph/route';
 
 /**
- * Computes a clean, linear left-to-right sub-leveled grid/tree layout.
- * - Depth 0 (root) at column 0
- * - Depth 1 at column 1, Depth 2 at column 2, etc. (always growing to the right)
- * - Each parent is vertically centered over its visible children band,
- *   keeping every sub-level grouped right next to its parent without overlaps.
+ * Computes a Data Galaxy cluster geometry:
+ * - Level 0 (Core): center (0, 0)
+ * - Level 1 (6 Conceptual Domains): ring at R=420
+ * - Level 2 (Logical Sub-modules): outer ring at R=820 within their parent's angular sector
+ * - Level 3 (File Stars): tight phyllotaxis spiral cluster around their parent sub-module
  */
-export function computeNeuralRadialLayout(
-  visibleNodes: CodeGraphNode[]
+export function computeGalaxyLayout(
+  nodes: GalaxyNode[]
 ): Map<string, { x: number; y: number }> {
   const positions = new Map<string, { x: number; y: number }>();
-  if (visibleNodes.length === 0) return positions;
+  if (nodes.length === 0) return positions;
 
-  const childrenByParent = new Map<string, CodeGraphNode[]>();
-  for (const n of visibleNodes) {
-    if (n.parentId) {
-      const list = childrenByParent.get(n.parentId) || [];
-      list.push(n);
-      childrenByParent.set(n.parentId, list);
-    }
-  }
+  const core = nodes.find((n) => n.level === 0);
+  if (core) positions.set(core.id, { x: 0, y: 0 });
 
-  // Sort children: folders first, then core files, then alphabetical
-  for (const [, list] of childrenByParent) {
-    list.sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'folder' ? -1 : 1;
-      if (a.isCore !== b.isCore) return a.isCore ? -1 : 1;
-      return a.label.localeCompare(b.label);
+  const domains = nodes.filter((n) => n.level === 1);
+  const submodules = nodes.filter((n) => n.level === 2);
+  const files = nodes.filter((n) => n.level === 3);
+
+  const domainAngleMap = new Map<string, number>();
+  const domainStep = (Math.PI * 2) / Math.max(1, domains.length);
+
+  domains.forEach((dom, idx) => {
+    const angle = idx * domainStep - Math.PI / 2;
+    domainAngleMap.set(dom.id, angle);
+    positions.set(dom.id, {
+      x: Math.cos(angle) * 420,
+      y: Math.sin(angle) * 420,
     });
-  }
+  });
 
-  const root = visibleNodes.find((n) => n.kind === 'root') || visibleNodes[0];
+  // Group submodules by parent domain
+  const subsByDomain = new Map<string, GalaxyNode[]>();
+  submodules.forEach((sub) => {
+    if (!sub.parentId) return;
+    const list = subsByDomain.get(sub.parentId) || [];
+    list.push(sub);
+    subsByDomain.set(sub.parentId, list);
+  });
 
-  let nextLeafRow = 0;
+  const subPosMap = new Map<string, { x: number; y: number; angle: number }>();
+  subsByDomain.forEach((subs, domId) => {
+    const baseAngle = domainAngleMap.get(domId) ?? 0;
+    const sectorSpan = domainStep * 0.72;
+    subs.forEach((sub, idx) => {
+      const offset =
+        subs.length === 1
+          ? 0
+          : -sectorSpan / 2 + (idx / (subs.length - 1)) * sectorSpan;
+      const angle = baseAngle + offset;
+      const x = Math.cos(angle) * 840;
+      const y = Math.sin(angle) * 840;
+      positions.set(sub.id, { x, y });
+      subPosMap.set(sub.id, { x, y, angle });
+    });
+  });
 
-  function placeSubtree(nodeId: string, depth: number): number {
-    const kids = childrenByParent.get(nodeId) || [];
-    const x = depth * COL_GAP_X;
+  // Group files by parent submodule and arrange in tight galaxy spiral clusters
+  const filesBySub = new Map<string, GalaxyNode[]>();
+  files.forEach((f) => {
+    if (!f.parentId) return;
+    const list = filesBySub.get(f.parentId) || [];
+    list.push(f);
+    filesBySub.set(f.parentId, list);
+  });
 
-    if (kids.length === 0) {
-      const y = nextLeafRow * ROW_GAP_Y;
-      nextLeafRow += 1;
-      positions.set(nodeId, { x, y });
-      return y;
-    }
+  const GOLDEN_ANGLE = 2.399963229728653; // ~137.5 deg for natural galaxy packing
 
-    const childYs: number[] = [];
-    for (const kid of kids) {
-      childYs.push(placeSubtree(kid.id, depth + 1));
-    }
+  filesBySub.forEach((list, subId) => {
+    const parent = subPosMap.get(subId);
+    if (!parent) return;
 
-    const minY = childYs[0];
-    const maxY = childYs[childYs.length - 1];
-    const centerY = (minY + maxY) / 2;
-    positions.set(nodeId, { x, y: centerY });
-    return centerY;
-  }
+    // Sort core/most-connected stars closer to the center of the cluster
+    list.sort((a, b) => b.inDegree + b.outDegree - (a.inDegree + a.outDegree));
 
-  placeSubtree(root.id, 0);
+    // Push cluster center slightly outward from the submodule dot
+    const clusterCenterX = parent.x + Math.cos(parent.angle) * 145;
+    const clusterCenterY = parent.y + Math.sin(parent.angle) * 145;
+
+    list.forEach((file, i) => {
+      const r = 24 + Math.sqrt(i + 1) * 18;
+      const theta = i * GOLDEN_ANGLE;
+      positions.set(file.id, {
+        x: clusterCenterX + Math.cos(theta) * r,
+        y: clusterCenterY + Math.sin(theta) * r,
+      });
+    });
+  });
+
   return positions;
 }

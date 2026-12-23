@@ -4,28 +4,26 @@ import path from 'path';
 
 export const dynamic = 'force-dynamic';
 
-export type LayerId =
-  | 'root'
-  | 'app'
-  | 'components'
-  | 'lib'
-  | 'render'
-  | 'types'
-  | 'other';
+export type DomainId =
+  | 'core'
+  | 'app-admin'
+  | 'app-user'
+  | 'digital-artifacts'
+  | 'ai-prompts'
+  | 'api-docs'
+  | 'cloud-infra';
 
-export type NodeKind = 'root' | 'folder' | 'file';
+export type NodeLevel = 0 | 1 | 2 | 3;
 
-export interface CodeGraphNode {
+export interface GalaxyNode {
   id: string;
   parentId: string | null;
-  kind: NodeKind;
-  depth: number;
+  level: NodeLevel;
+  domain: DomainId;
   label: string;
-  simpleLabel: string;
+  techLabel: string;
   path: string;
-  layer: LayerId;
   summary: string;
-  simpleSummary: string;
   lines: number;
   childrenCount: number;
   inDegree: number;
@@ -33,183 +31,136 @@ export interface CodeGraphNode {
   isCore: boolean;
 }
 
-export interface CodeGraphEdge {
+export interface GalaxyEdge {
   source: string;
   target: string;
-  kind: 'hierarchy' | 'synapse';
+  kind: 'structure' | 'synapse';
 }
 
-export interface CodeGraphLayer {
-  id: LayerId;
+export interface GalaxyDomainMeta {
+  id: DomainId;
   name: string;
-  simpleName: string;
-  description: string;
+  subtitle: string;
   color: string;
   count: number;
 }
 
-const LAYERS_META: Record<LayerId, Omit<CodeGraphLayer, 'count'>> = {
-  root: {
-    id: 'root',
-    name: 'Raiz do Projeto',
-    simpleName: 'Cérebro Central',
-    description: 'O ponto de partida que conecta todas as áreas do Visual Studio.',
+const DOMAINS: Record<DomainId, Omit<GalaxyDomainMeta, 'count'>> = {
+  core: {
+    id: 'core',
+    name: 'Video Turbo',
+    subtitle: 'Núcleo central que une toda a plataforma.',
     color: '#F5B800',
   },
-  app: {
-    id: 'app',
-    name: 'Telas & Rotas (app)',
-    simpleName: 'Telas & Portas',
-    description: 'Onde as pessoas entram, clicam e onde ficam as portas de entrada (APIs).',
+  'app-admin': {
+    id: 'app-admin',
+    name: 'App Admin',
+    subtitle: 'Painel de gestão, usuários, financeiro, métricas e governança.',
+    color: '#F5B800',
+  },
+  'app-user': {
+    id: 'app-user',
+    name: 'App Usuário & Super Editor',
+    subtitle: 'Onde o criador edita vídeos na timeline 60fps, ajusta áudio e exporta.',
     color: '#38bdf8',
   },
-  components: {
-    id: 'components',
-    name: 'Componentes (components)',
-    simpleName: 'Peças de Montar (LEGO)',
-    description: 'Blocos visuais reutilizáveis como botões, palcos, timelines e painéis.',
+  'digital-artifacts': {
+    id: 'digital-artifacts',
+    name: 'Artefatos Digitais',
+    subtitle: 'Modelos de vídeo, ambientes 2D/2.5D, personagens, objetos, efeitos e estilos.',
     color: '#10b981',
   },
-  lib: {
-    id: 'lib',
-    name: 'Motores & Regras (lib)',
-    simpleName: 'Motores & Cérebro',
-    description: 'Onde as decisões, cálculos, IA, narração e desenhos 2D acontecem.',
+  'ai-prompts': {
+    id: 'ai-prompts',
+    name: 'IA, Prompts & Narração',
+    subtitle: 'Prompt Studio, roteamento de IA, telemetria e motor de narração na nuvem.',
     color: '#a855f7',
   },
-  render: {
-    id: 'render',
-    name: 'Render & Worker',
-    simpleName: 'Fábrica de Vídeos',
-    description: 'Onde o vídeo final é montado e gravado quadro a quadro.',
+  'api-docs': {
+    id: 'api-docs',
+    name: 'API Pública & Docs',
+    subtitle: 'Endpoints /api/v1/*, portal /api-docs, API Keys e webhooks.',
+    color: '#f97316',
+  },
+  'cloud-infra': {
+    id: 'cloud-infra',
+    name: 'Infra, Nuvem & Render',
+    subtitle: 'Firebase, Storage, Render Worker CPU, GPU L4 e contratos de dados.',
     color: '#f43f5e',
-  },
-  types: {
-    id: 'types',
-    name: 'Tipos & Contratos (types)',
-    simpleName: 'Moldes & Regras',
-    description: 'O formato exato que cada peça precisa seguir para se encaixar.',
-    color: '#64748b',
-  },
-  other: {
-    id: 'other',
-    name: 'Outros',
-    simpleName: 'Apoio',
-    description: 'Arquivos auxiliares do sistema.',
-    color: '#71717a',
   },
 };
 
-const FRIENDLY_NAMES: Record<string, { simpleLabel: string; simpleSummary: string; techSummary?: string }> = {
-  'root': {
-    simpleLabel: 'Cérebro do Visual Studio',
-    simpleSummary: 'Tudo começa aqui. Clique em qualquer área ao redor para abrir e explorar por dentro.',
-  },
-  'app': {
-    simpleLabel: 'Telas & Portas',
-    simpleSummary: 'Todas as páginas que o usuário vê e as portas secretas (APIs) que conversam com a nuvem.',
-  },
-  'components': {
-    simpleLabel: 'Peças de Montar (LEGO)',
-    simpleSummary: 'Pedaços visuais prontos (palco, timeline, botões) que se encaixam nas telas.',
-  },
-  'lib': {
-    simpleLabel: 'Motores & Cérebro',
-    simpleSummary: 'Os motores invisíveis que desenham cenários, geram voz e organizam a IA.',
-  },
-  'render-engine': {
-    simpleLabel: 'Fábrica de Vídeos',
-    simpleSummary: 'Máquina que transforma as cenas em um arquivo de vídeo final.',
-  },
-  'worker': {
-    simpleLabel: 'Operários em Segundo Plano',
-    simpleSummary: 'Trabalhadores que gravam vídeos pesados sem travar a tela do usuário.',
-  },
-  'types': {
-    simpleLabel: 'Moldes & Regras',
-    simpleSummary: 'Desenhos de como cada informação deve ser organizada para não dar erro.',
-  },
-  'lib/server/model-narration-cloud.ts': {
-    simpleLabel: 'Motor de Voz na Nuvem',
-    simpleSummary: 'Transforma texto em voz (.mp3), salva na nuvem e avisa quanto tempo a cena deve durar.',
-    techSummary: 'Calcula hash sha1(voice|text) e sincroniza narrações no Firebase Storage.',
-  },
-  'lib/server/cloud-ai-orchestrator.ts': {
-    simpleLabel: 'Maestro da Inteligência Artificial',
-    simpleSummary: 'Pede para a IA criar roteiros, cenas e ideias de vídeo completas.',
-    techSummary: 'Orquestrador de IA na nuvem para gerar roteiros, cenas e blueprints.',
-  },
-  'lib/ai-telemetry/modelResolver.ts': {
-    simpleLabel: 'Escolhedor de IA',
-    simpleSummary: 'Decide qual inteligência artificial está disponível e pronta para trabalhar.',
-    techSummary: 'Resolve qual modelo de IA padrão usar com base nas integrações configuradas.',
-  },
-  'lib/video-models.ts': {
-    simpleLabel: 'Catálogo de Modelos & Sons',
-    simpleSummary: 'Guarda os modelos de vídeo e escolhe os efeitos sonoros certos para cada momento.',
-    techSummary: 'Define modelos de vídeo e resolve gatilhos de SFX coerentes por cena.',
-  },
-  'lib/procedural-world/environments.ts': {
-    simpleLabel: 'Construtor de Cenários',
-    simpleSummary: 'Cria os palcos e fundos onde os personagens e objetos aparecem.',
-    techSummary: 'Configuração dos 6 palcos minimalistas + 1 cenário 2.5D com plano de chão.',
-  },
-  'lib/procedural-world/environment-pipeline.ts': {
-    simpleLabel: 'Pintor em 8 Camadas',
-    simpleSummary: 'Pinta o cenário passo a passo: contorno, cor, textura, sombra, sol, neblina, chuva e acabamento.',
-    techSummary: 'Pipeline cinematográfico de 8 camadas independentes (model → post-processing).',
-  },
-  'lib/procedural-world/characters.ts': {
-    simpleLabel: 'Criador de Personagens',
-    simpleSummary: 'Desenha os personagens 2D, faz eles piscarem e receberem a luz do cenário.',
-    techSummary: 'Runtime de personagens 2D com contorno plum, piscada e integração de luz.',
-  },
-  'lib/procedural-world/objects.ts': {
-    simpleLabel: 'Criador de Objetos',
-    simpleSummary: 'Desenha móveis, ícones e objetos que combinam com a luz da cena.',
-    techSummary: 'Runtime de objetos 2D com integração de luz da cena.',
-  },
-  'lib/studio-2d/style-shader-2d.ts': {
-    simpleLabel: 'Trocador de Estilo Visual',
-    simpleSummary: 'Muda o visual de tudo (estilo desenho, neon, papel, retrô) com um clique.',
-    techSummary: 'Motor de imersão 2D: mapeia 33+ estilos para modos estruturais e FPS.',
-  },
-  'components/studio/SceneMasterCompositor.tsx': {
-    simpleLabel: 'Diretor do Palco',
-    simpleSummary: 'Junta cenário, personagem, objeto e texto na mesma tela, como um diretor de cinema.',
-    techSummary: 'Compositor principal do palco: une ambiente, personagens, objetos, textos e luz.',
-  },
-  'components/studio/VirtualStageCanvas.tsx': {
-    simpleLabel: 'Tela Elástica (9:16 / 16:9)',
-    simpleSummary: 'Ajusta o vídeo para celular em pé, TV deitada ou quadrado sem cortar nada.',
-    techSummary: 'Canvas responsivo com resolução nativa e reflow horizontal.',
-  },
-  'components/studio/StudioFullscreenPreviewModal.tsx': {
-    simpleLabel: 'Cinema em Tela Cheia',
-    simpleSummary: 'Abre o vídeo grande na tela inteira junto com a linha do tempo embaixo.',
-    techSummary: 'Modal 100vw×100vh full-bleed com seletor de formato e Super Timeline.',
-  },
-  'components/studio/EnvironmentPipelineInspector.tsx': {
-    simpleLabel: 'Mesa de Luz (1 a 8)',
-    simpleSummary: 'Permite ligar e desligar cada uma das 8 camadas de pintura do cenário.',
-    techSummary: 'Inspetor 1→8 com presets de look, DoF e slider de comparação.',
-  },
-  'components/admin/AdminSidebar.tsx': {
-    simpleLabel: 'Menu Lateral do Admin',
-    simpleSummary: 'A barra de botões à esquerda que leva para cada ferramenta do painel.',
-    techSummary: 'Navegação lateral do Admin Manager Studio v12.0.',
-  },
-  'app/lib/firebase-admin.ts': {
-    simpleLabel: 'Cofre da Nuvem',
-    simpleSummary: 'Conecta o sistema ao banco de dados e ao depósito de arquivos na nuvem.',
-    techSummary: 'Inicialização do Firebase Admin SDK (Firestore + Storage) no servidor.',
-  },
-  'types/pipeline-contracts.ts': {
-    simpleLabel: 'Regras de Qualidade',
-    simpleSummary: 'Lista de verificação para garantir que o vídeo não tenha erros visuais.',
-    techSummary: 'Contratos de QA visual e estrutura de dados do pipeline.',
-  },
-};
+interface SubmoduleDef {
+  id: string;
+  domain: DomainId;
+  label: string;
+  summary: string;
+}
+
+const SUBMODULES: SubmoduleDef[] = [
+  // App Admin
+  { id: 'sub:admin-ui', domain: 'app-admin', label: 'Telas & Navegação Admin', summary: 'Páginas e menus do painel administrativo (/admin).' },
+  { id: 'sub:admin-finance', domain: 'app-admin', label: 'Financeiro, Planos & Contas', summary: 'Controle de caixa, usuários, planos e feature flags.' },
+  { id: 'sub:admin-api', domain: 'app-admin', label: 'APIs Administrativas', summary: 'Rotas internas protegidas de gestão do catálogo e sistema.' },
+
+  // App User
+  { id: 'sub:user-editor', domain: 'app-user', label: 'Super Editor & Timeline', summary: 'Timeline 60fps, keyframes, áudio WebAudio e gizmo de palco.' },
+  { id: 'sub:user-stage', domain: 'app-user', label: 'Palco & Compositor', summary: 'Renderização interativa do vídeo em 9:16, 16:9 e 1:1.' },
+  { id: 'sub:user-pages', domain: 'app-user', label: 'Dashboard & Páginas', summary: 'Área logada do criador, projetos, marcas e configurações.' },
+
+  // Digital Artifacts
+  { id: 'sub:art-worlds', domain: 'digital-artifacts', label: 'Ambientes 2D/2.5D (8 Camadas)', summary: 'Cenários procedurais e pipeline cinematográfico de 8 camadas.' },
+  { id: 'sub:art-chars', domain: 'digital-artifacts', label: 'Personagens & Objetos 2D', summary: 'Runtimes de personagens, objetos e integração de luz da cena.' },
+  { id: 'sub:art-styles', domain: 'digital-artifacts', label: 'Estilos, Efeitos & Modelos', summary: '33+ estilos visuais, efeitos atômicos e catálogo de modelos de vídeo.' },
+
+  // AI & Prompts
+  { id: 'sub:ai-narration', domain: 'ai-prompts', label: 'Motor de Narração Cloud', summary: 'Sintetização de voz na nuvem que comanda o tempo de cada cena.' },
+  { id: 'sub:ai-prompts', domain: 'ai-prompts', label: 'Prompt Studio & Orquestrador', summary: 'Criação de roteiros, blueprints e cirurgia granular com IA.' },
+  { id: 'sub:ai-telemetry', domain: 'ai-prompts', label: 'Roteamento & Telemetria IA', summary: 'Escolha de provedor (ADM / BYOK / GPU) e registro de custos.' },
+
+  // API & Docs
+  { id: 'sub:api-public', domain: 'api-docs', label: 'Endpoints Públicos (v1)', summary: 'Rotas /api/v1/* autenticadas por API Key para integrações externas.' },
+  { id: 'sub:api-portal', domain: 'api-docs', label: 'Portal /api-docs & Webhooks', summary: 'Documentação interativa white-label e alertas de eventos.' },
+
+  // Cloud & Infra
+  { id: 'sub:infra-firebase', domain: 'cloud-infra', label: 'Nuvem (Firestore & Storage)', summary: 'Banco de dados em tempo real, cofre criptografado e mídia.' },
+  { id: 'sub:infra-render', domain: 'cloud-infra', label: 'Fábrica de Render & Workers', summary: 'Render determinístico offline, stage-render e workers Cloud Run.' },
+  { id: 'sub:infra-types', domain: 'cloud-infra', label: 'Contratos & Moldes (Types)', summary: 'Regras de formato compartilhadas entre front, API e workers.' },
+];
+
+function classifyToSubmodule(relPath: string): SubmoduleDef {
+  const p = relPath.toLowerCase();
+
+  // API & Docs
+  if (p.includes('api/v1/') || p.includes('api-key')) return SUBMODULES.find((s) => s.id === 'sub:api-public')!;
+  if (p.includes('api-docs') || p.includes('webhook')) return SUBMODULES.find((s) => s.id === 'sub:api-portal')!;
+
+  // AI & Prompts
+  if (p.includes('narration') || p.includes('tts') || p.includes('voice')) return SUBMODULES.find((s) => s.id === 'sub:ai-narration')!;
+  if (p.includes('prompt') || p.includes('orchestrator') || p.includes('granular-ai')) return SUBMODULES.find((s) => s.id === 'sub:ai-prompts')!;
+  if (p.includes('ai-telemetry') || p.includes('ai-provider') || p.includes('modelresolver') || p.includes('/ia/')) return SUBMODULES.find((s) => s.id === 'sub:ai-telemetry')!;
+
+  // Digital Artifacts
+  if (p.includes('procedural-world/environment') || p.includes('environment-pipeline') || p.includes('catalog/worlds')) return SUBMODULES.find((s) => s.id === 'sub:art-worlds')!;
+  if (p.includes('procedural-world/character') || p.includes('procedural-world/object') || p.includes('catalog/characters') || p.includes('catalog/objects')) return SUBMODULES.find((s) => s.id === 'sub:art-chars')!;
+  if (p.includes('studio-2d') || p.includes('video-models') || p.includes('effects/') || p.includes('catalog/')) return SUBMODULES.find((s) => s.id === 'sub:art-styles')!;
+
+  // App User & Super Editor
+  if (p.includes('studio-editor') || p.includes('studio-audio') || p.includes('supervideo') || p.includes('video-editor') || p.includes('timeline')) return SUBMODULES.find((s) => s.id === 'sub:user-editor')!;
+  if (p.includes('components/studio/') || p.includes('stage') && !p.includes('stage-render')) return SUBMODULES.find((s) => s.id === 'sub:user-stage')!;
+
+  // App Admin
+  if (p.startsWith('app/api/admin/')) return SUBMODULES.find((s) => s.id === 'sub:admin-api')!;
+  if (p.includes('financeiro') || p.includes('cash-control') || p.includes('plans') || p.includes('users')) return SUBMODULES.find((s) => s.id === 'sub:admin-finance')!;
+  if (p.startsWith('app/(admin)/') || p.startsWith('components/admin/') || p.startsWith('lib/admin/')) return SUBMODULES.find((s) => s.id === 'sub:admin-ui')!;
+
+  // Cloud & Infra
+  if (p.startsWith('types/')) return SUBMODULES.find((s) => s.id === 'sub:infra-types')!;
+  if (p.startsWith('render-engine/') || p.startsWith('worker/') || p.includes('stage-render')) return SUBMODULES.find((s) => s.id === 'sub:infra-render')!;
+  if (p.includes('firebase') || p.includes('storage') || p.includes('vault') || p.includes('firestore') || p.startsWith('app/api/')) return SUBMODULES.find((s) => s.id === 'sub:infra-firebase')!;
+
+  return SUBMODULES.find((s) => s.id === 'sub:user-pages')!;
+}
 
 const SCAN_ROOTS = ['app', 'components', 'lib', 'types', 'render-engine', 'worker'];
 const VALID_EXTS = new Set(['.ts', '.tsx', '.js', '.jsx']);
@@ -224,22 +175,10 @@ function walkFiles(dir: string, rootDir: string, out: string[] = []): string[] {
     if (entry.isDirectory()) {
       walkFiles(full, rootDir, out);
     } else if (VALID_EXTS.has(path.extname(entry.name))) {
-      const rel = path.relative(rootDir, full).replace(/\\/g, '/');
-      out.push(rel);
+      out.push(path.relative(rootDir, full).replace(/\\/g, '/'));
     }
   }
   return out;
-}
-
-function classifyLayer(relPath: string): LayerId {
-  if (relPath === 'root') return 'root';
-  const top = relPath.split('/')[0];
-  if (top === 'app') return 'app';
-  if (top === 'components') return 'components';
-  if (top === 'lib') return 'lib';
-  if (top === 'types') return 'types';
-  if (top === 'render-engine' || top === 'worker') return 'render';
-  return 'other';
 }
 
 function resolveImport(specifier: string, fromFile: string, fileSet: Set<string>): string | null {
@@ -247,8 +186,7 @@ function resolveImport(specifier: string, fromFile: string, fileSet: Set<string>
   if (specifier.startsWith('@/')) {
     candidateBase = specifier.slice(2);
   } else if (specifier.startsWith('.')) {
-    const dir = path.posix.dirname(fromFile);
-    candidateBase = path.posix.normalize(path.posix.join(dir, specifier));
+    candidateBase = path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
   } else {
     return null;
   }
@@ -279,7 +217,7 @@ export async function GET() {
     }
 
     const fileSet = new Set(allFiles);
-    const synapseEdges: CodeGraphEdge[] = [];
+    const synapseEdges: GalaxyEdge[] = [];
     const edgeKeys = new Set<string>();
     const inDegree = new Map<string, number>();
     const outDegree = new Map<string, number>();
@@ -288,10 +226,9 @@ export async function GET() {
     const importRegex = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)/g;
 
     for (const rel of allFiles) {
-      const full = path.join(rootDir, rel);
       let content = '';
       try {
-        content = fs.readFileSync(full, 'utf8');
+        content = fs.readFileSync(path.join(rootDir, rel), 'utf8');
       } catch {
         continue;
       }
@@ -315,30 +252,20 @@ export async function GET() {
       }
     }
 
-    // Build directory hierarchy (root -> folders -> files)
-    const folderSet = new Set<string>();
-    for (const rel of allFiles) {
-      const parts = rel.split('/');
-      for (let i = 1; i < parts.length; i++) {
-        folderSet.add(parts.slice(0, i).join('/'));
-      }
-    }
+    const structureEdges: GalaxyEdge[] = [];
+    const childrenCount = new Map<string, number>();
+    const domainFileCounts = new Map<DomainId, number>();
 
-    const childrenCountMap = new Map<string, number>();
-    const hierarchyEdges: CodeGraphEdge[] = [];
-
-    // Root node
-    const rootNode: CodeGraphNode = {
-      id: 'root',
+    // Level 0: Core
+    const coreNode: GalaxyNode = {
+      id: 'core',
       parentId: null,
-      kind: 'root',
-      depth: 0,
-      label: 'visual-studio',
-      simpleLabel: FRIENDLY_NAMES['root'].simpleLabel,
+      level: 0,
+      domain: 'core',
+      label: DOMAINS.core.name,
+      techLabel: 'visual-studio',
       path: '/',
-      layer: 'root',
-      summary: 'Raiz do repositório Visual Studio.',
-      simpleSummary: FRIENDLY_NAMES['root'].simpleSummary,
+      summary: DOMAINS.core.subtitle,
       lines: 0,
       childrenCount: 0,
       inDegree: 0,
@@ -346,102 +273,111 @@ export async function GET() {
       isCore: true,
     };
 
-    const folderNodes: CodeGraphNode[] = Array.from(folderSet).map((folderPath) => {
-      const parts = folderPath.split('/');
-      const parentId = parts.length === 1 ? 'root' : parts.slice(0, -1).join('/');
-      childrenCountMap.set(parentId, (childrenCountMap.get(parentId) || 0) + 1);
-      hierarchyEdges.push({ source: parentId, target: folderPath, kind: 'hierarchy' });
+    // Level 1: 6 Conceptual Domains
+    const domainIds: DomainId[] = [
+      'app-admin',
+      'app-user',
+      'digital-artifacts',
+      'ai-prompts',
+      'api-docs',
+      'cloud-infra',
+    ];
 
-      const layer = classifyLayer(folderPath);
-      const friendly = FRIENDLY_NAMES[folderPath];
-      const baseName = parts[parts.length - 1];
-
+    const domainNodes: GalaxyNode[] = domainIds.map((dId) => {
+      structureEdges.push({ source: 'core', target: `dom:${dId}`, kind: 'structure' });
+      childrenCount.set('core', (childrenCount.get('core') || 0) + 1);
       return {
-        id: folderPath,
-        parentId,
-        kind: 'folder',
-        depth: parts.length,
-        label: baseName,
-        simpleLabel: friendly?.simpleLabel || `Pasta ${baseName}`,
-        path: folderPath,
-        layer,
-        summary: `Diretório ${folderPath}`,
-        simpleSummary:
-          friendly?.simpleSummary || `Guarda os arquivos e subpastas de "${baseName}".`,
+        id: `dom:${dId}`,
+        parentId: 'core',
+        level: 1,
+        domain: dId,
+        label: DOMAINS[dId].name,
+        techLabel: dId,
+        path: DOMAINS[dId].name,
+        summary: DOMAINS[dId].subtitle,
         lines: 0,
         childrenCount: 0,
         inDegree: 0,
         outDegree: 0,
-        isCore: parts.length <= 2,
+        isCore: true,
       };
     });
 
-    const fileNodes: CodeGraphNode[] = allFiles.map((rel) => {
-      const parts = rel.split('/');
-      const parentId = parts.length === 1 ? 'root' : parts.slice(0, -1).join('/');
-      childrenCountMap.set(parentId, (childrenCountMap.get(parentId) || 0) + 1);
-      hierarchyEdges.push({ source: parentId, target: rel, kind: 'hierarchy' });
+    // Level 2: Logical Submodules
+    const submoduleNodes: GalaxyNode[] = SUBMODULES.map((sub) => {
+      const parentId = `dom:${sub.domain}`;
+      structureEdges.push({ source: parentId, target: sub.id, kind: 'structure' });
+      childrenCount.set(parentId, (childrenCount.get(parentId) || 0) + 1);
+      return {
+        id: sub.id,
+        parentId,
+        level: 2,
+        domain: sub.domain,
+        label: sub.label,
+        techLabel: sub.id,
+        path: `${DOMAINS[sub.domain].name} / ${sub.label}`,
+        summary: sub.summary,
+        lines: 0,
+        childrenCount: 0,
+        inDegree: 0,
+        outDegree: 0,
+        isCore: true,
+      };
+    });
 
-      const layer = classifyLayer(rel);
+    // Level 3: Real files clustered into logical submodules
+    const fileNodes: GalaxyNode[] = allFiles.map((rel) => {
+      const sub = classifyToSubmodule(rel);
+      structureEdges.push({ source: sub.id, target: rel, kind: 'structure' });
+      childrenCount.set(sub.id, (childrenCount.get(sub.id) || 0) + 1);
+      domainFileCounts.set(sub.domain, (domainFileCounts.get(sub.domain) || 0) + 1);
+
       const inDeg = inDegree.get(rel) || 0;
       const outDeg = outDegree.get(rel) || 0;
-      const friendly = FRIENDLY_NAMES[rel];
-      const isCore = Boolean(friendly) || inDeg >= 5 || outDeg >= 8;
       const baseName = path.posix.basename(rel);
 
       return {
         id: rel,
-        parentId,
-        kind: 'file',
-        depth: parts.length,
-        label: baseName,
-        simpleLabel: friendly?.simpleLabel || baseName.replace(/\.(tsx?|jsx?)$/, ''),
+        parentId: sub.id,
+        level: 3,
+        domain: sub.domain,
+        label: baseName.replace(/\.(tsx?|jsx?)$/, ''),
+        techLabel: baseName,
         path: rel,
-        layer,
-        summary:
-          friendly?.techSummary ||
-          `Módulo ${LAYERS_META[layer].name} (${inDeg} dependentes, ${outDeg} imports).`,
-        simpleSummary:
-          friendly?.simpleSummary ||
-          `Peça que faz parte de "${LAYERS_META[layer].simpleName}". Conversa com ${inDeg + outDeg} outras peças.`,
+        summary: `Faz parte de "${sub.label}" (${DOMAINS[sub.domain].name}). Conversa com ${inDeg + outDeg} outras peças.`,
         lines: lineCounts.get(rel) || 0,
         childrenCount: 0,
         inDegree: inDeg,
         outDegree: outDeg,
-        isCore,
+        isCore: inDeg >= 5 || outDeg >= 8,
       };
     });
 
-    const allNodes = [rootNode, ...folderNodes, ...fileNodes].map((n) => ({
+    const nodes = [coreNode, ...domainNodes, ...submoduleNodes, ...fileNodes].map((n) => ({
       ...n,
-      childrenCount: childrenCountMap.get(n.id) || 0,
+      childrenCount: childrenCount.get(n.id) || 0,
     }));
 
-    const layerCounts = new Map<LayerId, number>();
-    fileNodes.forEach((n) => {
-      layerCounts.set(n.layer, (layerCounts.get(n.layer) || 0) + 1);
-    });
-
-    const layers: CodeGraphLayer[] = (Object.keys(LAYERS_META) as LayerId[]).map((id) => ({
-      ...LAYERS_META[id],
-      count: layerCounts.get(id) || 0,
+    const domains: GalaxyDomainMeta[] = domainIds.map((dId) => ({
+      ...DOMAINS[dId],
+      count: domainFileCounts.get(dId) || 0,
     }));
 
     return NextResponse.json({
-      nodes: allNodes,
-      hierarchyEdges,
+      nodes,
+      structureEdges,
       synapseEdges,
-      layers,
+      domains,
       stats: {
         totalFiles: fileNodes.length,
-        totalFolders: folderNodes.length,
+        totalSubmodules: submoduleNodes.length,
+        totalDomains: domainNodes.length,
         totalSynapses: synapseEdges.length,
-        coreFiles: fileNodes.filter((n) => n.isCore).length,
       },
     });
   } catch (err) {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Erro ao gerar Code Graph' },
+      { error: err instanceof Error ? err.message : 'Erro ao gerar Galáxia de Código' },
       { status: 500 }
     );
   }

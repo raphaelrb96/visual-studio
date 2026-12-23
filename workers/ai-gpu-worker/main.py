@@ -49,15 +49,15 @@ def get_llm_pipeline(model_id: str):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     hf_repo = {
-        "qwen3-coder": "Qwen/Qwen2.5-Coder-3B-Instruct",
-        "deepseek-v4": "Qwen/Qwen2.5-Coder-3B-Instruct",
-        "codestral-22b": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "qwen3-coder": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "deepseek-v4": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "codestral-22b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
         "starcoder2-15b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "qwen3-14b": "Qwen/Qwen2.5-Coder-3B-Instruct",
-        "llama-3.1-8b-instruct": "Qwen/Qwen2.5-Coder-3B-Instruct",
-        "mistral-nemo-12b": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "qwen3-14b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "llama-3.1-8b-instruct": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "mistral-nemo-12b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
         "gemma-2-9b-it": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-    }.get(model_id, "Qwen/Qwen2.5-Coder-3B-Instruct")
+    }.get(model_id, "Qwen/Qwen2.5-Coder-1.5B-Instruct")
 
     if hf_repo not in _LLM_CACHE:
         tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=HF_HOME)
