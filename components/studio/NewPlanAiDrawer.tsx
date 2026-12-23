@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import Select from '@/components/ui/Select';
 import {
   Bot,
   ChevronDown,
@@ -342,38 +343,27 @@ export function NewPlanAiDrawer({
 
   /** Seletor profissional de Motor & Modelo posicionado ao lado do botão de ação */
   const renderEngineModelControls = () => (
-    <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-      <div className="relative">
-        <select
-          aria-label="Motor de IA"
-          value={providerProfile}
-          onChange={(e) => setProviderProfile(e.target.value as AiProviderProfile)}
-          disabled={loading}
-          className="appearance-none pl-2.5 pr-7 py-2 rounded-xl bg-[#0D0D10] hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-700 text-[11px] font-semibold text-zinc-200 focus:outline-none focus:border-gold-500/60 transition cursor-pointer"
-        >
-          <option value="self_hosted_oss">Motor Nuvem GPU</option>
-          <option value="gemini_byok">Gemini (Sua Chave)</option>
-          {isAdmin && <option value="gemini_platform">Gemini Plataforma (ADM)</option>}
-        </select>
-        <ChevronDown className="w-3.5 h-3.5 text-zinc-500 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
-      </div>
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full [&>div>div:last-child]:bottom-full [&>div>div:last-child]:top-auto [&>div>div:last-child]:mb-1.5">
+      <Select
+        value={providerProfile}
+        onChange={(val) => setProviderProfile(val as AiProviderProfile)}
+        disabled={loading}
+        options={[
+          { value: 'self_hosted_oss', label: 'Motor Nuvem GPU' },
+          { value: 'gemini_byok', label: 'Gemini (Sua Chave)' },
+          ...(isAdmin ? [{ value: 'gemini_platform', label: 'Gemini Plataforma (ADM)' }] : []),
+        ]}
+      />
 
-      <div className="relative flex-1 min-w-[140px]">
-        <select
-          aria-label="Modelo de IA"
-          value={llmModel}
-          onChange={(e) => setLlmModel(e.target.value)}
-          disabled={loading}
-          className="w-full appearance-none pl-2.5 pr-7 py-2 rounded-xl bg-[#0D0D10] hover:bg-zinc-900 border border-gold-500/30 hover:border-gold-500/60 text-[11px] font-bold text-gold-300 focus:outline-none focus:border-gold-400 transition cursor-pointer"
-        >
-          {availableModels.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}{m.badge ? ` · ${m.badge}` : ''}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="w-3.5 h-3.5 text-gold-400/80 pointer-events-none absolute right-2 top-1/2 -translate-y-1/2" />
-      </div>
+      <Select
+        value={llmModel}
+        onChange={(val) => setLlmModel(val)}
+        disabled={loading}
+        options={availableModels.map((m) => ({
+          value: m.id,
+          label: `${m.label}${m.badge ? ` · ${m.badge}` : ''}`,
+        }))}
+      />
     </div>
   );
 

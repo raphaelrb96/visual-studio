@@ -88,6 +88,7 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
           responseFormat: 'json',
           maxNewTokens: 2048,
         }),
+        signal: AbortSignal.timeout(95000),
       });
       if (!gpuRes.ok) {
         const errJson = await gpuRes.json().catch(() => ({}));

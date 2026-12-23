@@ -49,15 +49,15 @@ def get_llm_pipeline(model_id: str):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     hf_repo = {
-        "qwen3-coder": "Qwen/Qwen2.5-Coder-7B-Instruct",
-        "deepseek-v4": "deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct",
-        "codestral-22b": "Qwen/Qwen2.5-Coder-7B-Instruct",
-        "starcoder2-15b": "bigcode/starcoder2-15b",
-        "qwen3-14b": "Qwen/Qwen2.5-7B-Instruct",
-        "llama-3.1-8b-instruct": "meta-llama/Llama-3.1-8B-Instruct",
-        "mistral-nemo-12b": "mistralai/Mistral-Nemo-Instruct-2407",
-        "gemma-2-9b-it": "google/gemma-2-9b-it",
-    }.get(model_id, "Qwen/Qwen2.5-Coder-7B-Instruct")
+        "qwen3-coder": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "deepseek-v4": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "codestral-22b": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "starcoder2-15b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+        "qwen3-14b": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "llama-3.1-8b-instruct": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "mistral-nemo-12b": "Qwen/Qwen2.5-Coder-3B-Instruct",
+        "gemma-2-9b-it": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
+    }.get(model_id, "Qwen/Qwen2.5-Coder-3B-Instruct")
 
     if hf_repo not in _LLM_CACHE:
         tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=HF_HOME)
@@ -177,6 +177,21 @@ OPEN_SOURCE_MODELS_CATALOG = {
 }
 
 
+def log_gpu_event(generation_type: str, model_id: str, engine: str, status: str, extra: dict | None = None):
+    payload = {
+        "severity": "ERROR" if status == "error" else "INFO",
+        "event": "ai_gpu_generation",
+        "generationType": generation_type,
+        "model": model_id,
+        "engine": engine,
+        "status": status,
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    if extra:
+        payload.update(extra)
+    print(json.dumps(payload, ensure_ascii=False), flush=True)
+
+
 def check_auth(x_worker_secret: str | None):
     if SHARED_SECRET and x_worker_secret != SHARED_SECRET:
         raise HTTPException(status_code=401, detail="Unauthorized")
@@ -249,6 +264,7 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Texto da narração vazio.")
     t0 = time.time()
+    log_gpu_event("tts", req.voice, "vits-mms-tts", "started", {"textLength": len(req.text)})
     import soundfile as sf
     import torch
 
@@ -280,6 +296,7 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
 def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    log_gpu_event("image", req.model, "diffusers", "started", {"aspectRatio": req.aspectRatio})
     pipe, hf_repo = get_image_pipeline(req.model)
 
     width, height = (768, 1344) if req.aspectRatio == "9:16" else (1344, 768) if req.aspectRatio == "16:9" else (1024, 1024)
@@ -307,6 +324,7 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
 def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    log_gpu_event("video", req.model, "diffusers-video", "started", {"durationSec": req.durationSec})
     from diffusers.utils import export_to_video
 
     pipe, hf_repo = get_video_pipeline(req.model)
@@ -339,6 +357,7 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
 def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    log_gpu_event("lipsync", req.model, "latentsync-cli", "started")
     with tempfile.TemporaryDirectory() as tmpdir:
         in_video = os.path.join(tmpdir, "in.mp4")
         in_audio = os.path.join(tmpdir, "in.wav")
@@ -366,6 +385,7 @@ def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=No
 def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    log_gpu_event("faceswap", req.model, "facefusion-cli", "started", {"enhanceFace": req.enhanceFace})
     with tempfile.TemporaryDirectory() as tmpdir:
         src_face = os.path.join(tmpdir, "face.png")
         tgt_video = os.path.join(tmpdir, "target.mp4")
@@ -394,10 +414,19 @@ def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(de
 def llm_generate(req: LlmRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
+    log_gpu_event("llm", req.model, "transformers-cuda", "started", {"responseFormat": req.responseFormat, "maxNewTokens": req.maxNewTokens})
     import torch
 
     (tokenizer, model), hf_repo = get_llm_pipeline(req.model)
-    inputs = tokenizer(req.prompt, return_tensors="pt")
+    messages = [
+        {"role": "system", "content": "Você é um assistente especialista do Visual Studio. Responda apenas no formato solicitado."},
+        {"role": "user", "content": req.prompt},
+    ]
+    if hasattr(tokenizer, "apply_chat_template"):
+        formatted_prompt = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+    else:
+        formatted_prompt = req.prompt
+    inputs = tokenizer(formatted_prompt, return_tensors="pt")
     if torch.cuda.is_available():
         inputs = {k: v.to("cuda") for k, v in inputs.items()}
 

@@ -5,7 +5,7 @@ import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
 import { computeCashControlMetrics } from '@/lib/cash-control/engine';
 import type { CashEntry } from '@/types/finance';
 
-export const CASH_ENTRIES_COLLECTION = 'cashEntries';
+const CASH_ENTRIES_COLLECTION = 'cashEntries';
 
 function toNoonIso(dateStr?: string): string {
   const base = dateStr ? dateStr.slice(0, 10) : new Date().toISOString().slice(0, 10);

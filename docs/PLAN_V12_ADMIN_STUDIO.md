@@ -1,4 +1,4 @@
-# Visual Studio — Plano Mestre v12.0: Admin Manager Studio (Cloud-First · Editores Imersivos · Super Timeline Interativa · Storage Explorer · Métricas · Integrações)
+﻿# Video Turbo — Plano Mestre v12.0: Admin Manager Studio (Cloud-First · Editores Imersivos · Super Timeline Interativa · Storage Explorer · Métricas · Integrações)
 
 > **Documento pronto para execução autônoma por outro agente.**
 > Baseado em **varredura completa do código-fonte real** do repositório `c:\Users\Vaio\Projetos\visual-studio` após a conclusão da **v11.10** (`Cloud-First ADM · Direção Visual Cartoon/Cinema · 2D/2.5D · 8 Camadas · Narrativa-Primeiro`).
@@ -333,7 +333,7 @@ Organizada em **4 grupos limpos e colapsáveis** com indicadores ao vivo (ex.: b
 
 ### MÓDULO G — Central de Integrações Sofisticada (`/admin/integrations`)
 
-**Objetivo**: Criar uma página de integrações digna de plataforma enterprise SaaS — visual, modular, segura, testável em tempo real e preparada para o ecossistema completo do Visual Studio.
+**Objetivo**: Criar uma página de integrações digna de plataforma enterprise SaaS — visual, modular, segura, testável em tempo real e preparada para o ecossistema completo do Video Turbo.
 
 #### G.1. Arquitetura de Segurança & Persistência (`lib/admin/integrations-vault.ts`)
 - Documento Firestore: `platform_config/integrations_vault` (nunca exposto ao client-side Firestore; leitura e escrita 100% server-side via Admin SDK + `requireSuperAdmin`).

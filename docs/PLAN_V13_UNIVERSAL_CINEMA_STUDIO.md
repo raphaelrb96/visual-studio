@@ -1,4 +1,4 @@
-# Visual Studio — Plano Mestre v13.0: Universal Cinema Studio
+﻿# Video Turbo — Plano Mestre v13.0: Universal Cinema Studio
 ## (2D/2.5D + Cinema 3D via Código + Vídeos Realistas/IA + Face Swap + Lip-Sync Real + Novelas & Séries Multi-Episódio)
 
 > **Propósito deste documento**: Mapeamento técnico e arquitetural **completo e granular** em todas as camadas da plataforma (**Schema Firestore/Storage, Algoritmos & Lógica, Motores de Renderização, APIs, Jobs & Workers, Frontend do Usuário e Painel Admin**) para acoplar uma nova geração de produção audiovisual cinematográfica **sem quebrar absolutamente nada** do ecossistema v12.0 atual.

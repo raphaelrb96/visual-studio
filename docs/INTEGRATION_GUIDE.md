@@ -1,6 +1,6 @@
-# Guia de Integração: Motor de Renderização ↔ Visual Studio
+﻿# Guia de Integração: Motor de Renderização ↔ Video Turbo
 
-Este documento define o contrato oficial entre o **Visual Studio** (aplicativo público de planejamento, roteirização, biblioteca de mídias e construtor de prompts) e o **Projeto do Motor de Renderização** (executado localmente/dedicado para renderizar vídeos e evoluir estilos, efeitos e presets).
+Este documento define o contrato oficial entre o **Video Turbo** (aplicativo público de planejamento, roteirização, biblioteca de mídias e construtor de prompts) e o **Projeto do Motor de Renderização** (executado localmente/dedicado para renderizar vídeos e evoluir estilos, efeitos e presets).
 
 > **Princípio de Ouro:** A IA nunca "desenha pixels soltos" no render final. Ela atua como **engenheira de parâmetros e diretora de arte**, produzindo **JSONs determinísticos** que o motor (HyperFrames / Remotion / FFmpeg) executa com precisão de frame.
 
@@ -10,14 +10,14 @@ Este documento define o contrato oficial entre o **Visual Studio** (aplicativo p
 
 | Projeto | Papel | O que faz |
 | :--- | :--- | :--- |
-| **Visual Studio** (App Público + DB) | Cérebro, Biblioteca & Estúdio | Armazena mídias, assets, referências, documentos, roteiros, catálogo de estilos/modelos e gera o `production_bundle.json` via Construtor de Prompts. |
-| **Motor de Renderização** (Local / Dedicado) | Músculo & Engenharia Visual | Consome o `production_bundle.json`, executa rotoscopia/pré-processamento, rasteriza frame-a-frame, mixa áudio, gera Contact Sheet/Visual QA, renderiza o MP4 final e **alimenta o DB do Visual Studio** com novos estilos, presets e efeitos. |
+| **Video Turbo** (App Público + DB) | Cérebro, Biblioteca & Estúdio | Armazena mídias, assets, referências, documentos, roteiros, catálogo de estilos/modelos e gera o `production_bundle.json` via Construtor de Prompts. |
+| **Motor de Renderização** (Local / Dedicado) | Músculo & Engenharia Visual | Consome o `production_bundle.json`, executa rotoscopia/pré-processamento, rasteriza frame-a-frame, mixa áudio, gera Contact Sheet/Visual QA, renderiza o MP4 final e **alimenta o DB do Video Turbo** com novos estilos, presets e efeitos. |
 
 ---
 
 ## 2. Contrato de Ponte (`production_bundle.json`)
 
-Todo projeto planejado no Visual Studio exporta (ou envia) um único pacote JSON determinístico com a seguinte estrutura:
+Todo projeto planejado no Video Turbo exporta (ou envia) um único pacote JSON determinístico com a seguinte estrutura:
 
 ```json
 {
@@ -152,8 +152,8 @@ Todo projeto planejado no Visual Studio exporta (ou envia) um único pacote JSON
 
 ---
 
-## 4. Como o Motor Alimenta o Banco de Dados do Visual Studio
+## 4. Como o Motor Alimenta o Banco de Dados do Video Turbo
 
-O projeto do Motor tem acesso ao banco de dados do Visual Studio para:
-1. **Registrar novos Estilos e Presets:** Sempre que um novo estilo visual, preset de câmera, curva de motion ou efeito `fx` for criado e validado no motor local, ele deve ser publicado no catálogo do Visual Studio (`style_id`, `preset_id`, `variables.schema.json`, `tokens.json` e thumbnail de preview).
+O projeto do Motor tem acesso ao banco de dados do Video Turbo para:
+1. **Registrar novos Estilos e Presets:** Sempre que um novo estilo visual, preset de câmera, curva de motion ou efeito `fx` for criado e validado no motor local, ele deve ser publicado no catálogo do Video Turbo (`style_id`, `preset_id`, `variables.schema.json`, `tokens.json` e thumbnail de preview).
 2. **Atualizar Status & Resultados:** Projetos enviados para renderização podem ter seu `status`, `qa_report` e `output_video_url` gravados de volta no registro do projeto.

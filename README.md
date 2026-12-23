@@ -1,4 +1,4 @@
-# 🎬 Visual Studio — Video as Code Micro-SaaS
+﻿# 🎬 Video Turbo — Video as Code Micro-SaaS
 
 > Micro-SaaS headless e modular de **Video as Code** (Motion Graphics programático) para criação de vídeos verticais ($9:16$) e horizontais ($16:9$) com React, HyperFrames, Tailwind CSS, Firebase e GCP Cloud Run.
 

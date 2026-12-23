@@ -1,11 +1,11 @@
-# Plano de Integração — Aplicativo ADM × Visual Studio v5.0
+﻿# Plano de Integração — Aplicativo ADM × Video Turbo v5.0
 
-Este documento mapeia todos os pontos de integração entre o **Visual Studio SaaS** e o **Aplicativo ADM** (painel administrativo, gestão de chaves de API, créditos/tokens e auditoria).
+Este documento mapeia todos os pontos de integração entre o **Video Turbo SaaS** e o **Aplicativo ADM** (painel administrativo, gestão de chaves de API, créditos/tokens e auditoria).
 
 ---
 
 ## 1. Papel do Aplicativo ADM na Arquitetura v5.0
-O Visual Studio já possui todas as rotas de IA automática implementadas esperando uma `GEMINI_API_KEY` válida e telemetria centralizada. O Aplicativo ADM é responsável por:
+O Video Turbo já possui todas as rotas de IA automática implementadas esperando uma `GEMINI_API_KEY` válida e telemetria centralizada. O Aplicativo ADM é responsável por:
 1. **Gestão de Chaves de API (`GEMINI_API_KEY`)**: configurar, rotacionar e validar a chave Gemini usada pelo servidor (ou por tenant/plano).
 2. **Controle de Créditos & Consumo de Tokens**: contabilizar `inputTokens`, `outputTokens` e `totalTokens` por `uid` e `brandId` a cada chamada automática de IA.
 3. **Auditoria de Planejamentos e Trabalhos**: acompanhar itens em `draft`, `ready`, `dispatched` e `done`, além do tempo total de execução (`durationMs`) e modelo utilizado.
@@ -13,8 +13,8 @@ O Visual Studio já possui todas as rotas de IA automática implementadas espera
 
 ---
 
-## 2. Endpoints de IA Automática do Visual Studio
-Todos os pontos abaixo já estão ativos na interface do Visual Studio e consomem `GEMINI_API_KEY`:
+## 2. Endpoints de IA Automática do Video Turbo
+Todos os pontos abaixo já estão ativos na interface do Video Turbo e consomem `GEMINI_API_KEY`:
 
 | Endpoint | Acionado por | Função |
 | :--- | :--- | :--- |

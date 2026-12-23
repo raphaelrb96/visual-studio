@@ -12,6 +12,7 @@ import { BUILTIN_VISUAL_STYLES, getVisualStyleById, type VisualStyleRecord } fro
 import type { CaptionThemeId } from '@/lib/animated-text';
 import type { SyncedWordTiming } from '@/lib/tts-viseme-sync';
 import type { WorldAspectRatio } from '@/lib/procedural-world';
+import type { StudioTimelineProject } from '@/types/studio-timeline';
 
 export interface DeterministicStagePayload {
   scene: VideoModelScene;
@@ -33,7 +34,9 @@ declare global {
   interface Window {
     __VT_PENDING_3D_ASSETS?: number;
     __VT_STAGE_READY?: boolean;
+    __VT_TIMELINE_PROJECT?: StudioTimelineProject | null;
     __VT_LOAD_SCENE?: (payload: DeterministicStagePayload) => Promise<void>;
+    __VT_LOAD_TIMELINE_PROJECT?: (project: StudioTimelineProject) => Promise<void>;
     __VT_SEEK?: (timeSec: number) => Promise<void>;
     __VT_WAIT_READY?: (timeoutMs?: number) => Promise<{ ok: boolean; pending3d: number }>;
   }
@@ -170,6 +173,12 @@ function StageRenderInner() {
       setCurrentTimeSec(0);
       await waitFrames(3);
       await waitReady(15000);
+    };
+
+    window.__VT_LOAD_TIMELINE_PROJECT = async (project: StudioTimelineProject) => {
+      window.__VT_TIMELINE_PROJECT = project;
+      setCurrentTimeSec(0);
+      await waitFrames(2);
     };
 
     window.__VT_SEEK = async (timeSec: number) => {

@@ -1,4 +1,4 @@
-> **[SUBSTITUÍDO POR `docs/PLAN_V12_ADMIN_STUDIO.md` — v12.0 IMPLEMENTADA]** Este documento histórico v8.0 foi superado pelo Plano Mestre v12.0 (`docs/PLAN_V12_ADMIN_STUDIO.md`).
+﻿> **[SUBSTITUÍDO POR `docs/PLAN_V12_ADMIN_STUDIO.md` — v12.0 IMPLEMENTADA]** Este documento histórico v8.0 foi superado pelo Plano Mestre v12.0 (`docs/PLAN_V12_ADMIN_STUDIO.md`).
 
 # Documentação de Atualização — Video Turbo Admin Manager (Arquitetura v8.0)
 
@@ -47,7 +47,7 @@
    - Persistência segura no Firestore (`platform_config/ai_integrations`) + helper server-side `resolveGeminiApiKey()` com fallback para `process.env.GEMINI_API_KEY`.
    - Adicionar link no `AiModuleNav` e `AdminSidebar`.
 2. **Telemetria Unificada nos Endpoints de IA**:
-   - Criar helper compartilhado `recordAiUsageLog(...)` conectado a todas as chamadas Gemini do Visual Studio para alimentar automaticamente `/admin/ia/analise`, `/admin/ia/extrato` e `/admin/ia/logs`.
+   - Criar helper compartilhado `recordAiUsageLog(...)` conectado a todas as chamadas Gemini do Video Turbo para alimentar automaticamente `/admin/ia/analise`, `/admin/ia/extrato` e `/admin/ia/logs`.
 
 ### B. Catálogo Criativo Completo v8.0 (`/admin/catalog/...`)
 > **Atualização importante**: no `AdminSidebar`, o rótulo ainda aponta para `Catálogo v4.0` (`/admin/catalog`), mas a plataforma evoluiu para a **Arquitetura v8.0 em 7 camadas desacopladas**.
@@ -77,9 +77,9 @@ O ADM deve ter **página dedicada de administração** (criar, editar, pré-visu
 
 ---
 
-## 3. Pontos de Integração — Visual Studio v8.0 × App ADM
+## 3. Pontos de Integração — Video Turbo v8.0 × App ADM
 
-### 3.1. Endpoints de IA Automática do Visual Studio
+### 3.1. Endpoints de IA Automática do Video Turbo
 | Endpoint | Acionado por | Função |
 | :--- | :--- | :--- |
 | `POST /api/studio/plans/generate` | **Criar com IA** (`/create`) e **Gerar com IA** (`/planning`) | Gera planejamento JSON (`beats[]`, tempos variáveis, `customEffectOptions[3]`) via Gemini e salva em `plans`. |
@@ -121,7 +121,7 @@ O ADM deve ter **página dedicada de administração** (criar, editar, pré-visu
 
 ## 4. Ordem de Execução para o Agente do ADM
 1. **Fase 0 (Segurança na Raiz)**: Atualizar `app/(admin)/admin/layout.tsx` e `lib/admin/rbac.ts` com o **Guarda `superadmin` + Splash Profissional** e bloqueio `401`/`403` em `/api/admin/**`.
-2. **Fase 1 (IA & Chaves)**: Implementar `/admin/ia/integracoes` (`GEMINI_API_KEY` + teste) e conectar `recordAiUsageLog` nos 6 endpoints de IA do Visual Studio.
+2. **Fase 1 (IA & Chaves)**: Implementar `/admin/ia/integracoes` (`GEMINI_API_KEY` + teste) e conectar `recordAiUsageLog` nos 6 endpoints de IA do Video Turbo.
 3. **Fase 2 (Catálogo Criativo v8.0)**: Implementar as **7 páginas dedicadas** em `/admin/catalog/*` (`effects`, `styles`, `models`, `animated-texts`, `objects`, `characters`, `worlds`) e atualizar `AdminSidebar` para `Catálogo v8.0`.
 4. **Fase 3 (Operação & Auditoria)**: Implementar `/admin/jobs` (auditoria de `plans` + `jobs` + `/stage-render`) e `/admin/users`.
 5. **Fase 4 (Ledger & Governança)**: Implementar `/admin/ledger` e `/admin/flags` (integrando inclusive o controle de `SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS`).

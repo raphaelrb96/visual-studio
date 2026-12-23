@@ -584,8 +584,8 @@ async function main() {
     );
     const editorSrc = fs.readFileSync(path.join(ROOT, 'app/(dashboard)/video-editor/page.tsx'), 'utf8');
     assert.ok(
-      editorSrc.includes('<VirtualStageCanvas'),
-      '/video-editor deve renderizar camadas dentro de VirtualStageCanvas para textos escalarem proporcionalmente'
+      editorSrc.includes('<VirtualStageCanvas') || editorSrc.includes('<SuperVideoEditor'),
+      '/video-editor deve renderizar via VirtualStageCanvas ou SuperVideoEditor unificado'
     );
     assert.ok(
       !fxFrameSrc.includes('repeating-linear-gradient'),

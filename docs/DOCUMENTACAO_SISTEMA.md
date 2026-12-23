@@ -1,4 +1,4 @@
-# Documentação Técnica e Arquitetura do Sistema: Visual Studio SaaS
+﻿# Documentação Técnica e Arquitetura do Sistema: Video Turbo SaaS
 
 > **Versão:** 1.0.0 (Release 2026)  
 > **Stack Base:** Next.js 14+ (App Router), TypeScript, Tailwind CSS, Zustand, Firebase (Auth & Firestore), GSAP 3, Google Gemini 2.5 Flash, Edge TTS e Puppeteer/Canvas Exporter.
@@ -7,7 +7,7 @@
 
 ## 1. Visão Geral da Plataforma
 
-O **Visual Studio SaaS** é uma plataforma automatizada de criação, roteirização, animação e renderização de vídeos curtos de alta retenção (formato TikTok, Reels, YouTube Shorts, além de 16:9 e 1:1). 
+O **Video Turbo SaaS** é uma plataforma automatizada de criação, roteirização, animação e renderização de vídeos curtos de alta retenção (formato TikTok, Reels, YouTube Shorts, além de 16:9 e 1:1). 
 
 A plataforma adota o conceito de **Video-as-Code** acoplado a **Generative Motion Graphics**:
 1. O usuário fornece o tema ou ideia de vídeo.
