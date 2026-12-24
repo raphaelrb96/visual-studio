@@ -753,14 +753,24 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
             Configure marca, modelo visual, tema, efeitos e ideia central para gerar seu planejamento com IA.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setNewPlanDrawerOpen(true)}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0"
-        >
-          <Sparkles className="w-4 h-4" />
-          Gerar Plano
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => router.push(isAdmin ? '/admin/planning/queue' : '/planning/queue')}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs font-bold transition"
+          >
+            <CalendarClock className="w-4 h-4 text-gold-400" />
+            Fila de Planejamento
+          </button>
+          <button
+            type="button"
+            onClick={() => setNewPlanDrawerOpen(true)}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0"
+          >
+            <Sparkles className="w-4 h-4" />
+            Gerar Plano
+          </button>
+        </div>
       </div>
 
       {/* Lista da Fila de Planejamento */}
@@ -1290,6 +1300,13 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
         brandName={
           brands.find((b) => b.id === (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id))?.name
         }
+        brandLogoUrl={(() => {
+          const b = brands.find((x) => x.id === (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id));
+          if (!b) return undefined;
+          const raw = b as unknown as Record<string, unknown>;
+          if (typeof raw.logoUrl === 'string' && /^https?:\/\//i.test(raw.logoUrl)) return raw.logoUrl;
+          return b.essentialAssets?.find((a) => a.fileType === 'image' && a.url)?.url;
+        })()}
         isAdmin={isAdmin}
       />
 

@@ -10,6 +10,13 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import { JobManifestAsset, JobPriority } from '@/types/job-queue';
+import type {
+  PlanningBriefingSchema,
+  PlanningDeliverySchema,
+  PlanningProductionSchema,
+  PlanningVisualSchema,
+  SocialPublicationCopySchema,
+} from '@/types/prompt-schemas';
 import type { AnimatedTextLayer, CaptionThemeId } from '@/lib/animated-text';
 import type {
   CameraMoveKind,
@@ -181,6 +188,11 @@ export interface PlannedJobRecord {
   scheduledFor?: string;
   outputFilename?: string;
   strategy?: PlanStrategy;
+  briefing?: Partial<PlanningBriefingSchema>;
+  visual?: Partial<PlanningVisualSchema>;
+  production?: Partial<PlanningProductionSchema>;
+  delivery?: Partial<PlanningDeliverySchema>;
+  socialPublication?: SocialPublicationCopySchema;
   production_config?: PlanProductionConfig;
   preflight?: PlanPreflight;
   manifestAssets?: JobManifestAsset[];

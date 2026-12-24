@@ -10,24 +10,12 @@ import {
   type LiveCloudCatalogSnapshot,
 } from '@/lib/server/cloud-catalog-snapshot';
 import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
+import {
+  PROMPT_RESPONSE_SCHEMAS,
+  type UniversalPromptKind,
+} from '@/types/prompt-schemas';
 
-export type UniversalPromptKind =
-  | 'planning'
-  | 'planning_scenes_batch'
-  | 'worker_job'
-  | 'scene_enrichment'
-  | 'effect_create_edit'
-  | 'model_create_edit'
-  | 'world_create_edit'
-  | 'character_create_edit'
-  | 'object_create_edit'
-  | 'style_create_edit'
-  | 'animated_text_create_edit'
-  | 'reference_extract_8in1'
-  | 'temporary_model_audio'
-  | 'noble_assets'
-  | 'polish_qa'
-  | 'queue_dispatch';
+export type { UniversalPromptKind };
 
 export const STUDIO_SKILLS_CATALOG = [
   { id: 'hyperframes', label: 'HyperFrames', desc: 'Renderização HTML → vídeo, timeline e preview.' },
@@ -132,45 +120,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'reference_analysis',
       'external_media',
     ],
-    responseSchemaJson: `{
-  "title": "Título curto e forte do vídeo",
-  "styleId": "id_unico_do_estilo_para_o_video_inteiro",
-  "narrativeFormat": "viral-short | cartoon-story | documentary | short-film | explainer",
-  "captionThemeId": "hormozi-pop | vox-editorial | neon-outline | glass-minimal | kinetic-stamp | mono-terminal | cinema-subtitle | comic-burst | editorial-serif | minimal-bar",
-  "typography": "Nome da tipografia ou Seguir o modelo",
-  "fullNarration": "Narração contínua natural em PT-BR sem cortes e sem clichês de IA",
-  "briefing": {
-    "brandOrTopic": "Assunto principal",
-    "audience": "Público-alvo específico",
-    "region": "Brasil (Nacional)",
-    "objective": "Vender / gerar conversão",
-    "ctaText": "Chamada para ação final"
-  },
-  "format": {
-    "aspectRatio": "9:16 | 16:9 | 1:1",
-    "durationSec": 30,
-    "sceneDurationSec": 5,
-    "hookStyle": "Pergunta Direta | Dado Chocante | Dor + Promessa",
-    "cutPacing": "Dinâmico (Reels) | Frenético (TikTok) | Equilibrado (Editorial)"
-  },
-  "narration": {
-    "voice": "pt-BR-AntonioNeural",
-    "rate": "1.0x",
-    "tone": "Energético | Persuasivo | Didático | Cinematográfico"
-  },
-  "audio": {
-    "includeBgm": true,
-    "bgmRoute": "string ou null",
-    "sfxLevel": "Equilibrado | Impacto Viral | Sutil"
-  },
-  "strategy": {
-    "pillar": "Educação & Tutorial | Prova Social & Cases | Oferta Direta & Conversão",
-    "persona": "Decisor / Empreendedor",
-    "funnel_stage": "Topo (Atração) | Meio (Consideração) | Fundo (Conversão)",
-    "storyboardStrategy": "Resumo da linha narrativa e ritmo visual para guiar a Etapa 2 (Lotes de Cenas)"
-  },
-  "brandAssets": ["brandRoute:..."]
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning,
   },
   planning_scenes_batch: {
     kind: 'planning_scenes_batch',
@@ -191,28 +141,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'sound_design',
       'ondemand_assets',
     ],
-    responseSchemaJson: `{
-  "scenes": [
-    {
-      "order": 1,
-      "title": "Título curto da cena",
-      "act": "hook | tension | demo | proof | climax | cta",
-      "startSec": 0,
-      "endSec": 5,
-      "sceneSpeed": "normal | fast | slow",
-      "effectId": "id_ativo_do_catalogo_cloud",
-      "worldId": "id_ambiente_ativo_ou_opcional",
-      "characterIds": [],
-      "propIds": [],
-      "sfxRoles": ["whoosh", "pop"],
-      "cameraMove": "dolly-in | pan-right | ken-burns | static",
-      "transitionIn": "cross-zoom | whip-pan | fade-black | track-matte-zoom",
-      "spoken": "trecho exato falado nesta cena",
-      "onScreenText": "TEXTO CURTO NA TELA",
-      "visualIntent": "Descrição visual clara da cena"
-    }
-  ]
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_scenes_batch,
   },
   worker_job: {
     kind: 'worker_job',
@@ -231,20 +160,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'narration_first',
       'bootstrap_setup',
     ],
-    responseSchemaJson: `{
-  "scenes_queue": [
-    {
-      "sceneIndex": 1,
-      "effectId": "id_valido",
-      "durationSec": 4.5,
-      "spoken": "fala exata",
-      "variablesOverride": { "headline": "...", "subtitle": "..." },
-      "slotAssignments": { "hero": "brandRoute:... ou publicSearch:..." },
-      "sfxCues": [{ "sfxAssetId": "id_sfx", "offsetSec": 0.2, "vol": 0.9 }]
-    }
-  ],
-  "renderChecklist": { "narrationFirst": true, "aspectRatio": "9:16" }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.worker_job,
   },
   scene_enrichment: {
     kind: 'scene_enrichment',
@@ -266,30 +182,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'ondemand_assets',
       'response_schema',
     ],
-    responseSchemaJson: `{
-  "soundtrackRoute": "global/audio/bgm/...",
-  "temporaryModel": { "styleId": "id_unico", "totalDurationSec": 45 },
-  "generatedCustomAssets": [],
-  "scenes": [
-    {
-      "sceneIndex": 1,
-      "effectId": "id_ativo_do_catalogo",
-      "worldId": "id_ambiente_opcional",
-      "characterIds": [],
-      "propIds": [],
-      "variablesOverride": { "headline": "<=28c", "subtitle": "<=48c", "items": ["..."] },
-      "slotAssignments": { "hero": "brandRoute:... ou publicSearch:..." },
-      "extendedItems": [],
-      "animatedTextLayers": [],
-      "proceduralAction": "talk-gesture | walk-cycle | wave-hand | point-to-target | idle-breathe"
-    }
-  ],
-  "polishManifest": {
-    "transitions": [{ "fromScene": 1, "toScene": 2, "transitionId": "whip-up", "durationSec": 0.45 }],
-    "microFxCues": [{ "atSec": 1.2, "kind": "zoom-punch", "intensity": 0.7 }],
-    "extraSfxCues": [{ "atSec": 1.2, "sfxRole": "impact", "vol": 0.36 }]
-  }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.scene_enrichment,
   },
   queue_dispatch: {
     kind: 'queue_dispatch',
@@ -297,11 +190,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     description: 'Orquestra a fila sequencial de trabalhos pendentes e puxa o próximo job automaticamente.',
     defaultSkills: ['hyperframes', 'hyperframes-cli', 'motion-style-replicator', 'impeccable-visual-qa'],
     defaultTopics: ['narration_first', 'video_models', 'effects', 'sound_design', 'bootstrap_setup'],
-    responseSchemaJson: `{
-  "queueStatus": "dispatched",
-  "nextJobId": "...",
-  "renderedOutputs": []
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.queue_dispatch,
   },
   effect_create_edit: {
     kind: 'effect_create_edit',
@@ -315,11 +204,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'impeccable-visual-qa',
     ],
     defaultTopics: ['brand_identity', 'sound_design', 'transitions', 'response_schema'],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["campo1"],
-  "proposedPatch": { "durationSec": 4.5, "htmlTemplate": "...", "cssTemplate": "...", "gsapTimeline": "...", "audio": { "sfxCues": [] } }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.effect_create_edit,
   },
   model_create_edit: {
     kind: 'model_create_edit',
@@ -344,11 +229,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'sound_design',
       'response_schema',
     ],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["scenes"],
-  "proposedPatch": { "tagline": "...", "defaultStyleId": "...", "scenes": [] }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.model_create_edit,
   },
   world_create_edit: {
     kind: 'world_create_edit',
@@ -362,11 +243,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'impeccable-visual-qa',
     ],
     defaultTopics: ['worlds', 'sound_design', 'ondemand_assets', 'response_schema'],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["renderPipeline", "groundPlane"],
-  "proposedPatch": { "groundPlane": { "groundY": 78 }, "renderPipeline": {}, "aiPrompt": "..." }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.world_create_edit,
   },
   character_create_edit: {
     kind: 'character_create_edit',
@@ -380,11 +257,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'impeccable-visual-qa',
     ],
     defaultTopics: ['brand_identity', 'characters', 'sound_design', 'response_schema'],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["traits", "expression"],
-  "proposedPatch": { "expression": "happy", "traits": { "headScale": 1.0, "outlineWeight": 1.0 } }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.character_create_edit,
   },
   object_create_edit: {
     kind: 'object_create_edit',
@@ -398,11 +271,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'impeccable-visual-qa',
     ],
     defaultTopics: ['brand_identity', 'objects', 'sound_design', 'ondemand_assets', 'response_schema'],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["motionPreset", "propConfig"],
-  "proposedPatch": { "motionPreset": "float", "propConfig": { "strokeScale": 1.0, "motionSpeed": 1.0 } }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.object_create_edit,
   },
   style_create_edit: {
     kind: 'style_create_edit',
@@ -416,11 +285,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'impeccable-visual-qa',
     ],
     defaultTopics: ['styles', 'sound_design', 'response_schema'],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["tokens", "surfaceFx"],
-  "proposedPatch": { "tokens": {}, "surfaceFx": {}, "cssSkinOverride": "" }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.style_create_edit,
   },
   animated_text_create_edit: {
     kind: 'animated_text_create_edit',
@@ -434,11 +299,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'impeccable-visual-qa',
     ],
     defaultTopics: ['animated_texts', 'sound_design', 'response_schema'],
-    responseSchemaJson: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["layer"],
-  "proposedPatch": { "layer": { "themeId": "hormozi-pop", "text": "..." } }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.animated_text_create_edit,
   },
   temporary_model_audio: {
     kind: 'temporary_model_audio',
@@ -458,11 +319,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'effects',
       'response_schema',
     ],
-    responseSchemaJson: `{
-  "temporaryModel": { "name": "...", "scenes": [] },
-  "bgmTrack": { "assetId": "...", "volume": 0.18 },
-  "sfxCues": []
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.temporary_model_audio,
   },
   noble_assets: {
     kind: 'noble_assets',
@@ -484,11 +341,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'ondemand_assets',
       'response_schema',
     ],
-    responseSchemaJson: `{
-  "generatedAssets": [
-    { "type": "world | character | object", "id": "...", "payload": {} }
-  ]
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.noble_assets,
   },
   polish_qa: {
     kind: 'polish_qa',
@@ -509,11 +362,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'sound_design',
       'response_schema',
     ],
-    responseSchemaJson: `{
-  "qaPassed": true,
-  "issuesFound": [],
-  "polishedScenesPatch": []
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.polish_qa,
   },
   reference_extract_8in1: {
     kind: 'reference_extract_8in1',
@@ -540,16 +389,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'reference_analysis',
       'response_schema',
     ],
-    responseSchemaJson: `{
-  "style": {},
-  "effects": [],
-  "sfx": [],
-  "animatedTexts": [],
-  "worlds": [],
-  "objects": [],
-  "characters": [],
-  "videoModel": { "previewTopic": "Geração de Vídeos com IA", "scenes": [] }
-}`,
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.reference_extract_8in1,
   },
 };
 
@@ -609,7 +449,7 @@ export function getDefaultTopicTemplates(
     approved_planning:
       '### PLANEJAMENTO APROVADO (100% DO DOCUMENTO & CENAS)\n- Utilize integralmente o documento do planejamento aprovado (`{{PLANNING_DOCUMENT}}`) e todas as cenas planejadas (`{{PLANNED_SCENES}}`) enviadas no contexto da execução, preservando falas, headlines, efeitos e ordem.',
     narration_first:
-      '### 2. LEI NARRATIVA-PRIMEIRO (NARRATION-FIRST)\n- Escreva narração contínua em PT-BR natural, humana e rítmica (sem clichês de IA).\n- A duração real da fala na nuvem sempre comanda durationSec, startSec, textos e gatilhos de SFX.',
+      '### 2. LEI NARRATIVA-PRIMEIRO + DURAÇÃO MÍNIMA & CENAS EXTRAS\n- Escreva narração contínua em PT-BR natural, humana e rítmica (sem clichês de IA).\n- **Duração Mínima + Cadência Fixa**: a duração definida pelo usuário (`durationSec`) é uma **duração mínima** (nunca teto rígido). Mantenha sempre a cadência uniforme `sceneDurationSec` por cena (~2,5 palavras por segundo).\n- **Regra de Fala Longa**: se a narração natural ultrapassar a quantidade mínima de cenas, **NÃO comprima a fala nem estique cenas para tempos aleatórios** — **adicione cenas extras no final** mantendo `sceneDurationSec` fixo e preenchendo cada cena extra com efeito visual inédito (sem repetição consecutiva) e SFX sincronizados.',
     video_models: '### 3. CATÁLOGO VIVO DE MODELOS DE VÍDEO\n{{CLOUD_MODELS}}',
     effects:
       '### 4. CATÁLOGO VIVO DE EFEITOS VISUAIS (não repita effectId consecutivo)\n{{CLOUD_EFFECTS}}',

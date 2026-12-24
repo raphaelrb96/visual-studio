@@ -121,12 +121,12 @@ function main() {
   );
   console.log('  [PASS] Trim físico trava na borda exata do clipe vizinho (0ms de invasão)');
 
-  // 4. Stress-test com 200 clipes aleatórios (efeitos, textos, SFX, mídia)
+  // 4. Stress-test com 500 clipes aleatórios (efeitos, textos, SFX, mídia)
   let stressProj = { ...baseProject, tracks: adapter.buildDefaultSuperTracks(), clips: [] };
   const kinds = ['effect', 'text', 'audio', 'media'];
-  for (let i = 0; i < 200; i++) {
+  for (let i = 0; i < 500; i++) {
     const kind = kinds[i % kinds.length];
-    const startSec = Number(((i * 0.13) % 12).toFixed(3));
+    const startSec = Number(((i * 0.13) % 18).toFixed(3));
     const durationSec = Number((0.25 + ((i * 7) % 18) * 0.1).toFixed(3));
     stressProj = physics.placeClipWithoutOverlap(stressProj, {
       id: `stress_${i}`,
@@ -141,9 +141,9 @@ function main() {
   assert.strictEqual(
     physics.auditTimelineCollisions(stressProj).length,
     0,
-    'Stress-test de 200 clipes deve ter exatamente 0 colisões'
+    'Stress-test de 500 clipes deve ter exatamente 0 colisões'
   );
-  console.log(`  [PASS] Stress-test 200 clipes -> ${stressProj.tracks.length} camadas, 0 colisões`);
+  console.log(`  [PASS] Stress-test 500 clipes -> ${stressProj.tracks.length} camadas, 0 colisões`);
 
   // 5. Undo/Redo Transacional
   const store = new historyMod.CommandHistoryStore(proj, null);
@@ -159,14 +159,102 @@ function main() {
   assert.strictEqual(store.getProject().title, 'Frame Final do Drag', 'Redo deve restaurar estado final pós-drag');
   console.log('  [PASS] CommandHistoryStore Transacional (Drag/Trim = 1 passo atômico de Undo/Redo)');
 
-  // 6. Verifica existência da API /api/studio/audio
+  // 6. Magnetic Link: mover clipe visual move SFX vinculado pelo mesmo delta em ms
+  let mlProj = physics.placeClipWithoutOverlap(baseProject, {
+    id: 'fx_main',
+    kind: 'effect',
+    label: 'Cena Principal',
+    startSec: 1.0,
+    durationSec: 2.0,
+    variables: {},
+  });
+  mlProj = physics.placeClipWithoutOverlap(mlProj, {
+    id: 'sfx_linked',
+    kind: 'audio',
+    label: 'SFX Vinculado',
+    startSec: 1.2,
+    durationSec: 0.6,
+    sfxRole: 'whoosh',
+    audioEnvelope: { volume: 0.8, fadeInSec: 0, fadeOutSec: 0.05, linkedClipId: 'fx_main' },
+    variables: {},
+  });
+  mlProj = physics.moveClipWithPhysics(mlProj, 'fx_main', 3.0, undefined, {
+    ripple: false,
+    magneticLink: true,
+  });
+  const movedSfx = mlProj.clips.find((c) => c.id === 'sfx_linked');
+  assert.strictEqual(movedSfx.startSec, 3.2, 'Magnetic Link deve mover o SFX vinculado pelo mesmo delta (+2.0s)');
+  assert.strictEqual(physics.auditTimelineCollisions(mlProj).length, 0, 'Zero colisões após Magnetic Link');
+  console.log('  [PASS] Magnetic Link move SFX vinculado em sincronia exata (+2000ms)');
+
+  // 7. Compactação de camadas vazias (compactEmptyAutoTracks)
+  const compacted = physics.compactEmptyAutoTracks(proj);
+  assert.strictEqual(physics.auditTimelineCollisions(compacted).length, 0, 'Zero colisões após compactação');
+  console.log(`  [PASS] compactEmptyAutoTracks preserva 0 colisões (${compacted.tracks.length} camadas)`);
+
+  // 8. Verifica existência da API /api/studio/audio e integração na SuperVideoTimeline v2
   assert.ok(
     fs.existsSync(path.join(ROOT, 'app/api/studio/audio/route.ts')),
     'app/api/studio/audio/route.ts deve existir'
   );
-  console.log('  [PASS] Rota /api/studio/audio criada e presente');
+  const tlSrc = fs.readFileSync(path.join(ROOT, 'components/studio/timeline/SuperVideoTimeline.tsx'), 'utf8');
+  assert.ok(
+    tlSrc.includes('data-timeline-track-id') && tlSrc.includes('max={1200}') && tlSrc.includes('onMoveClip'),
+    'SuperVideoTimeline v2 deve ter drag vertical (data-timeline-track-id), micro-zoom 1200px/s e onMoveClip'
+  );
+  console.log('  [PASS] SuperVideoTimeline v2 + /api/studio/audio verificados');
 
-  console.log('\n=== VERIFY_SUPER_EDITOR_PHASE1: 100% PASS ===');
+  // 9. Verificações da Fase 3 (Palco Real, Web Audio Studio, Waveform Live e Inspetor Completo)
+  const compSrc = fs.readFileSync(
+    path.join(ROOT, 'components/studio/editor/TimelineStageCompositor.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    compSrc.includes('VirtualStageCanvas') &&
+      compSrc.includes('EffectStageFrame') &&
+      compSrc.includes('ProceduralWorldRuntime') &&
+      compSrc.includes('AnimatedTextRuntime') &&
+      compSrc.includes('editorSceneLight'),
+    'TimelineStageCompositor deve integrar VirtualStageCanvas, runtimes reais e editorSceneLight'
+  );
+  const audioSrc = fs.readFileSync(path.join(ROOT, 'lib/studio-audio/web-audio-engine.ts'), 'utf8');
+  assert.ok(
+    audioSrc.includes('resolveClipAudioGainAt') &&
+      audioSrc.includes('activeHtmlAudios') &&
+      audioSrc.includes('vt:waveform-ready'),
+    'WebAudioMultiBusEngine deve aplicar fades/keyframes, streaming HTMLAudio e evento vt:waveform-ready'
+  );
+  const inspSrc = fs.readFileSync(
+    path.join(ROOT, 'components/studio/editor/GranularInspectorPanel.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    inspSrc.includes("field.type === 'select'") &&
+      inspSrc.includes("field.type === 'range'") &&
+      inspSrc.includes("field.type === 'boolean'") &&
+      inspSrc.includes('outTransition'),
+    'GranularInspectorPanel deve renderizar select, range, boolean e outTransition'
+  );
+  console.log('  [PASS] Fase 3 (TimelineStageCompositor + WebAudio Studio + Inspetor Completo) verificada');
+
+  // 10. Verificações da Fase 4 (/stage-render WYSIWYG, Export Variant API, Cirurgia IA Real e Salvamento Livre)
+  const stageRenderSrc = fs.readFileSync(path.join(ROOT, 'app/stage-render/page.tsx'), 'utf8');
+  assert.ok(
+    stageRenderSrc.includes('TimelineStageCompositor') && stageRenderSrc.includes('setTimelineProject'),
+    '/stage-render deve renderizar StudioTimelineProject via TimelineStageCompositor'
+  );
+  assert.ok(
+    fs.existsSync(path.join(ROOT, 'app/api/studio/editor/export-variant/route.ts')),
+    'app/api/studio/editor/export-variant/route.ts deve existir'
+  );
+  const aiSrc = fs.readFileSync(path.join(ROOT, 'app/api/studio/editor/granular-ai/route.ts'), 'utf8');
+  assert.ok(
+    aiSrc.includes('rewrite_hook') && aiSrc.includes('swap_sfx_fav') && aiSrc.includes('patch'),
+    'granular-ai deve retornar patches reais aplicáveis'
+  );
+  console.log('  [PASS] Fase 4 (/stage-render WYSIWYG + Export MP4 + Cirurgia IA Real + Salvamento Livre) verificada');
+
+  console.log('\n=== VERIFY_SUPER_EDITOR_PHASE4: 100% PASS ===');
 }
 
 main();

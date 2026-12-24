@@ -58,10 +58,13 @@ export function JobNodeGraphCanvas({
   const { user } = useAuth();
   const [graph, setGraph] = useState<MicrojobGraphState>(() => initialGraph || createInitialMicrojobGraph());
   const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
-    initialProviderProfile || (isAdmin ? 'gemini_platform' : 'self_hosted_oss')
+    initialProviderProfile && initialProviderProfile !== 'gemini_platform'
+      ? initialProviderProfile
+      : 'self_hosted_oss'
   );
   const [selectedTaskId, setSelectedTaskId] = useState<string>('step_1_init');
   const [zoom, setZoom] = useState<number>(1);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [isAutoRunning, setIsAutoRunning] = useState<boolean>(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [apiBannerError, setApiBannerError] = useState<string | null>(null);
@@ -139,10 +142,12 @@ export function JobNodeGraphCanvas({
     try {
       let currentGraph = graph;
       for (let guard = 0; guard < 80; guard++) {
-        // Nunca pular uma etapa com erro: sempre retentar o primeiro nó com erro antes de avançar
-        const failedNode = currentGraph.nodes.find((n) => n.status === 'error');
+        // Nunca pular uma etapa com erro ou travada em running: sempre retentar antes de avançar
+        const stuckOrFailedNode = currentGraph.nodes.find(
+          (n) => n.status === 'error' || n.status === 'running'
+        );
         const nextNode =
-          failedNode ||
+          stuckOrFailedNode ||
           currentGraph.nodes.find((n) => {
             if (n.status !== 'pending') return false;
             const deps = n.dependsOn || [];
@@ -163,33 +168,38 @@ export function JobNodeGraphCanvas({
   }
 
   return (
-    <div className="rounded-2xl border border-zinc-800 bg-zinc-950/90 overflow-hidden">
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 bg-[#050505] flex flex-col overflow-hidden'
+          : 'rounded-2xl border border-zinc-800 bg-zinc-950/90 overflow-hidden'
+      }
+    >
       {/* Barra superior do Canvas de Nodes */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900/70">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900/70 shrink-0">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
             <Cpu className="w-4 h-4" />
           </div>
           <div>
             <h3 className="text-sm font-semibold text-zinc-100">
-              Malha de Microtrabalhos (Orquestrador DAG)
+              Fluxo de Produção do Vídeo
             </h3>
             <p className="text-[11px] text-zinc-400">
-              {graph.completedNodes}/{graph.totalNodes} nodes concluídos · Estado: <span className="text-amber-300 font-medium">{graph.state}</span>
+              {graph.completedNodes}/{graph.totalNodes} etapas concluídas · Estado: <span className="text-amber-300 font-medium">{graph.state}</span>
             </p>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <select
-            value={providerProfile}
+            value={providerProfile === 'gemini_platform' ? 'self_hosted_oss' : providerProfile}
             onChange={(e) => setProviderProfile(e.target.value as AiProviderProfile)}
             className="px-2 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-xs text-zinc-200 focus:outline-none focus:border-amber-400"
-            title="Provedor de IA para os microtrabalhos"
+            title="Motor de IA para produção"
           >
-            <option value="self_hosted_oss">GPU Open-Source (28 modelos)</option>
-            <option value="gemini_byok">Gemini (Chave Própria)</option>
-            {isAdmin && <option value="gemini_platform">Gemini Plataforma (ADM)</option>}
+            <option value="self_hosted_oss">Motor Nuvem GPU</option>
+            <option value="gemini_byok">Gemini (Sua Chave)</option>
           </select>
 
           <button
@@ -211,9 +221,16 @@ export function JobNodeGraphCanvas({
           </button>
           <button
             type="button"
-            onClick={() => setZoom(1)}
-            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-            title="Centralizar"
+            onClick={() => {
+              setIsFullscreen((v) => !v);
+              setZoom(1);
+            }}
+            className={`p-1.5 rounded-lg transition ${
+              isFullscreen
+                ? 'bg-amber-500 text-black'
+                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
+            }`}
+            title={isFullscreen ? 'Sair da tela cheia' : 'Expandir tela cheia'}
           >
             <Maximize2 className="w-4 h-4" />
           </button>
@@ -225,7 +242,7 @@ export function JobNodeGraphCanvas({
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 text-xs font-semibold"
           >
             {isAutoRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {isAutoRunning ? 'Executando malha...' : 'Iniciar / Retomar Malha'}
+            {isAutoRunning ? 'Executando...' : 'Iniciar / Retomar Produção'}
           </button>
         </div>
       </div>

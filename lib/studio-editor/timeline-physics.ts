@@ -517,6 +517,22 @@ export function enforceNonOverlappingTimeline(
       startSec: msToSec(iv.startMs),
       durationSec: msToSec(iv.durationMs),
     };
+
+    // Se houver apenas micro-sobreposição de arredondamento (<= 5ms) com o clipe anterior na mesma pista,
+    // encosta borda-a-borda exata em vez de criar efeito "escadinha" entre duas camadas!
+    if (clip.trackId) {
+      const prevOnSameTrack = [...placedClips]
+        .reverse()
+        .find((p) => p.trackId === clip.trackId);
+      if (prevOnSameTrack) {
+        const pIv = getClipIntervalMs(prevOnSameTrack);
+        const overlapMs = pIv.endMs - iv.startMs;
+        if (overlapMs > 0 && overlapMs <= 5 && iv.startMs - pIv.startMs >= MIN_CLIP_DURATION_MS) {
+          prevOnSameTrack.durationSec = msToSec(iv.startMs - pIv.startMs);
+        }
+      }
+    }
+
     const alloc = findFreeTrackOrSpawn(tracks, placedClips, normalized, clip.trackId);
     tracks = alloc.tracks;
     placedClips.push({ ...normalized, trackId: alloc.trackId });

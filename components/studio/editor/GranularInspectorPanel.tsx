@@ -292,13 +292,13 @@ export default function GranularInspectorPanel({
       <div className="flex-1 overflow-y-auto p-3.5 space-y-3">
         {tab === 'visual' && !isAudio && (
           <>
-            {/* Tempo */}
+            {/* Tempo (precisão em ms · validado pela Física Anti-Sobreposição) */}
             <div className="grid grid-cols-2 gap-2">
               <label className="text-[10px] text-zinc-400 space-y-1">
-                <span>Início (s)</span>
+                <span>Início (s) · {Math.round(selectedClip.startSec * 1000)}ms</span>
                 <input
                   type="number"
-                  step={0.1}
+                  step={0.05}
                   min={0}
                   value={selectedClip.startSec}
                   onChange={(e) =>
@@ -312,16 +312,16 @@ export default function GranularInspectorPanel({
                 />
               </label>
               <label className="text-[10px] text-zinc-400 space-y-1">
-                <span>Duração (s)</span>
+                <span>Duração (s) · {Math.round(selectedClip.durationSec * 1000)}ms</span>
                 <input
                   type="number"
-                  step={0.1}
-                  min={0.15}
+                  step={0.05}
+                  min={0.05}
                   value={selectedClip.durationSec}
                   onChange={(e) =>
                     onUpdateClip(
                       selectedClip.id,
-                      (c) => ({ ...c, durationSec: Math.max(0.15, Number(e.target.value) || 0.5) }),
+                      (c) => ({ ...c, durationSec: Math.max(0.05, Number(e.target.value) || 0.2) }),
                       'Ajustar Duração'
                     )
                   }
@@ -329,6 +329,26 @@ export default function GranularInspectorPanel({
                 />
               </label>
             </div>
+
+            {/* Blend Mode */}
+            <label className="block text-[10px] text-zinc-400 space-y-1">
+              <span>Modo de Mesclagem (Blend)</span>
+              <select
+                value={tr.blendMode || 'normal'}
+                onChange={(e) =>
+                  updateTransform({
+                    blendMode: e.target.value as LayerTransform['blendMode'],
+                  })
+                }
+                className="w-full px-2 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
+              >
+                <option value="normal">Normal</option>
+                <option value="screen">Screen (Clarear)</option>
+                <option value="multiply">Multiply (Escurecer)</option>
+                <option value="overlay">Overlay (Contraste)</option>
+                <option value="lighten">Lighten</option>
+              </select>
+            </label>
 
             {/* Sliders com botão Keyframe ◇ */}
             {(
@@ -484,6 +504,70 @@ export default function GranularInspectorPanel({
                 />
               </label>
             </div>
+
+            {/* Balanço Estéreo (Pan L/C/R) + Auto-Ducking */}
+            <div className="space-y-1">
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="text-zinc-400">Pan Estéreo (L / C / R)</span>
+                <span className="font-mono text-zinc-200">
+                  {(selectedClip.audioEnvelope?.pan ?? 0) === 0
+                    ? 'Centro'
+                    : (selectedClip.audioEnvelope?.pan ?? 0) < 0
+                      ? `L ${Math.round(Math.abs(selectedClip.audioEnvelope?.pan ?? 0) * 100)}%`
+                      : `R ${Math.round((selectedClip.audioEnvelope?.pan ?? 0) * 100)}%`}
+                </span>
+              </div>
+              <input
+                type="range"
+                min={-1}
+                max={1}
+                step={0.05}
+                value={selectedClip.audioEnvelope?.pan ?? 0}
+                onChange={(e) => {
+                  const pan = Number(e.target.value);
+                  onUpdateClip(
+                    selectedClip.id,
+                    (c) => ({
+                      ...c,
+                      audioEnvelope: {
+                        volume: c.audioEnvelope?.volume ?? c.volume ?? 1,
+                        fadeInSec: c.audioEnvelope?.fadeInSec ?? 0,
+                        fadeOutSec: c.audioEnvelope?.fadeOutSec ?? 0,
+                        ...c.audioEnvelope,
+                        pan,
+                      },
+                    }),
+                    'Ajustar Pan Estéreo'
+                  );
+                }}
+                className="w-full accent-emerald-400"
+              />
+            </div>
+
+            <label className="flex items-center justify-between p-2 rounded-lg bg-zinc-900/70 border border-zinc-800 text-[11px] text-zinc-200 cursor-pointer">
+              <span>Auto-Ducking durante fala</span>
+              <input
+                type="checkbox"
+                checked={Boolean(selectedClip.audioEnvelope?.autoDucking)}
+                onChange={(e) =>
+                  onUpdateClip(
+                    selectedClip.id,
+                    (c) => ({
+                      ...c,
+                      audioEnvelope: {
+                        volume: c.audioEnvelope?.volume ?? c.volume ?? 1,
+                        fadeInSec: c.audioEnvelope?.fadeInSec ?? 0,
+                        fadeOutSec: c.audioEnvelope?.fadeOutSec ?? 0,
+                        ...c.audioEnvelope,
+                        autoDucking: e.target.checked,
+                      },
+                    }),
+                    'Alternar Auto-Ducking'
+                  )
+                }
+                className="accent-emerald-400"
+              />
+            </label>
           </div>
         )}
 
@@ -511,6 +595,73 @@ export default function GranularInspectorPanel({
                       }
                       className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
                     />
+                  ) : field.type === 'select' && field.options ? (
+                    <select
+                      value={String(currentVal)}
+                      onChange={(e) =>
+                        onUpdateClip(
+                          selectedClip.id,
+                          (c) => ({
+                            ...c,
+                            variables: { ...c.variables, [field.key]: e.target.value },
+                            generation: { ...(c.generation || { status: 'ready' }), userLocked: true },
+                          }),
+                          `Alterar ${field.label}`
+                        )
+                      }
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
+                    >
+                      {field.options.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : field.type === 'range' ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={field.min ?? 0}
+                        max={field.max ?? 100}
+                        step={field.step ?? 1}
+                        value={Number(currentVal) || 0}
+                        onChange={(e) =>
+                          onUpdateClip(
+                            selectedClip.id,
+                            (c) => ({
+                              ...c,
+                              variables: { ...c.variables, [field.key]: Number(e.target.value) },
+                              generation: { ...(c.generation || { status: 'ready' }), userLocked: true },
+                            }),
+                            `Ajustar ${field.label}`
+                          )
+                        }
+                        className="flex-1 accent-gold-400"
+                      />
+                      <span className="font-mono text-[10px] text-zinc-200 w-10 text-right">
+                        {String(currentVal)}
+                      </span>
+                    </div>
+                  ) : field.type === 'boolean' ? (
+                    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800">
+                      <span className="text-[11px] text-zinc-200">{Boolean(currentVal) ? 'Ativado' : 'Desativado'}</span>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(currentVal)}
+                        onChange={(e) =>
+                          onUpdateClip(
+                            selectedClip.id,
+                            (c) => ({
+                              ...c,
+                              variables: { ...c.variables, [field.key]: e.target.checked },
+                              generation: { ...(c.generation || { status: 'ready' }), userLocked: true },
+                            }),
+                            `Alternar ${field.label}`
+                          )
+                        }
+                        className="accent-gold-500"
+                      />
+                    </div>
                   ) : field.type === 'color' ? (
                     <input
                       type="color"
@@ -580,6 +731,40 @@ export default function GranularInspectorPanel({
                       : undefined,
                   }),
                   'Alterar Transição'
+                );
+              }}
+              className="w-full px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
+            >
+              <option value="">Sem transição (Corte seco)</option>
+              {SCENE_TRANSITION_LIST.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.shortLabel} · {t.defaultDurationSec}s
+                </option>
+              ))}
+            </select>
+
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-gold-300 pt-2">
+              <Zap className="w-3.5 h-3.5" />
+              <span>Transição de Saída</span>
+            </div>
+            <select
+              value={selectedClip.outTransition?.transitionId || ''}
+              onChange={(e) => {
+                const id = e.target.value;
+                onUpdateClip(
+                  selectedClip.id,
+                  (c) => ({
+                    ...c,
+                    outTransition: id
+                      ? {
+                          transitionId: id,
+                          durationSec:
+                            SCENE_TRANSITION_LIST.find((t) => t.id === id)?.defaultDurationSec || 0.46,
+                          autoSfx: false,
+                        }
+                      : undefined,
+                  }),
+                  'Alterar Transição de Saída'
                 );
               }}
               className="w-full px-2.5 py-2 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"

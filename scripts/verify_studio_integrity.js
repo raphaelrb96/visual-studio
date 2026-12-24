@@ -873,9 +873,15 @@ async function main() {
         compSrc2.includes('sceneLight={sceneLight}'),
       'SceneMasterCompositor deve extrair SceneLightContext do ambiente e passar para personagens e objetos'
     );
+    const stageCompSrc = fs.readFileSync(
+      path.join(ROOT, 'components/studio/editor/TimelineStageCompositor.tsx'),
+      'utf8'
+    );
     assert.ok(
-      editorSrc.includes('extractSceneLightContext') &&
-        editorSrc.includes('sceneLight={editorSceneLight}'),
+      (editorSrc.includes('extractSceneLightContext') &&
+        editorSrc.includes('sceneLight={editorSceneLight}')) ||
+        (stageCompSrc.includes('extractSceneLightContext') &&
+          stageCompSrc.includes('sceneLight={editorSceneLight}')),
       '/video-editor deve propagar editorSceneLight do ambiente para personagens e objetos'
     );
   });

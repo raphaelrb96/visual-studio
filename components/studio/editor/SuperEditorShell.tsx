@@ -111,7 +111,7 @@ export default function SuperEditorShell({
       className={
         isFullscreen
           ? 'fixed inset-0 z-50 h-screen w-screen bg-[#050505] text-zinc-100 flex flex-col overflow-hidden'
-          : 'h-[calc(100vh-3.5rem)] w-full min-w-0 bg-[#050505] text-zinc-100 flex flex-col overflow-hidden'
+          : 'h-full min-h-0 flex-1 w-full min-w-0 bg-[#050505] text-zinc-100 flex flex-col overflow-hidden'
       }
     >
       {/* Zona 1: Top Studio Bar */}

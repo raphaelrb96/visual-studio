@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { buildPlanningGeneralSchemaJson } from '@/types/prompt-schemas';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -93,6 +94,8 @@ type AccordionKey =
   | 'briefing'
   | 'format'
   | 'visual'
+  | 'media'
+  | 'captions'
   | 'narration'
   | 'audio'
   | 'delivery';
@@ -175,10 +178,13 @@ export default function VideoPlanningPage() {
     briefing: false,
     format: false,
     visual: false,
+    media: false,
+    captions: false,
     narration: false,
     audio: false,
     delivery: false,
   });
+  const [bgmType, setBgmType] = useState<string>('automatico');
   const [strategyOpen, setStrategyOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scenesModalOpen, setScenesModalOpen] = useState(false);
@@ -1227,8 +1233,216 @@ export default function VideoPlanningPage() {
     }
   };
 
+  // Prompt Etapa 1 (Aba "1. Geral" · Enxuto, sem catálogo de cenas e sem array scenes[])
+  const generalPromptPreview = useMemo(() => {
+    const arShort = aspectRatio.includes('16:9')
+      ? '16:9'
+      : aspectRatio.includes('1:1')
+        ? '1:1'
+        : '9:16';
+    const minScenes = Math.max(1, Math.round(durationSec / Math.max(1, sceneDurationSec)));
+    const stylesList = styles.slice(0, 24).map((s) => `\`${s.id}\``).join(', ');
+    const ideaText =
+      mode === 'auto'
+        ? autoSummary.trim() || brandOrTopic.trim() || '(descreva a ideia central)'
+        : [brandOrTopic.trim(), mainMessage.trim()].filter(Boolean).join(' — ') || '(descreva o briefing)';
+
+    return `### ETAPA 1 · PLANEJAMENTO GERAL (SEM CENAS)
+Você é o Diretor Criativo do Visual Studio. Preencha 100% dos campos globais do planejamento em PT-BR natural (sem clichês de IA) e **NÃO gere o array "scenes"** nesta etapa.
+
+#### 1. Marca & Briefing
+- **Marca**: ${activeBrand?.name || brandOrTopic || 'Sua Marca'} (\`${selectedBrandId || 'padrao'}\`)
+- **Ideia / Assunto**: ${ideaText}
+- **Público-alvo**: ${audience || 'Livre / Automático (IA decide)'}
+- **Região / Praça**: ${region || 'Livre / Automático (IA decide)'}
+- **Objetivo**: ${objective || 'Livre / Automático (IA decide)'}
+- **CTA Final**: ${ctaText || 'Livre / Automático (IA decide)'}
+${pronunciation.trim() ? `- **Pronúncia TTS**: ${pronunciation.trim()}\n` : ''}
+#### 2. Formato, Tempo Mínimo & Ritmo
+- **Proporção**: ${arShort} · **FPS**: ${fps} · **Canal**: ${platform}
+- **Duração Mínima**: ${durationSec}s (cadência fixa de **${sceneDurationSec}s por cena**, mínimo **${minScenes} cenas**)
+- **Regra de Fala Longa**: se a narração natural exigir mais tempo, cenas extras serão adicionadas no final mantendo ${sceneDurationSec}s fixos por cena.
+- **Gancho (0–3s)**: ${hookStyle} · **Ritmo**: ${cutPacing} · **Movimento**: ${motionIntensity}
+
+#### 3. Direção Visual, Áudio & Estratégia
+- **Estilo Visual**: ${selectedStyleId === 'automatico' ? 'Livre / Automático (PROIBIDO cinematic-3d por padrão — escolha um estilo criativo coerente)' : `\`${selectedStyleId}\``}
+- **Estilos Disponíveis (${styles.length})**: ${stylesList || 'flat-vector, cartoon, anime-hd, editorial-magazine, dark-luxury'}
+- **Legenda**: \`${captionThemeId}\` · **Tipografia**: ${typography} · **Formato Narrativo**: \`${narrativeFormat}\`
+- **Narração**: ${ttsVoice} · Velocidade: ${ttsSpeed} · Tom: ${ttsTone}
+- **Trilha Sonora**: ${includeBgm ? `${bgmStyle || 'Automática'} (SFX: ${sfxLevel} · Ducking: ${bgmDucking})` : 'Sem BGM (apenas Voz + SFX)'}
+- **Estratégia**: Pilar=${strategy.pillar || 'Automático'} · Persona=${strategy.persona || 'Automática'} · Funil=${strategy.funnel_stage || 'Automático'}
+${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}\n` : ''}
+#### 4. Schema JSON Estrito de Retorno (OBRIGATÓRIO · SEM "scenes")
+\`\`\`json
+${buildPlanningGeneralSchemaJson({
+  typography,
+  brandOrTopic,
+  mainMessage,
+  audience,
+  region,
+  objective,
+  ctaText,
+  pronunciation,
+  aspectRatio: arShort,
+  platform,
+  fps: parseInt(fps, 10) || 30,
+  durationSec,
+  sceneDurationSec,
+  hookStyle,
+  cutPacing,
+  motionIntensity,
+  transitions,
+  syncSubtitles,
+  endCard,
+  primaryColor,
+  secondaryColor,
+  sceneBg,
+  imageType,
+  logoPath,
+  heroCharacterId: heroCharacter?.id || null,
+  heroAction,
+  heroEnvironmentId: heroEnvironment?.id || null,
+  searchArchiveOrg,
+  allowPolymorphicCreativeSlots,
+  allowDynamicEffectExtension,
+  ttsVoice,
+  ttsSpeed,
+  ttsTone,
+  includeBgm,
+  bgmType,
+  bgmStyle,
+  sfxLevel,
+  bgmDucking,
+  pillar: strategy.pillar,
+  persona: strategy.persona,
+  funnelStage: strategy.funnel_stage,
+  renderEngine,
+  visualQa,
+  extraNotes,
+  outputFilename,
+  scheduledFor,
+})}
+\`\`\``;
+  }, [
+    activeBrand?.name,
+    selectedBrandId,
+    brandOrTopic,
+    mainMessage,
+    autoSummary,
+    mode,
+    audience,
+    region,
+    objective,
+    ctaText,
+    pronunciation,
+    aspectRatio,
+    fps,
+    platform,
+    durationSec,
+    sceneDurationSec,
+    hookStyle,
+    cutPacing,
+    motionIntensity,
+    selectedStyleId,
+    styles,
+    captionThemeId,
+    typography,
+    narrativeFormat,
+    ttsVoice,
+    ttsSpeed,
+    ttsTone,
+    includeBgm,
+    bgmStyle,
+    sfxLevel,
+    bgmDucking,
+    strategy,
+    extraNotes,
+  ]);
+
+  // Prompt Etapa 2 (Aba "2. Cenas" · Biblioteca Completa de Artefatos Digitais + Schema JSON SOMENTE scenes[])
+  const scenesPromptPreview = useMemo(() => {
+    const fixedStep = Math.max(1, sceneDurationSec || 2);
+    const minScenes = Math.max(1, Math.round(durationSec / fixedStep));
+    const narrationBase = (mainMessage || autoSummary || loadedPlan?.fullNarration || '').trim();
+    const wordsCount = narrationBase ? narrationBase.split(/\s+/).filter(Boolean).length : 0;
+    const neededScenes = wordsCount > 0 ? Math.ceil(wordsCount / Math.max(2.5, fixedStep * 2.5)) : minScenes;
+    const targetScenes = Math.min(120, Math.max(minScenes, neededScenes));
+    const totalSec = targetScenes * fixedStep;
+
+    const effectsCatalogLines = effects
+      .slice(0, 48)
+      .map((e) => `- \`${e.id}\`: ${e.name}${e.category ? ` (${e.category})` : ''}`)
+      .join('\n');
+    const worldsCatalog = BUILTIN_PROCEDURAL_WORLDS.map((w) => `\`${w.id}\` (${w.name})`).join(', ');
+    const charsCatalog = BUILTIN_PROCEDURAL_CHARACTERS.map((c) => `\`${c.id}\` (${c.name})`).join(', ');
+    const transitionsCatalog = (transitions.length > 0 ? transitions : TRANSITION_OPTIONS).join(', ');
+
+    return `### ETAPA 2 · PLANO DE CENAS (LOTES ESCALÁVEIS + BIBLIOTECA DE ARTEFATOS)
+Você é o Diretor de Cenas do Visual Studio. Gere **exclusivamente** o array \`scenes[]\` cobrindo 100% da narrativa abaixo com cadência fixa de **${fixedStep}s por cena**.
+
+#### 1. Parâmetros Travados da Etapa 1
+- **Vídeo**: ${brandOrTopic || loadedPlan?.title || 'Novo Vídeo'}
+- **Estilo Travado**: \`${selectedStyleId}\`
+- **Total de Cenas**: **${targetScenes} cenas** (${totalSec}s totais · mínimo ${durationSec}s · ${fixedStep}s/cena${targetScenes > minScenes ? ` · +${targetScenes - minScenes} cena(s) extra(s) no final para não cortar a fala` : ''})
+- **Regra de Efeitos (>= Cenas)**: mínimo **${targetScenes} efeitos** (toda cena DEVE ter um \`effectId\` válido da biblioteca abaixo, **PROIBIDO repetir efeito consecutivo**).
+- **Regra de Fala**: distribua no máximo ~${Math.ceil(fixedStep * 2.5)} palavras por cena de ${fixedStep}s.
+${selectedEffectIds.length > 0 ? `- **Efeitos Priorizados pelo Usuário**: ${selectedEffectIds.map((id) => `\`${id}\``).join(', ')}\n` : ''}
+**Narrativa Completa Travada:**
+${narrationBase || '(Preencha o briefing ou gere a Etapa 1 primeiro)'}
+
+#### 2. Biblioteca Viva de Artefatos Digitais
+**Efeitos Visuais Ativos (${effects.length}):**
+${effectsCatalogLines || '- (carregando catálogo de efeitos da nuvem)'}
+
+**Ambientes 2D/2.5D:** ${worldsCatalog}
+**Personagens 2D:** ${charsCatalog}
+**Transições Permitidas:** ${transitionsCatalog}
+**Design Sonoro (SFX):** inclua \`sfxRoles\` em toda cena (ex.: \`whoosh\`, \`pop\`, \`hit\`, \`riser\`, \`chime\`), sem repetir o mesmo SFX consecutivamente.
+
+#### 3. Comando Final · Schema JSON Estrito (OBRIGATORIAMENTE APENAS "scenes")
+Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campos globais de briefing/estratégia):
+\`\`\`json
+{
+  "scenes": [
+    {
+      "order": 1,
+      "title": "Título curto da cena",
+      "act": "hook | tension | demo | proof | climax | cta",
+      "startSec": 0,
+      "endSec": ${fixedStep},
+      "sceneSpeed": "normal | fast | slow",
+      "effectId": "id_valido_da_biblioteca_acima",
+      "worldId": "id_ambiente_opcional",
+      "characterIds": [],
+      "propIds": [],
+      "sfxRoles": ["whoosh", "pop"],
+      "cameraMove": "dolly-in | pan-right | ken-burns | static",
+      "transitionIn": "cross-zoom | whip-pan | fade-black",
+      "spoken": "trecho exato falado nesta cena",
+      "onScreenText": "TEXTO CURTO NA TELA",
+      "visualIntent": "Descrição visual clara da cena"
+    }
+  ]
+}
+\`\`\``;
+  }, [
+    sceneDurationSec,
+    durationSec,
+    mainMessage,
+    autoSummary,
+    loadedPlan?.fullNarration,
+    loadedPlan?.title,
+    brandOrTopic,
+    selectedStyleId,
+    selectedEffectIds,
+    effects,
+    transitions,
+  ]);
+
   const handleCopyPrompt = () => {
-    navigator.clipboard.writeText(generatedPrompt);
+    const activePreview = promptTab === 'general' ? generalPromptPreview : scenesPromptPreview;
+    const callbackBlock = `\n\n### CALLBACK HTTP (USO MANUAL VIA AGENTE EXTERNO)\nEnvie o JSON resultante para \`POST /api/studio/plans\` (uid=\`${user?.uid || 'SEU_UID'}\`, brandId=\`${selectedBrandId || 'SUA_MARCA'}\`${activePlanId ? `, planId=\`${activePlanId}\`` : ''}).`;
+    navigator.clipboard.writeText(`${activePreview}${callbackBlock}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };
@@ -1272,9 +1486,6 @@ export default function VideoPlanningPage() {
                 <h1 className="text-lg sm:text-xl font-black text-white tracking-tight truncate">
                   Planejamento de Vídeo
                 </h1>
-                <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-400/35 text-[10px] font-black text-gold-300 shrink-0">
-                  v5.0
-                </span>
                 {activePlanId && (
                   <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-[10px] font-bold text-emerald-300 shrink-0">
                     Editando Rascunho
@@ -1288,6 +1499,15 @@ export default function VideoPlanningPage() {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {activePlanId && (
+              <Link
+                href={`${typeof window !== 'undefined' && window.location.pathname.startsWith('/admin') ? '/admin/planning' : '/planning'}/${encodeURIComponent(activePlanId)}/log?brand=${encodeURIComponent(selectedBrandId || urlBrand || loadedPlan?.brandId || '')}`}
+                className="px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs font-bold text-zinc-300 hover:text-white flex items-center gap-1.5 transition-colors"
+              >
+                <FileText className="w-3.5 h-3.5 text-gold-400" />
+                <span>Log</span>
+              </Link>
+            )}
             <button
               type="button"
               disabled={savingDraft}
@@ -1352,13 +1572,6 @@ export default function VideoPlanningPage() {
                   manifestAssets={planAssets}
                 />
 
-                {activeBrand && essentialCount > 0 && (
-                  <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25 flex items-center gap-2 text-[10px] font-bold text-emerald-300">
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    <span>{essentialCount} mídia(s) essencial(is) obrigatória(s) ativa(s).</span>
-                  </div>
-                )}
-
                 {/* 3 Cards de Seleção Atual com Prévia Visual Real -> Abrem Modal Imersivo ou Tela Cheia */}
                 <div className="space-y-2.5 pt-1">
                   <VisualSummaryPickerCard
@@ -1416,26 +1629,30 @@ export default function VideoPlanningPage() {
                     onOpenModal={() => setEffectsModalOpen(true)}
                     onOpenFullscreen={() => setFullscreenTarget('effects')}
                   />
+                  <VisualSummaryPickerCard
+                    label="Plano de Cenas"
+                    title={
+                      planBeats.length > 0
+                        ? `${planBeats.length} cena(s) planejada(s)`
+                        : 'Abrir Storyboard'
+                    }
+                    subtitle={
+                      planBeats.length > 0
+                        ? `${Number((planBeats.length * Math.max(1, sceneDurationSec)).toFixed(1))}s totais • ${sceneDurationSec}s/cena`
+                        : `Cadência de ${sceneDurationSec}s/cena (~${estScenes} cenas)`
+                    }
+                    badge={planBeats.length > 0 ? `${planBeats.length} CENAS` : 'VAZIO'}
+                    previewEffect={
+                      (planBeats[0]?.effectId
+                        ? effects.find((e) => e.id === planBeats[0].effectId)
+                        : null) || firstSelectedEffect
+                    }
+                    skinStyle={activeSkinStyle}
+                    brandPalette={brandPalette}
+                    emptyIcon={<Clapperboard className="w-5 h-5" />}
+                    onOpenModal={() => setScenesModalOpen(true)}
+                  />
                 </div>
-
-                {/* Botão Plano de Cenas (abre Modal Imersivo de Cenas) */}
-                <button
-                  type="button"
-                  onClick={() => setScenesModalOpen(true)}
-                  className="w-full p-3 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-gold-500/30 hover:border-gold-500/60 flex items-center justify-between gap-2 transition text-left"
-                >
-                  <div>
-                    <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
-                      Plano de Cenas
-                    </span>
-                    <span className="text-xs font-extrabold text-white">
-                      {planBeats.length > 0 ? `${planBeats.length} cenas · ${durationSec}s` : 'Abrir Storyboard'}
-                    </span>
-                  </div>
-                  <span className="px-2 py-1 rounded-lg bg-gold-500/15 text-[10px] font-bold text-gold-300">
-                    Abrir
-                  </span>
-                </button>
 
                 {/* Métricas rápidas */}
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800/70">
@@ -1836,78 +2053,77 @@ export default function VideoPlanningPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Proporção</label>
-                          <select
+                          <Select
                             value={aspectRatio}
-                            onChange={(e) => setAspectRatio(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>Vertical 9:16 (1080×1920)</option>
-                            <option>Vertical 9:16 (720×1280)</option>
-                            <option>Horizontal 16:9 (1920×1080)</option>
-                            <option>Quadrado 1:1 (1080×1080)</option>
-                          </select>
+                            onChange={setAspectRatio}
+                            className="w-full"
+                            options={[
+                              { value: 'Vertical 9:16 (1080×1920)', label: 'Vertical 9:16 (1080×1920)' },
+                              { value: 'Vertical 9:16 (720×1280)', label: 'Vertical 9:16 (720×1280)' },
+                              { value: 'Horizontal 16:9 (1920×1080)', label: 'Horizontal 16:9 (1920×1080)' },
+                              { value: 'Quadrado 1:1 (1080×1080)', label: 'Quadrado 1:1 (1080×1080)' },
+                            ]}
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Canal de publicação</label>
-                          <select
+                          <Select
                             value={platform}
-                            onChange={(e) => setPlatform(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>Reels, TikTok e Shorts</option>
-                            <option>Anúncio Pago (Meta / TikTok Ads)</option>
-                            <option>YouTube (Horizontal)</option>
-                            <option>WhatsApp / VSL</option>
-                          </select>
+                            onChange={setPlatform}
+                            className="w-full"
+                            options={[
+                              { value: 'Reels, TikTok e Shorts', label: 'Reels, TikTok e Shorts' },
+                              { value: 'Anúncio Pago (Meta / TikTok Ads)', label: 'Anúncio Pago (Meta / TikTok Ads)' },
+                              { value: 'YouTube (Horizontal)', label: 'YouTube (Horizontal)' },
+                              { value: 'WhatsApp / VSL', label: 'WhatsApp / VSL' },
+                            ]}
+                          />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">FPS</label>
-                          <select
+                          <Select
                             value={fps}
-                            onChange={(e) => setFps(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>24 fps</option>
-                            <option>25 fps</option>
-                            <option>30 fps</option>
-                          </select>
+                            onChange={setFps}
+                            className="w-full"
+                            options={[
+                              { value: '24 fps', label: '24 fps · Cinema' },
+                              { value: '25 fps', label: '25 fps · Broadcast' },
+                              { value: '30 fps', label: '30 fps · Padrão Social' },
+                            ]}
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300 block">Ritmo dos cortes</label>
-                          <div className="flex gap-1.5">
-                            {(['1.0s Micro-cuts', 'Dinâmico', 'Calmo'] as const).map((r) => (
-                              <button
-                                key={r}
-                                type="button"
-                                onClick={() => setCutPacing(r)}
-                                className={`flex-1 py-2 rounded-xl text-[10px] font-bold border transition-all ${
-                                  cutPacing === r
-                                    ? 'bg-gold-500/20 border-gold-400 text-white'
-                                    : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                                }`}
-                              >
-                                {r}
-                              </button>
-                            ))}
-                          </div>
+                          <Select
+                            value={cutPacing}
+                            onChange={(val) => setCutPacing(val as '1.0s Micro-cuts' | 'Dinâmico' | 'Calmo')}
+                            className="w-full"
+                            options={[
+                              { value: '1.0s Micro-cuts', label: '1.0s Micro-cuts (Ultra Rápido)' },
+                              { value: 'Dinâmico', label: 'Dinâmico (Reels / TikTok)' },
+                              { value: 'Calmo', label: 'Calmo (Editorial / Documental)' },
+                            ]}
+                          />
                         </div>
                       </div>
 
                       <div className="space-y-1.5">
                         <label className="text-[11px] font-bold text-zinc-300">Gancho dos 3 primeiros segundos</label>
-                        <select
+                        <Select
                           value={hookStyle}
-                          onChange={(e) => setHookStyle(e.target.value)}
-                          className={INPUT_CLS}
-                        >
-                          <option>Pergunta direta ao espectador</option>
-                          <option>Afirmação contraintuitiva de impacto</option>
-                          <option>Prova visual imediata do produto</option>
-                          <option>Dado numérico chocante na tela</option>
-                        </select>
+                          onChange={setHookStyle}
+                          className="w-full"
+                          options={[
+                            { value: 'Pergunta direta ao espectador', label: 'Pergunta direta ao espectador' },
+                            { value: 'Afirmação contraintuitiva de impacto', label: 'Afirmação contraintuitiva de impacto' },
+                            { value: 'Prova visual imediata do produto', label: 'Prova visual imediata do produto' },
+                            { value: 'Dado numérico chocante na tela', label: 'Dado numérico chocante na tela' },
+                            { value: 'Dor latente + promessa direta', label: 'Dor latente + promessa direta' },
+                          ]}
+                        />
                       </div>
 
                       <div className="space-y-2 pt-1">
@@ -1928,7 +2144,7 @@ export default function VideoPlanningPage() {
                   )}
                 </div>
 
-                {/* Accordion 3: Visual, Slots Polimórficos & Movimento */}
+                {/* Accordion 3A: Visual & Direção de Arte */}
                 <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
                   <button
                     type="button"
@@ -1940,8 +2156,8 @@ export default function VideoPlanningPage() {
                         <Palette className="w-4 h-4" />
                       </div>
                       <div>
-                        <p className="text-sm font-extrabold text-white">Visual, Mídias & Movimento</p>
-                        <p className="text-[11px] text-zinc-400">Cores da marca, transições, referências e liberdade visual</p>
+                        <p className="text-sm font-extrabold text-white">Visual & Direção de Arte</p>
+                        <p className="text-[11px] text-zinc-400">Cores da marca, fundo, tipografia, movimento e transições</p>
                       </div>
                     </div>
                     {openAccordions.visual ? (
@@ -1990,94 +2206,62 @@ export default function VideoPlanningPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Fundo das cenas</label>
-                          <select
+                          <Select
                             value={sceneBg}
-                            onChange={(e) => setSceneBg(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>Seguir o modelo (alternar claro e escuro)</option>
-                            <option>Escuro cinematográfico (Dark Studio)</option>
-                            <option>Editorial claro (Creme / Papel)</option>
-                          </select>
+                            onChange={setSceneBg}
+                            className="w-full"
+                            options={[
+                              { value: 'Seguir o modelo (alternar claro e escuro)', label: 'Seguir o modelo (alternar claro/escuro)' },
+                              { value: 'Escuro cinematográfico (Dark Studio)', label: 'Escuro cinematográfico (Dark Studio)' },
+                              { value: 'Editorial claro (Creme / Papel)', label: 'Editorial claro (Creme / Papel)' },
+                            ]}
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Tipografia</label>
-                          <select
+                          <Select
                             value={typography}
-                            onChange={(e) => setTypography(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>Seguir o modelo</option>
-                            <option>Sans-serif pesada + Mono</option>
-                            <option>Editorial Serif + Sans limpa</option>
-                          </select>
+                            onChange={setTypography}
+                            className="w-full"
+                            options={[
+                              { value: 'Seguir o modelo', label: 'Livre / Seguir o modelo' },
+                              { value: 'Sans-serif pesada + Mono', label: 'Sans-serif pesada + Mono' },
+                              { value: 'Editorial Serif + Sans limpa', label: 'Editorial Serif + Sans limpa' },
+                              { value: 'Geométrica Moderna (Tech)', label: 'Geométrica Moderna (Tech)' },
+                            ]}
+                          />
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-zinc-800/80 space-y-4">
-                        {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1.5">
-                              <label className="text-[11px] font-bold text-zinc-300">
-                                Formato Narrativo
-                              </label>
-                              <select
-                                value={narrativeFormat}
-                                onChange={(e) => setNarrativeFormat(e.target.value as VideoNarrativeFormat)}
-                                className={INPUT_CLS}
-                              >
-                                <option value="viral-short">Vídeo Curto Viral (Reels / Shorts / TikTok)</option>
-                                <option value="cartoon-story">História / Desenho Animado (2D / 3D)</option>
-                                <option value="documentary">Documentário / Mini-Doc</option>
-                                <option value="short-film">Curta-Metragem</option>
-                                <option value="feature-film">Longa-Metragem / Série</option>
-                                <option value="explainer">Explicador Técnico / Código</option>
-                              </select>
-                            </div>
-                          </div>
-                        )}
-
-                        <CaptionThemePicker
-                          value={captionThemeId}
-                          onChange={setCaptionThemeId}
-                        />
-
-                        {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && (
-                          <ProceduralWorldStudio
-                            character={heroCharacter}
-                            action={heroAction}
-                            environment={heroEnvironment}
-                            activeStyle={activeStyle}
-                            brandPalette={effectiveBrandPalette}
-                            onChangeCharacter={setHeroCharacter}
-                            onChangeAction={setHeroAction}
-                            onChangeEnvironment={setHeroEnvironment}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Formato Narrativo</label>
+                          <Select
+                            value={narrativeFormat}
+                            onChange={(val) => setNarrativeFormat(val as VideoNarrativeFormat)}
+                            className="w-full"
+                            options={[
+                              { value: 'viral-short', label: 'Vídeo Curto Viral (Reels / TikTok)' },
+                              { value: 'cartoon-story', label: 'História / Desenho Animado (2D/3D)' },
+                              { value: 'documentary', label: 'Documentário / Mini-Doc' },
+                              { value: 'short-film', label: 'Curta-Metragem' },
+                              { value: 'feature-film', label: 'Longa-Metragem / Série' },
+                              { value: 'explainer', label: 'Explicador Técnico / Código' },
+                            ]}
                           />
-                        )}
-
-                        <AnimatedTextLayerEditor
-                          layers={animatedTextLayers}
-                          onChange={setAnimatedTextLayers}
-                        />
-                      </div>
-
-                      <div className="space-y-2">
-                        <label className="text-[11px] font-bold text-zinc-300 block">Intensidade do movimento</label>
-                        <div className="flex gap-2">
-                          {(['Sutil', 'Média', 'Alta'] as const).map((lvl) => (
-                            <button
-                              key={lvl}
-                              type="button"
-                              onClick={() => setMotionIntensity(lvl)}
-                              className={`px-4 py-1.5 rounded-xl text-xs font-extrabold border transition-all ${
-                                motionIntensity === lvl
-                                  ? 'bg-gold-500/20 border-gold-400 text-white'
-                                  : 'bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200'
-                              }`}
-                            >
-                              {lvl}
-                            </button>
-                          ))}
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Intensidade do movimento</label>
+                          <Select
+                            value={motionIntensity}
+                            onChange={(val) => setMotionIntensity(val as 'Sutil' | 'Média' | 'Alta')}
+                            className="w-full"
+                            options={[
+                              { value: 'Sutil', label: 'Sutil (Elegante / Editorial)' },
+                              { value: 'Média', label: 'Média (Equilibrada)' },
+                              { value: 'Alta', label: 'Alta (Dinâmica / Viral)' },
+                            ]}
+                          />
                         </div>
                       </div>
 
@@ -2103,20 +2287,48 @@ export default function VideoPlanningPage() {
                           })}
                         </div>
                       </div>
+                    </div>
+                  )}
+                </div>
 
+                {/* Accordion 3B: Mídias, Referências & Elenco */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('media')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Layers className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Mídias, Referências & Elenco</p>
+                        <p className="text-[11px] text-zinc-400">Tipo de referência visual, personagem, cenário e liberdade de mídia</p>
+                      </div>
+                    </div>
+                    {openAccordions.media ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.media && (
+                    <div className="px-5 pb-5 pt-3 space-y-4 border-t border-zinc-800/70">
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Tipo de imagem / referência</label>
-                          <select
+                          <Select
                             value={imageType}
-                            onChange={(e) => setImageType(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>Foto realista de estúdio</option>
-                            <option>Recortes PNG / Colagem editorial</option>
-                            <option>UI / Telas do produto em 3D</option>
-                            <option>B-roll documental / Archive.org</option>
-                          </select>
+                            onChange={setImageType}
+                            className="w-full"
+                            options={[
+                              { value: 'Foto realista de estúdio', label: 'Foto realista de estúdio' },
+                              { value: 'Recortes PNG / Colagem editorial', label: 'Recortes PNG / Colagem editorial' },
+                              { value: 'UI / Telas do produto em 3D', label: 'UI / Telas do produto em 3D' },
+                              { value: 'B-roll documental / Archive.org', label: 'B-roll documental / Archive.org' },
+                            ]}
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Logo / identidade (caminho)</label>
@@ -2129,6 +2341,41 @@ export default function VideoPlanningPage() {
                           />
                         </div>
                       </div>
+
+                      {SHOW_PROCEDURAL_WORLDS_CHARS_OBJECTS && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-zinc-300">Personagem Principal</label>
+                            <Select
+                              value={heroCharacter.id}
+                              onChange={(id) => {
+                                const found = BUILTIN_PROCEDURAL_CHARACTERS.find((c) => c.id === id);
+                                if (found) setHeroCharacter({ ...found });
+                              }}
+                              className="w-full"
+                              options={BUILTIN_PROCEDURAL_CHARACTERS.map((c) => ({
+                                value: c.id,
+                                label: c.name,
+                              }))}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-[11px] font-bold text-zinc-300">Cenário / Ambiente Base</label>
+                            <Select
+                              value={heroEnvironment.id}
+                              onChange={(id) => {
+                                const found = BUILTIN_PROCEDURAL_WORLDS.find((w) => w.id === id);
+                                if (found) setHeroEnvironment({ ...found });
+                              }}
+                              className="w-full"
+                              options={BUILTIN_PROCEDURAL_WORLDS.map((w) => ({
+                                value: w.id,
+                                label: w.name,
+                              }))}
+                            />
+                          </div>
+                        </div>
+                      )}
 
                       <div className="space-y-2 pt-1">
                         <StudioToggle
@@ -2150,6 +2397,43 @@ export default function VideoPlanningPage() {
                           hint="Coleta gratuita sem API key antes de acionar geração IA."
                         />
                       </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 3C: Legendas & Texto Animado (com Prévia Visual Realista) */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('captions')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Legendas & Texto Animado</p>
+                        <p className="text-[11px] text-zinc-400">Tema visual da legenda com prévia realista + camadas de texto</p>
+                      </div>
+                    </div>
+                    {openAccordions.captions ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.captions && (
+                    <div className="px-5 pb-5 pt-3 space-y-4 border-t border-zinc-800/70">
+                      <CaptionThemePicker
+                        value={captionThemeId}
+                        onChange={setCaptionThemeId}
+                        brandAccentHex={primaryColor || '#D4AF37'}
+                      />
+                      <AnimatedTextLayerEditor
+                        layers={animatedTextLayers}
+                        onChange={setAnimatedTextLayers}
+                      />
                     </div>
                   )}
                 </div>
@@ -2180,53 +2464,55 @@ export default function VideoPlanningPage() {
                     <div className="px-5 pb-5 pt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-800/70">
                       <div className="space-y-1.5">
                         <label className="text-[11px] font-bold text-zinc-300">Voz da Narração</label>
-                        <select
+                        <Select
                           value={ttsVoice}
-                          onChange={(e) => setTtsVoice(e.target.value)}
-                          className={INPUT_CLS}
-                        >
-                          {[
-                            'pt-BR-AntonioNeural (Masculina firme)',
-                            'pt-BR-FranciscaNeural (Feminina natural)',
-                            'pt-BR-ThalitaMultilingualNeural (Feminina moderna)',
-                            'pt-BR-FabioNeural (Masculina jovem)',
-                            'pt-BR-GiovannaNeural (Feminina expressiva)',
-                            'pt-BR-BrendaNeural (Feminina suave)',
-                            'pt-BR-DonatoNeural (Masculina grave)',
-                          ].map((v) => (
-                            <option key={v} value={v}>
-                              {v}
-                            </option>
-                          ))}
-                          {![
-                            'pt-BR-AntonioNeural (Masculina firme)',
-                            'pt-BR-FranciscaNeural (Feminina natural)',
-                            'pt-BR-ThalitaMultilingualNeural (Feminina moderna)',
-                            'pt-BR-FabioNeural (Masculina jovem)',
-                            'pt-BR-GiovannaNeural (Feminina expressiva)',
-                            'pt-BR-BrendaNeural (Feminina suave)',
-                            'pt-BR-DonatoNeural (Masculina grave)',
-                          ].includes(ttsVoice) && (
-                            <option value={ttsVoice}>{ttsVoice}</option>
-                          )}
-                        </select>
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
-                        <input
-                          type="text"
-                          value={ttsSpeed}
-                          onChange={(e) => setTtsSpeed(e.target.value)}
-                          className={INPUT_CLS}
+                          onChange={setTtsVoice}
+                          className="w-full"
+                          options={[
+                            { value: 'automatico', label: 'Livre / Automático' },
+                            { value: 'pt-BR-AntonioNeural (Masculina firme)', label: 'Antonio (Masculina firme)' },
+                            { value: 'pt-BR-FranciscaNeural (Feminina natural)', label: 'Francisca (Feminina natural)' },
+                            { value: 'pt-BR-ThalitaMultilingualNeural (Feminina moderna)', label: 'Thalita (Feminina moderna)' },
+                            { value: 'pt-BR-FabioNeural (Masculina jovem)', label: 'Fabio (Masculina jovem)' },
+                            { value: 'pt-BR-GiovannaNeural (Feminina expressiva)', label: 'Giovanna (Feminina expressiva)' },
+                            { value: 'pt-BR-BrendaNeural (Feminina suave)', label: 'Brenda (Feminina suave)' },
+                            { value: 'pt-BR-DonatoNeural (Masculina grave)', label: 'Donato (Masculina grave)' },
+                          ]}
                         />
                       </div>
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Tom</label>
-                        <input
-                          type="text"
+                        <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
+                        <Select
+                          value={ttsSpeed}
+                          onChange={setTtsSpeed}
+                          className="w-full"
+                          options={[
+                            { value: 'automatico', label: 'Livre / Automático' },
+                            { value: '0.85x', label: '0.85x · Calma' },
+                            { value: '0.95x', label: '0.95x · Pausada' },
+                            { value: '1.0x', label: '1.0x · Natural' },
+                            { value: '1.1x', label: '1.1x · Dinâmica' },
+                            { value: '1.2x', label: '1.2x · Ágil (Reels)' },
+                            { value: '1.3x', label: '1.3x · Frenética' },
+                          ]}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Tom da Narrativa</label>
+                        <Select
                           value={ttsTone}
-                          onChange={(e) => setTtsTone(e.target.value)}
-                          className={INPUT_CLS}
+                          onChange={setTtsTone}
+                          className="w-full"
+                          options={[
+                            { value: 'automatico', label: 'Livre / Automático' },
+                            { value: 'Energético & Viral', label: 'Energético & Viral' },
+                            { value: 'Persuasivo & Vendas', label: 'Persuasivo & Vendas' },
+                            { value: 'Didático & Claro', label: 'Didático & Claro' },
+                            { value: 'Cinematográfico & Épico', label: 'Cinematográfico & Épico' },
+                            { value: 'Conversacional & Próximo', label: 'Conversacional & Próximo' },
+                            { value: 'Autoridade & Executivo', label: 'Autoridade & Executivo' },
+                            { value: 'Storytelling Emocional', label: 'Storytelling Emocional' },
+                          ]}
                         />
                       </div>
                     </div>
@@ -2323,23 +2609,56 @@ export default function VideoPlanningPage() {
                           />
                         )}
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Tipo de Trilha Sonora</label>
+                          <Select
+                            value={bgmType}
+                            onChange={setBgmType}
+                            className="w-full"
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático' },
+                              { value: 'Sem Trilha (Apenas Voz + SFX)', label: 'Sem Trilha (Voz + SFX)' },
+                              { value: 'Épica / Cinematográfica', label: 'Épica / Cinematográfica' },
+                              { value: 'Corporate / Tech Moderno', label: 'Corporate / Tech Moderno' },
+                              { value: 'Lo-Fi / Editorial Calmo', label: 'Lo-Fi / Editorial Calmo' },
+                              { value: 'Trap / Phonk / Alta Energia', label: 'Trap / Phonk / Alta Energia' },
+                              { value: 'Pop / Upbeat Comercial', label: 'Pop / Upbeat Comercial' },
+                              { value: 'Suspense / Documentário', label: 'Suspense / Documentário' },
+                              { value: 'Acústica / Orgânica', label: 'Acústica / Orgânica' },
+                              { value: 'Eletrônica / Futurista', label: 'Eletrônica / Futurista' },
+                            ]}
+                          />
+                        </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Perfil de SFX</label>
-                          <input
-                            type="text"
+                          <Select
                             value={sfxLevel}
-                            onChange={(e) => setSfxLevel(e.target.value)}
-                            className={INPUT_CLS}
+                            onChange={setSfxLevel}
+                            className="w-full"
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático' },
+                              { value: 'Sutil (Editorial)', label: 'Sutil (Editorial)' },
+                              { value: 'Equilibrado (Padrão)', label: 'Equilibrado (Padrão)' },
+                              { value: 'Impacto Viral (Reels/TikTok)', label: 'Impacto Viral (Reels/TikTok)' },
+                              { value: 'Cinematográfico (Whooshes + Hits)', label: 'Cinematográfico (Whooshes + Hits)' },
+                              { value: 'Sem SFX', label: 'Sem SFX' },
+                            ]}
                           />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Mixagem / Ducking</label>
-                          <input
-                            type="text"
+                          <Select
                             value={bgmDucking}
-                            onChange={(e) => setBgmDucking(e.target.value)}
-                            className={INPUT_CLS}
+                            onChange={setBgmDucking}
+                            className="w-full"
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático' },
+                              { value: 'Ducking Forte (-18 dB na fala)', label: 'Ducking Forte (-18 dB)' },
+                              { value: 'Ducking Equilibrado (-12 dB na fala)', label: 'Ducking Equilibrado (-12 dB)' },
+                              { value: 'Ducking Suave (-6 dB na fala)', label: 'Ducking Suave (-6 dB)' },
+                              { value: 'Sem Ducking (Volume Fixo)', label: 'Sem Ducking (Volume Fixo)' },
+                            ]}
                           />
                         </div>
                       </div>
@@ -2373,16 +2692,17 @@ export default function VideoPlanningPage() {
                     <div className="px-5 pb-5 pt-3 space-y-3 border-t border-zinc-800/70">
                       <div className="space-y-1.5">
                         <label className="text-[11px] font-bold text-zinc-300">Motor de renderização</label>
-                        <select
+                        <Select
                           value={renderEngine}
-                          onChange={(e) => setRenderEngine(e.target.value)}
-                          className={INPUT_CLS}
-                        >
-                          <option>HyperFrames (Apache 2.0)</option>
-                          <option>Remotion</option>
-                          <option>FFmpeg Nativo</option>
-                          <option>Motion Canvas (MIT)</option>
-                        </select>
+                          onChange={setRenderEngine}
+                          className="w-full"
+                          options={[
+                            { value: 'HyperFrames (Apache 2.0)', label: 'HyperFrames (Apache 2.0)' },
+                            { value: 'Remotion', label: 'Remotion' },
+                            { value: 'FFmpeg Nativo', label: 'FFmpeg Nativo' },
+                            { value: 'Motion Canvas (MIT)', label: 'Motion Canvas (MIT)' },
+                          ]}
+                        />
                       </div>
                       <StudioToggle
                         checked={visualQa}
@@ -2406,25 +2726,29 @@ export default function VideoPlanningPage() {
               </div>
             )}
 
-            {/* 3 Contêineres Expansíveis Separados (todos recolhidos por padrão) */}
+            {/* Contêiner: Estratégia de Conteúdo (padronizado igual aos demais accordions) */}
             {mode === 'manual' && (
               <div className="space-y-3">
-                {/* Contêiner 1: Estratégia de Conteúdo */}
                 <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
                   <button
                     type="button"
                     onClick={() => setStrategyOpen((v) => !v)}
-                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
                   >
-                    <div>
-                      <div className="text-xs font-black uppercase tracking-wider text-gold-400">
-                        Estratégia de Conteúdo
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Sliders className="w-4 h-4" />
                       </div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5">
-                        Pilar, persona e etapa do funil · Clique para {strategyOpen ? 'recolher' : 'expandir'}
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Estratégia de Conteúdo</p>
+                        <p className="text-[11px] text-zinc-400">Pilar, persona e etapa do funil</p>
                       </div>
                     </div>
-                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${strategyOpen ? 'rotate-180' : ''}`} />
+                    {strategyOpen ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
                   </button>
                   {strategyOpen && (
                     <div className="p-4 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -2433,6 +2757,7 @@ export default function VideoPlanningPage() {
                         <Select
                           value={strategy.pillar || 'automatico'}
                           onChange={(val) => setStrategy((prev) => ({ ...prev, pillar: val === 'automatico' ? '' : val }))}
+                          className="w-full"
                           options={[
                             { value: 'automatico', label: 'Livre / Automático' },
                             { value: 'Educação & Tutorial', label: 'Educação & Tutorial' },
@@ -2449,6 +2774,7 @@ export default function VideoPlanningPage() {
                         <Select
                           value={strategy.persona || 'automatico'}
                           onChange={(val) => setStrategy((prev) => ({ ...prev, persona: val === 'automatico' ? '' : val }))}
+                          className="w-full"
                           options={[
                             { value: 'automatico', label: 'Livre / Automático' },
                             { value: 'Decisor / Empreendedor', label: 'Decisor / Empreendedor' },
@@ -2464,6 +2790,7 @@ export default function VideoPlanningPage() {
                         <Select
                           value={strategy.funnel_stage || 'automatico'}
                           onChange={(val) => setStrategy((prev) => ({ ...prev, funnel_stage: (val === 'automatico' ? '' : val) as typeof prev.funnel_stage }))}
+                          className="w-full"
                           options={[
                             { value: 'automatico', label: 'Livre / Automático' },
                             { value: 'Topo (Atração)', label: 'Topo · Atração' },
@@ -2471,48 +2798,6 @@ export default function VideoPlanningPage() {
                             { value: 'Fundo (Conversão)', label: 'Fundo · Conversão' },
                             { value: 'Pós-Venda (Retenção)', label: 'Pós-Venda · Retenção' },
                           ]}
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* Contêiner 2: Agendamento & Arquivo de Saída */}
-                <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setScheduleOpen((v) => !v)}
-                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
-                  >
-                    <div>
-                      <div className="text-xs font-black uppercase tracking-wider text-gold-400">
-                        Agendamento & Arquivo de Saída
-                      </div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5">
-                        {scheduledFor ? `Agendado: ${scheduledFor}` : 'Sem agendamento'} · Clique para {scheduleOpen ? 'recolher' : 'expandir'}
-                      </div>
-                    </div>
-                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${scheduleOpen ? 'rotate-180' : ''}`} />
-                  </button>
-                  {scheduleOpen && (
-                    <div className="p-4 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Data e Hora Agendada</label>
-                        <input
-                          type="datetime-local"
-                          value={scheduledFor}
-                          onChange={(e) => setScheduledFor(e.target.value)}
-                          className={INPUT_CLS}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Nome do Arquivo MP4</label>
-                        <input
-                          type="text"
-                          value={outputFilename}
-                          onChange={(e) => setOutputFilename(e.target.value)}
-                          placeholder="Ex: campanha-vendas-01.mp4"
-                          className={INPUT_CLS}
                         />
                       </div>
                     </div>
@@ -2528,6 +2813,11 @@ export default function VideoPlanningPage() {
               uid={user?.uid || ''}
               brandId={selectedBrandId || urlBrand || loadedPlan?.brandId || brands[0]?.id || ''}
               brandName={activeBrand?.name}
+              brandLogoUrl={
+                ((activeBrand as unknown as Record<string, unknown> | null)?.logoUrl as string | undefined) ||
+                activeBrand?.essentialAssets?.find((a) => a.fileType === 'image' && a.url)?.url ||
+                undefined
+              }
               title={
                 confirmModal === 'generate_video'
                   ? 'Criar Vídeo com IA'
@@ -2588,11 +2878,7 @@ export default function VideoPlanningPage() {
 
               <div className="w-full xl:flex-1 xl:min-h-0 max-h-[540px] xl:max-h-none rounded-xl bg-black/80 border border-zinc-800 p-4 overflow-y-auto">
                 <RichMarkdownPrompt
-                  content={
-                    promptTab === 'general'
-                      ? generatedPrompt.replace(/###\s*CALLBACK HTTP[\s\S]*$/i, '').trim()
-                      : `### ETAPA 2 · PLANO DE CENAS (LOTES ESCALÁVEIS)\n- Vídeo: **${brandOrTopic || 'Novo Vídeo'}**\n- Duração: **${durationSec}s** (~${Math.max(1, Math.round(durationSec / Math.max(1, sceneDurationSec)))} cenas de ${sceneDurationSec}s)\n- Estilo travado: **${selectedStyleId}**\n- Regra de Efeitos: mínimo **${Math.max(1, Math.round(durationSec / Math.max(1, sceneDurationSec)))} efeitos** (sem repetição consecutiva)\n\n**Narrativa base:**\n${mainMessage || autoSummary || '(Preencha o briefing ou gere a Etapa 1)'}`
-                  }
+                  content={promptTab === 'general' ? generalPromptPreview : scenesPromptPreview}
                 />
               </div>
 
@@ -2620,7 +2906,7 @@ export default function VideoPlanningPage() {
         </div>
       </main>
 
-      {/* Modal Imersivo de Plano de Cenas */}
+      {/* Modal Imersivo Full-Screen de Plano de Cenas */}
       <ScenesPlanModal
         open={scenesModalOpen}
         onClose={() => setScenesModalOpen(false)}
@@ -2628,6 +2914,7 @@ export default function VideoPlanningPage() {
         onBeatsChange={setPlanBeats}
         durationSec={durationSec}
         sceneDurationSec={sceneDurationSec}
+        effects={effects}
         generating={generatingWithAi}
         onGenerateScenesWithAi={() => {
           setScenesModalOpen(false);

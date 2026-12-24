@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronDown, Star } from 'lucide-react';
 
 export interface SelectOption {
   value: string;
   label: string;
+  isFavorite?: boolean;
+  badge?: string;
 }
 
 interface SelectProps {
@@ -15,6 +17,7 @@ interface SelectProps {
   placeholder?: string;
   disabled?: boolean;
   size?: 'sm' | 'md';
+  direction?: 'down' | 'up';
   className?: string;
 }
 
@@ -25,6 +28,7 @@ export default function Select({
   placeholder = 'Selecionar...',
   disabled = false,
   size = 'md',
+  direction = 'down',
   className = '',
 }: SelectProps) {
   const [open, setOpen] = useState(false);
@@ -51,6 +55,8 @@ export default function Select({
   }, []);
 
   const paddingClass = size === 'sm' ? 'px-3 py-1.5 text-xs' : 'px-3.5 py-2 text-xs';
+  const menuPositionClass =
+    direction === 'up' ? 'bottom-full mb-1.5' : 'top-full mt-1.5';
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className}`}>
@@ -62,12 +68,17 @@ export default function Select({
           disabled
             ? 'border-zinc-800/70 text-zinc-500 cursor-not-allowed opacity-60'
             : open
-            ? 'border-gold-500/70 text-white ring-2 ring-gold-500/20 shadow-lg shadow-gold-500/10'
-            : 'border-zinc-700/80 text-zinc-200 hover:border-zinc-600 hover:bg-zinc-900/90'
+              ? 'border-gold-500/70 text-white ring-2 ring-gold-500/20 shadow-lg shadow-gold-500/10'
+              : 'border-zinc-700/80 text-zinc-200 hover:border-zinc-600 hover:bg-zinc-900/90'
         }`}
       >
-        <span className="truncate">
-          {selectedOption ? selectedOption.label : placeholder}
+        <span className="truncate flex items-center gap-1.5 min-w-0">
+          {selectedOption?.isFavorite && (
+            <Star className="w-3 h-3 text-gold-400 fill-gold-400 shrink-0" />
+          )}
+          <span className="truncate">
+            {selectedOption ? selectedOption.label : placeholder}
+          </span>
         </span>
         <ChevronDown
           className={`w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-200 ${
@@ -77,7 +88,9 @@ export default function Select({
       </button>
 
       {open && !disabled && (
-        <div className="absolute left-0 mt-1.5 min-w-full w-max max-w-xs z-50 rounded-xl bg-[#0a0a0a]/98 backdrop-blur-xl border border-zinc-700/90 shadow-2xl shadow-black/70 py-1.5 max-h-64 overflow-y-auto">
+        <div
+          className={`absolute left-0 ${menuPositionClass} min-w-full w-max max-w-xs z-50 rounded-xl bg-[#0a0a0a]/98 backdrop-blur-xl border border-zinc-700/90 shadow-2xl shadow-black/70 py-1.5 max-h-64 overflow-y-auto`}
+        >
           {options.length === 0 ? (
             <div className="px-3 py-2 text-xs text-zinc-500">Nenhuma opção</div>
           ) : (
@@ -97,8 +110,20 @@ export default function Select({
                       : 'text-zinc-300 hover:bg-zinc-800/80 hover:text-white font-medium'
                   }`}
                 >
-                  <span className="truncate">{opt.label}</span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-gold-400 shrink-0" />}
+                  <span className="truncate flex items-center gap-1.5 min-w-0">
+                    {opt.isFavorite && (
+                      <Star className="w-3 h-3 text-gold-400 fill-gold-400 shrink-0" />
+                    )}
+                    <span className="truncate">{opt.label}</span>
+                  </span>
+                  <span className="flex items-center gap-1.5 shrink-0">
+                    {opt.badge && (
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-800 text-[9px] font-bold text-zinc-400">
+                        {opt.badge}
+                      </span>
+                    )}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-gold-400 shrink-0" />}
+                  </span>
                 </button>
               );
             })

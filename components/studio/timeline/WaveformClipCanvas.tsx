@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { buildPlaceholderWaveform, getCachedWaveform } from '@/lib/studio-audio/waveform-extractor';
 
 interface NarrationInterval {
@@ -39,6 +39,19 @@ export default function WaveformClipCanvas({
   narrationIntervals = [],
 }: WaveformClipCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const [waveRev, setWaveRev] = useState(0);
+
+  useEffect(() => {
+    if (!audioUrl || typeof window === 'undefined') return;
+    const onReady = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ url?: string }>).detail;
+      if (detail?.url === audioUrl) {
+        setWaveRev((r) => r + 1);
+      }
+    };
+    window.addEventListener('vt:waveform-ready', onReady);
+    return () => window.removeEventListener('vt:waveform-ready', onReady);
+  }, [audioUrl]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -135,6 +148,7 @@ export default function WaveformClipCanvas({
     fadeOutSec,
     showAutoDuckingCurve,
     narrationIntervals,
+    waveRev,
   ]);
 
   return (

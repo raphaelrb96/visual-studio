@@ -27,6 +27,13 @@ import { EditorClockStore } from '@/lib/studio-editor/clock-store';
 import { CommandHistoryStore } from '@/lib/studio-editor/history-store';
 import { upsertClipKeyframe } from '@/lib/studio-editor/keyframe-math';
 import {
+  compactEmptyAutoTracks,
+  enforceNonOverlappingTimeline,
+  moveClipWithPhysics,
+  placeClipWithoutOverlap,
+  trimClipWithPhysics,
+} from '@/lib/studio-editor/timeline-physics';
+import {
   buildDefaultSuperTracks,
   buildTimelineFromJobData,
   mergeCloudJobIntoTimeline,
@@ -102,7 +109,9 @@ export default function SuperVideoEditor({
   const [workspacePreset, setWorkspacePreset] = useState<EditorWorkspacePreset>('editing');
   const [proxyQuality, setProxyQuality] = useState<StageProxyQuality>('half');
   const [safeZone, setSafeZone] = useState<SafeZonePreset>('off');
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const [recoveryDraft, setRecoveryDraft] = useState<{ savedAt: number; project: StudioTimelineProject } | null>(null);
 
   const [jobStatus, setJobStatus] = useState<string>('ready');
   const [jobProgress, setJobProgress] = useState<number>(0);
@@ -130,31 +139,54 @@ export default function SuperVideoEditor({
     []
   );
 
-  // Assina HistoryStore e ClockStore
+  // Assina HistoryStore e ClockStore (com throttle de 30fps no React durante playback; agulha roda a 60fps via DOM)
   useEffect(() => {
+    const recoveryKey = jobId || seedProject.id;
+    const draft = CommandHistoryStore.readRecoveryDraft(recoveryKey);
+    if (draft && draft.project?.clips?.length) {
+      setRecoveryDraft(draft);
+    }
+
+    let lastReactSyncMs = 0;
     const unsubHist = historyRef.current!.subscribe(setHistoryState);
     const unsubState = clockRef.current!.subscribeState(setClockState);
-    const unsubTime = clockRef.current!.subscribeTime((t) => setCurrentTimeSec(t));
+    const unsubTime = clockRef.current!.subscribeTime((t, playing) => {
+      if (!playing) {
+        setCurrentTimeSec(t);
+        lastReactSyncMs = performance.now();
+        return;
+      }
+      const now = performance.now();
+      if (now - lastReactSyncMs >= 33) {
+        lastReactSyncMs = now;
+        setCurrentTimeSec(t);
+      }
+    });
     return () => {
       unsubHist();
       unsubState();
       unsubTime();
       clockRef.current?.dispose();
     };
-  }, []);
+  }, [jobId, seedProject.id]);
 
   // Mantém duração do clock sincronizada com o projeto
   useEffect(() => {
     clockRef.current?.setDuration(project.totalDurationSec || 24);
   }, [project.totalDurationSec]);
 
-  // Motor Web Audio Multi-Bus (Auto-Ducking + Seek instantâneo + VU Meter)
-  const { testSingleClip, getMeterLevels } = useAdminTimelineAudioPlayer({
+  // Motor Web Audio Multi-Bus (Auto-Ducking + Seek instantâneo + VU Meter + Fallback HTMLAudio)
+  const { testSingleClip, getMeterLevels, unlockAudio } = useAdminTimelineAudioPlayer({
     project,
     currentTimeSec,
     isPlaying: clockState.isPlaying,
     playbackRate: clockState.playbackRate,
   });
+
+  const handleTogglePlay = useCallback(() => {
+    unlockAudio();
+    clockRef.current!.togglePlay();
+  }, [unlockAudio]);
 
   // Sync Ao Vivo com o Job Cloud no Firestore (Montagem Progressiva + Escudo userLocked)
   useEffect(() => {
@@ -167,15 +199,67 @@ export default function SuperVideoEditor({
       setJobProgress(Number(data.progress || 0));
 
       if (data.timelineProject && typeof data.timelineProject === 'object') {
-        const incoming = data.timelineProject as StudioTimelineProject;
+        let incoming = data.timelineProject as StudioTimelineProject;
+        const fallbackVideoUrl =
+          typeof data.outputUrl === 'string'
+            ? data.outputUrl
+            : typeof data.videoUrl === 'string'
+              ? data.videoUrl
+              : undefined;
+        const fallbackVoiceUrl =
+          typeof data.narrationAudioUrl === 'string' ? data.narrationAudioUrl : undefined;
+
+        const hasRenderedMaster = incoming.clips.some((c) => c.id === 'clip_rendered_video_master');
+        const hasAudioClip = incoming.clips.some((c) => c.kind === 'audio' && (c.audioUrl || c.assetId));
+
+        if (fallbackVideoUrl) {
+          if (!hasRenderedMaster) {
+            incoming = placeClipWithoutOverlap(incoming, {
+              id: 'clip_rendered_video_master',
+              kind: 'media',
+              label: `Vídeo Renderizado · ${incoming.title}`,
+              startSec: 0,
+              durationSec: incoming.totalDurationSec || 24,
+              mediaUrl: fallbackVideoUrl,
+              variables: { mediaUrl: fallbackVideoUrl, fitMode: 'contain' },
+              generation: { status: 'ready' },
+            });
+          }
+          // Sempre oculta pistas de efeito/texto de referência quando há MP4 renderizado,
+          // evitando que efeitos fiquem trocando/tampando o vídeo real na prévia
+          incoming = {
+            ...incoming,
+            tracks: incoming.tracks.map((t) =>
+              t.kind === 'effect' || t.kind === 'text' ? { ...t, visible: false } : t
+            ),
+          };
+        }
+
+        if (fallbackVoiceUrl && !hasAudioClip) {
+          incoming = placeClipWithoutOverlap(incoming, {
+            id: 'clip_voice_master',
+            kind: 'audio',
+            label: 'Narração Completa TTS',
+            startSec: 0,
+            durationSec: incoming.totalDurationSec || 24,
+            audioUrl: fallbackVoiceUrl,
+            sfxRole: 'narration',
+            volume: 1,
+            variables: {},
+            generation: { status: 'ready' },
+          });
+        }
+
         const merged = mergeCloudJobIntoTimeline(historyRef.current!.getProject(), incoming);
         historyRef.current!.replaceSilent(merged, false);
         return;
       }
 
+      const tempModel = data.temporaryModel as Record<string, unknown> | undefined;
       let rawScenes =
         (data.scenes as Array<Record<string, unknown>>) ||
         (data.plannedScenes as Array<Record<string, unknown>>) ||
+        (tempModel?.scenes as Array<Record<string, unknown>>) ||
         [];
 
       if (rawScenes.length === 0 && (data.planId || data.plannedJobId)) {
@@ -190,7 +274,22 @@ export default function SuperVideoEditor({
         }
       }
 
-      if (rawScenes.length > 0) {
+      const blocksState = (data.blocksState as Array<{ index?: number; startSec?: number; endSec?: number; summary?: string; subStage?: string }>) || [];
+      const manifestAssets = (data.manifestAssets as Array<{ name?: string; storageUrl?: string }>) || [];
+      const outputUrl =
+        typeof data.outputUrl === 'string'
+          ? data.outputUrl
+          : typeof data.videoUrl === 'string'
+            ? data.videoUrl
+            : undefined;
+      const bgmUrl =
+        typeof data.bgmAudioUrl === 'string'
+          ? data.bgmAudioUrl
+          : typeof data.soundtrackRoute === 'string' && /^https?:\/\//.test(data.soundtrackRoute)
+            ? data.soundtrackRoute
+            : undefined;
+
+      if (rawScenes.length > 0 || blocksState.length > 0 || outputUrl || data.narrationAudioUrl) {
         const built = buildTimelineFromJobData({
           id: jobId,
           title: String(data.title || `Trabalho ${jobId}`),
@@ -199,9 +298,20 @@ export default function SuperVideoEditor({
               ? data.aspectRatio
               : '9:16',
           scenes: rawScenes,
+          blocksState,
+          manifestAssets,
           narrationAudioUrl:
             typeof data.narrationAudioUrl === 'string' ? data.narrationAudioUrl : undefined,
-          bgmAudioUrl: typeof data.bgmAudioUrl === 'string' ? data.bgmAudioUrl : undefined,
+          bgmAudioUrl: bgmUrl,
+          outputUrl,
+          fullNarration: typeof data.fullNarration === 'string' ? data.fullNarration : undefined,
+          narrationWords: Array.isArray(data.narrationWords)
+            ? (data.narrationWords as Array<{ word: string; startSec: number; endSec: number }>)
+            : undefined,
+          durationSecHint:
+            typeof data.durationMs === 'number' && data.durationMs > 1000
+              ? data.durationMs / 1000
+              : undefined,
         });
         const merged = mergeCloudJobIntoTimeline(historyRef.current!.getProject(), built);
         historyRef.current!.replaceSilent(merged, false);
@@ -247,15 +357,10 @@ export default function SuperVideoEditor({
       }
 
       historyRef.current!.commit((draft) => {
-        const track =
-          draft.tracks.find((t) => t.id === targetTrackId) ||
-          draft.tracks.find((t) => t.kind === asset.kind) ||
-          draft.tracks[0];
-
-        const dur = Math.max(0.5, asset.durationSec || 4);
-        const newClip: StudioTimelineClip = {
+        const dur = Math.max(0.1, asset.durationSec || 4);
+        const newClip: Omit<StudioTimelineClip, 'trackId'> & { trackId?: string } = {
           id: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          trackId: track.id,
+          trackId: targetTrackId,
           kind: asset.kind as StudioLayerKind,
           label: asset.label,
           startSec: Number(Math.max(0, timeSec).toFixed(3)),
@@ -273,32 +378,44 @@ export default function SuperVideoEditor({
           generation: { status: 'ready', userLocked: true },
         };
 
-        const endSec = newClip.startSec + newClip.durationSec;
-        return {
-          ...draft,
-          totalDurationSec: Math.max(draft.totalDurationSec, Number((endSec + 1).toFixed(2))),
-          clips: [...draft.clips, newClip],
-        };
+        // Lei da Física v14.0: nunca sobrepõe na mesma camada (cria nova camada automaticamente se colidir)
+        return placeClipWithoutOverlap(draft, newClip, targetTrackId);
       }, `Adicionar ${asset.label}`);
     },
     [currentTimeSec, selectedClipId, appendLocalLog]
   );
 
   const handleSaveCloud = async () => {
-    if (!uid || !brandId || !jobId) return;
     setSaving(true);
     try {
       const current = historyRef.current!.getProject();
       const nextRev = (current.revisionNumber || 1) + 1;
       const toSave: StudioTimelineProject = { ...current, revisionNumber: nextRev };
-      await updateDoc(doc(db, 'users', uid, 'brands', brandId, 'jobs', jobId), {
-        timelineProject: toSave,
-        aspectRatio: toSave.aspectRatio || '9:16',
-      });
+
+      if (uid && brandId && jobId) {
+        await updateDoc(doc(db, 'users', uid, 'brands', brandId, 'jobs', jobId), {
+          timelineProject: toSave,
+          aspectRatio: toSave.aspectRatio || '9:16',
+        });
+      } else {
+        const res = await fetch('/api/studio/projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            project: toSave,
+            userId: uid || 'anonymous',
+          }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || 'Falha ao salvar projeto livre na nuvem.');
+        }
+      }
+
       historyRef.current!.replaceSilent(toSave, false);
       historyRef.current!.markSaved();
       setSavedToast(true);
-      appendLocalLog('success', 'Nuvem', `Timeline salva na nuvem (revisão #${nextRev}).`);
+      appendLocalLog('success', 'Nuvem', `Projeto salvo na nuvem (revisão #${nextRev}).`);
       setTimeout(() => setSavedToast(false), 2000);
     } catch (err) {
       appendLocalLog('error', 'Nuvem', err instanceof Error ? err.message : 'Erro ao salvar timeline.');
@@ -323,27 +440,42 @@ export default function SuperVideoEditor({
         createdAt: new Date().toISOString(),
       };
 
+      const res = await fetch('/api/studio/editor/export-variant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          uid,
+          brandId,
+          jobId,
+          projectId: current.id,
+          variant: newVariant,
+          project: current,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      const persistedVariant: ExportVariantRecord = data.variant || newVariant;
+
       historyRef.current!.commit(
         (draft) => ({
           ...draft,
-          exportVariants: [newVariant, ...(draft.exportVariants || [])],
+          exportVariants: [
+            persistedVariant,
+            ...(draft.exportVariants || []).filter((v) => v.id !== persistedVariant.id),
+          ],
         }),
-        `Criar ${newVariant.label}`
+        `Exportar ${persistedVariant.label}`
       );
 
-      if (uid && brandId && jobId) {
-        await updateDoc(doc(db, 'users', uid, 'brands', brandId, 'jobs', jobId), {
-          timelineProject: historyRef.current!.getProject(),
-        });
-      }
-
       appendLocalLog(
-        'info',
+        res.ok ? 'success' : 'warn',
         'Exportar MP4',
-        `${newVariant.label} enfileirada sob comando explícito do usuário.`
+        data.message || `${persistedVariant.label} enfileirada sob comando explícito.`
       );
       setShowRightInspector(true);
       setSelectedClipId(null);
+    } catch (err) {
+      appendLocalLog('error', 'Exportar MP4', err instanceof Error ? err.message : 'Erro ao disparar exportação.');
     } finally {
       setExporting(false);
     }
@@ -375,6 +507,39 @@ export default function SuperVideoEditor({
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
+        if (data.patch && typeof data.patch === 'object') {
+          const patch = data.patch as {
+            label?: string;
+            assetId?: string;
+            audioUrl?: string;
+            durationSec?: number;
+            variables?: Record<string, string | number | boolean>;
+          };
+          historyRef.current!.commit(
+            (draft) =>
+              enforceNonOverlappingTimeline({
+                ...draft,
+                clips: draft.clips.map((c) =>
+                  c.id === clip.id
+                    ? {
+                        ...c,
+                        label: patch.label ?? c.label,
+                        assetId: patch.assetId ?? c.assetId,
+                        audioUrl: patch.audioUrl ?? c.audioUrl,
+                        durationSec: patch.durationSec ?? c.durationSec,
+                        variables: { ...c.variables, ...(patch.variables || {}) },
+                        generation: {
+                          ...(c.generation || { status: 'ready' }),
+                          userLocked: true,
+                          lastAiPrompt: label,
+                        },
+                      }
+                    : c
+                ),
+              }),
+            `IA: ${label}`
+          );
+        }
         appendLocalLog('success', 'IA Granular', data.message || `Concluído: ${label}`);
       } else {
         appendLocalLog('error', 'IA Granular', data.error || 'Falha na ação cirúrgica.');
@@ -395,7 +560,18 @@ export default function SuperVideoEditor({
         </Link>
         <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h1 className="text-xs font-black text-white truncate">{project.title}</h1>
+            <input
+              type="text"
+              aria-label="Título do projeto"
+              value={project.title}
+              onChange={(e) =>
+                historyRef.current!.replaceSilent(
+                  { ...historyRef.current!.getProject(), title: e.target.value },
+                  true
+                )
+              }
+              className="bg-transparent text-xs font-black text-white truncate max-w-[180px] sm:max-w-[240px] px-1.5 py-0.5 rounded hover:bg-zinc-900 focus:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-gold-500/50"
+            />
             <span className="px-1.5 py-0.5 rounded bg-gold-500/15 border border-gold-500/35 text-[9px] font-mono text-gold-300 shrink-0">
               {mode === 'admin' ? 'ADM' : 'STUDIO'} · {jobStatus} {jobProgress}%
             </span>
@@ -477,23 +653,21 @@ export default function SuperVideoEditor({
           <PanelRight className="w-3.5 h-3.5" />
         </button>
 
-        {jobId && (
-          <button
-            type="button"
-            onClick={() => void handleSaveCloud()}
-            disabled={saving}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-100 disabled:opacity-50"
-          >
-            {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : savedToast ? (
-              <Check className="w-3.5 h-3.5 text-emerald-400" />
-            ) : (
-              <Save className="w-3.5 h-3.5 text-gold-400" />
-            )}
-            <span>{savedToast ? 'Salvo' : historyState.dirty ? 'Salvar*' : 'Salvo'}</span>
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => void handleSaveCloud()}
+          disabled={saving}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-100 disabled:opacity-50"
+        >
+          {saving ? (
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+          ) : savedToast ? (
+            <Check className="w-3.5 h-3.5 text-emerald-400" />
+          ) : (
+            <Save className="w-3.5 h-3.5 text-gold-400" />
+          )}
+          <span>{savedToast ? 'Salvo' : historyState.dirty ? 'Salvar*' : 'Salvo'}</span>
+        </button>
 
         <button
           type="button"
@@ -508,14 +682,100 @@ export default function SuperVideoEditor({
     </header>
   );
 
+  const handleAddKeyframeAtPlayhead = useCallback(
+    (clipId: string, prop: KeyframeProperty) => {
+      const playheadSec = clockRef.current ? clockRef.current.getTime() : currentTimeSec;
+      historyRef.current!.commit(
+        (draft) => ({
+          ...draft,
+          clips: draft.clips.map((c) => {
+            if (c.id !== clipId) return c;
+            const offset = Math.max(0, playheadSec - c.startSec);
+            const val =
+              prop === 'opacity'
+                ? c.transform?.opacity ?? 1
+                : prop === 'scaleX'
+                  ? c.transform?.scaleX ?? 1
+                  : prop === 'x'
+                    ? c.transform?.x ?? 0
+                    : prop === 'y'
+                      ? c.transform?.y ?? 0
+                      : prop === 'rotationDeg'
+                        ? c.transform?.rotationDeg ?? 0
+                        : c.volume ?? 1;
+            return upsertClipKeyframe(c, prop, offset, val);
+          }),
+        }),
+        `Keyframe ${prop}`
+      );
+    },
+    [currentTimeSec]
+  );
+
+  const handleDeleteKeyframe = useCallback(
+    (clipId: string, prop: KeyframeProperty, keyframeId: string) => {
+      historyRef.current!.commit(
+        (draft) => ({
+          ...draft,
+          clips: draft.clips.map((c) => {
+            if (c.id !== clipId || !c.keyframes?.[prop]) return c;
+            return {
+              ...c,
+              keyframes: {
+                ...c.keyframes,
+                [prop]: (c.keyframes[prop] || []).filter((k) => k.id !== keyframeId),
+              },
+            };
+          }),
+        }),
+        `Remover Keyframe ${prop}`
+      );
+    },
+    []
+  );
+
   return (
     <SuperEditorShell
-      topBar={topBar}
+      topBar={
+        <>
+          {topBar}
+          {recoveryDraft && (
+            <div className="px-3 py-1.5 bg-amber-500/15 border-b border-amber-500/40 flex items-center justify-between gap-2 text-[11px] text-amber-200">
+              <span>
+                Rascunho não salvo detectado ({new Date(recoveryDraft.savedAt).toLocaleTimeString()}). Deseja restaurar?
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    historyRef.current!.commit(() => recoveryDraft.project, 'Restaurar Rascunho');
+                    setRecoveryDraft(null);
+                  }}
+                  className="px-2 py-0.5 rounded bg-amber-500 text-black font-bold text-[10px]"
+                >
+                  Restaurar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    historyRef.current!.clearRecoveryDraft();
+                    setRecoveryDraft(null);
+                  }}
+                  className="px-2 py-0.5 rounded bg-zinc-900 text-zinc-300 border border-zinc-700 text-[10px]"
+                >
+                  Descartar
+                </button>
+              </div>
+            </div>
+          )}
+        </>
+      }
       activeRailTab={activeRailTab}
       onSelectRailTab={setActiveRailTab}
       logsAlertCount={localLogs.filter((l) => l.level === 'error').length}
       showRightInspector={showRightInspector}
       workspacePreset={workspacePreset}
+      isFullscreen={isFullscreen}
       leftDrawer={
         activeRailTab ? (
           <SuperEditorDrawerHost
@@ -563,11 +823,12 @@ export default function SuperVideoEditor({
               'Mover / Escalar no Palco'
             )
           }
-          onTogglePlay={() => clockRef.current!.togglePlay()}
+          onTogglePlay={handleTogglePlay}
           onSeek={(t) => clockRef.current!.seek(t)}
           onStepFrames={(d) => clockRef.current!.stepFrames(d)}
           onChangePlaybackRate={(r) => clockRef.current!.setPlaybackRate(r)}
           onToggleLoop={() => clockRef.current!.setLoopEnabled(!clockState.loopEnabled)}
+          onToggleFullscreen={() => setIsFullscreen((p) => !p)}
         />
       }
       rightInspector={
@@ -577,10 +838,11 @@ export default function SuperVideoEditor({
           currentTimeSec={currentTimeSec}
           onUpdateClip={(clipId, updater, label) =>
             historyRef.current!.commit(
-              (draft) => ({
-                ...draft,
-                clips: draft.clips.map((c) => (c.id === clipId ? updater(c) : c)),
-              }),
+              (draft) =>
+                enforceNonOverlappingTimeline({
+                  ...draft,
+                  clips: draft.clips.map((c) => (c.id === clipId ? updater(c) : c)),
+                }),
               label || 'Editar Clipe'
             )
           }
@@ -598,36 +860,12 @@ export default function SuperVideoEditor({
               const copy: StudioTimelineClip = {
                 ...src,
                 id: `clip_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
-                startSec: Number((src.startSec + src.durationSec + 0.1).toFixed(3)),
+                startSec: Number((src.startSec + src.durationSec).toFixed(3)),
               };
-              return { ...draft, clips: [...draft.clips, copy] };
+              return placeClipWithoutOverlap(draft, copy, src.trackId);
             }, 'Duplicar Clipe')
           }
-          onAddKeyframeAtPlayhead={(clipId, prop: KeyframeProperty) =>
-            historyRef.current!.commit(
-              (draft) => ({
-                ...draft,
-                clips: draft.clips.map((c) => {
-                  if (c.id !== clipId) return c;
-                  const offset = Math.max(0, currentTimeSec - c.startSec);
-                  const val =
-                    prop === 'opacity'
-                      ? c.transform?.opacity ?? 1
-                      : prop === 'scaleX'
-                        ? c.transform?.scaleX ?? 1
-                        : prop === 'x'
-                          ? c.transform?.x ?? 0
-                          : prop === 'y'
-                            ? c.transform?.y ?? 0
-                            : prop === 'rotationDeg'
-                              ? c.transform?.rotationDeg ?? 0
-                              : c.volume ?? 1;
-                  return upsertClipKeyframe(c, prop, offset, val);
-                }),
-              }),
-              `Keyframe ${prop}`
-            )
-          }
+          onAddKeyframeAtPlayhead={handleAddKeyframeAtPlayhead}
           onTestAudioClip={testSingleClip}
           onUpdateBrandPaletteLock={(lock) =>
             historyRef.current!.commit((d) => ({ ...d, brandPaletteLock: lock }), 'Brand Palette Lock')
@@ -644,33 +882,49 @@ export default function SuperVideoEditor({
           selectedClipId={selectedClipId}
           canUndo={historyRef.current!.canUndo()}
           canRedo={historyRef.current!.canRedo()}
+          clock={clockRef.current}
           onSeek={(t) => clockRef.current!.seek(t)}
-          onTogglePlay={() => clockRef.current!.togglePlay()}
+          onTogglePlay={handleTogglePlay}
+          onChangePlaybackRate={(r) => clockRef.current!.setPlaybackRate(r)}
           onSelectClip={(id) => setSelectedClipId(id)}
           onUndo={() => historyRef.current!.undo()}
           onRedo={() => historyRef.current!.redo()}
-          onUpdateClipTiming={(clipId, startSec, durationSec) =>
-            historyRef.current!.replaceSilent(
-              {
-                ...historyRef.current!.getProject(),
-                clips: historyRef.current!.getProject().clips.map((c) =>
-                  c.id === clipId
-                    ? {
-                        ...c,
-                        startSec,
-                        durationSec,
-                        generation: { ...(c.generation || { status: 'ready' }), userLocked: true },
-                      }
-                    : c
-                ),
-              },
-              true
-            )
-          }
+          onBeginEditTransaction={() => historyRef.current!.beginTransaction()}
+          onCommitEditTransaction={(label) => historyRef.current!.commitTransaction(label)}
+          onMoveClip={(clipId, targetStartSec, targetTrackId, opts) => {
+            const next = moveClipWithPhysics(
+              historyRef.current!.getProject(),
+              clipId,
+              targetStartSec,
+              targetTrackId,
+              opts
+            );
+            historyRef.current!.replaceSilent(next, true);
+          }}
+          onTrimClip={(clipId, edge, newEdgeSec, opts) => {
+            const res = trimClipWithPhysics(
+              historyRef.current!.getProject(),
+              clipId,
+              edge,
+              newEdgeSec,
+              opts
+            );
+            historyRef.current!.replaceSilent(res.project, true);
+          }}
+          onCompactTracks={() => {
+            historyRef.current!.commit(
+              (draft) => compactEmptyAutoTracks(draft),
+              'Organizar Camadas'
+            );
+            appendLocalLog('info', 'Timeline', 'Camadas reorganizadas sem sobreposição.');
+          }}
+          onSaveProject={() => void handleSaveCloud()}
+          onAddKeyframeAtPlayhead={handleAddKeyframeAtPlayhead}
+          onDeleteKeyframe={handleDeleteKeyframe}
           onSplitClipAtPlayhead={(clipId, splitSec) =>
             historyRef.current!.commit((draft) => {
               const target = draft.clips.find((c) => c.id === clipId);
-              if (!target || splitSec <= target.startSec + 0.1 || splitSec >= target.startSec + target.durationSec - 0.1) {
+              if (!target || splitSec <= target.startSec + 0.05 || splitSec >= target.startSec + target.durationSec - 0.05) {
                 return draft;
               }
               const leftDur = Number((splitSec - target.startSec).toFixed(3));
@@ -694,13 +948,12 @@ export default function SuperVideoEditor({
             historyRef.current!.commit((draft) => {
               const src = draft.clips.find((c) => c.id === clipId);
               if (!src) return draft;
-              return {
-                ...draft,
-                clips: [
-                  ...draft.clips,
-                  { ...src, id: `clip_${Date.now()}_dup`, startSec: Number((src.startSec + 0.5).toFixed(3)) },
-                ],
+              const copy: StudioTimelineClip = {
+                ...src,
+                id: `clip_${Date.now()}_dup`,
+                startSec: Number((src.startSec + src.durationSec).toFixed(3)),
               };
+              return placeClipWithoutOverlap(draft, copy, src.trackId);
             }, 'Duplicar Clipe')
           }
           onDeleteClip={(clipId) => {

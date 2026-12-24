@@ -4,7 +4,7 @@ import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
-import { buildUniversalPrompt } from '@/lib/prompts/universal-prompt-engine';
+import { buildUniversalPrompt, PROMPT_KIND_REGISTRY } from '@/lib/prompts/universal-prompt-engine';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import type { AiProviderProfile } from '@/types/ai';
 
@@ -131,6 +131,10 @@ export async function POST(req: NextRequest) {
       aspectRatio?: string;
       fps?: number;
       includeBgm?: boolean;
+      narrationTone?: string;
+      bgmType?: string;
+      streamProgress?: boolean;
+      testConfig?: { count?: number; pillars?: string[] };
       providerProfile?: AiProviderProfile;
       llmModel?: string;
       isAdmin?: boolean;
@@ -152,6 +156,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const executeGeneration = async (emit?: (msg: string) => void) => {
+    const generationLogs: Array<{ atIso: string; elapsedSec: number; message: string }> = [];
+    const logStep = (msg: string) => {
+      generationLogs.push({
+        atIso: new Date().toISOString(),
+        elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+        message: msg,
+      });
+      emit?.(msg);
+    };
+    logStep('Conectando ao motor de IA e carregando catálogo vivo da plataforma...');
+
     const target = await resolveAiProviderTarget({
       profile: providerProfile,
       uid,
@@ -161,7 +177,7 @@ export async function POST(req: NextRequest) {
 
     const targetDurationSec = Math.max(5, Number(body.durationSec || 30));
     const targetSceneSec = Math.max(1, Number(body.sceneDurationSec || 5));
-    const expectedSceneCount = Math.max(1, Math.min(90, Math.round(targetDurationSec / targetSceneSec)));
+    const minSceneCount = Math.max(1, Math.min(90, Math.round(targetDurationSec / targetSceneSec)));
     const normalizedAspect: '9:16' | '16:9' | '1:1' =
       body.aspectRatio?.includes('16:9')
         ? '16:9'
@@ -211,6 +227,8 @@ export async function POST(req: NextRequest) {
           deliveryMode: 'internal_api',
           instruction: [
             body.objective ? `Objetivo principal: ${body.objective}.` : '',
+            body.narrationTone ? `Tom da narrativa desejado: ${body.narrationTone}.` : '',
+            body.bgmType ? `Tipo de trilha sonora desejado: ${body.bgmType}.` : '',
             `NÃO gere array "scenes" nesta etapa. Preencha 100% dos campos globais: title, styleId (PROIBIDO cinematic-3d por padrão salvo pedido explícito), narrativeFormat, captionThemeId, typography, fullNarration (texto contínuo PT-BR de ~${Math.round(targetDurationSec * 2.5)} palavras para ${targetDurationSec}s), briefing, format, narration, audio, strategy (com storyboardStrategy) e brandAssets.`,
           ]
             .filter(Boolean)
@@ -224,14 +242,15 @@ export async function POST(req: NextRequest) {
           ? `Você é o Diretor Criativo do Visual Studio (Etapa 1: Planejamento Geral · SEM CENAS).
 Ideia do usuário: "${idea}".
 ${body.objective ? `Objetivo: ${body.objective}.` : ''}
-Duração: ${targetDurationSec}s (${expectedSceneCount} cenas de ${targetSceneSec}s) · Proporção: ${normalizedAspect}.
+Duração mínima: ${targetDurationSec}s (mínimo ${minSceneCount} cenas de ${targetSceneSec}s; se a fala exigir mais tempo, cenas extras serão adicionadas no final mantendo ${targetSceneSec}s fixos) · Proporção: ${normalizedAspect}.
 Estilos disponíveis: ${snapshot.styles.slice(0, 18).map((s) => s.id).join(', ')}.
 ${body.styleId && body.styleId !== 'automatico' ? `Estilo preferido pelo usuário: ${body.styleId}.` : 'PROIBIDO escolher cinematic-3d por padrão — escolha um estilo criativo coerente.'}
 
-NÃO gere "scenes" nesta etapa. Retorne APENAS JSON válido seguindo exatamente esta estrutura:
-${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
+NÃO gere "scenes" nesta etapa. Retorne APENAS JSON válido (sem markdown, sem comentários) seguindo exatamente esta estrutura:
+${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
           : `${stage1Built.prompt}\n\n${body.promptText ? `### CONTEXTO ADICIONAL DO USUÁRIO\n${body.promptText}` : ''}`;
 
+      logStep(`Etapa 1/2 · Gerando Planejamento Geral (briefing, narrativa e estilo) com ${body.llmModel || target.llmModel}...`);
       const stage1Call = await callLlmJson({
         prompt: stage1Prompt,
         target,
@@ -258,11 +277,9 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
         {};
 
       if (!generalPlan || Object.keys(generalPlan).length === 0) {
-        return NextResponse.json(
-          { error: 'A Etapa 1 (Planejamento Geral) não retornou JSON válido. Tente novamente.' },
-          { status: 422 }
-        );
+        throw new Error('A Etapa 1 (Planejamento Geral) não retornou JSON válido. Tente novamente.');
       }
+      logStep(`Etapa 1 concluída! Título: "${String(generalPlan.title || body.title || 'Planejamento')}".`);
     }
 
     const lockedTitle = String(generalPlan.title || body.title || idea.slice(0, 60) || 'Planejamento IA').trim();
@@ -284,6 +301,18 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       : {}) as Record<string, unknown>;
     const formatObj = (generalPlan.format && typeof generalPlan.format === 'object'
       ? (generalPlan.format as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const visualObj = (generalPlan.visual && typeof generalPlan.visual === 'object'
+      ? (generalPlan.visual as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const productionObj = (generalPlan.production && typeof generalPlan.production === 'object'
+      ? (generalPlan.production as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const deliveryObj = (generalPlan.delivery && typeof generalPlan.delivery === 'object'
+      ? (generalPlan.delivery as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const socialPublicationObj = (generalPlan.socialPublication && typeof generalPlan.socialPublication === 'object'
+      ? (generalPlan.socialPublication as Record<string, unknown>)
       : {}) as Record<string, unknown>;
 
     // =========================================================================
@@ -313,6 +342,14 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       `Objetos válidos: ${snapshot.objects.slice(0, 16).map((o) => o.id).join(', ')}`,
     ].join('\n');
 
+    // Regra de Duração Mínima + Cenas Extras no Final (cadência fixa targetSceneSec)
+    const narrationWords = lockedNarration.trim().split(/\s+/).filter(Boolean).length;
+    const wordsPerSceneBudget = Math.max(2.5, targetSceneSec * 2.5);
+    const narrationNeededScenes =
+      narrationWords > 0 ? Math.ceil(narrationWords / wordsPerSceneBudget) : minSceneCount;
+    const expectedSceneCount = Math.min(120, Math.max(minSceneCount, narrationNeededScenes));
+    const extraScenesAdded = Math.max(0, expectedSceneCount - minSceneCount);
+
     const BATCH_SIZE = 8;
     const allScenes: Array<Record<string, unknown>> = [];
     const maxAttempts = Math.ceil(expectedSceneCount / BATCH_SIZE) + 3;
@@ -326,11 +363,12 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       const lastEffect = allScenes.length > 0 ? String(allScenes[allScenes.length - 1]?.effectId || '') : 'nenhum';
 
       const batchInstruction = `### LOTE ATUAL DE CENAS (OBRIGATÓRIO)
-- Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${targetDurationSec}s, ~${targetSceneSec}s por cena)
+- Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · mínimo ${targetDurationSec}s · cadência fixa de ${targetSceneSec}s por cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final para comportar toda a narração sem cortes` : ''})
 - Narrativa completa travada (Etapa 1): "${lockedNarration}"
 - Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}"
 - Último effectId usado na cena anterior: "${lastEffect}" (NÃO repita efeito consecutivo!)
 - **REGRA DE EFEITOS (>= CENAS)**: toda cena DEVE ter pelo menos 1 effectId principal válido (podendo incluir efeitos extras em secondaryEffectIds[]), garantindo cobertura visual rica e zero repetição consecutiva.
+- **REGRA DE FALA POR CENA**: distribua no máximo ~${Math.ceil(wordsPerSceneBudget)} palavras por cena de ${targetSceneSec}s para nunca estourar a leitura.
 - **GERE EXATAMENTE ${batchCount} CENAS INÉDITAS** numeradas de \`order: ${startOrder}\` até \`order: ${endOrder}\` (nem uma a mais, nem uma a menos).
 - Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
 
@@ -342,6 +380,7 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       try {
         const totalBatches = Math.max(1, Math.ceil(expectedSceneCount / BATCH_SIZE));
         const currentBatchIndex = Math.min(totalBatches, Math.floor((startOrder - 1) / BATCH_SIZE) + 1);
+        logStep(`Etapa 2/2 · Gerando Plano de Cenas · Lote ${currentBatchIndex}/${totalBatches} (Cenas ${startOrder}–${endOrder})...`);
         const batchCall = await callLlmJson({
           prompt: stage2Prompt,
           target,
@@ -368,6 +407,7 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
 
         if (batchScenes.length > 0) {
           allScenes.push(...batchScenes.slice(0, batchCount));
+          logStep(`Lote ${currentBatchIndex}/${totalBatches} concluído (${allScenes.length}/${expectedSceneCount} cenas prontas).`);
         }
       } catch {
         // tenta o próximo ciclo até o limite de maxAttempts
@@ -375,13 +415,9 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
     }
 
     const exactScenes = allScenes.slice(0, expectedSceneCount);
-    const perScene = exactScenes.length > 0 ? Number((targetDurationSec / exactScenes.length).toFixed(2)) : targetSceneSec;
     const normalizedScenes = exactScenes.map((scene, idx) => {
-      const startSec = Number((idx * perScene).toFixed(2));
-      const endSec =
-        idx === exactScenes.length - 1
-          ? targetDurationSec
-          : Number(((idx + 1) * perScene).toFixed(2));
+      const startSec = Number((idx * targetSceneSec).toFixed(2));
+      const endSec = Number(((idx + 1) * targetSceneSec).toFixed(2));
       return {
         ...scene,
         order: idx + 1,
@@ -389,6 +425,10 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
         endSec,
       };
     });
+    const actualDurationSec =
+      normalizedScenes.length > 0
+        ? Number((normalizedScenes.length * targetSceneSec).toFixed(2))
+        : targetDurationSec;
 
     const derivedEffects = Array.from(
       new Set(
@@ -399,21 +439,45 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
     );
 
     const production_config = {
-      duration_sec: targetDurationSec,
+      duration_sec: actualDurationSec,
+      min_duration_sec: targetDurationSec,
       scene_duration_sec: targetSceneSec,
       aspect_ratio: normalizedAspect,
-      fps: Number(body.fps || 30),
+      fps: Number(body.fps || formatObj.fps || 30),
+      platform: String(formatObj.platform || 'Reels, TikTok e Shorts'),
       pace: String(formatObj.cutPacing || 'Dinâmico (Reels)'),
       hookStyle: String(formatObj.hookStyle || 'Pergunta Direta'),
+      motionIntensity: String(formatObj.motionIntensity || 'Moderado'),
+      syncSubtitles: formatObj.syncSubtitles !== false,
+      endCard: formatObj.endCard !== false,
+      visual: {
+        primaryColor: String(visualObj.primaryColor || ''),
+        secondaryColor: String(visualObj.secondaryColor || ''),
+        sceneBg: String(visualObj.sceneBg || 'Seguir o modelo (alternar claro e escuro)'),
+        imageType: String(visualObj.imageType || 'Foto realista de estúdio'),
+        logoPath: String(visualObj.logoPath || ''),
+        officialCharacterId: visualObj.officialCharacterId ? String(visualObj.officialCharacterId) : null,
+        searchArchiveOrg: visualObj.searchArchiveOrg !== false,
+        allowPolymorphicCreativeSlots: visualObj.allowPolymorphicCreativeSlots !== false,
+        allowDynamicEffectExtension: visualObj.allowDynamicEffectExtension !== false,
+      },
       narration: {
         voice: String(narrationObj.voice || 'pt-BR-AntonioNeural'),
         rate: String(narrationObj.rate || '1.0x'),
-        tone: String(narrationObj.tone || 'Energético'),
+        tone: String(body.narrationTone || narrationObj.tone || 'Energético'),
       },
       audio: {
-        includeBgm: audioObj.includeBgm !== false,
+        includeBgm: body.includeBgm !== false && audioObj.includeBgm !== false,
+        bgm_type: String(body.bgmType || audioObj.bgmType || 'automatico'),
+        bgmStyle: String(audioObj.bgmStyle || 'Leve, moderna e comercial'),
         bgm_track_id: String(audioObj.bgmRoute || ''),
         sfx_profile: String(audioObj.sfxLevel || 'Equilibrado'),
+        bgmDucking: String(audioObj.bgmDucking || '-12 dB durante a fala'),
+      },
+      delivery: {
+        engine: String(productionObj.renderEngine || 'HyperFrames (Apache 2.0)'),
+        visual_qa: productionObj.visualQa !== false,
+        extraNotes: String(productionObj.extraNotes || ''),
       },
     };
 
@@ -432,7 +496,7 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       userId: uid,
       brandId,
       title: lockedTitle,
-      idea,
+      idea: String(generalPlan.idea || idea).trim(),
       styleId: lockedStyleId,
       modelId: generalPlan.modelId || body.modelId || null,
       captionThemeId: String(generalPlan.captionThemeId || 'hormozi-pop'),
@@ -440,20 +504,46 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       typography: String(generalPlan.typography || 'Seguir o modelo'),
       fullNarration: lockedNarration,
       briefing: briefingObj,
+      visual: visualObj,
+      production: productionObj,
+      delivery: deliveryObj,
+      socialPublication: {
+        titleSuggestions: Array.isArray(socialPublicationObj.titleSuggestions)
+          ? socialPublicationObj.titleSuggestions.map(String).slice(0, 3)
+          : [],
+        shortDescriptionSuggestions: Array.isArray(socialPublicationObj.shortDescriptionSuggestions)
+          ? socialPublicationObj.shortDescriptionSuggestions.map(String).slice(0, 3)
+          : [],
+        longDescriptionSuggestions: Array.isArray(socialPublicationObj.longDescriptionSuggestions)
+          ? socialPublicationObj.longDescriptionSuggestions.map(String).slice(0, 3)
+          : [],
+        hashtags: Array.isArray(socialPublicationObj.hashtags)
+          ? socialPublicationObj.hashtags.map(String)
+          : [],
+      },
+      priority: String(deliveryObj.priority || 'high'),
+      outputFilename: String(deliveryObj.outputFilename || ''),
+      scheduledFor: String(deliveryObj.scheduledFor || ''),
       strategy: strategyObj,
       production_config,
       selectedEffectIds: derivedEffects.length > 0 ? derivedEffects : body.selectedEffectIds || [],
       scenes: normalizedScenes,
       beats: normalizedScenes,
       expectedSceneCount,
+      minSceneCount,
+      extraScenesAdded,
+      minDurationSec: targetDurationSec,
+      actualDurationSec,
       actualSceneCount: normalizedScenes.length,
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
       generatedPrompt: stage1BuiltPrompt,
+      generationLogs,
       status: 'ready',
       sourceCollection: colName,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
 
+    logStep(`Salvando planejamento completo (${normalizedScenes.length} cenas) na nuvem...`);
     let savedId = body.planId?.trim() || '';
     if (savedId) {
       await colRef.doc(savedId).set(payload, { merge: true });
@@ -483,7 +573,7 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
       triggeredBy: uid,
     });
 
-    return NextResponse.json({
+    return {
       ok: true,
       planId: savedId,
       sourceCollection: colName,
@@ -500,7 +590,37 @@ ${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
         total: totalInputTokens + totalOutputTokens,
         durationMs: Date.now() - startedAt,
       },
-    });
+    };
+    };
+
+    if (body.streamProgress) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (obj: Record<string, unknown>) => {
+            controller.enqueue(encoder.encode(`${JSON.stringify(obj)}\n`));
+          };
+          try {
+            const finalResult = await executeGeneration((text) => send({ type: 'progress', text }));
+            send({ type: 'done', ...finalResult });
+          } catch (err) {
+            const msg = err instanceof Error ? err.message : 'Erro interno ao gerar planejamento.';
+            send({ type: 'error', error: msg });
+          } finally {
+            controller.close();
+          }
+        },
+      });
+      return new NextResponse(stream, {
+        headers: {
+          'Content-Type': 'application/x-ndjson; charset=utf-8',
+          'Cache-Control': 'no-cache, no-transform',
+        },
+      });
+    }
+
+    const resultPayload = await executeGeneration();
+    return NextResponse.json(resultPayload);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Erro interno ao gerar planejamento.';
     console.error('[POST /api/studio/plans/generate] Erro:', err);

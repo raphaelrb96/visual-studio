@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Headphones,
+  Layers,
   Link2,
   Lock,
   Magnet,
@@ -35,7 +36,7 @@ import {
   type StudioTimelineClip,
   type StudioTimelineProject,
 } from '@/types/studio-timeline';
-import { formatSmpteTimecode } from '@/lib/studio-editor/clock-store';
+import { EditorClockStore, formatSmpteTimecode } from '@/lib/studio-editor/clock-store';
 import { inferAudioBus, resolveAudioClipUrl } from '@/lib/studio-audio/web-audio-engine';
 import WaveformClipCanvas from './WaveformClipCanvas';
 import TransitionBadge from './TransitionBadge';
@@ -53,11 +54,34 @@ export interface SuperVideoTimelineProps {
   viewOnly?: boolean;
   canUndo?: boolean;
   canRedo?: boolean;
+  /** Clock 60fps desacoplado para mover a agulha e o timecode via DOM sem re-render React */
+  clock?: EditorClockStore | null;
   onSeek: (timeSec: number) => void;
   onTogglePlay: () => void;
+  onChangePlaybackRate?: (rate: number) => void;
   onSelectClip: (clipId: string | null, multi?: boolean) => void;
   onChangeZoom?: (zoom: number) => void;
+  /** Legado retrocompatível */
   onUpdateClipTiming?: (clipId: string, startSec: number, durationSec: number, ripple?: boolean) => void;
+  /** Física v14.0: mover horizontal/vertical com zero-sobreposição */
+  onMoveClip?: (
+    clipId: string,
+    targetStartSec: number,
+    targetTrackId: string | undefined,
+    options: { ripple: boolean; magneticLink: boolean }
+  ) => void;
+  /** Física v14.0: trim com bloqueio físico na borda (ou Alt para auto-camada) */
+  onTrimClip?: (
+    clipId: string,
+    edge: 'left' | 'right',
+    newEdgeSec: number,
+    options: { allowAutoLane: boolean; ripple: boolean }
+  ) => void;
+  /** Transações atômicas de Undo/Redo para drag e trim */
+  onBeginEditTransaction?: () => void;
+  onCommitEditTransaction?: (label: string) => void;
+  onCompactTracks?: () => void;
+  onSaveProject?: () => void;
   onSplitClipAtPlayhead?: (clipId: string, timeSec: number) => void;
   onDuplicateClip?: (clipId: string) => void;
   onDeleteClip?: (clipId: string) => void;
@@ -74,6 +98,8 @@ export interface SuperVideoTimelineProps {
   onDropAsset?: (rawPayload: string, trackId: string, timeSec: number) => void;
   onTestAudioClip?: (clip: StudioTimelineClip) => void;
 }
+
+const TRACK_HEADER_WIDTH_PX = 188;
 
 const CLIP_STYLE_BY_KIND: Record<
   StudioLayerKind,
@@ -129,6 +155,26 @@ const CLIP_STYLE_BY_KIND: Record<
   },
 };
 
+function formatDurationBadge(durSec: number): string {
+  const ms = Math.round(durSec * 1000);
+  if (ms < 1000) return `${ms}ms`;
+  return `${durSec.toFixed(2)}s`;
+}
+
+function formatRulerTick(sec: number, stepSec: number): string {
+  if (stepSec < 1) {
+    const ms = Math.round(sec * 1000);
+    if (ms % 1000 === 0) return `${ms / 1000}s`;
+    return `${ms}ms`;
+  }
+  if (sec >= 60) {
+    const mins = Math.floor(sec / 60);
+    const rem = Math.floor(sec % 60);
+    return `${mins}:${String(rem).padStart(2, '0')}`;
+  }
+  return `${sec}s`;
+}
+
 export default function SuperVideoTimeline({
   project,
   currentTimeSec,
@@ -139,11 +185,19 @@ export default function SuperVideoTimeline({
   viewOnly = false,
   canUndo = false,
   canRedo = false,
+  clock,
   onSeek,
   onTogglePlay,
+  onChangePlaybackRate,
   onSelectClip,
   onChangeZoom,
   onUpdateClipTiming,
+  onMoveClip,
+  onTrimClip,
+  onBeginEditTransaction,
+  onCommitEditTransaction,
+  onCompactTracks,
+  onSaveProject,
   onSplitClipAtPlayhead,
   onDuplicateClip,
   onDeleteClip,
@@ -160,11 +214,12 @@ export default function SuperVideoTimeline({
   onDropAsset,
   onTestAudioClip,
 }: SuperVideoTimelineProps) {
-  const [internalZoom, setInternalZoom] = useState(controlledZoom ?? 72);
+  const [internalZoom, setInternalZoom] = useState(controlledZoom ?? 84);
   const zoom = controlledZoom ?? internalZoom;
   const setZoom = useCallback(
     (next: number) => {
-      const clamped = Math.max(18, Math.min(260, Math.round(next)));
+      // Micro-zoom até 1200px/s (permite editar em precisão de 10ms!)
+      const clamped = Math.max(15, Math.min(1200, Math.round(next)));
       setInternalZoom(clamped);
       onChangeZoom?.(clamped);
     },
@@ -178,11 +233,16 @@ export default function SuperVideoTimeline({
   const [showKeyframes, setShowKeyframes] = useState(false);
   const [expandedKeyframeClips, setExpandedKeyframeClips] = useState<Record<string, boolean>>({});
   const [snapGuideSec, setSnapGuideSec] = useState<number | null>(null);
+  const [hoverTrackId, setHoverTrackId] = useState<string | null>(null);
   const [showAddTrackMenu, setShowAddTrackMenu] = useState(false);
 
-  // Virtualização horizontal
+  // Refs para 60fps direto no DOM (agulha + timecode)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
   const rulerRef = useRef<HTMLDivElement | null>(null);
+  const playheadRef = useRef<HTMLDivElement | null>(null);
+  const timecodeRef = useRef<HTMLSpanElement | null>(null);
+  const msBadgeRef = useRef<HTMLSpanElement | null>(null);
+
   const [viewportScroll, setViewportScroll] = useState({ left: 0, width: 1200 });
 
   const dragRef = useRef<{
@@ -191,6 +251,8 @@ export default function SuperVideoTimeline({
     startX: number;
     origStart: number;
     origDur: number;
+    origTrackId: string;
+    label: string;
   } | null>(null);
   const scrubbingRef = useRef(false);
 
@@ -201,7 +263,26 @@ export default function SuperVideoTimeline({
   );
 
   const totalDurationSec = Math.max(4, project.totalDurationSec || 30);
-  const totalWidthPx = Math.max(960, Math.ceil((totalDurationSec + 3) * zoom));
+  const timelineLaneWidthPx = Math.max(960, Math.ceil((totalDurationSec + 3) * zoom));
+
+  // Subscrição direta 60fps ao EditorClockStore para mover a agulha e o timecode sem re-render React
+  useEffect(() => {
+    const applyDomTime = (t: number) => {
+      if (playheadRef.current) {
+        playheadRef.current.style.transform = `translate3d(${t * zoom}px, 0, 0)`;
+      }
+      if (timecodeRef.current) {
+        timecodeRef.current.textContent = formatSmpteTimecode(t, fps);
+      }
+      if (msBadgeRef.current) {
+        msBadgeRef.current.textContent = `${Math.round(t * 1000)}ms`;
+      }
+    };
+
+    applyDomTime(clock ? clock.getTime() : currentTimeSec);
+    if (!clock) return;
+    return clock.subscribeTime((t) => applyDomTime(t));
+  }, [clock, zoom, fps, currentTimeSec]);
 
   // Intervalos de narração para desenhar curva de Auto-Ducking nos clipes BGM
   const narrationIntervals = useMemo(() => {
@@ -234,7 +315,7 @@ export default function SuperVideoTimeline({
   const snapTime = useCallback(
     (rawSec: number, excludeSec?: number): { snapped: number; guide: number | null } => {
       if (!snapEnabled) return { snapped: Math.max(0, Number(rawSec.toFixed(3))), guide: null };
-      const thresholdSec = Math.max(0.06, 10 / zoom);
+      const thresholdSec = Math.max(0.015, 9 / zoom);
       let best = rawSec;
       let bestDist = thresholdSec;
       let hit: number | null = null;
@@ -252,12 +333,15 @@ export default function SuperVideoTimeline({
     [snapEnabled, snapTargets, zoom]
   );
 
-  // Atualiza janela de virtualização no scroll/resize
+  // Atualiza janela de virtualização horizontal no scroll/resize
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
     const syncScroll = () => {
-      setViewportScroll({ left: el.scrollLeft, width: el.clientWidth || 1200 });
+      setViewportScroll({
+        left: Math.max(0, el.scrollLeft - TRACK_HEADER_WIDTH_PX),
+        width: el.clientWidth || 1200,
+      });
     };
     syncScroll();
     el.addEventListener('scroll', syncScroll, { passive: true });
@@ -268,7 +352,7 @@ export default function SuperVideoTimeline({
     };
   }, []);
 
-  // Atalhos NLE Profissionais
+  // Atalhos NLE Profissionais (inclui J/K/L, Ctrl+S, V, C, S, R, K, Ctrl+B, Ctrl+D, Ctrl+Z)
   useEffect(() => {
     if (viewOnly) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -277,32 +361,42 @@ export default function SuperVideoTimeline({
         return;
       }
 
-      if (e.code === 'Space') {
+      const lower = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && lower === 's') {
+        e.preventDefault();
+        onSaveProject?.();
+      } else if (e.code === 'Space') {
         e.preventDefault();
         onTogglePlay();
+      } else if (lower === 'j' && !e.ctrlKey && !e.metaKey) {
+        onChangePlaybackRate?.(-1);
+        if (!isPlaying) onTogglePlay();
+      } else if (lower === 'l' && !e.ctrlKey && !e.metaKey) {
+        onChangePlaybackRate?.(1);
+        if (!isPlaying) onTogglePlay();
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
         onSeek(Math.max(0, currentTimeSec - (e.shiftKey ? 1 : 1 / fps)));
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         onSeek(Math.min(totalDurationSec, currentTimeSec + (e.shiftKey ? 1 : 1 / fps)));
-      } else if (e.key.toLowerCase() === 'v' && !e.ctrlKey && !e.metaKey) {
+      } else if (lower === 'v' && !e.ctrlKey && !e.metaKey) {
         setTool('select');
-      } else if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey) {
+      } else if (lower === 'c' && !e.ctrlKey && !e.metaKey) {
         setTool('razor');
-      } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey) {
+      } else if (lower === 's' && !e.ctrlKey && !e.metaKey) {
         setSnapEnabled((prev) => !prev);
-      } else if (e.key.toLowerCase() === 'r' && !e.ctrlKey && !e.metaKey) {
+      } else if (lower === 'r' && !e.ctrlKey && !e.metaKey) {
         setRippleMode((prev) => !prev);
-      } else if (e.key.toLowerCase() === 'k' && !e.ctrlKey && !e.metaKey) {
+      } else if (lower === 'k' && !e.ctrlKey && !e.metaKey) {
         setShowKeyframes((prev) => !prev);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b' && selectedClipId) {
+      } else if ((e.ctrlKey || e.metaKey) && lower === 'b' && selectedClipId) {
         e.preventDefault();
         onSplitClipAtPlayhead?.(selectedClipId, currentTimeSec);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && selectedClipId) {
+      } else if ((e.ctrlKey || e.metaKey) && lower === 'd' && selectedClipId) {
         e.preventDefault();
         onDuplicateClip?.(selectedClipId);
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      } else if ((e.ctrlKey || e.metaKey) && lower === 'z') {
         e.preventDefault();
         if (e.shiftKey) onRedo?.();
         else onUndo?.();
@@ -315,7 +409,9 @@ export default function SuperVideoTimeline({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     viewOnly,
+    isPlaying,
     onTogglePlay,
+    onChangePlaybackRate,
     onSeek,
     currentTimeSec,
     fps,
@@ -326,6 +422,7 @@ export default function SuperVideoTimeline({
     onUndo,
     onRedo,
     onDeleteClip,
+    onSaveProject,
   ]);
 
   const scrubFromClientX = useCallback(
@@ -340,7 +437,7 @@ export default function SuperVideoTimeline({
     [totalDurationSec, zoom, onSeek]
   );
 
-  // Listeners globais de drag/trim/scrub
+  // Listeners globais de drag horizontal/vertical, trim físico e scrub
   useEffect(() => {
     const onMove = (e: MouseEvent) => {
       if (scrubbingRef.current) {
@@ -348,34 +445,77 @@ export default function SuperVideoTimeline({
         return;
       }
       const act = dragRef.current;
-      if (!act || !onUpdateClipTiming) return;
+      if (!act) return;
 
       const deltaSec = (e.clientX - act.startX) / zoom;
+
       if (act.type === 'move') {
         const rawStart = Math.max(0, act.origStart + deltaSec);
         const { snapped, guide } = snapTime(rawStart, act.origStart);
         setSnapGuideSec(guide);
-        onUpdateClipTiming(act.clipId, snapped, act.origDur, rippleMode);
+
+        // Detecta pista alvo sob o cursor para drag vertical entre pistas
+        let targetTrackId: string | undefined = act.origTrackId;
+        const hoveredEl = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null;
+        const laneEl = hoveredEl?.closest('[data-timeline-track-id]') as HTMLElement | null;
+        if (laneEl?.dataset.timelineTrackId) {
+          targetTrackId = laneEl.dataset.timelineTrackId;
+          setHoverTrackId(targetTrackId);
+        }
+
+        if (onMoveClip) {
+          onMoveClip(act.clipId, snapped, targetTrackId, {
+            ripple: rippleMode,
+            magneticLink,
+          });
+        } else {
+          onUpdateClipTiming?.(act.clipId, snapped, act.origDur, rippleMode);
+        }
       } else if (act.type === 'trim-right') {
-        const rawEnd = Math.max(act.origStart + 0.15, act.origStart + act.origDur + deltaSec);
+        const rawEnd = Math.max(act.origStart + 0.05, act.origStart + act.origDur + deltaSec);
         const { snapped, guide } = snapTime(rawEnd, act.origStart + act.origDur);
         setSnapGuideSec(guide);
-        onUpdateClipTiming(act.clipId, act.origStart, Math.max(0.15, snapped - act.origStart), rippleMode);
+        if (onTrimClip) {
+          onTrimClip(act.clipId, 'right', snapped, {
+            allowAutoLane: e.altKey,
+            ripple: rippleMode,
+          });
+        } else {
+          onUpdateClipTiming?.(act.clipId, act.origStart, Math.max(0.05, snapped - act.origStart), rippleMode);
+        }
       } else if (act.type === 'trim-left') {
-        const maxStart = act.origStart + act.origDur - 0.15;
+        const maxStart = act.origStart + act.origDur - 0.05;
         const rawStart = Math.max(0, Math.min(maxStart, act.origStart + deltaSec));
         const { snapped, guide } = snapTime(rawStart, act.origStart);
         const clampedStart = Math.min(maxStart, snapped);
-        const nextDur = Math.max(0.15, act.origStart + act.origDur - clampedStart);
         setSnapGuideSec(guide);
-        onUpdateClipTiming(act.clipId, clampedStart, nextDur, rippleMode);
+        if (onTrimClip) {
+          onTrimClip(act.clipId, 'left', clampedStart, {
+            allowAutoLane: e.altKey,
+            ripple: rippleMode,
+          });
+        } else {
+          const nextDur = Math.max(0.05, act.origStart + act.origDur - clampedStart);
+          onUpdateClipTiming?.(act.clipId, clampedStart, nextDur, rippleMode);
+        }
       }
     };
 
     const onUp = () => {
+      const act = dragRef.current;
       scrubbingRef.current = false;
       dragRef.current = null;
       setSnapGuideSec(null);
+      setHoverTrackId(null);
+      if (act && onCommitEditTransaction) {
+        const actionLabel =
+          act.type === 'move'
+            ? `Mover ${act.label}`
+            : act.type === 'trim-left'
+              ? `Ajustar início de ${act.label}`
+              : `Ajustar fim de ${act.label}`;
+        onCommitEditTransaction(actionLabel);
+      }
     };
 
     window.addEventListener('mousemove', onMove);
@@ -384,28 +524,53 @@ export default function SuperVideoTimeline({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [zoom, snapTime, onUpdateClipTiming, rippleMode, scrubFromClientX]);
+  }, [
+    zoom,
+    snapTime,
+    onMoveClip,
+    onTrimClip,
+    onUpdateClipTiming,
+    onCommitEditTransaction,
+    rippleMode,
+    magneticLink,
+    scrubFromClientX,
+  ]);
 
   const handleFitToView = () => {
-    const avail = Math.max(400, (scrollContainerRef.current?.clientWidth || 1000) - 40);
+    const avail = Math.max(400, (scrollContainerRef.current?.clientWidth || 1000) - TRACK_HEADER_WIDTH_PX - 40);
     setZoom(avail / Math.max(4, totalDurationSec + 1));
   };
 
   const visibleStartSec = Math.max(0, (viewportScroll.left - 320) / zoom);
   const visibleEndSec = (viewportScroll.left + viewportScroll.width + 320) / zoom;
 
-  const tickStepSec = zoom >= 120 ? 1 : zoom >= 55 ? 2 : 5;
-  const ticks: number[] = [];
-  for (let s = 0; s <= Math.ceil(totalDurationSec + 2); s += tickStepSec) {
-    ticks.push(s);
-  }
+  // Régua adaptativa dinâmica até 10ms no micro-zoom!
+  const tickStepSec = useMemo(() => {
+    if (zoom >= 900) return 0.05; // 50ms major ticks
+    if (zoom >= 450) return 0.1;  // 100ms
+    if (zoom >= 220) return 0.25; // 250ms
+    if (zoom >= 120) return 0.5;  // 500ms
+    if (zoom >= 55) return 1;
+    if (zoom >= 28) return 2;
+    return 5;
+  }, [zoom]);
+
+  const ticks = useMemo(() => {
+    const out: number[] = [];
+    const startTick = Math.max(0, Math.floor(visibleStartSec / tickStepSec) * tickStepSec);
+    const endTick = Math.min(totalDurationSec + 2, Math.ceil(visibleEndSec / tickStepSec) * tickStepSec);
+    for (let s = startTick; s <= endTick + 0.0001; s = Number((s + tickStepSec).toFixed(3))) {
+      out.push(s);
+      if (out.length > 400) break;
+    }
+    return out;
+  }, [visibleStartSec, visibleEndSec, tickStepSec, totalDurationSec]);
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-[#050505] text-zinc-100 select-none overflow-hidden">
-      {/* Toolbar Profissional da Timeline */}
+      {/* Toolbar Profissional da Super Timeline v2 */}
       <div className="h-10 px-3 border-b border-zinc-800/90 bg-[#09090c] flex items-center justify-between gap-2 shrink-0 overflow-x-auto">
         <div className="flex items-center gap-1.5">
-          {/* Transporte Rápido */}
           <button
             type="button"
             onClick={() => onSeek(0)}
@@ -423,10 +588,19 @@ export default function SuperVideoTimeline({
             {isPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
           </button>
 
-          <span className="ml-1 px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 font-mono text-[11px] font-bold text-gold-300">
+          <span
+            ref={timecodeRef}
+            className="ml-1 inline-block w-[92px] text-center tabular-nums shrink-0 px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800 font-mono text-[11px] font-bold text-gold-300"
+          >
             {formatSmpteTimecode(currentTimeSec, fps)}
           </span>
-          <span className="font-mono text-[10px] text-zinc-500">
+          <span
+            ref={msBadgeRef}
+            className="inline-block w-[68px] text-right tabular-nums shrink-0 px-1.5 py-0.5 rounded bg-zinc-900/90 border border-zinc-800 font-mono text-[9px] text-zinc-400"
+          >
+            {Math.round(currentTimeSec * 1000)}ms
+          </span>
+          <span className="inline-block w-[86px] tabular-nums shrink-0 font-mono text-[10px] text-zinc-500">
             / {formatSmpteTimecode(totalDurationSec, fps)}
           </span>
 
@@ -466,12 +640,24 @@ export default function SuperVideoTimeline({
               <button
                 type="button"
                 onClick={() => setMagneticLink((p) => !p)}
-                title="Link Magnético Áudio-Visual"
+                title="Link Magnético Áudio-Visual (move SFX vinculado junto)"
                 className={`p-1.5 rounded-lg transition ${
                   magneticLink ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/40' : 'text-zinc-500 hover:text-zinc-200'
                 }`}
               >
                 <Link2 className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setRippleMode((p) => !p)}
+                title="Ripple Edit (R) — empurra clipes subsequentes"
+                className={`px-1.5 py-1 rounded-lg text-[9px] font-mono font-bold transition ${
+                  rippleMode
+                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                    : 'text-zinc-500 hover:text-zinc-200 border border-transparent'
+                }`}
+              >
+                RPL
               </button>
               <button
                 type="button"
@@ -483,6 +669,18 @@ export default function SuperVideoTimeline({
               >
                 <Diamond className="w-3.5 h-3.5" />
               </button>
+
+              {onCompactTracks && (
+                <button
+                  type="button"
+                  onClick={onCompactTracks}
+                  title="Organizar e compactar camadas vazias (mantendo 0% sobreposição)"
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[10px] font-semibold text-zinc-300 hover:text-gold-300 transition"
+                >
+                  <Layers className="w-3 h-3" />
+                  <span className="hidden xl:inline">Organizar</span>
+                </button>
+              )}
 
               <div className="w-px h-4 bg-zinc-800 mx-1" />
               <button
@@ -537,11 +735,11 @@ export default function SuperVideoTimeline({
           )}
         </div>
 
-        {/* Zoom + Adicionar Pista */}
+        {/* Micro-Zoom (15..1200px/s) + Adicionar Pista */}
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setZoom(zoom - 16)}
+            onClick={() => setZoom(zoom * 0.78)}
             className="p-1 rounded text-zinc-400 hover:text-white"
             title="Diminuir Zoom"
           >
@@ -549,20 +747,23 @@ export default function SuperVideoTimeline({
           </button>
           <input
             type="range"
-            min={18}
-            max={240}
+            min={15}
+            max={1200}
             value={zoom}
             onChange={(e) => setZoom(Number(e.target.value))}
-            className="w-20 accent-gold-400"
+            className="w-24 accent-gold-400"
           />
           <button
             type="button"
-            onClick={() => setZoom(zoom + 16)}
+            onClick={() => setZoom(zoom * 1.28)}
             className="p-1 rounded text-zinc-400 hover:text-white"
-            title="Aumentar Zoom"
+            title="Aumentar Zoom (até precisão em ms)"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
+          <span className="hidden lg:inline text-[9px] font-mono text-zinc-500 w-12 text-right">
+            {zoom}px/s
+          </span>
           <button
             type="button"
             onClick={handleFitToView}
@@ -583,7 +784,7 @@ export default function SuperVideoTimeline({
                 <span>Pista</span>
               </button>
               {showAddTrackMenu && (
-                <div className="absolute right-0 bottom-8 z-40 w-44 rounded-xl bg-[#0D0D10] border border-zinc-800 shadow-2xl p-1 space-y-0.5">
+                <div className="absolute right-0 bottom-8 z-50 w-44 rounded-xl bg-[#0D0D10] border border-zinc-800 shadow-2xl p-1 space-y-0.5">
                   {(Object.keys(LAYER_KIND_META) as StudioLayerKind[]).map((kind) => (
                     <button
                       key={kind}
@@ -605,92 +806,39 @@ export default function SuperVideoTimeline({
         </div>
       </div>
 
-      {/* Área Principal: Cabeçalhos Fixos + Pistas Scrolláveis Virtualizadas */}
-      <div className="flex-1 min-h-0 flex overflow-hidden">
-        {/* Coluna Esquerda Fixa: Cabeçalhos das Pistas */}
-        <div className="w-44 shrink-0 border-r border-zinc-800/90 bg-[#08080b] flex flex-col overflow-hidden">
-          <div className="h-9 px-3 border-b border-zinc-800/90 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-zinc-500 shrink-0">
-            <span>Pistas ({sortedTracks.length})</span>
-            <span>{fps}fps</span>
-          </div>
-          <div className="flex-1 overflow-y-auto divide-y divide-zinc-900">
-            {sortedTracks.map((track) => (
-              <div
-                key={track.id}
-                className="h-12 px-2.5 flex items-center justify-between gap-1.5 bg-[#08080b] hover:bg-zinc-900/50 transition"
-              >
-                <div className="min-w-0 flex items-center gap-1.5">
-                  <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[9px] font-mono font-bold text-gold-400 shrink-0">
-                    {track.code}
-                  </span>
-                  <span className="text-[11px] font-semibold text-zinc-200 truncate" title={track.name}>
-                    {track.name}
-                  </span>
-                </div>
-                <div className="flex items-center gap-0.5 shrink-0">
-                  {track.kind === 'audio' ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => onToggleTrackMute?.(track.id)}
-                        title={track.muted ? 'Ativar som' : 'Mutar pista'}
-                        className={`p-1 rounded ${track.muted ? 'text-red-400' : 'text-zinc-500 hover:text-zinc-200'}`}
-                      >
-                        {track.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onToggleTrackSolo?.(track.id)}
-                        title="Solo"
-                        className={`p-1 rounded ${track.solo ? 'text-gold-400' : 'text-zinc-500 hover:text-zinc-200'}`}
-                      >
-                        <Headphones className="w-3 h-3" />
-                      </button>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => onToggleTrackVisibility?.(track.id)}
-                      title={track.visible ? 'Ocultar camada' : 'Mostrar camada'}
-                      className={`p-1 rounded ${!track.visible ? 'text-zinc-600' : 'text-zinc-400 hover:text-zinc-100'}`}
-                    >
-                      {track.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onToggleTrackLock?.(track.id)}
-                    title={track.locked ? 'Destravar' : 'Travar pista'}
-                    className={`p-1 rounded ${track.locked ? 'text-gold-400' : 'text-zinc-500 hover:text-zinc-200'}`}
-                  >
-                    {track.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Coluna Direita Scrollável: Régua + Palavras TTS + Clipes Virtualizados */}
+      {/* Container Unificado Scrollável (Zero Desalinhamento entre Cabeçalhos Sticky e Pistas!) */}
+      <div
+        ref={scrollContainerRef}
+        onWheel={(e) => {
+          if (e.ctrlKey || e.metaKey) {
+            e.preventDefault();
+            setZoom(e.deltaY < 0 ? zoom * 1.18 : zoom * 0.85);
+          }
+        }}
+        className="flex-1 min-h-0 overflow-auto relative bg-[#050505]"
+      >
         <div
-          ref={scrollContainerRef}
-          onWheel={(e) => {
-            if (e.ctrlKey || e.metaKey) {
-              e.preventDefault();
-              setZoom(zoom + (e.deltaY < 0 ? 14 : -14));
-            }
-          }}
-          className="flex-1 min-w-0 overflow-auto relative bg-[#050505]"
+          style={{ width: `${TRACK_HEADER_WIDTH_PX + timelineLaneWidthPx}px` }}
+          className="relative"
         >
-          <div style={{ width: `${totalWidthPx}px` }} className="relative min-h-full">
-            {/* Régua de Tempo + Marcadores de Palavra TTS */}
+          {/* Linha Sticky da Régua */}
+          <div className="sticky top-0 z-30 flex h-9 border-b border-zinc-800/90 bg-[#0a0a0d]">
+            <div
+              style={{ width: `${TRACK_HEADER_WIDTH_PX}px` }}
+              className="sticky left-0 z-40 shrink-0 px-3 border-r border-zinc-800/90 bg-[#08080b] flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-zinc-500"
+            >
+              <span>Camadas ({sortedTracks.length})</span>
+              <span className="text-gold-400 font-bold">{fps}fps</span>
+            </div>
+
             <div
               ref={rulerRef}
               onMouseDown={(e) => {
                 scrubbingRef.current = true;
                 scrubFromClientX(e.clientX);
               }}
-              className="sticky top-0 z-30 h-9 border-b border-zinc-800/90 bg-[#0a0a0d] cursor-ew-resize"
+              style={{ width: `${timelineLaneWidthPx}px` }}
+              className="relative h-full cursor-ew-resize shrink-0"
             >
               {ticks.map((sec) => (
                 <div
@@ -699,14 +847,12 @@ export default function SuperVideoTimeline({
                   className="absolute top-0 h-full border-l border-zinc-800/80 pl-1 pt-0.5 pointer-events-none"
                 >
                   <span className="text-[9px] font-mono text-zinc-500">
-                    {sec >= 60
-                      ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
-                      : `${sec}s`}
+                    {formatRulerTick(sec, tickStepSec)}
                   </span>
                 </div>
               ))}
 
-              {/* Chips de Palavras TTS (Narrativa-Primeiro) */}
+              {/* Chips de Palavras TTS */}
               {(project.narrationWords || [])
                 .filter((w) => w.endSec >= visibleStartSec && w.startSec <= visibleEndSec)
                 .map((w, idx) => (
@@ -716,53 +862,123 @@ export default function SuperVideoTimeline({
                     style={{ left: `${w.startSec * zoom}px` }}
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={() => onSeek(w.startSec)}
-                    title={`Ir para palavra "${w.word}" (${w.startSec.toFixed(2)}s)`}
+                    title={`Ir para palavra "${w.word}" (${w.startSec.toFixed(3)}s)`}
                     className="absolute bottom-0.5 px-1 rounded bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/30 text-[8px] font-mono text-emerald-300 truncate max-w-[68px]"
                   >
                     {w.word}
                   </button>
                 ))}
             </div>
+          </div>
 
-            {/* Pistas e Clipes */}
-            <div className="divide-y divide-zinc-900">
-              {sortedTracks.map((track) => {
-                const trackClips = project.clips.filter(
-                  (c) =>
-                    c.trackId === track.id &&
-                    c.startSec + c.durationSec >= visibleStartSec &&
-                    c.startSec <= visibleEndSec
-                );
-                const selectedClipInTrack = trackClips.find(
-                  (c) => c.id === selectedClipId && (showKeyframes || expandedKeyframeClips[c.id])
-                );
+          {/* Linhas de Pistas (Cabeçalho Sticky + Faixa de Clipes na mesma Row!) */}
+          <div className="divide-y divide-zinc-900">
+            {sortedTracks.map((track) => {
+              const trackClips = project.clips.filter(
+                (c) =>
+                  c.trackId === track.id &&
+                  c.startSec + c.durationSec >= visibleStartSec &&
+                  c.startSec <= visibleEndSec
+              );
+              const selectedClipInTrack = trackClips.find(
+                (c) => c.id === selectedClipId && (showKeyframes || expandedKeyframeClips[c.id])
+              );
+              const isDropHover = hoverTrackId === track.id;
 
-                return (
-                  <div key={track.id}>
+              return (
+                <div key={track.id} className="flex flex-col">
+                  <div className="flex">
+                    {/* Cabeçalho Sticky Esquerdo */}
                     <div
+                      style={{ width: `${TRACK_HEADER_WIDTH_PX}px` }}
+                      className={`sticky left-0 z-20 shrink-0 h-12 px-2.5 border-r border-zinc-800/90 flex items-center justify-between gap-1.5 transition ${
+                        isDropHover ? 'bg-gold-500/10' : 'bg-[#08080b] hover:bg-zinc-900/60'
+                      }`}
+                    >
+                      <div className="min-w-0 flex items-center gap-1.5">
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-[9px] font-mono font-bold text-gold-400 shrink-0">
+                          {track.code}
+                        </span>
+                        <span className="text-[11px] font-semibold text-zinc-200 truncate" title={track.name}>
+                          {track.name}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {track.kind === 'audio' ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => onToggleTrackMute?.(track.id)}
+                              title={track.muted ? 'Ativar som' : 'Mutar pista'}
+                              className={`p-1 rounded ${track.muted ? 'text-red-400' : 'text-zinc-500 hover:text-zinc-200'}`}
+                            >
+                              {track.muted ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onToggleTrackSolo?.(track.id)}
+                              title="Solo"
+                              className={`p-1 rounded ${track.solo ? 'text-gold-400' : 'text-zinc-500 hover:text-zinc-200'}`}
+                            >
+                              <Headphones className="w-3 h-3" />
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onToggleTrackVisibility?.(track.id)}
+                            title={track.visible ? 'Ocultar camada' : 'Mostrar camada'}
+                            className={`p-1 rounded ${!track.visible ? 'text-zinc-600' : 'text-zinc-400 hover:text-zinc-100'}`}
+                          >
+                            {track.visible ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onToggleTrackLock?.(track.id)}
+                          title={track.locked ? 'Destravar' : 'Travar pista'}
+                          className={`p-1 rounded ${track.locked ? 'text-gold-400' : 'text-zinc-500 hover:text-zinc-200'}`}
+                        >
+                          {track.locked ? <Lock className="w-3 h-3" /> : <Unlock className="w-3 h-3" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Faixa de Clipes */}
+                    <div
+                      data-timeline-track-id={track.id}
+                      style={{ width: `${timelineLaneWidthPx}px` }}
                       onDragOver={(e) => {
                         if (!viewOnly && onDropAsset) e.preventDefault();
                       }}
                       onDrop={(e) => {
                         if (viewOnly || !onDropAsset) return;
                         e.preventDefault();
-                        const payload = e.dataTransfer.getData('application/x-videoturbo-asset') || e.dataTransfer.getData('text/plain');
+                        const payload =
+                          e.dataTransfer.getData('application/x-videoturbo-asset') ||
+                          e.dataTransfer.getData('text/plain');
                         if (!payload) return;
                         const rect = e.currentTarget.getBoundingClientRect();
                         const dropSec = Math.max(0, (e.clientX - rect.left) / zoom);
                         onDropAsset(payload, track.id, Number(dropSec.toFixed(3)));
                       }}
-                      className={`relative h-12 ${track.muted || !track.visible ? 'opacity-45' : ''}`}
+                      className={`relative h-12 shrink-0 transition-colors ${
+                        isDropHover ? 'bg-gold-500/[0.05]' : ''
+                      } ${track.muted || !track.visible ? 'opacity-45' : ''}`}
                     >
                       {trackClips.map((clip) => {
                         const leftPx = clip.startSec * zoom;
-                        const widthPx = Math.max(26, clip.durationSec * zoom);
+                        // Largura física 100% fiel ao tempo real (sem min-width 26px invadindo vizinhos!)
+                        const rawWidthPx = clip.durationSec * zoom;
+                        const widthPx = Math.max(3, rawWidthPx);
+                        const isNarrow = widthPx < 36;
                         const isSelected = clip.id === selectedClipId || selectedClipIds.includes(clip.id);
                         const style = CLIP_STYLE_BY_KIND[clip.kind] || CLIP_STYLE_BY_KIND.effect;
                         const busKind = clip.kind === 'audio' ? inferAudioBus(clip, track.name) : null;
                         const audioUrl = clip.kind === 'audio' ? resolveAudioClipUrl(clip) : null;
                         const isGenerating = clip.generation?.status === 'generating';
                         const isUserLocked = Boolean(clip.generation?.userLocked);
+                        const endSec = clip.startSec + clip.durationSec;
 
                         return (
                           <React.Fragment key={clip.id}>
@@ -777,6 +993,7 @@ export default function SuperVideoTimeline({
 
                             <div
                               style={{ left: `${leftPx}px`, width: `${widthPx}px` }}
+                              title={`${clip.label} · ${clip.startSec.toFixed(3)}s → ${endSec.toFixed(3)}s (${formatDurationBadge(clip.durationSec)})`}
                               onClick={(e) => {
                                 e.stopPropagation();
                                 if (!viewOnly && tool === 'razor') {
@@ -797,15 +1014,18 @@ export default function SuperVideoTimeline({
                                 if (viewOnly || track.locked || tool === 'razor') return;
                                 e.stopPropagation();
                                 onSelectClip(clip.id, e.shiftKey);
+                                onBeginEditTransaction?.();
                                 dragRef.current = {
                                   type: 'move',
                                   clipId: clip.id,
                                   startX: e.clientX,
                                   origStart: clip.startSec,
                                   origDur: clip.durationSec,
+                                  origTrackId: clip.trackId,
+                                  label: clip.label,
                                 };
                               }}
-                              className={`group absolute top-1 bottom-1 rounded-lg border overflow-hidden transition-shadow ${
+                              className={`group absolute top-1 bottom-1 rounded-md border overflow-hidden transition-shadow ${
                                 style.bg
                               } ${
                                 isSelected
@@ -813,8 +1033,7 @@ export default function SuperVideoTimeline({
                                   : `${style.border} hover:border-zinc-400/70`
                               } ${tool === 'razor' ? 'cursor-crosshair' : viewOnly || track.locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing'}`}
                             >
-                              {/* Waveform em Canvas para Clipes de Áudio */}
-                              {clip.kind === 'audio' && (
+                              {clip.kind === 'audio' && widthPx >= 18 && (
                                 <div className="absolute inset-x-0 bottom-0 opacity-90 pointer-events-none">
                                   <WaveformClipCanvas
                                     clipId={clip.id}
@@ -839,78 +1058,88 @@ export default function SuperVideoTimeline({
                                 </div>
                               )}
 
-                              {/* Cabeçalho do Clipe */}
-                              <div className="relative z-10 px-2 pt-0.5 flex items-center justify-between gap-1 text-[10px]">
-                                <div className="flex items-center gap-1 min-w-0">
-                                  {!viewOnly && (
-                                    <button
-                                      type="button"
-                                      onMouseDown={(e) => e.stopPropagation()}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setExpandedKeyframeClips((prev) => ({
-                                          ...prev,
-                                          [clip.id]: !prev[clip.id],
-                                        }));
-                                      }}
-                                      title="Expandir Keyframes"
-                                      className="text-zinc-400 hover:text-gold-300 shrink-0"
-                                    >
-                                      {expandedKeyframeClips[clip.id] ? (
-                                        <ChevronDown className="w-2.5 h-2.5" />
-                                      ) : (
-                                        <ChevronRight className="w-2.5 h-2.5" />
+                              {!isNarrow && (
+                                <div className="relative z-10 px-1.5 pt-0.5 flex items-center justify-between gap-1 text-[10px]">
+                                  <div className="flex items-center gap-1 min-w-0">
+                                    {!viewOnly && widthPx >= 64 && (
+                                      <button
+                                        type="button"
+                                        onMouseDown={(e) => e.stopPropagation()}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setExpandedKeyframeClips((prev) => ({
+                                            ...prev,
+                                            [clip.id]: !prev[clip.id],
+                                          }));
+                                        }}
+                                        title="Expandir Keyframes"
+                                        className="text-zinc-400 hover:text-gold-300 shrink-0"
+                                      >
+                                        {expandedKeyframeClips[clip.id] ? (
+                                          <ChevronDown className="w-2.5 h-2.5" />
+                                        ) : (
+                                          <ChevronRight className="w-2.5 h-2.5" />
+                                        )}
+                                      </button>
+                                    )}
+                                    <span className={`font-bold truncate ${style.text}`}>{clip.label}</span>
+                                  </div>
+                                  {widthPx >= 78 && (
+                                    <div className="flex items-center gap-1 shrink-0">
+                                      {isUserLocked && (
+                                        <span title="Editado manualmente (protegido contra sobrescrita do Job)">
+                                          <Lock className="w-2.5 h-2.5 text-gold-400" />
+                                        </span>
                                       )}
-                                    </button>
+                                      {isGenerating && (
+                                        <span className="px-1 rounded bg-gold-500/25 text-[8px] font-mono text-gold-300 animate-pulse">
+                                          IA {clip.generation?.progressPct ?? 0}%
+                                        </span>
+                                      )}
+                                      <span className="text-[9px] font-mono text-zinc-400/90">
+                                        {formatDurationBadge(clip.durationSec)}
+                                      </span>
+                                    </div>
                                   )}
-                                  <span className={`font-bold truncate ${style.text}`}>{clip.label}</span>
                                 </div>
-                                <div className="flex items-center gap-1 shrink-0">
-                                  {isUserLocked && (
-                                    <span title="Editado manualmente (protegido contra sobrescrita do Job)">
-                                      <Lock className="w-2.5 h-2.5 text-gold-400" />
-                                    </span>
-                                  )}
-                                  {isGenerating && (
-                                    <span className="px-1 rounded bg-gold-500/25 text-[8px] font-mono text-gold-300 animate-pulse">
-                                      IA {clip.generation?.progressPct ?? 0}%
-                                    </span>
-                                  )}
-                                  <span className="text-[9px] font-mono text-zinc-400/90">
-                                    {clip.durationSec.toFixed(1)}s
-                                  </span>
-                                </div>
-                              </div>
+                              )}
 
-                              {/* Alças de Trim Esquerda / Direita */}
-                              {!viewOnly && !track.locked && (
+                              {!viewOnly && !track.locked && widthPx >= 12 && (
                                 <>
                                   <div
                                     onMouseDown={(e) => {
                                       e.stopPropagation();
                                       onSelectClip(clip.id);
+                                      onBeginEditTransaction?.();
                                       dragRef.current = {
                                         type: 'trim-left',
                                         clipId: clip.id,
                                         startX: e.clientX,
                                         origStart: clip.startSec,
                                         origDur: clip.durationSec,
+                                        origTrackId: clip.trackId,
+                                        label: clip.label,
                                       };
                                     }}
+                                    title="Ajustar início (segure Alt para mudar de camada se colidir)"
                                     className="absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-transparent hover:bg-gold-400/70 z-20"
                                   />
                                   <div
                                     onMouseDown={(e) => {
                                       e.stopPropagation();
                                       onSelectClip(clip.id);
+                                      onBeginEditTransaction?.();
                                       dragRef.current = {
                                         type: 'trim-right',
                                         clipId: clip.id,
                                         startX: e.clientX,
                                         origStart: clip.startSec,
                                         origDur: clip.durationSec,
+                                        origTrackId: clip.trackId,
+                                        label: clip.label,
                                       };
                                     }}
+                                    title="Ajustar fim (segure Alt para mudar de camada se colidir)"
                                     className="absolute right-0 top-0 bottom-0 w-1.5 cursor-ew-resize bg-transparent hover:bg-gold-400/70 z-20"
                                   />
                                 </>
@@ -920,36 +1149,52 @@ export default function SuperVideoTimeline({
                         );
                       })}
                     </div>
-
-                    {/* Sub-pista de Keyframes quando expandida */}
-                    {selectedClipInTrack && (
-                      <KeyframeLane
-                        clip={selectedClipInTrack}
-                        zoomPxPerSec={zoom}
-                        currentTimeSec={currentTimeSec}
-                        viewOnly={viewOnly}
-                        onSeek={onSeek}
-                        onAddKeyframeAtPlayhead={onAddKeyframeAtPlayhead}
-                        onDeleteKeyframe={onDeleteKeyframe}
-                      />
-                    )}
                   </div>
-                );
-              })}
-            </div>
 
-            {/* Linha-guia Magnética de Snap */}
+                  {/* Sub-pista de Keyframes 100% alinhada (Sticky Esquerdo + Faixa Direita na mesma Row!) */}
+                  {selectedClipInTrack && (
+                    <div className="flex border-t border-zinc-800/80 bg-[#070709]">
+                      <div
+                        style={{ width: `${TRACK_HEADER_WIDTH_PX}px` }}
+                        className="sticky left-0 z-20 shrink-0 px-3 py-1 border-r border-zinc-800/90 bg-[#070709] flex items-center gap-1.5 text-[9px] font-mono text-gold-400"
+                      >
+                        <Diamond className="w-2.5 h-2.5 shrink-0" />
+                        <span className="truncate">Keyframes · {selectedClipInTrack.label}</span>
+                      </div>
+                      <div style={{ width: `${timelineLaneWidthPx}px` }} className="shrink-0">
+                        <KeyframeLane
+                          clip={selectedClipInTrack}
+                          zoomPxPerSec={zoom}
+                          currentTimeSec={currentTimeSec}
+                          viewOnly={viewOnly}
+                          onSeek={onSeek}
+                          onAddKeyframeAtPlayhead={onAddKeyframeAtPlayhead}
+                          onDeleteKeyframe={onDeleteKeyframe}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Camada de Overlay (Snap Guide + Agulha 60fps deslocados pela largura do cabeçalho) */}
+          <div
+            style={{ left: `${TRACK_HEADER_WIDTH_PX}px`, width: `${timelineLaneWidthPx}px` }}
+            className="pointer-events-none absolute top-0 bottom-0 z-30"
+          >
             {snapGuideSec !== null && (
               <div
                 style={{ transform: `translate3d(${snapGuideSec * zoom}px, 0, 0)` }}
-                className="absolute top-0 bottom-0 w-px bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)] pointer-events-none z-30"
+                className="absolute top-0 bottom-0 w-px bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.8)]"
               />
             )}
 
-            {/* Agulha Dourada do Playhead (GPU translate3d) */}
             <div
+              ref={playheadRef}
               style={{ transform: `translate3d(${currentTimeSec * zoom}px, 0, 0)` }}
-              className="absolute top-0 bottom-0 w-0.5 bg-gold-400 shadow-[0_0_10px_rgba(212,175,55,0.85)] pointer-events-none z-40"
+              className="absolute top-0 bottom-0 w-0.5 bg-gold-400 shadow-[0_0_10px_rgba(212,175,55,0.85)] z-40 will-change-transform"
             >
               <div className="w-3 h-3 -ml-[5px] bg-gold-400 rotate-45 -mt-1.5 rounded-[1px]" />
             </div>

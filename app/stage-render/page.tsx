@@ -4,6 +4,7 @@ import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } fr
 import { useSearchParams } from 'next/navigation';
 import SceneMasterCompositor from '@/components/studio/SceneMasterCompositor';
 import SceneTransitionStage from '@/components/studio/SceneTransitionStage';
+import TimelineStageCompositor from '@/components/studio/editor/TimelineStageCompositor';
 import { pickSmartSceneTransition } from '@/lib/studio-2d/motion-transitions';
 import type { EffectStageFrameHandle, StageBrandPalette } from '@/components/effects/EffectStageFrame';
 import type { VideoEffectItem } from '@/components/effects/EffectPreviewModal';
@@ -59,6 +60,7 @@ function StageRenderInner() {
   );
   const [catalogLoaded, setCatalogLoaded] = useState<boolean>(false);
   const [payload, setPayload] = useState<DeterministicStagePayload | null>(null);
+  const [timelineProject, setTimelineProject] = useState<StudioTimelineProject | null>(null);
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(initialTimeParam);
   const [effectReady, setEffectReady] = useState<boolean>(false);
 
@@ -177,8 +179,11 @@ function StageRenderInner() {
 
     window.__VT_LOAD_TIMELINE_PROJECT = async (project: StudioTimelineProject) => {
       window.__VT_TIMELINE_PROJECT = project;
+      setTimelineProject(project);
       setCurrentTimeSec(0);
-      await waitFrames(2);
+      effectReadyRef.current = true;
+      setEffectReady(true);
+      await waitFrames(3);
     };
 
     window.__VT_SEEK = async (timeSec: number) => {
@@ -198,7 +203,7 @@ function StageRenderInner() {
     };
   }, [catalogLoaded, effectsMap, stylesMap, waitFrames, waitReady]);
 
-  const aspect = payload?.aspectRatio || '9:16';
+  const aspect = timelineProject?.aspectRatio || payload?.aspectRatio || '9:16';
   const stageDimensions = useMemo(() => {
     if (aspect === '16:9') return { w: 640, h: 360 };
     if (aspect === '1:1') return { w: 480, h: 480 };
@@ -217,6 +222,34 @@ function StageRenderInner() {
     window.addEventListener('resize', updateScale);
     return () => window.removeEventListener('resize', updateScale);
   }, [stageDimensions]);
+
+  if (timelineProject) {
+    return (
+      <div
+        data-stage-ready="1"
+        data-stage-mode="timeline-project"
+        className="w-screen h-screen overflow-hidden bg-[#09090B] flex items-center justify-center m-0 p-0"
+      >
+        <div
+          id="vt-deterministic-stage"
+          style={{
+            width: stageDimensions.w,
+            height: stageDimensions.h,
+            transform: `scale(${viewportScale})`,
+            transformOrigin: 'center center',
+          }}
+          className="relative overflow-hidden bg-[#09090B]"
+        >
+          <TimelineStageCompositor
+            project={timelineProject}
+            currentTimeSec={currentTimeSec}
+            isPlaying={false}
+            aspectRatio={aspect}
+          />
+        </div>
+      </div>
+    );
+  }
 
   if (!payload) {
     return <div className="w-screen h-screen bg-[#09090B]" />;

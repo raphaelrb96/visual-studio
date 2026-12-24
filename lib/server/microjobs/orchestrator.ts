@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { adminDb } from '@/app/lib/firebase-admin';
+import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { resolveAiProviderTarget } from '@/lib/server/ai-provider-router';
 import {
   createInitialMicrojobGraph,
@@ -12,6 +12,32 @@ import {
   type SceneEngineMode,
 } from '@/lib/microjobs/types';
 import type { AiProviderProfile } from '@/types/ai';
+
+async function uploadDataUrlToStorage(
+  dataUrl: string | null | undefined,
+  storagePath: string
+): Promise<string | null> {
+  if (!dataUrl || typeof dataUrl !== 'string') return null;
+  if (!dataUrl.startsWith('data:')) return dataUrl;
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) return null;
+  const contentType = match[1] || 'application/octet-stream';
+  const buf = Buffer.from(match[2], 'base64');
+  const bucket = admin.storage().bucket();
+  const file = bucket.file(storagePath);
+  const downloadToken = crypto.randomUUID();
+  await file.save(buf, {
+    resumable: false,
+    contentType,
+    metadata: {
+      metadata: {
+        firebaseStorageDownloadTokens: downloadToken,
+      },
+    },
+  });
+  const encodedPath = encodeURIComponent(storagePath);
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket.name}/o/${encodedPath}?alt=media&token=${downloadToken}`;
+}
 
 export interface ExecuteMicrojobParams {
   uid: string;
@@ -185,16 +211,20 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
   const runningProgress = runningGraph.totalNodes > 0
     ? Math.min(99, Math.round((runningGraph.completedNodes / runningGraph.totalNodes) * 100))
     : 0;
+  const startLogLine = `[${new Date().toLocaleTimeString('pt-BR')}] [INÍCIO · ${node.label}] Executando ${stepCode} (motor: ${providerProfile})...`;
   await jobRef.set(
-    stripUndefinedDeep({
-      microjobGraph: runningGraph,
-      providerProfile,
-      status: mapMicrojobStepToJobStatus(stepCode, 'running'),
-      workflowStepNumber: mapMicrojobStepToWorkflowNumber(stepCode),
-      progress: runningProgress,
-      currentStep: `${node.label} · Executando...`,
-      updatedAt: new Date().toISOString(),
-    }),
+    {
+      ...stripUndefinedDeep({
+        microjobGraph: runningGraph,
+        providerProfile,
+        status: mapMicrojobStepToJobStatus(stepCode, 'running'),
+        workflowStepNumber: mapMicrojobStepToWorkflowNumber(stepCode),
+        progress: runningProgress,
+        currentStep: `${node.label} · Executando...`,
+        updatedAt: new Date().toISOString(),
+      }),
+      logs: admin.firestore.FieldValue.arrayUnion(startLogLine),
+    },
     { merge: true }
   );
 
@@ -268,19 +298,23 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           throw new Error(errJson.detail || 'O motor de voz open-source falhou ao gerar a narração. Tente novamente em instantes.');
         }
         const ttsJson = await ttsRes.json();
+        const uploadedAudioUrl = await uploadDataUrlToStorage(
+          ttsJson.audioDataUrl,
+          `users/${uid}/brands/${brandId}/jobs/${jobId}/narration_${Date.now()}.wav`
+        );
         result = {
           ok: true,
           output: {
             voiceEngine: String(ttsJson.engine || input.voice || 'fish-speech-1.5'),
             durationSec: Number(ttsJson.durationSec || 0),
-            audioDataUrl: ttsJson.audioDataUrl || null,
+            audioUrl: uploadedAudioUrl,
             gpuSeconds: Number(ttsJson.gpuSeconds || 0),
           },
-          summaryLog: `Narração real gerada (${Number(ttsJson.durationSec || 0)}s · ${Number(ttsJson.gpuSeconds || 0)}s GPU).`,
+          summaryLog: `Narração real gerada (${Number(ttsJson.durationSec || 0)}s · ${Number(ttsJson.gpuSeconds || 0)}s GPU) e salva no Storage.`,
           previewData: {
             voiceEngine: String(ttsJson.engine || 'fish-speech-1.5'),
             durationSec: Number(ttsJson.durationSec || 0),
-            audioUrl: ttsJson.audioDataUrl || null,
+            audioUrl: uploadedAudioUrl,
           },
         };
         break;
@@ -418,7 +452,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           throw new Error(errJson.detail || `Falha ao gerar ${assetKind} com ${assetModel}. Tente novamente.`);
         }
         const genJson = await genRes.json();
-        const mediaUrl = genJson.videoDataUrl || genJson.imageDataUrl || null;
+        const rawMediaUrl = genJson.videoDataUrl || genJson.imageDataUrl || null;
+        const ext = assetKind === 'video' ? 'mp4' : 'png';
+        const mediaUrl = await uploadDataUrlToStorage(
+          rawMediaUrl,
+          `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/${specHash.slice(0, 12)}.${ext}`
+        );
         if (mediaUrl) {
           await cacheRef.set({
             specHash,
@@ -702,7 +741,19 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     jobPatch.errorMessage = '';
   }
 
-  await jobRef.set(stripUndefinedDeep(jobPatch), { merge: true });
+  const elapsedSec = ((node.durationMs || 0) / 1000).toFixed(1);
+  const finishLogLine =
+    node.status === 'error'
+      ? `[${new Date().toLocaleTimeString('pt-BR')}] [ERRO · ${node.label}] ${node.error || 'Falha na etapa'} (${elapsedSec}s)`
+      : `[${new Date().toLocaleTimeString('pt-BR')}] [CONCLUÍDO · ${node.label}] ${node.summaryLog || 'Etapa concluída.'} (${elapsedSec}s)`;
+
+  await jobRef.set(
+    {
+      ...stripUndefinedDeep(jobPatch),
+      logs: admin.firestore.FieldValue.arrayUnion(finishLogLine),
+    },
+    { merge: true }
+  );
 
   return { graph: finalGraph, node, result };
 }

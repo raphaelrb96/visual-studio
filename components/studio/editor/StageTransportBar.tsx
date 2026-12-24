@@ -69,13 +69,13 @@ export default function StageTransportBar({
 
   return (
     <div className="h-11 px-4 border-t border-zinc-800/90 bg-[#08080b] flex items-center justify-between gap-3 shrink-0">
-      {/* Esquerda: Timecode SMPTE */}
-      <div className="flex items-center gap-2 font-mono text-[11px]">
-        <span className="font-bold text-gold-300">
+      {/* Esquerda: Timecode SMPTE (largura fixa tabular-nums — zero tremor) */}
+      <div className="flex items-center gap-1.5 font-mono text-[11px] tabular-nums shrink-0">
+        <span className="inline-block w-[78px] text-center font-bold text-gold-300">
           {formatSmpteTimecode(currentTimeSec, fps)}
         </span>
         <span className="text-zinc-600">/</span>
-        <span className="text-zinc-400">
+        <span className="inline-block w-[78px] text-center text-zinc-400">
           {formatSmpteTimecode(totalDurationSec, fps)}
         </span>
       </div>

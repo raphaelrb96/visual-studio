@@ -75,5 +75,9 @@ export function useAdminTimelineAudioPlayer(params: {
     return engineRef.current.getMeterLevels();
   }, []);
 
-  return { testSingleClip, stopAll, getMeterLevels };
+  const unlockAudio = useCallback(() => {
+    getEngine().unlock();
+  }, [getEngine]);
+
+  return { testSingleClip, stopAll, getMeterLevels, unlockAudio };
 }

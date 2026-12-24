@@ -26,16 +26,41 @@ export function buildTimelineFromJobData(params: {
   title: string;
   aspectRatio?: '9:16' | '16:9' | '1:1';
   scenes: Array<Record<string, unknown>>;
+  blocksState?: Array<{ index?: number; startSec?: number; endSec?: number; summary?: string; subStage?: string }>;
+  manifestAssets?: Array<{ name?: string; storageUrl?: string }>;
   narrationAudioUrl?: string;
   bgmAudioUrl?: string;
+  outputUrl?: string;
+  fullNarration?: string;
+  narrationWords?: Array<{ word: string; startSec: number; endSec: number }>;
+  durationSecHint?: number;
 }): StudioTimelineProject {
   const tracks = buildDefaultSuperTracks();
   const clips: StudioTimelineClip[] = [];
   let cursorSec = 0;
 
-  params.scenes.forEach((raw, idx) => {
-    const dur = Math.max(1.2, Number(raw.narrationDurationSec || raw.durationSec || 4));
-    const startSec = Number(cursorSec.toFixed(3));
+  // Se não houver scenes mas houver blocksState (jobs antigos do motor local), sintetiza cenas granulares dos blocos
+  const effectiveScenes: Array<Record<string, unknown>> =
+    params.scenes.length > 0
+      ? params.scenes
+      : (params.blocksState || []).map((blk, i) => ({
+          headline: blk.summary || `Bloco ${i + 1}`,
+          title: blk.summary || `Bloco ${i + 1}`,
+          startSec: blk.startSec ?? i * 4,
+          durationSec: Math.max(1, (blk.endSec ?? (i + 1) * 4) - (blk.startSec ?? i * 4)),
+        }));
+
+  effectiveScenes.forEach((raw, idx) => {
+    const startSec = Number((typeof raw.startSec === 'number' ? raw.startSec : cursorSec).toFixed(3));
+    const nextRaw = effectiveScenes[idx + 1];
+    const nextStartSec =
+      nextRaw && typeof nextRaw.startSec === 'number' ? Number(nextRaw.startSec) : null;
+    const rawDur = Math.max(0.5, Number(raw.narrationDurationSec || raw.durationSec || 4));
+    // Se a próxima cena já tem startSec definido, evita sobreposição artificial de fallback (efeito zigue-zague)
+    const dur =
+      nextStartSec !== null && nextStartSec > startSec + 0.1
+        ? Number(Math.min(rawDur, nextStartSec - startSec).toFixed(3))
+        : rawDur;
     const headline = String(raw.headline || raw.title || `Cena ${idx + 1}`);
     const spoken = String(raw.spoken || raw.narrationText || '');
     const effectId = typeof raw.effectId === 'string' ? raw.effectId : undefined;
@@ -43,7 +68,13 @@ export function buildTimelineFromJobData(params: {
     const characterId = typeof raw.characterId === 'string' ? raw.characterId : undefined;
     const sfxAssetId = typeof raw.sfxAssetId === 'string' ? raw.sfxAssetId : undefined;
     const sceneNarrationUrl =
-      typeof raw.narrationAudioUrl === 'string' ? raw.narrationAudioUrl : undefined;
+      typeof raw.narrationAudioUrl === 'string'
+        ? raw.narrationAudioUrl
+        : typeof raw.audioUrl === 'string'
+          ? raw.audioUrl
+          : typeof raw.voiceUrl === 'string'
+            ? raw.voiceUrl
+            : undefined;
 
     // V5: Efeito Visual da Cena
     clips.push({
@@ -148,10 +179,113 @@ export function buildTimelineFromJobData(params: {
       });
     }
 
-    cursorSec += dur;
+    cursorSec = Math.max(cursorSec + dur, startSec + dur);
   });
 
-  const totalDurationSec = Math.max(8, Number(cursorSec.toFixed(2)));
+  const lastWordEnd =
+    params.narrationWords && params.narrationWords.length > 0
+      ? params.narrationWords[params.narrationWords.length - 1].endSec
+      : 0;
+  const totalDurationSec = Math.max(
+    8,
+    Number(Math.max(cursorSec, lastWordEnd, params.durationSecHint || 0).toFixed(2))
+  );
+
+  // Legendas granulares por blocos de 3 palavras sincronizados à fala (igual à preview de modelos!)
+  if (params.narrationWords && params.narrationWords.length > 0) {
+    const words = params.narrationWords;
+    for (let w = 0; w < words.length; w += 3) {
+      const chunk = words.slice(w, w + 3);
+      const wStart = Math.max(0, chunk[0].startSec || 0);
+      const wEnd = Math.max(wStart + 0.2, chunk[chunk.length - 1].endSec || wStart + 0.6);
+      const textChunk = chunk.map((c) => c.word).join(' ');
+      clips.push({
+        id: `clip_word_cap_${w}`,
+        trackId: 'tr-text',
+        kind: 'text',
+        label: textChunk,
+        startSec: Number(wStart.toFixed(3)),
+        durationSec: Number((wEnd - wStart).toFixed(3)),
+        variables: { text: textChunk, textKind: 'caption', color: '#ffffff' },
+        generation: { status: 'ready' },
+      });
+    }
+  } else if (effectiveScenes.length === 0 && params.fullNarration) {
+    clips.push({
+      id: 'clip_full_narration_txt',
+      trackId: 'tr-text',
+      kind: 'text',
+      label: params.fullNarration.slice(0, 40),
+      startSec: 0,
+      durationSec: totalDurationSec,
+      variables: { text: params.fullNarration, textKind: 'caption', color: '#ffffff' },
+      generation: { status: 'ready' },
+    });
+  }
+
+  // Vídeo MP4 já renderizado pelo motor local (permite visualizar e ouvir imediatamente sem cards tampando!)
+  if (params.outputUrl) {
+    clips.push({
+      id: 'clip_rendered_video_master',
+      trackId: 'tr-media',
+      kind: 'media',
+      label: `Vídeo Renderizado · ${params.title}`,
+      startSec: 0,
+      durationSec: totalDurationSec,
+      mediaUrl: params.outputUrl,
+      variables: { mediaUrl: params.outputUrl, fitMode: 'contain' },
+      generation: { status: 'ready' },
+    });
+    // Como o MP4 já traz efeitos e legendas gravados, oculta os overlays de referência por padrão
+    // (o usuário pode ativar no ícone de olho da pista quando quiser adicionar novos textos/efeitos por cima)
+    for (const tr of tracks) {
+      if (tr.id === 'tr-effect' || tr.id === 'tr-text') {
+        tr.visible = false;
+      }
+    }
+  }
+
+  // Ativos do manifestAssets (imagens, vídeos e áudios de jobs antigos)
+  if (params.manifestAssets && params.manifestAssets.length > 0) {
+    let mediaCursor = 0;
+    let sfxCursor = 0.2;
+    params.manifestAssets.forEach((asset, aIdx) => {
+      const url = asset.storageUrl || '';
+      if (!url) return;
+      const name = asset.name || `Asset ${aIdx + 1}`;
+      if (/\.(mp3|wav|ogg|m4a)(\?|$)/i.test(url) || /\.(mp3|wav|ogg|m4a)$/i.test(name)) {
+        const isBgm = /bgm|music|trilha/i.test(name);
+        clips.push({
+          id: `clip_manifest_audio_${aIdx}`,
+          trackId: isBgm ? 'tr-bgm' : 'tr-sfx',
+          kind: 'audio',
+          label: name,
+          startSec: isBgm ? 0 : Number(sfxCursor.toFixed(3)),
+          durationSec: isBgm ? totalDurationSec : 1.4,
+          audioUrl: url,
+          sfxRole: isBgm ? 'bgm' : 'sfx',
+          volume: isBgm ? 0.55 : 0.85,
+          variables: {},
+          generation: { status: 'ready' },
+        });
+        if (!isBgm) sfxCursor += 2.2;
+      } else if (!params.outputUrl && /\.(png|jpg|jpeg|webp|mp4|webm)(\?|$)/i.test(url)) {
+        const segDur = Math.max(2.5, Number((totalDurationSec / Math.max(1, params.manifestAssets!.length)).toFixed(2)));
+        clips.push({
+          id: `clip_manifest_media_${aIdx}`,
+          trackId: 'tr-media',
+          kind: 'media',
+          label: name,
+          startSec: Number(mediaCursor.toFixed(3)),
+          durationSec: segDur,
+          mediaUrl: url,
+          variables: { mediaUrl: url, fitMode: 'cover' },
+          generation: { status: 'ready' },
+        });
+        mediaCursor += segDur;
+      }
+    });
+  }
 
   // A1: Narração contínua global (se existir)
   if (params.narrationAudioUrl) {
@@ -201,6 +335,7 @@ export function buildTimelineFromJobData(params: {
     totalDurationSec,
     tracks,
     clips,
+    narrationWords: params.narrationWords,
     schemaVersion: 2,
     aspectRatio: params.aspectRatio || '9:16',
     fps: 30,
@@ -231,9 +366,18 @@ export function mergeCloudJobIntoTimeline(
     }
   }
 
+  // Preserva pistas extras criadas pelo usuário, mas respeita a visibilidade/estado vindo do incoming
+  const incomingTrackById = new Map(incoming.tracks.map((t) => [t.id, t]));
+  const mergedTracks: StudioTimelineTrack[] = incoming.tracks.map((t) => ({ ...t }));
+  for (const curTrack of current.tracks) {
+    if (!incomingTrackById.has(curTrack.id) && curTrack.id.startsWith('tr_auto_')) {
+      mergedTracks.push({ ...curTrack });
+    }
+  }
+
   return enforceNonOverlappingTimeline({
     ...incoming,
-    tracks: current.tracks.length >= incoming.tracks.length ? current.tracks : incoming.tracks,
+    tracks: mergedTracks.map((t, idx) => ({ ...t, order: idx })),
     clips: mergedClips,
     exportVariants: current.exportVariants?.length
       ? current.exportVariants

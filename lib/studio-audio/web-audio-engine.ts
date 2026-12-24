@@ -1,4 +1,5 @@
 import type { StudioTimelineClip, StudioTimelineProject } from '@/types/studio-timeline';
+import { resolveClipAudioGainAt } from '@/lib/studio-editor/keyframe-math';
 import {
   extractPeaksFromAudioBuffer,
   getCachedWaveform,
@@ -22,6 +23,7 @@ interface ActiveVoiceNode {
   bus: AudioBusKind;
   source: AudioBufferSourceNode;
   gainNode: GainNode;
+  pannerNode?: StereoPannerNode | null;
 }
 
 export interface VuMeterLevels {
@@ -71,9 +73,22 @@ export class WebAudioMultiBusEngine {
 
   private bufferCache = new Map<string, AudioBuffer>();
   private loadingPromises = new Map<string, Promise<AudioBuffer | null>>();
+  private failedWebAudioUrls = new Set<string>();
   private activeNodes = new Map<string, ActiveVoiceNode>();
+  private activeHtmlAudios = new Map<string, { clipId: string; bus: AudioBusKind; el: HTMLAudioElement }>();
   private lastSyncTimeSec = -1;
   private isPlaying = false;
+
+  /**
+   * Deve ser chamado sincronamente dentro do evento de clique do botão Play
+   * para destravar a política de Autoplay do navegador.
+   */
+  unlock(): void {
+    const ctx = this.ensureContext();
+    if (ctx && ctx.state === 'suspended') {
+      void ctx.resume().catch(() => {});
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -133,10 +148,17 @@ export class WebAudioMultiBusEngine {
           this.bufferCache.set(url, decoded);
           if (!getCachedWaveform(url)) {
             setCachedWaveform(url, extractPeaksFromAudioBuffer(decoded));
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('vt:waveform-ready', { detail: { url } }));
+            }
           }
           return decoded;
         })
-        .catch(() => null)
+        .catch(() => {
+          // Marca para fallback automático em HTMLAudioElement (ex.: URLs sem header CORS)
+          this.failedWebAudioUrls.add(url);
+          return null;
+        })
         .finally(() => {
           this.loadingPromises.delete(url);
         });
@@ -158,6 +180,16 @@ export class WebAudioMultiBusEngine {
       }
     }
     this.activeNodes.clear();
+
+    for (const item of this.activeHtmlAudios.values()) {
+      try {
+        item.el.pause();
+        item.el.src = '';
+      } catch {
+        // ignore
+      }
+    }
+    this.activeHtmlAudios.clear();
   }
 
   /**
@@ -170,7 +202,18 @@ export class WebAudioMultiBusEngine {
     if (!ctx) return;
 
     const { buffer } = await this.preloadUrl(url);
-    if (!buffer) return;
+    if (!buffer) {
+      // Fallback HTMLAudioElement para pré-escuta quando WebAudio falhar (ex.: CORS)
+      try {
+        const el = new Audio(url);
+        el.volume = Math.min(1, Math.max(0, clip.audioEnvelope?.volume ?? clip.volume ?? 0.9));
+        el.currentTime = Math.max(0, clip.audioEnvelope?.trimInSec ?? 0);
+        void el.play().catch(() => {});
+      } catch {
+        // ignore
+      }
+      return;
+    }
 
     const source = ctx.createBufferSource();
     source.buffer = buffer;
@@ -248,57 +291,95 @@ export class WebAudioMultiBusEngine {
         this.activeNodes.delete(clipId);
       }
     }
+    for (const [clipId, item] of this.activeHtmlAudios.entries()) {
+      if (!activeIds.has(clipId)) {
+        try {
+          item.el.pause();
+        } catch {
+          // ignore
+        }
+        this.activeHtmlAudios.delete(clipId);
+      }
+    }
 
-    // Inicia clipes ativos que ainda não estão tocando
+    // Inicia clipes ativos que ainda não estão tocando e atualiza envelope/keyframes dos ativos
     for (const clip of activeAudioClips) {
-      if (this.activeNodes.has(clip.id)) continue;
+      const localOffset = Math.max(0, timeSec - clip.startSec);
+      const duckFactor = hasActiveNarration && inferAudioBus(clip, tracksById.get(clip.trackId)?.name) === 'bgm' ? 0.28 : 1.0;
+
+      const existingHtml = this.activeHtmlAudios.get(clip.id);
+      if (existingHtml) {
+        const dynamicGain = Math.min(1, Math.max(0, resolveClipAudioGainAt(clip, localOffset) * duckFactor));
+        existingHtml.el.volume = dynamicGain;
+        existingHtml.el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(playbackRate) || 1));
+        if (existingHtml.el.paused) {
+          void existingHtml.el.play().catch(() => {});
+        }
+        continue;
+      }
+
+      const existingNode = this.activeNodes.get(clip.id);
+      if (existingNode) {
+        const dynamicGain = resolveClipAudioGainAt(clip, localOffset);
+        existingNode.gainNode.gain.setTargetAtTime(dynamicGain, ctx.currentTime, 0.025);
+        if (existingNode.pannerNode && typeof clip.audioEnvelope?.pan === 'number') {
+          existingNode.pannerNode.pan.setTargetAtTime(
+            Math.max(-1, Math.min(1, clip.audioEnvelope.pan)),
+            ctx.currentTime,
+            0.03
+          );
+        }
+        continue;
+      }
+
       const url = resolveAudioClipUrl(clip);
       if (!url) continue;
 
       const track = tracksById.get(clip.trackId);
       const busKind = inferAudioBus(clip, track?.name);
-      const cached = this.bufferCache.get(url);
 
-      if (!cached) {
-        void this.preloadUrl(url);
-        continue;
+      // Reprodução primária via HTMLAudioElement: streaming instantâneo, zero bloqueio de CORS
+      // no Firebase Storage e funciona imediatamente no primeiro Play!
+      try {
+        const el = new Audio(url);
+        el.preload = 'auto';
+        el.loop = busKind === 'bgm';
+        el.playbackRate = Math.max(0.25, Math.min(4, Math.abs(playbackRate) || 1));
+        el.volume = Math.min(1, Math.max(0, resolveClipAudioGainAt(clip, localOffset) * duckFactor));
+        const trimIn = Math.max(0, clip.audioEnvelope?.trimInSec ?? 0);
+        const targetOffset = trimIn + localOffset;
+
+        const seekAndPlay = () => {
+          try {
+            if (targetOffset > 0.05 && Number.isFinite(el.duration) && el.duration > 0) {
+              el.currentTime = targetOffset % el.duration;
+            }
+          } catch {
+            // ignore
+          }
+          void el.play().catch(() => {});
+        };
+
+        if (el.readyState >= 1) {
+          seekAndPlay();
+        } else {
+          el.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+          void el.play().catch(() => {});
+        }
+
+        el.onended = () => {
+          if (this.activeHtmlAudios.get(clip.id)?.el === el) {
+            this.activeHtmlAudios.delete(clip.id);
+          }
+        };
+        this.activeHtmlAudios.set(clip.id, { clipId: clip.id, bus: busKind, el });
+      } catch {
+        // ignore
       }
 
-      const localOffset = Math.max(0, timeSec - clip.startSec);
-      const trimIn = Math.max(0, clip.audioEnvelope?.trimInSec ?? 0);
-      const startOffset = (trimIn + localOffset) % Math.max(0.05, cached.duration);
-      const remainingDur = Math.max(0.02, clip.durationSec - localOffset);
-
-      const source = ctx.createBufferSource();
-      source.buffer = cached;
-      source.loop = busKind === 'bgm';
-      source.playbackRate.value = Math.max(0.25, Math.min(4, Math.abs(playbackRate) || 1));
-
-      const gainNode = ctx.createGain();
-      const baseVol = Math.min(2, Math.max(0, clip.audioEnvelope?.volume ?? clip.volume ?? 0.9));
-      gainNode.gain.setValueAtTime(baseVol, ctx.currentTime);
-
-      const targetBus =
-        busKind === 'narration'
-          ? this.narrationBus
-          : busKind === 'bgm'
-            ? this.bgmBus
-            : this.sfxBus;
-
-      source.connect(gainNode);
-      gainNode.connect(targetBus || ctx.destination);
-
-      source.onended = () => {
-        if (this.activeNodes.get(clip.id)?.source === source) {
-          this.activeNodes.delete(clip.id);
-        }
-      };
-
-      try {
-        source.start(0, startOffset, remainingDur);
-        this.activeNodes.set(clip.id, { clipId: clip.id, bus: busKind, source, gainNode });
-      } catch {
-        // ignore invalid offset
+      // Em paralelo, pré-carrega buffer apenas para extração de waveform visual (não bloqueia o som)
+      if (!this.bufferCache.has(url) && !this.failedWebAudioUrls.has(url)) {
+        void this.preloadUrl(url);
       }
     }
   }

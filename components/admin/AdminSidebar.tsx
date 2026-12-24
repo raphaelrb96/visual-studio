@@ -63,6 +63,7 @@ const NAV_GROUPS = [
     label: 'Produção de Vídeos',
     items: [
       { href: '/admin/planning', label: 'Planejamentos', icon: CalendarClock, prefix: '/admin/planning' },
+      { href: '/admin/planning/queue', label: 'Fila de Planejamento', icon: Activity, prefix: '/admin/planning/queue' },
       { href: '/admin/jobs', label: 'Trabalhos', icon: Activity, prefix: '/admin/jobs' },
       { href: '/admin/videos', label: 'Vídeos Gerados', icon: Video, prefix: '/admin/videos' },
     ],

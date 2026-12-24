@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import Select from '@/components/ui/Select';
 import {
   Bot,
-  ChevronDown,
   Cpu,
   Film,
+  FlaskConical,
   Image as ImageIcon,
   SlidersHorizontal,
   Layers,
@@ -37,6 +37,19 @@ interface ModelOption {
   badge?: string;
 }
 
+interface CatalogStyleItem {
+  id: string;
+  name: string;
+  family?: string;
+  isFavorite?: boolean;
+}
+
+interface CatalogVideoModelItem {
+  id: string;
+  name: string;
+  isFavorite?: boolean;
+}
+
 interface TaskTypeSpec {
   label: string;
   subtitle: string;
@@ -44,6 +57,18 @@ interface TaskTypeSpec {
   geminiModels: ModelOption[];
   ossModels: ModelOption[];
 }
+
+const TEST_PILLAR_OPTIONS = [
+  'Assunto',
+  'Modelo',
+  'Estilo',
+  'Tempo',
+  'Objetivo',
+  'Tom',
+  'Narrativa',
+  'Gancho',
+  'Trilha Sonora',
+] as const;
 
 const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
   planning: {
@@ -55,8 +80,8 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Precisão' },
     ],
     ossModels: [
+      { id: 'qwen3-14b', label: 'Qwen 2.5 7B', badge: 'Padrão GPU' },
       { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Raciocínio' },
-      { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Equilibrado' },
       { id: 'llama-3.1-8b-instruct', label: 'Llama 3.1 8B', badge: 'Veloz' },
       { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B', badge: 'PT-BR' },
     ],
@@ -70,7 +95,7 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Avançado' },
     ],
     ossModels: [
-      { id: 'qwen3-coder', label: 'Qwen 3 Coder', badge: 'Código/JSON' },
+      { id: 'qwen3-coder', label: 'Qwen 2.5 7B Coder', badge: 'Padrão GPU' },
       { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Direção' },
       { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Rápido' },
     ],
@@ -84,8 +109,8 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Editorial' },
     ],
     ossModels: [
+      { id: 'qwen3-14b', label: 'Qwen 2.5 7B', badge: 'Padrão GPU' },
       { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Copy' },
-      { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Geral' },
       { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B', badge: 'Natural' },
     ],
   },
@@ -98,7 +123,7 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
     ],
     ossModels: [
-      { id: 'qwen3-coder', label: 'Qwen 3 Coder', badge: 'Especialista' },
+      { id: 'qwen3-coder', label: 'Qwen 2.5 7B Coder', badge: 'Especialista' },
       { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Arquitetura' },
     ],
   },
@@ -120,9 +145,7 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
     label: 'Geração de Vídeo Generativo',
     subtitle: 'Exibindo apenas modelos de síntese de vídeo compatíveis.',
     icon: Film,
-    geminiModels: [
-      { id: 'veo-2.0-generate-001', label: 'Veo 2', badge: 'Cinema' },
-    ],
+    geminiModels: [{ id: 'veo-2.0-generate-001', label: 'Veo 2', badge: 'Cinema' }],
     ossModels: [
       { id: 'wan-2.2-5b', label: 'Wan 2.2 (5B)', badge: 'L4 Otimizado' },
       { id: 'ltx-2.5', label: 'LTX 2.5', badge: 'Rápido' },
@@ -133,12 +156,9 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
     label: 'Síntese de Voz & Áudio',
     subtitle: 'Exibindo apenas modelos de voz e áudio compatíveis.',
     icon: Mic,
-    geminiModels: [
-      { id: 'gemini-2.5-flash-preview-tts', label: 'Gemini TTS', badge: 'Natural' },
-    ],
+    geminiModels: [{ id: 'gemini-2.5-flash-preview-tts', label: 'Gemini TTS', badge: 'Natural' }],
     ossModels: [
-      { id: 'fish-audio-s2-pro', label: 'Fish Audio S2-Pro', badge: 'Clonagem' },
-      { id: 'fish-speech-1.5', label: 'Fish Speech 1.5', badge: 'Estável' },
+      { id: 'fish-speech-1.5', label: 'Fish Speech 1.5', badge: 'Padrão GPU' },
       { id: 'kokoro-82m', label: 'Kokoro 82M', badge: 'Instantâneo' },
     ],
   },
@@ -148,6 +168,7 @@ interface ChatMessage {
   id: string;
   role: 'assistant' | 'user';
   text: string;
+  tags?: string[];
 }
 
 interface NewPlanAiDrawerProps {
@@ -157,6 +178,8 @@ interface NewPlanAiDrawerProps {
   brandId: string;
   brandName?: string;
   brandLogoUrl?: string;
+  favoriteStyleIds?: string[];
+  favoriteModelIds?: string[];
   isAdmin?: boolean;
   title?: string;
   actionLabel?: string;
@@ -178,6 +201,8 @@ export function NewPlanAiDrawer({
   brandId,
   brandName,
   brandLogoUrl,
+  favoriteStyleIds = [],
+  favoriteModelIds = [],
   isAdmin = false,
   title = 'Assistente IA',
   actionLabel = 'Executar com IA',
@@ -187,7 +212,6 @@ export function NewPlanAiDrawer({
 }: NewPlanAiDrawerProps) {
   const router = useRouter();
 
-  // O sistema decide automaticamente o modo e o tipo de trabalho com base no contexto
   const resolvedMode: 'chat' | 'quick' = interactionMode ?? (onConfirmExecute ? 'quick' : 'chat');
   const resolvedTaskType: AiAssistantTaskType =
     taskType ?? (onConfirmExecute ? 'job_execution' : 'planning');
@@ -195,17 +219,34 @@ export function NewPlanAiDrawer({
   const taskSpec = TASK_TYPE_CATALOG[resolvedTaskType];
   const TaskIcon = taskSpec.icon;
 
+  const [logoFailed, setLogoFailed] = useState(false);
+  useEffect(() => {
+    setLogoFailed(false);
+  }, [brandLogoUrl, brandId]);
+
   const [input, setInput] = useState('');
   const [aspectRatio, setAspectRatio] = useState<string>('9:16');
   const [durationSec, setDurationSec] = useState<string>('30');
+  const [sceneDurationSec, setSceneDurationSec] = useState<string>('automatico');
   const [objective, setObjective] = useState<string>('automatico');
   const [visualStyleId, setVisualStyleId] = useState<string>('automatico');
-  const [prefsOpen, setPrefsOpen] = useState(false);
-  const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
-    isAdmin ? 'gemini_platform' : 'self_hosted_oss'
-  );
+  const [videoModelId, setVideoModelId] = useState<string>('automatico');
+  const [narrationTone, setNarrationTone] = useState<string>('automatico');
+  const [bgmType, setBgmType] = useState<string>('automatico');
+
+  const [activeSubPanel, setActiveSubPanel] = useState<'none' | 'prefs' | 'tests'>('none');
+  const [massMode, setMassMode] = useState<boolean>(false);
+  const [massCount, setMassCount] = useState<string>('30');
+  const [massTopicsText, setMassTopicsText] = useState<string>('');
+  const [testCount, setTestCount] = useState<string>('1');
+  const [testPillars, setTestPillars] = useState<string[]>(['Estilo', 'Gancho']);
+
+  // Padrão SEMPRE Motor Nuvem GPU (nunca Gemini Plataforma ADM)
+  const [providerProfile, setProviderProfile] = useState<AiProviderProfile>('self_hosted_oss');
 
   const [cloudModels, setCloudModels] = useState<Array<ModelOption & { provider: string; category: string }>>([]);
+  const [platformStyles, setPlatformStyles] = useState<CatalogStyleItem[]>([]);
+  const [platformVideoModels, setPlatformVideoModels] = useState<CatalogVideoModelItem[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -217,21 +258,75 @@ export function NewPlanAiDrawer({
         }
       })
       .catch(() => {});
+
+    fetch('/api/studio/styles')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && Array.isArray(d.styles)) {
+          setPlatformStyles(d.styles);
+        }
+      })
+      .catch(() => {});
+
+    fetch('/api/studio/models')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d?.ok && Array.isArray(d.models)) {
+          setPlatformVideoModels(d.models);
+        }
+      })
+      .catch(() => {});
   }, [open]);
 
   const availableModels = useMemo<ModelOption[]>(() => {
+    const allowedCategoriesByTask: Record<AiAssistantTaskType, string[]> = {
+      planning: ['text', 'llm', 'code'],
+      job_execution: ['text', 'llm', 'code'],
+      text: ['text', 'llm'],
+      code: ['code', 'text', 'llm'],
+      image: ['image'],
+      video: ['video'],
+      audio: ['audio', 'voice', 'tts'],
+    };
+    const allowedCats = allowedCategoriesByTask[resolvedTaskType] || ['text'];
+
     if (cloudModels.length > 0) {
-      const filtered = cloudModels.filter((m) =>
-        providerProfile === 'self_hosted_oss'
-          ? m.provider === 'self_hosted_oss' || m.provider === 'oss'
-          : m.provider === 'gemini' || m.provider === providerProfile
-      );
+      const filtered = cloudModels.filter((m) => {
+        const providerMatch =
+          providerProfile === 'self_hosted_oss'
+            ? m.provider === 'self_hosted_oss' || m.provider === 'oss'
+            : m.provider === 'gemini' || m.provider === 'gemini_byok';
+        const cat = String(m.category || '').toLowerCase();
+        return providerMatch && allowedCats.includes(cat);
+      });
       if (filtered.length > 0) return filtered;
     }
     return providerProfile === 'self_hosted_oss' ? taskSpec.ossModels : taskSpec.geminiModels;
-  }, [providerProfile, taskSpec, cloudModels]);
+  }, [providerProfile, taskSpec, cloudModels, resolvedTaskType]);
 
-  const [llmModel, setLlmModel] = useState<string>(availableModels[0]?.id || 'gemini-2.5-flash');
+  const styleOptions = useMemo(() => {
+    const favSet = new Set(favoriteStyleIds);
+    const enriched = platformStyles.map((s) => ({
+      value: s.id,
+      label: s.name || s.id,
+      isFavorite: Boolean(s.isFavorite || favSet.has(s.id)),
+    }));
+    enriched.sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || a.label.localeCompare(b.label));
+    return [{ value: 'automatico', label: 'Estilo: Livre / Automático' }, ...enriched];
+  }, [platformStyles, favoriteStyleIds]);
+
+  const videoModelOptions = useMemo(() => {
+    const favSet = new Set(favoriteModelIds);
+    const enriched = platformVideoModels.map((m) => ({
+      value: m.id,
+      label: m.name || m.id,
+      isFavorite: Boolean(m.isFavorite || favSet.has(m.id)),
+    }));
+    enriched.sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || a.label.localeCompare(b.label));
+    return [{ value: 'automatico', label: 'Modelo: Livre / Automático' }, ...enriched];
+  }, [platformVideoModels, favoriteModelIds]);
+
+  const [llmModel, setLlmModel] = useState<string>(taskSpec.ossModels[0]?.id || 'qwen3-14b');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -241,7 +336,6 @@ export function NewPlanAiDrawer({
     },
   ]);
 
-  // Sempre garante que o modelo selecionado pertence à lista filtrada do tipo de trabalho atual
   useEffect(() => {
     if (!availableModels.some((m) => m.id === llmModel)) {
       setLlmModel(availableModels[0]?.id || '');
@@ -249,6 +343,12 @@ export function NewPlanAiDrawer({
   }, [availableModels, llmModel]);
 
   if (!open) return null;
+
+  const toggleTestPillar = (pillar: string) => {
+    setTestPillars((prev) =>
+      prev.includes(pillar) ? prev.filter((p) => p !== pillar) : [...prev, pillar]
+    );
+  };
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -285,15 +385,51 @@ export function NewPlanAiDrawer({
       return;
     }
 
+    const resolvedSceneSec =
+      sceneDurationSec === 'automatico'
+        ? Number(durationSec) <= 15
+          ? 3
+          : 5
+        : Number(sceneDurationSec) || 3;
+    const parsedTopics = massMode
+      ? massTopicsText
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+      : [];
+    const totalTests = massMode
+      ? Math.max(2, Math.min(200, parsedTopics.length > 0 ? parsedTopics.length : Number(massCount) || 30))
+      : Math.max(1, Math.min(5, Number(testCount) || 1));
+
+    const styleLabel = styleOptions.find((s) => s.value === visualStyleId)?.label;
+    const modelLabel = videoModelOptions.find((m) => m.value === videoModelId)?.label;
+    const userPrefTags = [
+      aspectRatio,
+      `Mín. ${durationSec}s`,
+      sceneDurationSec !== 'automatico' ? `${sceneDurationSec}s/cena` : null,
+      objective !== 'automatico' ? objective : null,
+      visualStyleId !== 'automatico' && styleLabel ? `Estilo: ${styleLabel}` : null,
+      videoModelId !== 'automatico' && modelLabel ? `Modelo: ${modelLabel}` : null,
+      narrationTone !== 'automatico' ? `Tom: ${narrationTone}` : null,
+      bgmType !== 'automatico' ? `Trilha: ${bgmType}` : null,
+      massMode ? `Em Massa: ${totalTests} vídeos` : totalTests > 1 ? `Testes: ${totalTests}x` : null,
+    ].filter((t): t is string => Boolean(t));
+
+    const prefsPromptBlock = `\n\n### PREFERÊNCIAS INDIVIDUAIS DO VÍDEO\n- ${userPrefTags.join('\n- ')}`;
+
     setInput('');
     setLoading(true);
     setMessages((prev) => [
       ...prev,
-      { id: `u_${Date.now()}`, role: 'user', text: idea },
+      { id: `u_${Date.now()}`, role: 'user', text: idea, tags: userPrefTags },
       {
         id: `s1_${Date.now()}`,
         role: 'assistant',
-        text: 'Perfeito! Estou analisando sua ideia, consultando o catálogo da marca e escrevendo a narrativa completa sem cortes...',
+        text: massMode
+          ? `Perfeito! Criando lote em massa com ${totalTests} planejamentos (${parsedTopics.length > 0 ? `${parsedTopics.length} assuntos informados` : 'pauta variada automática'})...`
+          : totalTests > 1
+            ? `Perfeito! Iniciando geração de ${totalTests} testes variando ${testPillars.join(', ') || 'abordagem criativa'}...`
+            : 'Perfeito! Estou analisando sua ideia, consultando o catálogo da marca e escrevendo a narrativa completa sem cortes...',
       },
     ]);
 
@@ -309,7 +445,6 @@ export function NewPlanAiDrawer({
     }, 3200);
 
     try {
-      // Busca o prompt oficial de planejamento (mesmo prompt padrão copiado manualmente)
       let officialPromptText = `Crie um planejamento completo de vídeo em PT-BR baseado na ideia: "${idea}".`;
       try {
         const buildRes = await fetch('/api/studio/prompts/build', {
@@ -322,10 +457,13 @@ export function NewPlanAiDrawer({
             title: idea.slice(0, 60),
             idea,
             durationSec: Number(durationSec) || 30,
-            sceneDurationSec: Number(durationSec) <= 15 ? 3 : 5,
+            sceneDurationSec: resolvedSceneSec,
             aspectRatio,
             objective: objective === 'automatico' ? undefined : objective,
             styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
+            modelId: videoModelId === 'automatico' ? undefined : videoModelId,
+            narrationTone: narrationTone === 'automatico' ? undefined : narrationTone,
+            bgmType: bgmType === 'automatico' ? undefined : bgmType,
           }),
         });
         const buildData = await buildRes.json().catch(() => ({}));
@@ -333,7 +471,68 @@ export function NewPlanAiDrawer({
           officialPromptText = buildData.prompt.trim();
         }
       } catch {
-        // mantém prompt base se /prompts/build falhar
+        // mantém prompt base
+      }
+
+      if (totalTests > 1 || massMode) {
+        const queueRes = await fetch('/api/studio/plans/queue', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            uid,
+            brandId,
+            brandName,
+            title: idea.slice(0, 60),
+            idea,
+            mode: massMode ? 'mass' : 'tests',
+            count: totalTests,
+            topics: parsedTopics.length > 0 ? parsedTopics : undefined,
+            pillars: testPillars,
+            basePayload: {
+              promptText: `${officialPromptText}${prefsPromptBlock}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
+              objective: objective === 'automatico' ? undefined : objective,
+              durationSec: Number(durationSec) || 30,
+              sceneDurationSec: resolvedSceneSec,
+              aspectRatio,
+              styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
+              modelId: videoModelId === 'automatico' ? undefined : videoModelId,
+              narrationTone: narrationTone === 'automatico' ? undefined : narrationTone,
+              bgmType: bgmType === 'automatico' ? undefined : bgmType,
+              includeBgm: bgmType !== 'Sem Trilha (Apenas Voz + SFX)',
+              fps: 30,
+              providerProfile,
+              llmModel,
+              isAdmin,
+            },
+          }),
+        });
+        clearTimeout(t1);
+        const queueData = await queueRes.json().catch(() => ({}));
+        if (!queueRes.ok || !queueData?.batchId) {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `err_${Date.now()}`,
+              role: 'assistant',
+              text: queueData?.error || 'Não foi possível criar a fila de planejamentos agora.',
+            },
+          ]);
+          return;
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ok_${Date.now()}`,
+            role: 'assistant',
+            text: `Fila criada com ${totalTests} testes! Abrindo a Fila de Planejamento para você acompanhar o progresso em tempo real...`,
+          },
+        ]);
+        const queuePath = isAdmin ? '/admin/planning/queue' : '/planning/queue';
+        setTimeout(() => {
+          onClose();
+          router.push(`${queuePath}?batch=${encodeURIComponent(queueData.batchId)}`);
+        }, 600);
+        return;
       }
 
       const res = await fetch('/api/studio/plans/generate', {
@@ -342,22 +541,64 @@ export function NewPlanAiDrawer({
         body: JSON.stringify({
           uid,
           brandId,
-          promptText: `${officialPromptText}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
+          promptText: `${officialPromptText}${prefsPromptBlock}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
           title: idea.slice(0, 60),
           idea,
+          objective: objective === 'automatico' ? undefined : objective,
           durationSec: Number(durationSec) || 30,
-          sceneDurationSec: Number(durationSec) <= 15 ? 3 : 5,
+          sceneDurationSec: resolvedSceneSec,
           aspectRatio,
           styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
+          modelId: videoModelId === 'automatico' ? undefined : videoModelId,
+          narrationTone: narrationTone === 'automatico' ? undefined : narrationTone,
+          bgmType: bgmType === 'automatico' ? undefined : bgmType,
+          includeBgm: bgmType !== 'Sem Trilha (Apenas Voz + SFX)',
           fps: 30,
-          includeBgm: true,
           providerProfile,
           llmModel,
           isAdmin,
+          streamProgress: true,
+          testConfig: totalTests > 1 ? { count: totalTests, pillars: testPillars } : undefined,
         }),
       });
       clearTimeout(t1);
-      const data = await res.json().catch(() => ({}));
+
+      let data: { planId?: string; error?: string } = {};
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/x-ndjson') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const evt = JSON.parse(trimmed) as { type?: string; text?: string; planId?: string; error?: string };
+              if (evt.type === 'progress' && evt.text) {
+                setMessages((prev) => [
+                  ...prev,
+                  { id: `p_${Date.now()}_${Math.random()}`, role: 'assistant', text: evt.text! },
+                ]);
+              } else if (evt.type === 'done') {
+                data = { planId: evt.planId };
+              } else if (evt.type === 'error') {
+                data = { error: evt.error };
+              }
+            } catch {
+              // ignora linha malformada
+            }
+          }
+        }
+      } else {
+        data = await res.json().catch(() => ({}));
+      }
+
       if (!res.ok || !data?.planId) {
         setMessages((prev) => [
           ...prev,
@@ -379,10 +620,11 @@ export function NewPlanAiDrawer({
         },
       ]);
 
+      const savedPlanId = data.planId;
       const basePath = isAdmin ? '/admin/create' : '/create';
       setTimeout(() => {
         onClose();
-        router.push(`${basePath}/${encodeURIComponent(data.planId)}?brand=${encodeURIComponent(brandId)}`);
+        router.push(`${basePath}/${encodeURIComponent(savedPlanId)}?brand=${encodeURIComponent(brandId)}`);
       }, 650);
     } catch {
       clearTimeout(t1);
@@ -399,27 +641,31 @@ export function NewPlanAiDrawer({
     }
   };
 
-  /** Seletor profissional de Motor & Modelo posicionado ao lado do botão de ação */
+  /** Seletor padronizado de Motor & Modelo (somente Motor Nuvem GPU padrão + Gemini Sua Chave) */
   const renderEngineModelControls = () => (
-    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full [&>div>div:last-child]:bottom-full [&>div>div:last-child]:top-auto [&>div>div:last-child]:mb-1.5">
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
       <Select
+        direction="up"
         value={providerProfile}
         onChange={(val) => setProviderProfile(val as AiProviderProfile)}
         disabled={loading}
+        className="w-full"
         options={[
           { value: 'self_hosted_oss', label: 'Motor Nuvem GPU' },
           { value: 'gemini_byok', label: 'Gemini (Sua Chave)' },
-          ...(isAdmin ? [{ value: 'gemini_platform', label: 'Gemini Plataforma (ADM)' }] : []),
         ]}
       />
 
       <Select
+        direction="up"
         value={llmModel}
         onChange={(val) => setLlmModel(val)}
         disabled={loading}
+        className="w-full"
         options={availableModels.map((m) => ({
           value: m.id,
-          label: `${m.label}${m.badge ? ` · ${m.badge}` : ''}`,
+          label: m.label,
+          badge: m.badge,
         }))}
       />
     </div>
@@ -428,7 +674,7 @@ export function NewPlanAiDrawer({
   return (
     <div className="fixed inset-0 !mt-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm">
       <div className="w-full max-w-lg h-full bg-[#09090b] border-l border-zinc-800 flex flex-col shadow-2xl">
-        {/* Cabeçalho Fixo */}
+        {/* Cabeçalho Fixo com Etiqueta Minimalista da Marca (ícone corrigido com fallback seguro) */}
         <div className="px-5 py-4 border-b border-zinc-800 flex items-center justify-between bg-[#050505] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gold-500/15 border border-gold-500/35 flex items-center justify-center text-gold-400 shrink-0">
@@ -439,10 +685,15 @@ export function NewPlanAiDrawer({
                 <h3 className="text-sm font-black text-white truncate">{title}</h3>
                 {brandName && (
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-900 border border-gold-500/35 text-[10px] font-semibold text-zinc-100 shrink-0">
-                    {brandLogoUrl ? (
-                      <img src={brandLogoUrl} alt={brandName} className="w-3.5 h-3.5 rounded-full object-cover" />
+                    {brandLogoUrl && !logoFailed ? (
+                      <img
+                        src={brandLogoUrl}
+                        alt={brandName}
+                        onError={() => setLogoFailed(true)}
+                        className="w-3.5 h-3.5 rounded-full object-contain bg-zinc-950 shrink-0"
+                      />
                     ) : (
-                      <span className="w-3.5 h-3.5 rounded-full bg-gold-500/20 text-gold-300 flex items-center justify-center text-[9px] font-black">
+                      <span className="w-3.5 h-3.5 rounded-full bg-gold-500/20 text-gold-300 flex items-center justify-center text-[9px] font-black shrink-0">
                         {brandName.slice(0, 1).toUpperCase()}
                       </span>
                     )}
@@ -465,7 +716,7 @@ export function NewPlanAiDrawer({
           </button>
         </div>
 
-        {/* Faixa Explícita do Tipo de Trabalho (define os modelos listados) */}
+        {/* Faixa Explícita do Tipo de Trabalho */}
         <div className="px-5 py-2.5 border-b border-zinc-800/80 bg-zinc-950/80 flex items-start gap-2.5 shrink-0">
           <div className="w-7 h-7 rounded-lg bg-gold-500/10 border border-gold-500/30 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
             <TaskIcon className="w-3.5 h-3.5" />
@@ -481,7 +732,6 @@ export function NewPlanAiDrawer({
           </div>
         </div>
 
-        {/* Corpo controlado pelo algoritmo (chat ou ação rápida) */}
         {resolvedMode === 'chat' ? (
           <>
             <div className="flex-1 overflow-y-auto p-5 space-y-4">
@@ -499,7 +749,19 @@ export function NewPlanAiDrawer({
                         : 'bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-bl-sm'
                     }`}
                   >
-                    {m.text}
+                    <div>{m.text}</div>
+                    {m.tags && m.tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-black/15">
+                        {m.tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="px-1.5 py-0.5 rounded bg-black/15 text-[10px] font-bold text-black/90"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
                   </div>
                   {m.role === 'user' && (
                     <div className="w-7 h-7 rounded-lg bg-gold-500/20 border border-gold-500/40 flex items-center justify-center text-gold-300 shrink-0 mt-0.5">
@@ -516,14 +778,16 @@ export function NewPlanAiDrawer({
               )}
             </div>
 
-            {/* Rodapé com Preferências Expansíveis + Input + Motor/Modelo */}
+            {/* Rodapé com Preferências & Testes Expansíveis + Input + Motor/Modelo */}
             <form onSubmit={handleSend} className="p-4 border-t border-zinc-800 bg-[#050505] space-y-2.5 shrink-0">
-              {prefsOpen && (
-                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2 [&>div>div:last-child]:bottom-full [&>div>div:last-child]:top-auto [&>div>div:last-child]:mb-1.5">
+              {activeSubPanel === 'prefs' && (
+                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <Select
+                    direction="up"
                     value={aspectRatio}
-                    onChange={(val) => setAspectRatio(val)}
+                    onChange={setAspectRatio}
                     disabled={loading}
+                    className="w-full"
                     options={[
                       { value: '9:16', label: '9:16 · Vertical (Reels/TikTok)' },
                       { value: '16:9', label: '16:9 · Horizontal (YouTube)' },
@@ -531,21 +795,43 @@ export function NewPlanAiDrawer({
                     ]}
                   />
                   <Select
+                    direction="up"
                     value={durationSec}
-                    onChange={(val) => setDurationSec(val)}
+                    onChange={setDurationSec}
                     disabled={loading}
+                    className="w-full"
                     options={[
-                      { value: '15', label: '15s · Ultra Curto' },
-                      { value: '30', label: '30s · Curto Padrão' },
-                      { value: '45', label: '45s · Médio' },
-                      { value: '60', label: '60s · Completo' },
-                      { value: '90', label: '90s · Longo / VSL' },
+                      { value: '15', label: 'Mínimo 15s · Ultra Curto' },
+                      { value: '30', label: 'Mínimo 30s · Curto Padrão' },
+                      { value: '45', label: 'Mínimo 45s · Médio' },
+                      { value: '60', label: 'Mínimo 60s · Completo' },
+                      { value: '90', label: 'Mínimo 90s · Longo / VSL' },
                     ]}
                   />
                   <Select
-                    value={objective}
-                    onChange={(val) => setObjective(val)}
+                    direction="up"
+                    value={sceneDurationSec}
+                    onChange={setSceneDurationSec}
                     disabled={loading}
+                    className="w-full"
+                    options={[
+                      { value: 'automatico', label: 'Cena: Livre / Automático' },
+                      { value: '1', label: '1s por cena (Micro-cuts)' },
+                      { value: '2', label: '2s por cena (Dinâmico)' },
+                      { value: '3', label: '3s por cena (Equilibrado)' },
+                      { value: '4', label: '4s por cena' },
+                      { value: '5', label: '5s por cena (Padrão)' },
+                      { value: '6', label: '6s por cena' },
+                      { value: '8', label: '8s por cena (Calmo)' },
+                      { value: '10', label: '10s por cena (Editorial)' },
+                    ]}
+                  />
+                  <Select
+                    direction="up"
+                    value={objective}
+                    onChange={setObjective}
+                    disabled={loading}
+                    className="w-full"
                     options={[
                       { value: 'automatico', label: 'Objetivo: Livre / Automático' },
                       { value: 'Vender / Gerar Conversão', label: 'Vender / Conversão' },
@@ -556,28 +842,181 @@ export function NewPlanAiDrawer({
                     ]}
                   />
                   <Select
+                    direction="up"
                     value={visualStyleId}
-                    onChange={(val) => setVisualStyleId(val)}
+                    onChange={setVisualStyleId}
                     disabled={loading}
+                    className="w-full"
+                    options={styleOptions}
+                  />
+                  <Select
+                    direction="up"
+                    value={videoModelId}
+                    onChange={setVideoModelId}
+                    disabled={loading}
+                    className="w-full"
+                    options={videoModelOptions}
+                  />
+                  <Select
+                    direction="up"
+                    value={narrationTone}
+                    onChange={setNarrationTone}
+                    disabled={loading}
+                    className="w-full"
                     options={[
-                      { value: 'automatico', label: 'Estilo: Livre / Automático' },
-                      { value: 'flat-vector', label: 'Flat Vector' },
-                      { value: 'cartoon', label: 'Cartoon' },
-                      { value: 'anime-hd', label: 'Anime HD' },
-                      { value: 'cel-shaded-3d', label: 'Cel-Shaded 3D' },
-                      { value: 'neon-line', label: 'Neon Line' },
-                      { value: 'editorial-magazine', label: 'Editorial Magazine' },
-                      { value: 'dark-luxury', label: 'Dark Luxury' },
+                      { value: 'automatico', label: 'Tom: Livre / Automático' },
+                      { value: 'Energético & Viral', label: 'Tom: Energético & Viral' },
+                      { value: 'Persuasivo & Vendas', label: 'Tom: Persuasivo & Vendas' },
+                      { value: 'Didático & Claro', label: 'Tom: Didático & Claro' },
+                      { value: 'Cinematográfico & Épico', label: 'Tom: Cinematográfico' },
+                      { value: 'Conversacional & Próximo', label: 'Tom: Conversacional' },
+                      { value: 'Autoridade & Executivo', label: 'Tom: Autoridade' },
+                      { value: 'Storytelling Emocional', label: 'Tom: Emocional' },
+                    ]}
+                  />
+                  <Select
+                    direction="up"
+                    value={bgmType}
+                    onChange={setBgmType}
+                    disabled={loading}
+                    className="w-full"
+                    options={[
+                      { value: 'automatico', label: 'Trilha: Livre / Automático' },
+                      { value: 'Sem Trilha (Apenas Voz + SFX)', label: 'Sem Trilha (Voz + SFX)' },
+                      { value: 'Épica / Cinematográfica', label: 'Trilha: Épica / Cinema' },
+                      { value: 'Corporate / Tech Moderno', label: 'Trilha: Corporate / Tech' },
+                      { value: 'Lo-Fi / Editorial Calmo', label: 'Trilha: Lo-Fi / Calmo' },
+                      { value: 'Trap / Phonk / Alta Energia', label: 'Trilha: Trap / Alta Energia' },
+                      { value: 'Pop / Upbeat Comercial', label: 'Trilha: Pop Comercial' },
+                      { value: 'Suspense / Documentário', label: 'Trilha: Suspense / Doc' },
+                      { value: 'Acústica / Orgânica', label: 'Trilha: Acústica' },
+                      { value: 'Eletrônica / Futurista', label: 'Trilha: Eletrônica' },
                     ]}
                   />
                 </div>
               )}
-              <div className="flex items-center justify-between gap-2">
+
+              {activeSubPanel === 'tests' && (
+                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2.5">
+                  {/* Switch único: Planejar em massa */}
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800/80">
+                    <div>
+                      <span className="text-[11px] font-extrabold text-white block">Planejar em massa</span>
+                      <span className="text-[10px] text-zinc-400">
+                        {massMode
+                          ? 'Gera até 200 planejamentos de assuntos diferentes em fila'
+                          : 'Modo testes (2 a 5 variações da mesma ideia)'}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={massMode}
+                      onClick={() => setMassMode((v) => !v)}
+                      className={`w-10 h-5 rounded-full p-0.5 transition-colors shrink-0 ${
+                        massMode ? 'bg-gold-500' : 'bg-zinc-700'
+                      }`}
+                    >
+                      <span
+                        className={`block w-4 h-4 rounded-full bg-black transition-transform ${
+                          massMode ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {massMode ? (
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-white">Quantidade de vídeos</span>
+                        <div className="w-44">
+                          <Select
+                            direction="up"
+                            size="sm"
+                            value={massCount}
+                            onChange={setMassCount}
+                            disabled={loading}
+                            className="w-full"
+                            options={[
+                              { value: '10', label: '10 vídeos' },
+                              { value: '20', label: '20 vídeos' },
+                              { value: '30', label: '30 vídeos (1 mês · 1/dia)' },
+                              { value: '60', label: '60 vídeos (1 mês · 2/dia)' },
+                              { value: '100', label: '100 vídeos' },
+                              { value: '200', label: '200 vídeos (Pacote Cheio)' },
+                            ]}
+                          />
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                          Lista de assuntos (opcional · 1 por linha; vazio = IA varia automaticamente)
+                        </span>
+                        <textarea
+                          rows={3}
+                          value={massTopicsText}
+                          onChange={(e) => setMassTopicsText(e.target.value)}
+                          placeholder={'Ex:\nComo economizar 30% no mês\nErro #1 ao investir em renda fixa\n...'}
+                          className="w-full resize-none rounded-lg bg-zinc-900 border border-zinc-800 px-2.5 py-1.5 text-[11px] text-white placeholder:text-zinc-500 focus:outline-none focus:border-gold-500/60"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-white">Quantidade de Testes</span>
+                      <div className="w-44">
+                        <Select
+                          direction="up"
+                          size="sm"
+                          value={testCount}
+                          onChange={setTestCount}
+                          disabled={loading}
+                          className="w-full"
+                          options={[
+                            { value: '1', label: '1 teste (Padrão)' },
+                            { value: '2', label: '2 testes' },
+                            { value: '3', label: '3 testes' },
+                            { value: '4', label: '4 testes' },
+                            { value: '5', label: '5 testes' },
+                          ]}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Pilares que podem variar (desmarcado = fixo)
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {TEST_PILLAR_OPTIONS.map((pillar) => {
+                        const checked = testPillars.includes(pillar);
+                        return (
+                          <button
+                            key={pillar}
+                            type="button"
+                            onClick={() => toggleTestPillar(pillar)}
+                            className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition ${
+                              checked
+                                ? 'bg-gold-500/20 border-gold-400 text-gold-200'
+                                : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                            }`}
+                          >
+                            {pillar}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => setPrefsOpen((v) => !v)}
+                  onClick={() => setActiveSubPanel((p) => (p === 'prefs' ? 'none' : 'prefs'))}
                   className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition ${
-                    prefsOpen
+                    activeSubPanel === 'prefs'
                       ? 'bg-gold-500/15 border-gold-500/40 text-gold-300'
                       : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
                   }`}
@@ -585,7 +1024,24 @@ export function NewPlanAiDrawer({
                   <SlidersHorizontal className="w-3.5 h-3.5" />
                   <span>Preferências ({aspectRatio} · {durationSec}s)</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSubPanel((p) => (p === 'tests' ? 'none' : 'tests'))}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                    activeSubPanel === 'tests' || Number(testCount) > 1
+                      ? 'bg-gold-500/15 border-gold-500/40 text-gold-300'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <FlaskConical className="w-3.5 h-3.5" />
+                  <span>
+                    {massMode
+                      ? `Em Massa (${massCount}x)`
+                      : `Testes${Number(testCount) > 1 ? ` (${testCount}x · ${testPillars.length} var)` : ''}`}
+                  </span>
+                </button>
               </div>
+
               <textarea
                 rows={3}
                 value={input}
@@ -633,7 +1089,6 @@ export function NewPlanAiDrawer({
               </div>
             </div>
 
-            {/* Rodapé Fixo com Motor/Modelo ao lado do botão de Execução */}
             <div className="p-4 border-t border-zinc-800 bg-[#050505] flex items-center justify-between gap-2 shrink-0">
               {renderEngineModelControls()}
               <button
