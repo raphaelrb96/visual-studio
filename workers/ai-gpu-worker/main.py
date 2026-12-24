@@ -13,6 +13,7 @@ from pydantic import BaseModel
 app = FastAPI(title="VideoTurbo AI GPU Worker (NVIDIA L4 · Real Inference)")
 SHARED_SECRET = os.getenv("WORKER_SHARED_SECRET", "")
 HF_HOME = os.getenv("HF_HOME", "/models-cache")
+LOCAL_MODEL_CACHE = os.getenv("LOCAL_MODEL_CACHE", "/app/hf-cache")
 os.environ["HF_HOME"] = HF_HOME
 
 _IMAGE_PIPES: dict = {}
@@ -60,12 +61,15 @@ def get_llm_pipeline(model_id: str):
     }.get(model_id, "Qwen/Qwen2.5-Coder-1.5B-Instruct")
 
     if hf_repo not in _LLM_CACHE:
-        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=HF_HOME)
+        use_local_ssd = os.path.isdir(LOCAL_MODEL_CACHE)
+        cache_path = LOCAL_MODEL_CACHE if use_local_ssd else HF_HOME
+        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=cache_path, local_files_only=use_local_ssd)
         model = AutoModelForCausalLM.from_pretrained(
             hf_repo,
             torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
             device_map="auto" if torch.cuda.is_available() else None,
-            cache_dir=HF_HOME,
+            cache_dir=cache_path,
+            local_files_only=use_local_ssd,
         )
         _LLM_CACHE[hf_repo] = (tokenizer, model)
     return _LLM_CACHE[hf_repo], hf_repo
@@ -83,8 +87,10 @@ def get_tts_pipeline(voice_id: str):
     }.get(voice_id, "facebook/mms-tts-por")
 
     if hf_repo not in _TTS_CACHE:
-        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=HF_HOME)
-        model = VitsModel.from_pretrained(hf_repo, cache_dir=HF_HOME)
+        use_local_ssd = os.path.isdir(LOCAL_MODEL_CACHE)
+        cache_path = LOCAL_MODEL_CACHE if use_local_ssd else HF_HOME
+        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=cache_path, local_files_only=use_local_ssd)
+        model = VitsModel.from_pretrained(hf_repo, cache_dir=cache_path, local_files_only=use_local_ssd)
         if torch.cuda.is_available():
             model = model.to("cuda")
         _TTS_CACHE[hf_repo] = (tokenizer, model)

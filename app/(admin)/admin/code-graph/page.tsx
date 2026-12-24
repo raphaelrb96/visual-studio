@@ -3,7 +3,7 @@ import { CodeGraphExplorer } from '@/components/admin/CodeGraphExplorer';
 
 export default function AdminCodeGraphPage() {
   return (
-    <div className="w-screen h-screen overflow-hidden bg-[#050508]">
+    <div className="fixed inset-0 z-40 w-screen h-screen overflow-hidden bg-[#050508]">
       <CodeGraphExplorer />
     </div>
   );

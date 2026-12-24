@@ -25,11 +25,48 @@ export async function POST(request: Request) {
       kind: UniversalPromptKind;
       params?: UniversalPromptParams;
       forceRefresh?: boolean;
+      uid?: string;
+      brandId?: string;
+      title?: string;
+      idea?: string;
+      durationSec?: number;
+      sceneDurationSec?: number;
+      aspectRatio?: string;
+      objective?: string;
+      styleId?: string;
     };
 
     if (!body.kind || !PROMPT_KIND_REGISTRY[body.kind]) {
       return NextResponse.json({ error: 'Invalid prompt kind' }, { status: 400 });
     }
+
+    const normalizedAspect =
+      body.aspectRatio === '16:9' || body.aspectRatio === '1:1' || body.aspectRatio === '9:16'
+        ? body.aspectRatio
+        : undefined;
+
+    const mergedParams: UniversalPromptParams = {
+      ...(body.params || {}),
+      ...(body.uid ? { uid: body.uid } : {}),
+      ...(body.brandId ? { brandId: body.brandId } : {}),
+      ...(body.title ? { title: body.title } : {}),
+      ...(body.idea ? { idea: body.idea } : {}),
+      ...(body.durationSec ? { durationSec: body.durationSec } : {}),
+      ...(body.sceneDurationSec ? { sceneDurationSec: body.sceneDurationSec } : {}),
+      ...(normalizedAspect ? { aspectRatio: normalizedAspect } : {}),
+      ...(body.styleId ? { styleId: body.styleId } : {}),
+      ...(body.objective
+        ? {
+            instruction: [
+              body.params?.instruction,
+              `Objetivo principal definido pelo usuário: ${body.objective}.`,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          }
+        : {}),
+    };
+    body.params = mergedParams;
 
     const [snapshot, override] = await Promise.all([
       getLiveCloudCatalogSnapshot({ forceRefresh: Boolean(body.forceRefresh) }),

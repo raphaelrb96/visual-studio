@@ -63,7 +63,11 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
 - Varie os \`effectId\` entre cenas (nunca repita efeito consecutivo) e escreva uma narração original, humana e específica para a ideia enviada.
 - fullNarration (texto contínuo PT-BR, sem cortes)
 - styleId (APENAS 1 estilo para o vídeo inteiro)
-- scenes[] (lista de cenas com order, title, startSec, endSec, effectId, characterIds, worldId, propIds, sfxRoles, spoken, onScreenText, visualIntent, effectStrategy e customEffectOptions/customOptions quando aplicável).`;
+- selectedEffectIds (lista de IDs de efeitos visuais usados)
+- briefing: { brandOrTopic, audience, region, objective, ctaText }
+- strategy: { pillar, persona, funnel_stage }
+- production_config: { duration_sec: ${targetDurationSec}, scene_duration_sec: ${targetSceneSec}, aspect_ratio, fps, pace, narration: { voice, rate, tone }, audio: { bgm_track_id, sfx_profile } }
+- scenes[] (lista completa de cenas com order, title, startSec, endSec, effectId, characterIds, worldId, propIds, sfxRoles, spoken, onScreenText, visualIntent, effectStrategy e customEffectOptions/customOptions quando aplicável).`;
 
     let rawText = '';
     let usage: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } | undefined;
@@ -129,7 +133,16 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
       rawText = result.response.text().trim();
       usage = result.response.usageMetadata;
     }
-    const parsed = JSON.parse(rawText) as {
+    const cleanedJsonText = (() => {
+      const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+      const firstBrace = stripped.indexOf('{');
+      const lastBrace = stripped.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace > firstBrace) {
+        return stripped.slice(firstBrace, lastBrace + 1);
+      }
+      return stripped;
+    })();
+    const parsed = JSON.parse(cleanedJsonText) as {
       plans?: Array<Record<string, unknown>>;
       plan?: Record<string, unknown>;
     };

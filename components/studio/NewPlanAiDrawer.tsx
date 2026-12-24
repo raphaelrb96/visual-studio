@@ -155,6 +155,7 @@ interface NewPlanAiDrawerProps {
   uid: string;
   brandId: string;
   brandName?: string;
+  brandLogoUrl?: string;
   isAdmin?: boolean;
   title?: string;
   actionLabel?: string;
@@ -175,6 +176,7 @@ export function NewPlanAiDrawer({
   uid,
   brandId,
   brandName,
+  brandLogoUrl,
   isAdmin = false,
   title = 'Assistente IA',
   actionLabel = 'Executar com IA',
@@ -193,6 +195,10 @@ export function NewPlanAiDrawer({
   const TaskIcon = taskSpec.icon;
 
   const [input, setInput] = useState('');
+  const [aspectRatio, setAspectRatio] = useState<string>('9:16');
+  const [durationSec, setDurationSec] = useState<string>('30');
+  const [objective, setObjective] = useState<string>('automatico');
+  const [visualStyleId, setVisualStyleId] = useState<string>('automatico');
   const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
     isAdmin ? 'gemini_platform' : 'self_hosted_oss'
   );
@@ -301,18 +307,46 @@ export function NewPlanAiDrawer({
     }, 3200);
 
     try {
+      // Busca o prompt oficial de planejamento (mesmo prompt padrão copiado manualmente)
+      let officialPromptText = `Crie um planejamento completo de vídeo em PT-BR baseado na ideia: "${idea}".`;
+      try {
+        const buildRes = await fetch('/api/studio/prompts/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: 'plan_create',
+            uid,
+            brandId,
+            title: idea.slice(0, 60),
+            idea,
+            durationSec: Number(durationSec) || 30,
+            sceneDurationSec: Number(durationSec) <= 15 ? 3 : 5,
+            aspectRatio,
+            objective: objective === 'automatico' ? undefined : objective,
+            styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
+          }),
+        });
+        const buildData = await buildRes.json().catch(() => ({}));
+        if (buildRes.ok && typeof buildData?.prompt === 'string' && buildData.prompt.trim()) {
+          officialPromptText = buildData.prompt.trim();
+        }
+      } catch {
+        // mantém prompt base se /prompts/build falhar
+      }
+
       const res = await fetch('/api/studio/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           uid,
           brandId,
-          promptText: `Crie um planejamento completo de vídeo em português (PT-BR) baseado na ideia do usuário: "${idea}". Preencha título, narrativa completa contínua, estilo visual coerente e lista detalhada de cenas.`,
+          promptText: `${officialPromptText}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
           title: idea.slice(0, 60),
           idea,
-          durationSec: 30,
-          sceneDurationSec: 5,
-          aspectRatio: '9:16',
+          durationSec: Number(durationSec) || 30,
+          sceneDurationSec: Number(durationSec) <= 15 ? 3 : 5,
+          aspectRatio,
+          styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
           fps: 30,
           includeBgm: true,
           providerProfile,
@@ -399,9 +433,23 @@ export function NewPlanAiDrawer({
               <Sparkles className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm font-black text-white truncate">{title}</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-black text-white truncate">{title}</h3>
+                {brandName && (
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-zinc-900 border border-gold-500/35 text-[10px] font-semibold text-zinc-100 shrink-0">
+                    {brandLogoUrl ? (
+                      <img src={brandLogoUrl} alt={brandName} className="w-3.5 h-3.5 rounded-full object-cover" />
+                    ) : (
+                      <span className="w-3.5 h-3.5 rounded-full bg-gold-500/20 text-gold-300 flex items-center justify-center text-[9px] font-black">
+                        {brandName.slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="truncate max-w-[115px]">{brandName}</span>
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-zinc-400 truncate">
-                {brandName ? `Marca ativa: ${brandName}` : 'Assistente inteligente contextual'}
+                {brandName ? `Planejamento exclusivo para ${brandName}` : 'Assistente inteligente contextual'}
               </p>
             </div>
           </div>
@@ -458,6 +506,80 @@ export function NewPlanAiDrawer({
                   )}
                 </div>
               ))}
+
+              {/* Balão Interativo 1: Formato & Tempo */}
+              <div className="flex items-start gap-2.5 justify-start">
+                <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
+                  <Bot className="w-3.5 h-3.5" />
+                </div>
+                <div className="flex-1 max-w-[88%] p-3 rounded-2xl rounded-bl-sm bg-zinc-900/90 border border-zinc-800 space-y-2">
+                  <div className="text-[11px] font-bold text-zinc-200">1. Defina o formato e a duração do vídeo:</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Select
+                      value={aspectRatio}
+                      onChange={(val) => setAspectRatio(val)}
+                      disabled={loading}
+                      options={[
+                        { value: '9:16', label: '9:16 · Vertical (Reels/TikTok)' },
+                        { value: '16:9', label: '16:9 · Horizontal (YouTube)' },
+                        { value: '1:1', label: '1:1 · Quadrado (Feed/Ads)' },
+                      ]}
+                    />
+                    <Select
+                      value={durationSec}
+                      onChange={(val) => setDurationSec(val)}
+                      disabled={loading}
+                      options={[
+                        { value: '15', label: '15s · Ultra Curto' },
+                        { value: '30', label: '30s · Curto Padrão' },
+                        { value: '45', label: '45s · Médio' },
+                        { value: '60', label: '60s · Completo' },
+                        { value: '90', label: '90s · Longo / VSL' },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Balão Interativo 2: Objetivo & Estilo Visual */}
+              <div className="flex items-start gap-2.5 justify-start">
+                <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
+                  <Bot className="w-3.5 h-3.5" />
+                </div>
+                <div className="flex-1 max-w-[88%] p-3 rounded-2xl rounded-bl-sm bg-zinc-900/90 border border-zinc-800 space-y-2">
+                  <div className="text-[11px] font-bold text-zinc-200">2. Escolha o objetivo e o estilo visual:</div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <Select
+                      value={objective}
+                      onChange={(val) => setObjective(val)}
+                      disabled={loading}
+                      options={[
+                        { value: 'automatico', label: 'Objetivo: Livre / Automático' },
+                        { value: 'Vender / Gerar Conversão', label: 'Vender / Conversão' },
+                        { value: 'Gerar Autoridade e Seguidores', label: 'Autoridade / Seguidores' },
+                        { value: 'Educar / Tutorial Rápido', label: 'Educar / Tutorial' },
+                        { value: 'Lançamento de Produto', label: 'Lançamento de Produto' },
+                        { value: 'Retenção / Viralização', label: 'Retenção / Viralização' },
+                      ]}
+                    />
+                    <Select
+                      value={visualStyleId}
+                      onChange={(val) => setVisualStyleId(val)}
+                      disabled={loading}
+                      options={[
+                        { value: 'automatico', label: 'Estilo: Livre / Automático' },
+                        { value: 'flat-vector', label: 'Flat Vector' },
+                        { value: 'cartoon', label: 'Cartoon' },
+                        { value: 'anime-hd', label: 'Anime HD' },
+                        { value: 'cel-shaded-3d', label: 'Cel-Shaded 3D' },
+                        { value: 'neon-line', label: 'Neon Line' },
+                        { value: 'editorial-magazine', label: 'Editorial Magazine' },
+                        { value: 'dark-luxury', label: 'Dark Luxury' },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </div>
               {loading && (
                 <div className="flex items-center gap-2 text-xs text-gold-400 pl-9">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

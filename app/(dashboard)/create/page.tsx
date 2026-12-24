@@ -72,6 +72,7 @@ import {
 import type { StageBrandPalette, StageSkinStyle } from '@/components/effects/EffectStageFrame';
 import { buildPlanningAgentPrompt } from '@/lib/prompt-manifest';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
+import Select from '@/components/ui/Select';
 import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
 import type { AiProviderProfile } from '@/types/ai';
 import type { JobManifestAsset } from '@/types/job-queue';
@@ -177,6 +178,8 @@ export default function VideoPlanningPage() {
     audio: false,
     delivery: false,
   });
+  const [strategyOpen, setStrategyOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [strategyStoryboardOpen, setStrategyStoryboardOpen] = useState(false);
   const [confirmModal, setConfirmModal] = useState<null | 'generate_plan' | 'generate_video'>(null);
   const [createdPlanId, setCreatedPlanId] = useState<string | null>(null);
@@ -1602,38 +1605,58 @@ export default function VideoPlanningPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Público-alvo</label>
-                          <input
-                            type="text"
-                            value={audience}
-                            onChange={(e) => setAudience(e.target.value)}
-                            placeholder="Ex: gamers, empresas, estudantes"
-                            className={INPUT_CLS}
+                          <Select
+                            value={audience || 'automatico'}
+                            onChange={(val) => setAudience(val === 'automatico' ? '' : val)}
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático (IA decide)' },
+                              { value: 'Empreendedores & Donos de Negócio', label: 'Empreendedores & Donos de Negócio' },
+                              { value: 'Criadores de Conteúdo', label: 'Criadores de Conteúdo' },
+                              { value: 'Profissionais Liberais', label: 'Profissionais Liberais' },
+                              { value: 'Jovens 18–25', label: 'Jovens 18–25' },
+                              { value: 'Público Geral (B2C)', label: 'Público Geral (B2C)' },
+                              { value: 'Empresas B2B', label: 'Empresas B2B' },
+                              { value: 'Infoprodutores & Agências', label: 'Infoprodutores & Agências' },
+                              { value: 'Consumidores Premium', label: 'Consumidores Premium' },
+                            ]}
                           />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Região / praça</label>
-                          <input
-                            type="text"
-                            value={region}
-                            onChange={(e) => setRegion(e.target.value)}
-                            placeholder="Ex: Manaus — AM"
-                            className={INPUT_CLS}
+                          <Select
+                            value={region || 'automatico'}
+                            onChange={(val) => setRegion(val === 'automatico' ? '' : val)}
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático (IA decide)' },
+                              { value: 'Brasil (Nacional)', label: 'Brasil (Nacional)' },
+                              { value: 'São Paulo / Sudeste', label: 'São Paulo / Sudeste' },
+                              { value: 'Sul', label: 'Sul' },
+                              { value: 'Nordeste', label: 'Nordeste' },
+                              { value: 'Centro-Oeste / Norte', label: 'Centro-Oeste / Norte' },
+                              { value: 'Portugal / Europa', label: 'Portugal / Europa' },
+                              { value: 'América Latina', label: 'América Latina' },
+                              { value: 'Global (PT-BR)', label: 'Global (PT-BR)' },
+                            ]}
                           />
                         </div>
                       </div>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Objetivo do vídeo</label>
-                          <select
-                            value={objective}
-                            onChange={(e) => setObjective(e.target.value)}
-                            className={INPUT_CLS}
-                          >
-                            <option>Vender / gerar conversão</option>
-                            <option>Educar / explicar um conceito</option>
-                            <option>Gerar autoridade e seguidores</option>
-                            <option>Lançamento de produto / app</option>
-                          </select>
+                          <Select
+                            value={objective || 'automatico'}
+                            onChange={(val) => setObjective(val === 'automatico' ? '' : val)}
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático (IA decide)' },
+                              { value: 'Vender / gerar conversão', label: 'Vender / Gerar Conversão' },
+                              { value: 'Gerar autoridade e seguidores', label: 'Gerar Autoridade e Seguidores' },
+                              { value: 'Educar / explicar um conceito', label: 'Educar / Tutorial Rápido' },
+                              { value: 'Lançamento de produto / app', label: 'Lançamento de Produto / App' },
+                              { value: 'Retenção / Viralização', label: 'Retenção / Viralização' },
+                              { value: 'Captação de Leads', label: 'Captação de Leads' },
+                              { value: 'Fortalecimento de Marca (Branding)', label: 'Fortalecimento de Marca (Branding)' },
+                            ]}
+                          />
                         </div>
                         <div className="space-y-1.5">
                           <label className="text-[11px] font-bold text-zinc-300">Chamada para ação (CTA)</label>
@@ -2315,44 +2338,157 @@ export default function VideoPlanningPage() {
               </div>
             )}
 
-            {/* Estratégia, Agendamento & Storyboard por Cena (Expansível · Recolhido por padrão) */}
+            {/* 3 Contêineres Expansíveis Separados (todos recolhidos por padrão) */}
             {mode === 'manual' && (
-              <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
-                <button
-                  type="button"
-                  onClick={() => setStrategyStoryboardOpen((v) => !v)}
-                  className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
-                >
-                  <div>
-                    <div className="text-xs font-black uppercase tracking-wider text-gold-400">
-                      Estratégia, Agendamento & Storyboard por Cena
+              <div className="space-y-3">
+                {/* Contêiner 1: Estratégia de Conteúdo */}
+                <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setStrategyOpen((v) => !v)}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
+                  >
+                    <div>
+                      <div className="text-xs font-black uppercase tracking-wider text-gold-400">
+                        Estratégia de Conteúdo
+                      </div>
+                      <div className="text-[11px] text-zinc-400 mt-0.5">
+                        Pilar, persona e etapa do funil · Clique para {strategyOpen ? 'recolher' : 'expandir'}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-zinc-400 mt-0.5">
-                      {planBeats.length} cena(s) configurada(s) · Clique para {strategyStoryboardOpen ? 'recolher' : 'expandir'}
+                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${strategyOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {strategyOpen && (
+                    <div className="p-4 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Pilar de Conteúdo</label>
+                        <Select
+                          value={strategy.pillar || 'automatico'}
+                          onChange={(val) => setStrategy((prev) => ({ ...prev, pillar: val === 'automatico' ? '' : val }))}
+                          options={[
+                            { value: 'automatico', label: 'Livre / Automático' },
+                            { value: 'Educação & Tutorial', label: 'Educação & Tutorial' },
+                            { value: 'Prova Social & Cases', label: 'Prova Social & Cases' },
+                            { value: 'Oferta Direta & Conversão', label: 'Oferta Direta & Conversão' },
+                            { value: 'Bastidores & Cultura', label: 'Bastidores & Cultura' },
+                            { value: 'Tendência & Viral', label: 'Tendência & Viral' },
+                            { value: 'Quebra de Objeção', label: 'Quebra de Objeção' },
+                          ]}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Persona</label>
+                        <Select
+                          value={strategy.persona || 'automatico'}
+                          onChange={(val) => setStrategy((prev) => ({ ...prev, persona: val === 'automatico' ? '' : val }))}
+                          options={[
+                            { value: 'automatico', label: 'Livre / Automático' },
+                            { value: 'Decisor / Empreendedor', label: 'Decisor / Empreendedor' },
+                            { value: 'Iniciante Curioso', label: 'Iniciante Curioso' },
+                            { value: 'Especialista / Técnico', label: 'Especialista / Técnico' },
+                            { value: 'Comprador Pronto', label: 'Comprador Pronto' },
+                            { value: 'Criador Digital', label: 'Criador Digital' },
+                          ]}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Etapa do Funil</label>
+                        <Select
+                          value={strategy.funnel_stage || 'automatico'}
+                          onChange={(val) => setStrategy((prev) => ({ ...prev, funnel_stage: (val === 'automatico' ? '' : val) as typeof prev.funnel_stage }))}
+                          options={[
+                            { value: 'automatico', label: 'Livre / Automático' },
+                            { value: 'Topo (Atração)', label: 'Topo · Atração' },
+                            { value: 'Meio (Consideração)', label: 'Meio · Consideração' },
+                            { value: 'Fundo (Conversão)', label: 'Fundo · Conversão' },
+                            { value: 'Pós-Venda (Retenção)', label: 'Pós-Venda · Retenção' },
+                          ]}
+                        />
+                      </div>
                     </div>
-                  </div>
-                  <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${strategyStoryboardOpen ? 'rotate-180' : ''}`} />
-                </button>
-                {strategyStoryboardOpen && (
-                  <div className="p-4 border-t border-zinc-800/80">
-                    <BrandVaultPlanPanel
-                      uid={user?.uid}
-                      activeBrand={activeBrand}
-                      topicTitle={brandOrTopic}
-                      strategy={strategy}
-                      onStrategyChange={setStrategy}
-                      scheduledFor={scheduledFor}
-                      onScheduledForChange={setScheduledFor}
-                      outputFilename={outputFilename}
-                      onOutputFilenameChange={setOutputFilename}
-                      manifestAssets={planAssets}
-                      onManifestAssetsChange={setPlanAssets}
-                      beats={planBeats}
-                      onBeatsChange={setPlanBeats}
-                      sceneDurationSec={sceneDurationSec}
-                    />
-                  </div>
-                )}
+                  )}
+                </div>
+
+                {/* Contêiner 2: Agendamento & Arquivo de Saída */}
+                <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setScheduleOpen((v) => !v)}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
+                  >
+                    <div>
+                      <div className="text-xs font-black uppercase tracking-wider text-gold-400">
+                        Agendamento & Arquivo de Saída
+                      </div>
+                      <div className="text-[11px] text-zinc-400 mt-0.5">
+                        {scheduledFor ? `Agendado: ${scheduledFor}` : 'Sem agendamento'} · Clique para {scheduleOpen ? 'recolher' : 'expandir'}
+                      </div>
+                    </div>
+                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${scheduleOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {scheduleOpen && (
+                    <div className="p-4 border-t border-zinc-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Data e Hora Agendada</label>
+                        <input
+                          type="datetime-local"
+                          value={scheduledFor}
+                          onChange={(e) => setScheduledFor(e.target.value)}
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-bold text-zinc-300">Nome do Arquivo MP4</label>
+                        <input
+                          type="text"
+                          value={outputFilename}
+                          onChange={(e) => setOutputFilename(e.target.value)}
+                          placeholder="Ex: campanha-vendas-01.mp4"
+                          className={INPUT_CLS}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Contêiner 3: Storyboard por Cena & Mídias da Marca */}
+                <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => setStrategyStoryboardOpen((v) => !v)}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
+                  >
+                    <div>
+                      <div className="text-xs font-black uppercase tracking-wider text-gold-400">
+                        Storyboard por Cena & Mídias da Marca
+                      </div>
+                      <div className="text-[11px] text-zinc-400 mt-0.5">
+                        {planBeats.length} cena(s) configurada(s) · Clique para {strategyStoryboardOpen ? 'recolher' : 'expandir'}
+                      </div>
+                    </div>
+                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${strategyStoryboardOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                  {strategyStoryboardOpen && (
+                    <div className="p-4 border-t border-zinc-800/80">
+                      <BrandVaultPlanPanel
+                        uid={user?.uid}
+                        activeBrand={activeBrand}
+                        topicTitle={brandOrTopic}
+                        strategy={strategy}
+                        onStrategyChange={setStrategy}
+                        scheduledFor={scheduledFor}
+                        onScheduledForChange={setScheduledFor}
+                        outputFilename={outputFilename}
+                        onOutputFilenameChange={setOutputFilename}
+                        manifestAssets={planAssets}
+                        onManifestAssetsChange={setPlanAssets}
+                        beats={planBeats}
+                        onBeatsChange={setPlanBeats}
+                        sceneDurationSec={sceneDurationSec}
+                      />
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 

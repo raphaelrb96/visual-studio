@@ -5,6 +5,7 @@ import {
   ReactFlow,
   ReactFlowProvider,
   Background,
+  BackgroundVariant,
   Controls,
   MiniMap,
   Handle,
@@ -17,7 +18,6 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
 import type {
   GalaxyDomainMeta,
   GalaxyEdge,
@@ -46,13 +46,9 @@ function GalaxyStarNode({ data }: NodeProps<Node<GalaxyStarData>>) {
   const {
     node,
     color,
-    domainName,
     isSelected,
     isConnected,
     isDimmed,
-    incomingNames,
-    outgoingNames,
-    onCloseCard,
   } = data;
 
   // Dot diameter by conceptual level
@@ -78,19 +74,47 @@ function GalaxyStarNode({ data }: NodeProps<Node<GalaxyStarData>>) {
 
   return (
     <div
-      className={`relative flex flex-col items-center select-none transition-opacity duration-200 ${
+      className={`relative flex items-center justify-center select-none transition-opacity duration-200 ${
         isDimmed ? 'opacity-20' : 'opacity-100'
       }`}
+      style={{ width: size, height: size }}
     >
-      <Handle type="target" position={Position.Left} className="!opacity-0 !w-1 !h-1" />
-      <Handle type="source" position={Position.Right} className="!opacity-0 !w-1 !h-1" />
+      {/* Handles pinned to the exact center of the dot */}
+      <Handle
+        type="target"
+        position={Position.Left}
+        style={{
+          top: '50%',
+          left: '50%',
+          right: 'auto',
+          bottom: 'auto',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          width: 2,
+          height: 2,
+        }}
+      />
+      <Handle
+        type="source"
+        position={Position.Right}
+        style={{
+          top: '50%',
+          left: '50%',
+          right: 'auto',
+          bottom: 'auto',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          width: 2,
+          height: 2,
+        }}
+      />
 
       {/* Glowing Galaxy Dot / Star */}
       <div
-        className="rounded-full transition-transform duration-200 hover:scale-125 cursor-pointer"
+        className="w-full h-full rounded-full transition-transform duration-200 hover:scale-125 cursor-pointer"
         style={{
-          width: size,
-          height: size,
           backgroundColor: color,
           boxShadow: isSelected
             ? `0 0 24px 6px ${color}, 0 0 0 3px #ffffff`
@@ -100,92 +124,22 @@ function GalaxyStarNode({ data }: NodeProps<Node<GalaxyStarData>>) {
         }}
       />
 
-      {/* Minimal label under dot */}
-      {showLabel && !isSelected && (
+      {/* Label overlapping the center of the dot (does not affect handle geometry) */}
+      {showLabel && (
         <div
-          className={`mt-1.5 px-2 py-0.5 rounded-full whitespace-nowrap pointer-events-none ${
-            node.level === 0
-              ? 'text-xs font-bold text-white bg-zinc-950/90 border border-[#F5B800]/50'
+          className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 px-2 py-0.5 rounded-full whitespace-nowrap pointer-events-none ${
+            isSelected
+              ? 'text-xs font-bold text-white bg-zinc-950/95 border border-white/80 shadow-lg'
+              : node.level === 0
+              ? 'text-xs font-bold text-white bg-zinc-950/85 border border-[#F5B800]/60 shadow-lg'
               : node.level === 1
-              ? 'text-[11px] font-semibold text-zinc-100 bg-zinc-950/85 border border-zinc-800'
+              ? 'text-[11px] font-semibold text-white bg-zinc-950/80 border border-zinc-700/80 shadow-md'
               : node.level === 2
-              ? 'text-[10px] font-medium text-zinc-300 bg-zinc-950/80'
-              : 'text-[9px] font-mono text-zinc-400 bg-zinc-950/75'
+              ? 'text-[10px] font-medium text-zinc-100 bg-zinc-950/75'
+              : 'text-[9px] font-mono text-zinc-200 bg-zinc-950/70'
           }`}
         >
           {node.label}
-        </div>
-      )}
-
-      {/* ONE-AT-A-TIME Rich Card anchored directly to the selected dot */}
-      {isSelected && (
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="absolute left-8 -top-4 z-50 w-[300px] rounded-2xl border border-zinc-700/90 bg-zinc-950/95 backdrop-blur-xl p-4 shadow-2xl text-left cursor-default"
-          style={{ boxShadow: `0 12px 40px -8px rgba(0,0,0,0.85), 0 0 0 1px ${color}55` }}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold"
-              style={{ color, backgroundColor: `${color}20` }}
-            >
-              <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: color }} />
-              {domainName} · Nível {node.level}
-            </span>
-            <button
-              onClick={onCloseCard}
-              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-              title="Fechar card"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-
-          <h3 className="text-sm font-bold text-white mt-2 break-words">{node.label}</h3>
-          <p className="text-[10px] font-mono text-zinc-500 break-all mt-0.5">{node.path}</p>
-
-          <p className="text-xs text-zinc-300 mt-2.5 leading-relaxed">{node.summary}</p>
-
-          <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400">
-            {node.level < 3 ? (
-              <span>{node.childrenCount} elementos conectados</span>
-            ) : (
-              <span>{node.lines} linhas de código</span>
-            )}
-            {node.level === 3 && (
-              <div className="flex items-center gap-2.5">
-                <span className="text-emerald-400 font-medium">↓ {node.inDegree}</span>
-                <span className="text-sky-400 font-medium">↑ {node.outDegree}</span>
-              </div>
-            )}
-          </div>
-
-          {node.level === 3 && (incomingNames.length > 0 || outgoingNames.length > 0) && (
-            <div className="mt-2.5 pt-2.5 border-t border-zinc-800/80 space-y-2 text-[11px]">
-              {incomingNames.length > 0 && (
-                <div>
-                  <div className="text-emerald-400 font-medium flex items-center gap-1 mb-1">
-                    <ArrowLeft className="w-3 h-3" /> Recebe chamadas de:
-                  </div>
-                  <div className="text-zinc-400 font-mono text-[10px] truncate">
-                    {incomingNames.slice(0, 3).join(', ')}
-                    {incomingNames.length > 3 ? ` +${incomingNames.length - 3}` : ''}
-                  </div>
-                </div>
-              )}
-              {outgoingNames.length > 0 && (
-                <div>
-                  <div className="text-sky-400 font-medium flex items-center gap-1 mb-1">
-                    <ArrowRight className="w-3 h-3" /> Conversa com:
-                  </div>
-                  <div className="text-zinc-400 font-mono text-[10px] truncate">
-                    {outgoingNames.slice(0, 3).join(', ')}
-                    {outgoingNames.length > 3 ? ` +${outgoingNames.length - 3}` : ''}
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
         </div>
       )}
     </div>
@@ -377,7 +331,7 @@ function GalaxyCanvasInner({
       maxZoom={2.4}
       proOptions={{ hideAttribution: true }}
     >
-      <Background color="#1e1e26" gap={32} size={1} />
+      <Background variant={BackgroundVariant.Lines} color="#181820" gap={32} lineWidth={1} />
       <Controls
         position="bottom-left"
         className="!bg-zinc-900/90 !border-zinc-800 !text-zinc-200 [&>button]:!bg-zinc-900 [&>button]:!border-zinc-800 [&>button:hover]:!bg-zinc-800"

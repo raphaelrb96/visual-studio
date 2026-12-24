@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, RefreshCw, Search, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, RefreshCw, Search, Sparkles, X } from 'lucide-react';
 import type {
   DomainId,
   GalaxyDomainMeta,
@@ -53,6 +53,39 @@ export function CodeGraphExplorer() {
   useEffect(() => {
     loadGalaxy();
   }, []);
+
+  const nodeMap = useMemo(() => {
+    const map = new Map<string, GalaxyNode>();
+    data?.nodes.forEach((n) => map.set(n.id, n));
+    return map;
+  }, [data]);
+
+  const domainMap = useMemo(() => {
+    const map = new Map<DomainId, GalaxyDomainMeta>();
+    data?.domains.forEach((d) => map.set(d.id, d));
+    return map;
+  }, [data]);
+
+  const selectedNode = useMemo(
+    () => (selectedNodeId ? nodeMap.get(selectedNodeId) || null : null),
+    [nodeMap, selectedNodeId]
+  );
+
+  const selectedIncoming = useMemo(() => {
+    if (!data || !selectedNodeId) return [];
+    return data.synapseEdges
+      .filter((e) => e.target === selectedNodeId)
+      .map((e) => nodeMap.get(e.source))
+      .filter((n): n is GalaxyNode => Boolean(n));
+  }, [data, selectedNodeId, nodeMap]);
+
+  const selectedOutgoing = useMemo(() => {
+    if (!data || !selectedNodeId) return [];
+    return data.synapseEdges
+      .filter((e) => e.source === selectedNodeId)
+      .map((e) => nodeMap.get(e.target))
+      .filter((n): n is GalaxyNode => Boolean(n));
+  }, [data, selectedNodeId, nodeMap]);
 
   const filteredNodes = useMemo(() => {
     if (!data) return [];
@@ -212,6 +245,121 @@ export function CodeGraphExplorer() {
           </button>
         ))}
       </div>
+
+      {/* Floating Corner Detail Container (one at a time) */}
+      {selectedNode && (
+        <div
+          className="absolute top-16 right-4 z-30 w-80 max-h-[70vh] overflow-y-auto rounded-2xl border border-zinc-700/90 bg-zinc-950/95 backdrop-blur-xl p-4 shadow-2xl"
+          style={{
+            boxShadow: `0 16px 48px -12px rgba(0,0,0,0.9), 0 0 0 1px ${
+              (selectedNode.domain === 'core'
+                ? '#F5B800'
+                : domainMap.get(selectedNode.domain)?.color) || '#52525b'
+            }55`,
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+              style={{
+                color:
+                  selectedNode.domain === 'core'
+                    ? '#F5B800'
+                    : domainMap.get(selectedNode.domain)?.color || '#a1a1aa',
+                backgroundColor: `${
+                  selectedNode.domain === 'core'
+                    ? '#F5B800'
+                    : domainMap.get(selectedNode.domain)?.color || '#52525b'
+                }20`,
+              }}
+            >
+              <span
+                className="w-1.5 h-1.5 rounded-full"
+                style={{
+                  backgroundColor:
+                    selectedNode.domain === 'core'
+                      ? '#F5B800'
+                      : domainMap.get(selectedNode.domain)?.color || '#a1a1aa',
+                }}
+              />
+              {selectedNode.domain === 'core'
+                ? 'Núcleo'
+                : domainMap.get(selectedNode.domain)?.name || selectedNode.domain}{' '}
+              · Nível {selectedNode.level}
+            </span>
+            <button
+              onClick={() => setSelectedNodeId(null)}
+              className="p-1 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+              title="Fechar detalhes"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <h3 className="text-sm font-bold text-white mt-2 break-words">{selectedNode.label}</h3>
+          <p className="text-[10px] font-mono text-zinc-500 break-all mt-0.5">
+            {selectedNode.path}
+          </p>
+
+          <p className="text-xs text-zinc-300 mt-2.5 leading-relaxed">{selectedNode.summary}</p>
+
+          <div className="mt-3 pt-2.5 border-t border-zinc-800/80 flex items-center justify-between text-[11px] text-zinc-400">
+            {selectedNode.level < 3 ? (
+              <span>{selectedNode.childrenCount} elementos conectados</span>
+            ) : (
+              <span>{selectedNode.lines} linhas de código</span>
+            )}
+            {selectedNode.level === 3 && (
+              <div className="flex items-center gap-2.5">
+                <span className="text-emerald-400 font-medium">↓ {selectedNode.inDegree}</span>
+                <span className="text-sky-400 font-medium">↑ {selectedNode.outDegree}</span>
+              </div>
+            )}
+          </div>
+
+          {selectedNode.level === 3 &&
+            (selectedIncoming.length > 0 || selectedOutgoing.length > 0) && (
+              <div className="mt-3 pt-3 border-t border-zinc-800/80 space-y-3 text-[11px]">
+                {selectedIncoming.length > 0 && (
+                  <div>
+                    <div className="text-emerald-400 font-medium flex items-center gap-1 mb-1.5">
+                      <ArrowLeft className="w-3 h-3" /> Recebe chamadas de ({selectedIncoming.length})
+                    </div>
+                    <div className="space-y-1 max-h-28 overflow-y-auto">
+                      {selectedIncoming.map((n) => (
+                        <button
+                          key={n.id}
+                          onClick={() => setSelectedNodeId(n.id)}
+                          className="w-full text-left px-2 py-1 rounded-lg bg-zinc-900/80 hover:bg-zinc-800 text-[10px] font-mono text-zinc-300 truncate"
+                        >
+                          {n.path}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {selectedOutgoing.length > 0 && (
+                  <div>
+                    <div className="text-sky-400 font-medium flex items-center gap-1 mb-1.5">
+                      <ArrowRight className="w-3 h-3" /> Conversa com ({selectedOutgoing.length})
+                    </div>
+                    <div className="space-y-1 max-h-28 overflow-y-auto">
+                      {selectedOutgoing.map((n) => (
+                        <button
+                          key={n.id}
+                          onClick={() => setSelectedNodeId(n.id)}
+                          className="w-full text-left px-2 py-1 rounded-lg bg-zinc-900/80 hover:bg-zinc-800 text-[10px] font-mono text-zinc-300 truncate"
+                        >
+                          {n.path}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+        </div>
+      )}
     </div>
   );
 }
