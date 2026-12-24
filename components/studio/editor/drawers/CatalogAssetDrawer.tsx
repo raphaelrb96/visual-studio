@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
-import { GripVertical, Loader2, Plus, Search, Star } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { GripVertical, Loader2, Play, Plus, Search, Square, Star } from 'lucide-react';
 import {
   attachAssetDragData,
   type DraggableEditorAsset,
@@ -21,6 +21,7 @@ interface CatalogRow {
   label: string;
   category?: string;
   description?: string;
+  durationSec?: number;
   favorite?: boolean;
   asset: DraggableEditorAsset;
 }
@@ -47,6 +48,42 @@ export default function CatalogAssetDrawer({
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const [playingAudioId, setPlayingAudioId] = useState<string | null>(null);
+  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewAudioRef.current) {
+        previewAudioRef.current.pause();
+        previewAudioRef.current = null;
+      }
+    };
+  }, [mode]);
+
+  const toggleAudioPreview = (row: CatalogRow) => {
+    const url = row.asset.audioUrl;
+    if (!url) return;
+    if (playingAudioId === row.id) {
+      previewAudioRef.current?.pause();
+      previewAudioRef.current = null;
+      setPlayingAudioId(null);
+      return;
+    }
+    if (previewAudioRef.current) {
+      previewAudioRef.current.pause();
+    }
+    const audio = new Audio(url);
+    audio.volume = 0.85;
+    audio.onended = () => {
+      setPlayingAudioId((curr) => (curr === row.id ? null : curr));
+    };
+    audio.onerror = () => {
+      setPlayingAudioId((curr) => (curr === row.id ? null : curr));
+    };
+    previewAudioRef.current = audio;
+    setPlayingAudioId(row.id);
+    void audio.play().catch(() => setPlayingAudioId(null));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -118,7 +155,15 @@ export default function CatalogAssetDrawer({
                         durationSec: Number(item.durationSec || 2),
                       };
 
-          return { id, label, category, description, favorite, asset };
+          return {
+            id,
+            label,
+            category,
+            description,
+            durationSec: asset.durationSec,
+            favorite,
+            asset,
+          };
         });
 
         // Favoritos sempre primeiro
@@ -204,8 +249,15 @@ export default function CatalogAssetDrawer({
                     <span className="text-[11px] font-bold text-zinc-100 truncate">{row.label}</span>
                     {row.favorite && <Star className="w-2.5 h-2.5 text-gold-400 fill-gold-400 shrink-0" />}
                   </div>
-                  <div className="text-[9px] font-mono uppercase text-zinc-500 truncate">
-                    {row.category}
+                  <div className="flex items-center gap-1.5 text-[9px] font-mono uppercase text-zinc-500 truncate">
+                    <span className="truncate">{row.category}</span>
+                    {typeof row.durationSec === 'number' && row.durationSec > 0 && (
+                      <span className="px-1 py-0.2 rounded bg-zinc-900 border border-zinc-800 text-zinc-400 shrink-0">
+                        {row.durationSec < 1
+                          ? `${Math.round(row.durationSec * 1000)}ms`
+                          : `${row.durationSec.toFixed(1)}s`}
+                      </span>
+                    )}
                   </div>
                   {row.description && (
                     <p className="text-[10px] text-zinc-400 line-clamp-2 mt-0.5 leading-snug">
@@ -215,14 +267,34 @@ export default function CatalogAssetDrawer({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => onAddAtPlayhead(row.asset)}
-                title="Adicionar no Playhead"
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-gold-500 text-zinc-300 hover:text-black border border-zinc-800 hover:border-gold-400 transition shrink-0"
-              >
-                <Plus className="w-3 h-3" />
-              </button>
+              <div className="flex items-center gap-1 shrink-0">
+                {mode === 'audio' && row.asset.audioUrl && (
+                  <button
+                    type="button"
+                    onClick={() => toggleAudioPreview(row)}
+                    title={playingAudioId === row.id ? 'Parar prévia' : 'Ouvir prévia'}
+                    className={`p-1.5 rounded-lg border transition ${
+                      playingAudioId === row.id
+                        ? 'bg-emerald-500 text-black border-emerald-400'
+                        : 'bg-zinc-900 hover:bg-emerald-500/20 text-emerald-400 border-zinc-800 hover:border-emerald-500/40'
+                    }`}
+                  >
+                    {playingAudioId === row.id ? (
+                      <Square className="w-3 h-3 fill-current" />
+                    ) : (
+                      <Play className="w-3 h-3 fill-current" />
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onAddAtPlayhead(row.asset)}
+                  title="Adicionar no Playhead"
+                  className="p-1.5 rounded-lg bg-zinc-900 hover:bg-gold-500 text-zinc-300 hover:text-black border border-zinc-800 hover:border-gold-400 transition shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           ))
         )}

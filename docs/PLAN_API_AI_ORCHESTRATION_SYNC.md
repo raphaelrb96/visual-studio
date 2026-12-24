@@ -19,9 +19,11 @@
 
 ## 2. Mapa Completo de Endpoints de IA & Processamento
 
-### 2.1. Planejamento com IA
+### 2.1. Planejamento com IA (2 Etapas: Geral + Lotes Escaláveis de Cenas)
 - **Endpoint**: `POST /api/studio/plans/generate` ([route.ts](file:///c:/Users/Vaio/Projetos/visual-studio/app/api/studio/plans/generate/route.ts))
-- **Prompt Kind**: `plan_create` (análise de referências + narrativa completa + lista de cenas + catálogo vivo da marca + sugestões `customOption`).
+- **Prompt Kinds Oficiais**:
+  1. `planning` *(Etapa 1 · Fixa)*: preenche todos os atributos globais (`title`, `fullNarration`, `styleId`, `captionThemeId`, `typography`, `briefing`, `format`, `narration`, `audio`, `strategy`, `brandAssets`) usando apenas catálogos leves (`styles`, `animated_texts`, `sound_design`, `external_media`). **Zero cenas.**
+  2. `planning_scenes_batch` *(Etapa 2 · Plano de Cenas · Escalável)*: executa em lotes de até **8 cenas** usando o catálogo completo de cena (`effects`, `worlds`, `characters`, `objects`, `transitions`) + narrativa/estilo travados da Etapa 1, garantindo exatamente `expectedSceneCount` cenas e cobertura de efeitos `>=` número de cenas. Suporta `onlyScenes: true` para regenerar apenas as cenas preservando 100% da Etapa 1.
 - **Entrada**: `{ uid, brandId, planId, idea, referenceAssets[], modelId?, styleId?, providerProfile }`
 - **Retorno**:
   ```json

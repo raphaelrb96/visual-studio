@@ -1,9 +1,115 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
-import { resolveAiProviderTarget, ProviderRouterError } from '@/lib/server/ai-provider-router';
+import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
+import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
+import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
+import { buildUniversalPrompt } from '@/lib/prompts/universal-prompt-engine';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import type { AiProviderProfile } from '@/types/ai';
+
+export const dynamic = 'force-dynamic';
+
+function safeParseJsonObject(rawText: string): Record<string, unknown> | null {
+  const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const firstBrace = stripped.indexOf('{');
+  const lastBrace = stripped.lastIndexOf('}');
+  const candidate =
+    firstBrace !== -1 && lastBrace > firstBrace
+      ? stripped.slice(firstBrace, lastBrace + 1)
+      : stripped;
+  const cleaned = candidate.replace(/,\s*([}\]])/g, '$1');
+
+  try {
+    return JSON.parse(cleaned) as Record<string, unknown>;
+  } catch {
+    let repaired = cleaned;
+    const openBrackets = (repaired.match(/\[/g) || []).length - (repaired.match(/\]/g) || []).length;
+    const openBraces = (repaired.match(/\{/g) || []).length - (repaired.match(/\}/g) || []).length;
+    if (openBrackets > 0) repaired += ']'.repeat(openBrackets);
+    if (openBraces > 0) repaired += '}'.repeat(openBraces);
+    try {
+      return JSON.parse(repaired.replace(/,\s*([}\]])/g, '$1')) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  }
+}
+
+async function callLlmJson(args: {
+  prompt: string;
+  target: ResolvedProviderTarget;
+  modelOverride?: string;
+  maxNewTokens: number;
+  attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
+  jobContext?: Record<string, unknown>;
+}): Promise<{
+  rawText: string;
+  usage?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+  modelUsed: string;
+}> {
+  const { prompt, target, modelOverride, maxNewTokens, attachments = [], jobContext } = args;
+  const modelUsed = String(modelOverride || target.llmModel || (target.llmKind === 'oss_openai_compat' ? 'qwen3-coder' : 'gemini-2.5-flash'));
+
+  if (target.llmKind === 'oss_openai_compat') {
+    if (!target.gpuWorkerUrl) {
+      throw new Error('O servidor GPU open-source não está configurado (AI_GPU_WORKER_URL).');
+    }
+    const gpuRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
+      },
+      body: JSON.stringify({
+        prompt,
+        model: modelUsed,
+        responseFormat: 'json',
+        maxNewTokens,
+        ...(jobContext ? { jobContext } : {}),
+      }),
+      signal: AbortSignal.timeout(180000),
+    });
+    if (!gpuRes.ok) {
+      const errJson = await gpuRes.json().catch(() => ({}));
+      throw new Error(errJson.detail || `O modelo open-source (${modelUsed}) falhou ao responder.`);
+    }
+    const gpuJson = await gpuRes.json();
+    const rawText = gpuJson.parsedJson ? JSON.stringify(gpuJson.parsedJson) : String(gpuJson.text || '{}');
+    return { rawText, modelUsed };
+  }
+
+  const genAI = new GoogleGenerativeAI(target.apiKey || '');
+  const model = genAI.getGenerativeModel({
+    model: modelUsed,
+    generationConfig: {
+      responseMimeType: 'application/json',
+      temperature: 0.9,
+    },
+  });
+
+  const parts: Array<string | { inlineData: { data: string; mimeType: string } }> = [prompt];
+  for (const att of attachments.slice(0, 6)) {
+    if (!att?.url) continue;
+    try {
+      const res = await fetch(att.url);
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.byteLength > 18 * 1024 * 1024) continue;
+      const mime = att.mimeType || res.headers.get('content-type') || 'image/jpeg';
+      parts.push({ inlineData: { data: buf.toString('base64'), mimeType: mime } });
+    } catch {
+      // ignora anexo inacessível sem abortar
+    }
+  }
+
+  const result = await model.generateContent(parts);
+  return {
+    rawText: result.response.text().trim(),
+    usage: result.response.usageMetadata,
+    modelUsed,
+  };
+}
 
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
@@ -16,6 +122,7 @@ export async function POST(req: NextRequest) {
       promptText?: string;
       title?: string;
       idea?: string;
+      objective?: string;
       styleId?: string;
       modelId?: string;
       selectedEffectIds?: string[];
@@ -27,17 +134,20 @@ export async function POST(req: NextRequest) {
       providerProfile?: AiProviderProfile;
       llmModel?: string;
       isAdmin?: boolean;
+      onlyScenes?: boolean;
+      fullNarration?: string;
+      storyboardStrategy?: string;
       attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
     };
 
     const uid = String(body.uid || '').trim();
     const brandId = String(body.brandId || '').trim();
-    const promptText = String(body.promptText || '').trim();
+    const idea = String(body.idea || body.title || '').trim();
     const providerProfile: AiProviderProfile = body.providerProfile || 'self_hosted_oss';
 
-    if (!uid || !brandId || !promptText) {
+    if (!uid || !brandId || (!idea && !body.promptText)) {
       return NextResponse.json(
-        { error: 'uid, brandId e promptText são obrigatórios.' },
+        { error: 'uid, brandId e ideia/promptText são obrigatórios.' },
         { status: 400 }
       );
     }
@@ -52,112 +162,260 @@ export async function POST(req: NextRequest) {
     const targetDurationSec = Math.max(5, Number(body.durationSec || 30));
     const targetSceneSec = Math.max(1, Number(body.sceneDurationSec || 5));
     const expectedSceneCount = Math.max(1, Math.min(90, Math.round(targetDurationSec / targetSceneSec)));
+    const normalizedAspect: '9:16' | '16:9' | '1:1' =
+      body.aspectRatio?.includes('16:9')
+        ? '16:9'
+        : body.aspectRatio?.includes('1:1')
+          ? '1:1'
+          : '9:16';
 
-    const systemInstruction = `${promptText}
+    // Carrega catálogo vivo + overrides dos 2 prompts oficiais em paralelo
+    const [snapshot, stage1Override, stage2Override] = await Promise.all([
+      getLiveCloudCatalogSnapshot(),
+      getPromptTemplateOverride('planning'),
+      getPromptTemplateOverride('planning_scenes_batch'),
+    ]);
 
----
-INSTRUÇÃO DE SAÍDA DIRETA (API CLOUD-FIRST · ANTI-ENGESSAMENTO · TIMING EXATO):
-Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de planejamento completo seguindo exatamente o esquema JSON acima:
-- **TIMING OBRIGATÓRIO**: O vídeo DEVE ter duração total de **${targetDurationSec}s**, com cada cena durando aproximadamente **${targetSceneSec}s** (gere exatamente **${expectedSceneCount} cenas**, onde \`endSec - startSec\` de cada cena é \`${targetSceneSec}\` e o \`endSec\` da última cena fecha em \`${targetDurationSec}\`).
-- **PROIBIDO REPETIR \`cinematic-3d\` POR PADRÃO**: NÃO escolha \`cinematic-3d\` a menos que o usuário tenha pedido explicitamente 3D realista. Varie criativamente o \`styleId\` conforme o assunto da ideia (ex.: \`flat-vector\`, \`cartoon\`, \`anime-hd\`, \`cel-shaded-3d\`, \`neon-line\`, \`editorial-magazine\`, \`dark-luxury\`, \`minimal-swiss\`, \`kinetic-brutalist\`, \`retro-arcade\`).
-- Varie os \`effectId\` entre cenas (nunca repita efeito consecutivo) e escreva uma narração original, humana e específica para a ideia enviada.
-- fullNarration (texto contínuo PT-BR, sem cortes)
-- styleId (APENAS 1 estilo para o vídeo inteiro)
-- selectedEffectIds (lista de IDs de efeitos visuais usados)
-- briefing: { brandOrTopic, audience, region, objective, ctaText }
-- strategy: { pillar, persona, funnel_stage }
-- production_config: { duration_sec: ${targetDurationSec}, scene_duration_sec: ${targetSceneSec}, aspect_ratio, fps, pace, narration: { voice, rate, tone }, audio: { bgm_track_id, sfx_profile } }
-- scenes[] (lista completa de cenas com order, title, startSec, endSec, effectId, characterIds, worldId, propIds, sfxRoles, spoken, onScreenText, visualIntent, effectStrategy e customEffectOptions/customOptions quando aplicável).`;
+    // =========================================================================
+    // ETAPA 1 (FIXA · kind: 'planning') — Pula quando onlyScenes === true
+    // =========================================================================
+    let stage1BuiltPrompt = body.promptText || '';
+    let stage1CallModel = String(body.llmModel || target.llmModel || 'qwen3-coder');
+    let stage1InputTokens = 0;
+    let stage1OutputTokens = 0;
+    let generalPlan: Record<string, unknown> = {};
 
-    let rawText = '';
-    let usage: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } | undefined;
-
-    if (target.llmKind === 'oss_openai_compat') {
-      if (!target.gpuWorkerUrl) {
-        return NextResponse.json(
-          { error: 'O servidor GPU open-source não está configurado (AI_GPU_WORKER_URL).' },
-          { status: 503 }
-        );
-      }
-      const selectedModel = String(body.llmModel || target.llmModel || 'qwen3-coder');
-      const gpuRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
+    if (body.onlyScenes) {
+      generalPlan = {
+        title: body.title || idea.slice(0, 60) || 'Planejamento IA',
+        styleId: body.styleId && body.styleId !== 'automatico' ? body.styleId : 'flat-vector',
+        fullNarration: body.fullNarration || idea,
+        strategy: {
+          storyboardStrategy: body.storyboardStrategy || 'Ritmo dinâmico e progressivo',
         },
-        body: JSON.stringify({
-          prompt: systemInstruction,
-          model: selectedModel,
-          responseFormat: 'json',
-          maxNewTokens: 900,
-        }),
-        signal: AbortSignal.timeout(180000),
-      });
-      if (!gpuRes.ok) {
-        const errJson = await gpuRes.json().catch(() => ({}));
-        return NextResponse.json(
-          { error: errJson.detail || `O modelo open-source (${selectedModel}) falhou ao gerar o plano.` },
-          { status: gpuRes.status }
-        );
-      }
-      const gpuJson = await gpuRes.json();
-      rawText = gpuJson.parsedJson ? JSON.stringify(gpuJson.parsedJson) : String(gpuJson.text || '{}');
+      };
     } else {
-      const genAI = new GoogleGenerativeAI(target.apiKey || '');
-      const model = genAI.getGenerativeModel({
-        model: String(body.llmModel || target.llmModel || 'gemini-2.5-flash'),
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.95,
+      const stage1Built = buildUniversalPrompt({
+        kind: 'planning',
+        snapshot,
+        override: stage1Override,
+        params: {
+          uid,
+          brandId,
+          title: body.title || idea.slice(0, 60),
+          idea,
+          styleId: body.styleId && body.styleId !== 'automatico' ? body.styleId : undefined,
+          durationSec: targetDurationSec,
+          sceneDurationSec: targetSceneSec,
+          aspectRatio: normalizedAspect,
+          deliveryMode: 'internal_api',
+          instruction: [
+            body.objective ? `Objetivo principal: ${body.objective}.` : '',
+            `NÃO gere array "scenes" nesta etapa. Preencha 100% dos campos globais: title, styleId (PROIBIDO cinematic-3d por padrão salvo pedido explícito), narrativeFormat, captionThemeId, typography, fullNarration (texto contínuo PT-BR de ~${Math.round(targetDurationSec * 2.5)} palavras para ${targetDurationSec}s), briefing, format, narration, audio, strategy (com storyboardStrategy) e brandAssets.`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
         },
       });
+      stage1BuiltPrompt = stage1Built.prompt;
 
-      const parts: Array<string | { inlineData: { data: string; mimeType: string } }> = [systemInstruction];
-      const attachments = Array.isArray(body.attachments) ? body.attachments.slice(0, 6) : [];
-      for (const att of attachments) {
-        if (!att?.url) continue;
-        try {
-          const res = await fetch(att.url);
-          if (!res.ok) continue;
-          const buf = Buffer.from(await res.arrayBuffer());
-          if (buf.byteLength > 18 * 1024 * 1024) continue;
-          const mime = att.mimeType || res.headers.get('content-type') || 'image/jpeg';
-          parts.push({ inlineData: { data: buf.toString('base64'), mimeType: mime } });
-        } catch {
-          // ignora anexo inacessível sem abortar o planejamento
+      const stage1Prompt =
+        target.llmKind === 'oss_openai_compat'
+          ? `Você é o Diretor Criativo do Visual Studio (Etapa 1: Planejamento Geral · SEM CENAS).
+Ideia do usuário: "${idea}".
+${body.objective ? `Objetivo: ${body.objective}.` : ''}
+Duração: ${targetDurationSec}s (${expectedSceneCount} cenas de ${targetSceneSec}s) · Proporção: ${normalizedAspect}.
+Estilos disponíveis: ${snapshot.styles.slice(0, 18).map((s) => s.id).join(', ')}.
+${body.styleId && body.styleId !== 'automatico' ? `Estilo preferido pelo usuário: ${body.styleId}.` : 'PROIBIDO escolher cinematic-3d por padrão — escolha um estilo criativo coerente.'}
+
+NÃO gere "scenes" nesta etapa. Retorne APENAS JSON válido seguindo exatamente esta estrutura:
+${stage1Built.prompt.slice(stage1Built.prompt.lastIndexOf('{'))}`
+          : `${stage1Built.prompt}\n\n${body.promptText ? `### CONTEXTO ADICIONAL DO USUÁRIO\n${body.promptText}` : ''}`;
+
+      const stage1Call = await callLlmJson({
+        prompt: stage1Prompt,
+        target,
+        modelOverride: body.llmModel,
+        maxNewTokens: 1400,
+        attachments: body.attachments,
+        jobContext: {
+          stage: 'stage_1_general',
+          taskLabel: 'ETAPA 1 · Planejamento Geral',
+          planId: body.planId || undefined,
+          brandId,
+        },
+      });
+      stage1CallModel = stage1Call.modelUsed;
+      stage1InputTokens = stage1Call.usage?.promptTokenCount || 0;
+      stage1OutputTokens = stage1Call.usage?.candidatesTokenCount || 0;
+
+      const stage1Parsed = safeParseJsonObject(stage1Call.rawText);
+      generalPlan =
+        (stage1Parsed && Array.isArray(stage1Parsed.plans) && (stage1Parsed.plans[0] as Record<string, unknown>)) ||
+        (stage1Parsed && stage1Parsed.plan && typeof stage1Parsed.plan === 'object'
+          ? (stage1Parsed.plan as Record<string, unknown>)
+          : stage1Parsed) ||
+        {};
+
+      if (!generalPlan || Object.keys(generalPlan).length === 0) {
+        return NextResponse.json(
+          { error: 'A Etapa 1 (Planejamento Geral) não retornou JSON válido. Tente novamente.' },
+          { status: 422 }
+        );
+      }
+    }
+
+    const lockedTitle = String(generalPlan.title || body.title || idea.slice(0, 60) || 'Planejamento IA').trim();
+    const lockedStyleId = String(
+      generalPlan.styleId || (body.styleId && body.styleId !== 'automatico' ? body.styleId : 'flat-vector')
+    ).trim();
+    const lockedNarration = String(generalPlan.fullNarration || idea).trim();
+    const strategyObj = (generalPlan.strategy && typeof generalPlan.strategy === 'object'
+      ? (generalPlan.strategy as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const briefingObj = (generalPlan.briefing && typeof generalPlan.briefing === 'object'
+      ? (generalPlan.briefing as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const narrationObj = (generalPlan.narration && typeof generalPlan.narration === 'object'
+      ? (generalPlan.narration as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const audioObj = (generalPlan.audio && typeof generalPlan.audio === 'object'
+      ? (generalPlan.audio as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const formatObj = (generalPlan.format && typeof generalPlan.format === 'object'
+      ? (generalPlan.format as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+
+    // =========================================================================
+    // ETAPA 2 (ESCALÁVEL · kind: 'planning_scenes_batch') — Lotes Exatos de Cenas
+    // =========================================================================
+    const stage2BaseBuilt = buildUniversalPrompt({
+      kind: 'planning_scenes_batch',
+      snapshot,
+      override: stage2Override,
+      params: {
+        uid,
+        brandId,
+        title: lockedTitle,
+        idea,
+        styleId: lockedStyleId,
+        durationSec: targetDurationSec,
+        sceneDurationSec: targetSceneSec,
+        aspectRatio: normalizedAspect,
+        deliveryMode: 'internal_api',
+      },
+    });
+
+    const compactSceneCatalog = [
+      `Efeitos válidos: ${snapshot.effects.slice(0, 32).map((e) => e.id).join(', ')}`,
+      `Ambientes válidos: ${snapshot.worlds.slice(0, 12).map((w) => w.id).join(', ')}`,
+      `Personagens válidos: ${snapshot.characters.slice(0, 10).map((c) => c.id).join(', ')}`,
+      `Objetos válidos: ${snapshot.objects.slice(0, 16).map((o) => o.id).join(', ')}`,
+    ].join('\n');
+
+    const BATCH_SIZE = 8;
+    const allScenes: Array<Record<string, unknown>> = [];
+    const maxAttempts = Math.ceil(expectedSceneCount / BATCH_SIZE) + 3;
+    let totalInputTokens = stage1InputTokens;
+    let totalOutputTokens = stage1OutputTokens;
+
+    for (let attempt = 0; attempt < maxAttempts && allScenes.length < expectedSceneCount; attempt++) {
+      const startOrder = allScenes.length + 1;
+      const batchCount = Math.min(BATCH_SIZE, expectedSceneCount - allScenes.length);
+      const endOrder = startOrder + batchCount - 1;
+      const lastEffect = allScenes.length > 0 ? String(allScenes[allScenes.length - 1]?.effectId || '') : 'nenhum';
+
+      const batchInstruction = `### LOTE ATUAL DE CENAS (OBRIGATÓRIO)
+- Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${targetDurationSec}s, ~${targetSceneSec}s por cena)
+- Narrativa completa travada (Etapa 1): "${lockedNarration}"
+- Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}"
+- Último effectId usado na cena anterior: "${lastEffect}" (NÃO repita efeito consecutivo!)
+- **REGRA DE EFEITOS (>= CENAS)**: toda cena DEVE ter pelo menos 1 effectId principal válido (podendo incluir efeitos extras em secondaryEffectIds[]), garantindo cobertura visual rica e zero repetição consecutiva.
+- **GERE EXATAMENTE ${batchCount} CENAS INÉDITAS** numeradas de \`order: ${startOrder}\` até \`order: ${endOrder}\` (nem uma a mais, nem uma a menos).
+- Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
+
+      const stage2Prompt =
+        target.llmKind === 'oss_openai_compat'
+          ? `Você é o Diretor de Cenas do Visual Studio (Etapa 2: Lote de Cenas).\n${compactSceneCatalog}\n\n${batchInstruction}\n\nFormato exato de cada item em "scenes":\n{ "order": ${startOrder}, "title": "Título curto", "act": "hook|demo|proof|cta", "sceneSpeed": "normal|fast|slow", "effectId": "id_valido", "worldId": "", "characterIds": [], "propIds": [], "sfxRoles": ["whoosh"], "spoken": "trecho falado", "onScreenText": "TEXTO CURTO", "visualIntent": "Descrição visual" }`
+          : `${stage2BaseBuilt.prompt}\n\n${batchInstruction}`;
+
+      try {
+        const totalBatches = Math.max(1, Math.ceil(expectedSceneCount / BATCH_SIZE));
+        const currentBatchIndex = Math.min(totalBatches, Math.floor((startOrder - 1) / BATCH_SIZE) + 1);
+        const batchCall = await callLlmJson({
+          prompt: stage2Prompt,
+          target,
+          modelOverride: body.llmModel,
+          maxNewTokens: Math.min(2200, batchCount * 220),
+          jobContext: {
+            stage: 'stage_2_scenes_batch',
+            taskLabel: 'ETAPA 2 · Plano de Cenas',
+            batchIndex: currentBatchIndex,
+            batchTotal: totalBatches,
+            sceneRange: `${startOrder}-${endOrder}`,
+            planId: body.planId || undefined,
+            brandId,
+          },
+        });
+        totalInputTokens += batchCall.usage?.promptTokenCount || 0;
+        totalOutputTokens += batchCall.usage?.candidatesTokenCount || 0;
+
+        const batchParsed = safeParseJsonObject(batchCall.rawText);
+        const batchScenes =
+          batchParsed && Array.isArray(batchParsed.scenes)
+            ? (batchParsed.scenes as Array<Record<string, unknown>>)
+            : [];
+
+        if (batchScenes.length > 0) {
+          allScenes.push(...batchScenes.slice(0, batchCount));
         }
+      } catch {
+        // tenta o próximo ciclo até o limite de maxAttempts
       }
-
-      const result = await model.generateContent(parts);
-      rawText = result.response.text().trim();
-      usage = result.response.usageMetadata;
     }
-    const cleanedJsonText = (() => {
-      const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-      const firstBrace = stripped.indexOf('{');
-      const lastBrace = stripped.lastIndexOf('}');
-      if (firstBrace !== -1 && lastBrace > firstBrace) {
-        return stripped.slice(firstBrace, lastBrace + 1);
-      }
-      return stripped;
-    })();
-    const parsed = JSON.parse(cleanedJsonText) as {
-      plans?: Array<Record<string, unknown>>;
-      plan?: Record<string, unknown>;
+
+    const exactScenes = allScenes.slice(0, expectedSceneCount);
+    const perScene = exactScenes.length > 0 ? Number((targetDurationSec / exactScenes.length).toFixed(2)) : targetSceneSec;
+    const normalizedScenes = exactScenes.map((scene, idx) => {
+      const startSec = Number((idx * perScene).toFixed(2));
+      const endSec =
+        idx === exactScenes.length - 1
+          ? targetDurationSec
+          : Number(((idx + 1) * perScene).toFixed(2));
+      return {
+        ...scene,
+        order: idx + 1,
+        startSec,
+        endSec,
+      };
+    });
+
+    const derivedEffects = Array.from(
+      new Set(
+        normalizedScenes
+          .map((s) => String((s as Record<string, unknown>).effectId || '').trim())
+          .filter(Boolean)
+      )
+    );
+
+    const production_config = {
+      duration_sec: targetDurationSec,
+      scene_duration_sec: targetSceneSec,
+      aspect_ratio: normalizedAspect,
+      fps: Number(body.fps || 30),
+      pace: String(formatObj.cutPacing || 'Dinâmico (Reels)'),
+      hookStyle: String(formatObj.hookStyle || 'Pergunta Direta'),
+      narration: {
+        voice: String(narrationObj.voice || 'pt-BR-AntonioNeural'),
+        rate: String(narrationObj.rate || '1.0x'),
+        tone: String(narrationObj.tone || 'Energético'),
+      },
+      audio: {
+        includeBgm: audioObj.includeBgm !== false,
+        bgm_track_id: String(audioObj.bgmRoute || ''),
+        sfx_profile: String(audioObj.sfxLevel || 'Equilibrado'),
+      },
     };
-
-    const generatedPlan =
-      (Array.isArray(parsed.plans) && parsed.plans[0]) ||
-      parsed.plan ||
-      (parsed as unknown as Record<string, unknown>);
-
-    if (!generatedPlan || typeof generatedPlan !== 'object') {
-      return NextResponse.json(
-        { error: 'A IA não retornou um planejamento válido.' },
-        { status: 502 }
-      );
-    }
 
     const colName = body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans';
     const colRef = adminDb
@@ -167,34 +425,30 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
       .doc(brandId)
       .collection(colName);
 
-    const resolvedScenes = Array.isArray(generatedPlan.scenes)
-      ? generatedPlan.scenes
-      : Array.isArray(generatedPlan.beats)
-        ? generatedPlan.beats
-        : [];
-
     const payload = {
-      ...generatedPlan,
-      schema_version: '5.3.0',
+      ...generalPlan,
+      schema_version: '5.4.0',
       uid,
       userId: uid,
       brandId,
-      styleId: String(generatedPlan.styleId || body.styleId || 'neon-line'),
-      modelId: generatedPlan.modelId || body.modelId || null,
-      selectedEffectIds: Array.isArray(generatedPlan.selectedEffectIds)
-        ? generatedPlan.selectedEffectIds
-        : body.selectedEffectIds || [],
-      title: String(generatedPlan.title || body.title || 'Planejamento IA').trim(),
-      idea: String(generatedPlan.idea || body.idea || '').trim(),
-      fullNarration: String(generatedPlan.fullNarration || '').trim(),
-      scenes: resolvedScenes,
-      beats: resolvedScenes,
+      title: lockedTitle,
+      idea,
+      styleId: lockedStyleId,
+      modelId: generalPlan.modelId || body.modelId || null,
+      captionThemeId: String(generalPlan.captionThemeId || 'hormozi-pop'),
+      narrativeFormat: String(generalPlan.narrativeFormat || 'viral-short'),
+      typography: String(generalPlan.typography || 'Seguir o modelo'),
+      fullNarration: lockedNarration,
+      briefing: briefingObj,
+      strategy: strategyObj,
+      production_config,
+      selectedEffectIds: derivedEffects.length > 0 ? derivedEffects : body.selectedEffectIds || [],
+      scenes: normalizedScenes,
+      beats: normalizedScenes,
+      expectedSceneCount,
+      actualSceneCount: normalizedScenes.length,
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
-      customOptions:
-        generatedPlan.customOptions && typeof generatedPlan.customOptions === 'object'
-          ? generatedPlan.customOptions
-          : null,
-      generatedPrompt: promptText,
+      generatedPrompt: stage1BuiltPrompt,
       status: 'ready',
       sourceCollection: colName,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -212,38 +466,44 @@ Retorne APENAS um objeto JSON válido com a chave "plans" contendo 1 objeto de p
     }
 
     await recordAiUsage({
-      provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      provider: target.llmKind === 'oss_openai_compat' ? 'self_hosted_oss' : 'gemini',
+      model: stage1CallModel,
       category: 'video',
-      feature: 'plans/generate',
+      feature: 'plans/generate (2-stage)',
       mode: 'standard',
       status: 'success',
       latencyMs: Date.now() - startedAt,
       tokens: {
-        input: usage?.promptTokenCount || 0,
-        output: usage?.candidatesTokenCount || 0,
-        total: usage?.totalTokenCount || 0,
+        input: totalInputTokens,
+        output: totalOutputTokens,
+        total: totalInputTokens + totalOutputTokens,
       },
-      inputSummary: `brand=${brandId} title=${String(payload.title || '')}`,
-      outputSummary: `planId=${savedId}`,
+      inputSummary: `Plano 2-etapas (${expectedSceneCount} cenas · ${targetDurationSec}s): ${lockedTitle}`,
+      outputSummary: `${normalizedScenes.length}/${expectedSceneCount} cenas geradas · estilo ${lockedStyleId}`,
       triggeredBy: uid,
     });
 
     return NextResponse.json({
       ok: true,
       planId: savedId,
-      plan: { id: savedId, ...payload },
-    });
-  } catch (error) {
-    console.error('[POST /api/studio/plans/generate] Erro:', error);
-    return NextResponse.json(
-      {
-        error:
-          error instanceof Error
-            ? error.message
-            : 'Erro ao gerar planejamento com a API Gemini.',
+      sourceCollection: colName,
+      plan: payload,
+      stages: {
+        stage1Kind: 'planning',
+        stage2Kind: 'planning_scenes_batch',
+        expectedSceneCount,
+        actualSceneCount: normalizedScenes.length,
       },
-      { status: 500 }
-    );
+      usage: {
+        input: totalInputTokens,
+        output: totalOutputTokens,
+        total: totalInputTokens + totalOutputTokens,
+        durationMs: Date.now() - startedAt,
+      },
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'Erro interno ao gerar planejamento.';
+    console.error('[POST /api/studio/plans/generate] Erro:', err);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

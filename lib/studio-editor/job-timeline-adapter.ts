@@ -3,6 +3,7 @@ import type {
   StudioTimelineProject,
   StudioTimelineTrack,
 } from '@/types/studio-timeline';
+import { enforceNonOverlappingTimeline } from './timeline-physics';
 
 export function buildDefaultSuperTracks(): StudioTimelineTrack[] {
   return [
@@ -194,7 +195,7 @@ export function buildTimelineFromJobData(params: {
     });
   }
 
-  return {
+  return enforceNonOverlappingTimeline({
     id: params.id,
     title: params.title,
     totalDurationSec,
@@ -205,7 +206,7 @@ export function buildTimelineFromJobData(params: {
     fps: 30,
     revisionNumber: 1,
     exportVariants: [],
-  };
+  });
 }
 
 /**
@@ -230,7 +231,7 @@ export function mergeCloudJobIntoTimeline(
     }
   }
 
-  return {
+  return enforceNonOverlappingTimeline({
     ...incoming,
     tracks: current.tracks.length >= incoming.tracks.length ? current.tracks : incoming.tracks,
     clips: mergedClips,
@@ -238,5 +239,5 @@ export function mergeCloudJobIntoTimeline(
       ? current.exportVariants
       : incoming.exportVariants || [],
     brandPaletteLock: current.brandPaletteLock || incoming.brandPaletteLock,
-  };
+  });
 }

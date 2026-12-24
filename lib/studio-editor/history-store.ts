@@ -35,6 +35,7 @@ export class CommandHistoryStore {
   private state: HistoryState;
   private listeners = new Set<HistoryListener>();
   private recoveryKey: string | null;
+  private transactionBaseSnapshot: StudioTimelineProject | null = null;
 
   constructor(initialProject: StudioTimelineProject, recoveryKey?: string | null) {
     this.recoveryKey = recoveryKey || null;
@@ -100,6 +101,59 @@ export class CommandHistoryStore {
       past: nextPast,
       future: [],
       dirty: true,
+    };
+    this.emit();
+  }
+
+  /**
+   * Inicia uma transação contínua (ex.: drag/trim na timeline ou gizmo no palco).
+   * Permite atualizar frames intermediários via `replaceSilent` e consolidar tudo
+   * em um único passo atômico de Undo/Redo ao chamar `commitTransaction(label)`.
+   */
+  beginTransaction(): void {
+    if (!this.transactionBaseSnapshot) {
+      this.transactionBaseSnapshot = cloneProject(this.state.present);
+    }
+  }
+
+  isInTransaction(): boolean {
+    return this.transactionBaseSnapshot !== null;
+  }
+
+  commitTransaction(label = 'Edição contínua'): void {
+    if (!this.transactionBaseSnapshot) return;
+    const base = this.transactionBaseSnapshot;
+    this.transactionBaseSnapshot = null;
+
+    // Evita empilhar no histórico se nada mudou efetivamente
+    if (JSON.stringify(base) === JSON.stringify(this.state.present)) {
+      return;
+    }
+
+    const entry: HistoryEntry = {
+      id: `hist_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      label,
+      timestamp: Date.now(),
+      snapshot: base,
+    };
+
+    const nextPast = [...this.state.past, entry].slice(-MAX_HISTORY_DEPTH);
+    this.state = {
+      ...this.state,
+      past: nextPast,
+      future: [],
+      dirty: true,
+    };
+    this.emit();
+  }
+
+  cancelTransaction(): void {
+    if (!this.transactionBaseSnapshot) return;
+    const base = this.transactionBaseSnapshot;
+    this.transactionBaseSnapshot = null;
+    this.state = {
+      ...this.state,
+      present: base,
     };
     this.emit();
   }

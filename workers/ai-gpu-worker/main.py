@@ -50,15 +50,15 @@ def get_llm_pipeline(model_id: str):
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
     hf_repo = {
-        "qwen3-coder": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "deepseek-v4": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "codestral-22b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "starcoder2-15b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "qwen3-14b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "llama-3.1-8b-instruct": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "mistral-nemo-12b": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-        "gemma-2-9b-it": "Qwen/Qwen2.5-Coder-1.5B-Instruct",
-    }.get(model_id, "Qwen/Qwen2.5-Coder-1.5B-Instruct")
+        "qwen3-coder": "Qwen/Qwen2.5-7B-Instruct",
+        "deepseek-v4": "Qwen/Qwen2.5-7B-Instruct",
+        "codestral-22b": "Qwen/Qwen2.5-7B-Instruct",
+        "starcoder2-15b": "Qwen/Qwen2.5-7B-Instruct",
+        "qwen3-14b": "Qwen/Qwen2.5-7B-Instruct",
+        "llama-3.1-8b-instruct": "Qwen/Qwen2.5-7B-Instruct",
+        "mistral-nemo-12b": "Qwen/Qwen2.5-7B-Instruct",
+        "gemma-2-9b-it": "Qwen/Qwen2.5-7B-Instruct",
+    }.get(model_id, "Qwen/Qwen2.5-7B-Instruct")
 
     if hf_repo not in _LLM_CACHE:
         use_local_ssd = os.path.isdir(LOCAL_MODEL_CACHE)
@@ -183,19 +183,54 @@ OPEN_SOURCE_MODELS_CATALOG = {
 }
 
 
-def log_gpu_event(generation_type: str, model_id: str, engine: str, status: str, extra: dict | None = None):
+def log_gpu_event(
+    generation_type: str,
+    model_id: str,
+    engine: str,
+    status: str,
+    extra: dict | None = None,
+    job_context: dict | None = None,
+):
+    ctx = job_context if isinstance(job_context, dict) else {}
+    task_label = str(ctx.get("taskLabel") or ctx.get("stage") or generation_type).strip()
+    batch_part = ""
+    if ctx.get("batchIndex") and ctx.get("batchTotal"):
+        batch_part = f" · Lote {ctx['batchIndex']}/{ctx['batchTotal']}"
+    scene_part = f" · Cenas {ctx['sceneRange']}" if ctx.get("sceneRange") else ""
+    test_part = f" · Teste {ctx['testIndex']}/{ctx['testTotal']}" if ctx.get("testIndex") and ctx.get("testTotal") else ""
+    brand_part = f" · brand={ctx['brandId']}" if ctx.get("brandId") else ""
+    action_label = "Iniciando" if status == "started" else "Concluído" if status == "completed" else "Erro em"
+    gpu_part = f" em {extra['gpuSeconds']}s" if extra and extra.get("gpuSeconds") is not None else ""
+    chars_part = f" · {extra['outputChars']} chars" if extra and extra.get("outputChars") is not None else ""
+
+    human_message = (
+        f"[{task_label}{test_part}{batch_part}{scene_part}] "
+        f"{action_label} {generation_type} ({model_id}){gpu_part}{chars_part}{brand_part}"
+    )
+
     payload = {
         "severity": "ERROR" if status == "error" else "INFO",
+        "message": human_message,
         "event": "ai_gpu_generation",
         "generationType": generation_type,
         "model": model_id,
         "engine": engine,
         "status": status,
+        "stage": ctx.get("stage"),
+        "taskLabel": task_label,
+        "batchIndex": ctx.get("batchIndex"),
+        "batchTotal": ctx.get("batchTotal"),
+        "sceneRange": ctx.get("sceneRange"),
+        "testIndex": ctx.get("testIndex"),
+        "testTotal": ctx.get("testTotal"),
+        "planId": ctx.get("planId"),
+        "jobId": ctx.get("jobId"),
+        "brandId": ctx.get("brandId"),
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     if extra:
         payload.update(extra)
-    print(json.dumps(payload, ensure_ascii=False), flush=True)
+    print(json.dumps({k: v for k, v in payload.items() if v is not None}, ensure_ascii=False), flush=True)
 
 
 def check_auth(x_worker_secret: str | None):
@@ -207,24 +242,28 @@ class TtsRequest(BaseModel):
     text: str
     voice: str = "fish-speech-1.5"
     referenceAudioUrl: str | None = None
+    jobContext: dict | None = None
 
 
 class ImageRequest(BaseModel):
     prompt: str
     model: str = "z-image-turbo"
     aspectRatio: str = "9:16"
+    jobContext: dict | None = None
 
 
 class VideoRequest(BaseModel):
     prompt: str
     model: str = "wan-2.2-5b"
     durationSec: float = 4.0
+    jobContext: dict | None = None
 
 
 class LipSyncRequest(BaseModel):
     videoUrl: str
     audioUrl: str
     model: str = "latentsync-1.6"
+    jobContext: dict | None = None
 
 
 class FaceSwapRequest(BaseModel):
@@ -232,6 +271,7 @@ class FaceSwapRequest(BaseModel):
     targetVideoUrl: str
     model: str = "facefusion-3"
     enhanceFace: bool = True
+    jobContext: dict | None = None
 
 
 class LlmRequest(BaseModel):
@@ -239,6 +279,7 @@ class LlmRequest(BaseModel):
     model: str = "qwen3-coder"
     responseFormat: str = "json"
     maxNewTokens: int = 1024
+    jobContext: dict | None = None
 
 
 @app.get("/health")
@@ -270,7 +311,7 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
     if not req.text.strip():
         raise HTTPException(status_code=400, detail="Texto da narração vazio.")
     t0 = time.time()
-    log_gpu_event("tts", req.voice, "vits-mms-tts", "started", {"textLength": len(req.text)})
+    log_gpu_event("tts", req.voice, "vits-mms-tts", "started", {"textLength": len(req.text)}, req.jobContext)
     import soundfile as sf
     import torch
 
@@ -286,6 +327,8 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
     buf = io.BytesIO()
     sf.write(buf, waveform, sr, format="WAV")
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event("tts", req.voice, "vits-mms-tts", "completed", {"gpuSeconds": gpu_seconds, "durationSec": duration_sec, "hfRepo": hf_repo}, req.jobContext)
 
     return {
         "ok": True,
@@ -294,7 +337,7 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
         "durationSec": duration_sec,
         "audioDataUrl": f"data:audio/wav;base64,{b64}",
         "gpuModel": "nvidia-l4",
-        "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "gpuSeconds": gpu_seconds,
     }
 
 
@@ -302,7 +345,7 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
 def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
-    log_gpu_event("image", req.model, "diffusers", "started", {"aspectRatio": req.aspectRatio})
+    log_gpu_event("image", req.model, "diffusers", "started", {"aspectRatio": req.aspectRatio}, req.jobContext)
     pipe, hf_repo = get_image_pipeline(req.model)
 
     width, height = (768, 1344) if req.aspectRatio == "9:16" else (1344, 768) if req.aspectRatio == "16:9" else (1024, 1024)
@@ -315,13 +358,15 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
     buf = io.BytesIO()
     image.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event("image", req.model, "diffusers", "completed", {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo}, req.jobContext)
 
     return {
         "ok": True,
         "model": req.model,
         "hfRepo": hf_repo,
         "gpuModel": "nvidia-l4",
-        "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "gpuSeconds": gpu_seconds,
         "imageDataUrl": f"data:image/png;base64,{b64}",
     }
 
@@ -330,7 +375,7 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
 def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
-    log_gpu_event("video", req.model, "diffusers-video", "started", {"durationSec": req.durationSec})
+    log_gpu_event("video", req.model, "diffusers-video", "started", {"durationSec": req.durationSec}, req.jobContext)
     from diffusers.utils import export_to_video
 
     pipe, hf_repo = get_video_pipeline(req.model)
@@ -348,6 +393,9 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
         if os.path.exists(out_path):
             os.remove(out_path)
 
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event("video", req.model, "diffusers-video", "completed", {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo}, req.jobContext)
+
     return {
         "ok": True,
         "model": req.model,
@@ -355,7 +403,7 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
         "durationSec": req.durationSec,
         "videoDataUrl": f"data:video/mp4;base64,{b64}",
         "gpuModel": "nvidia-l4",
-        "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "gpuSeconds": gpu_seconds,
     }
 
 
@@ -420,7 +468,14 @@ def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(de
 def llm_generate(req: LlmRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
     t0 = time.time()
-    log_gpu_event("llm", req.model, "transformers-cuda", "started", {"responseFormat": req.responseFormat, "maxNewTokens": req.maxNewTokens})
+    log_gpu_event(
+        "llm",
+        req.model,
+        "transformers-cuda",
+        "started",
+        {"responseFormat": req.responseFormat, "maxNewTokens": req.maxNewTokens, "promptChars": len(req.prompt)},
+        req.jobContext,
+    )
     import torch
 
     (tokenizer, model), hf_repo = get_llm_pipeline(req.model)
@@ -455,6 +510,21 @@ def llm_generate(req: LlmRequest, x_worker_secret: str | None = Header(default=N
         except Exception:
             parsed_json = None
 
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event(
+        "llm",
+        req.model,
+        "transformers-cuda",
+        "completed",
+        {
+            "gpuSeconds": gpu_seconds,
+            "hfRepo": hf_repo,
+            "outputChars": len(generated_text),
+            "parsedOk": parsed_json is not None,
+        },
+        req.jobContext,
+    )
+
     return {
         "ok": True,
         "model": req.model,
@@ -463,5 +533,5 @@ def llm_generate(req: LlmRequest, x_worker_secret: str | None = Header(default=N
         "text": generated_text,
         "parsedJson": parsed_json,
         "gpuModel": "nvidia-l4",
-        "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "gpuSeconds": gpu_seconds,
     }

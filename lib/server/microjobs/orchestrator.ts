@@ -24,6 +24,36 @@ export interface ExecuteMicrojobParams {
   isAdmin?: boolean;
 }
 
+function stripUndefinedDeep<T>(value: T): T {
+  const sanitize = (val: unknown, insideArray = false): unknown => {
+    if (val === undefined) return undefined;
+    if (val === null) return null;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
+    if (typeof val === 'string' || typeof val === 'boolean') return val;
+    if (val instanceof Date) return val.toISOString();
+    if (Array.isArray(val)) {
+      const cleaned = val
+        .map((item) => sanitize(item, true))
+        .filter((item) => item !== undefined);
+      // Firestore proíbe arrays aninhados diretamente dentro de arrays
+      return insideArray ? { items: cleaned } : cleaned;
+    }
+    if (typeof val === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+        if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+        const cleaned = sanitize(v, false);
+        if (cleaned !== undefined) {
+          out[k] = cleaned;
+        }
+      }
+      return out;
+    }
+    return String(val);
+  };
+  return sanitize(value, false) as T;
+}
+
 function recomputeGraphStats(graph: MicrojobGraphState): MicrojobGraphState {
   const totalNodes = graph.nodes.length;
   const completedNodes = graph.nodes.filter((n) => n.status === 'done' || n.status === 'skipped').length;
@@ -85,12 +115,14 @@ export async function loadOrInitJobGraph(
       workflowStepNumber: 1,
       jobToken: `vt_${jobId}`,
       manifestAssets: [],
-      fullNarration: String(autoCreateInput.mainMessage || autoCreateInput.idea || ''),
+      planId: typeof autoCreateInput.planId === 'string' ? autoCreateInput.planId : undefined,
+      fullNarration: String(autoCreateInput.mainMessage || autoCreateInput.idea || autoCreateInput.title || ''),
+      narrationText: String(autoCreateInput.mainMessage || autoCreateInput.idea || autoCreateInput.title || ''),
       microjobGraph: initialGraph,
       createdAt: now,
       updatedAt: now,
     };
-    await jobRef.set(seedDoc, { merge: true });
+    await jobRef.set(stripUndefinedDeep(seedDoc), { merge: true });
     return { jobRef, jobData: seedDoc, graph: initialGraph };
   }
   const jobData = (snap.data() || {}) as Record<string, unknown>;
@@ -133,17 +165,28 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     graph.nodes.push(node);
   }
 
+  // Trava rigorosa de dependências DAG: nunca executa uma etapa se uma dependência anterior falhou ou não concluiu
+  const blockingDep = (node.dependsOn || [])
+    .map((depId) => graph.nodes.find((d) => d.taskId === depId))
+    .find((dep) => dep && dep.status !== 'done' && dep.status !== 'skipped');
+
+  if (blockingDep) {
+    throw new Error(
+      `Bloqueado: "${node.label}" depende de "${blockingDep.label}", que está em "${blockingDep.status}". Corrija e conclua a etapa anterior primeiro.`
+    );
+  }
+
   node.status = 'running';
   node.attempts = (node.attempts || 0) + 1;
   node.startedAt = new Date().toISOString();
-  node.error = undefined;
+  delete node.error;
 
   const runningGraph = recomputeGraphStats(graph);
   const runningProgress = runningGraph.totalNodes > 0
     ? Math.min(99, Math.round((runningGraph.completedNodes / runningGraph.totalNodes) * 100))
     : 0;
   await jobRef.set(
-    {
+    stripUndefinedDeep({
       microjobGraph: runningGraph,
       providerProfile,
       status: mapMicrojobStepToJobStatus(stepCode, 'running'),
@@ -151,7 +194,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       progress: runningProgress,
       currentStep: `${node.label} · Executando...`,
       updatedAt: new Date().toISOString(),
-    },
+    }),
     { merge: true }
   );
 
@@ -185,6 +228,24 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         if (!target.gpuWorkerUrl) {
           throw new Error('O motor de voz open-source não está configurado no servidor GPU. Configure AI_GPU_WORKER_URL para gerar a narração.');
         }
+        const scenesNarration = scenes
+          .map((s) => String(s.spoken || s.narrationText || '').trim())
+          .filter(Boolean)
+          .join(' ');
+        const ttsText = String(
+          input.text ||
+            jobData.narrationText ||
+            jobData.fullNarration ||
+            jobData.promptText ||
+            scenesNarration ||
+            jobData.title ||
+            ''
+        )
+          .trim()
+          .slice(0, 2000);
+        if (!ttsText) {
+          throw new Error('Texto de narração vazio. Preencha a mensagem principal ou o roteiro das cenas no planejamento.');
+        }
         const ttsRes = await fetch(`${target.gpuWorkerUrl}/tts/fish`, {
           method: 'POST',
           headers: {
@@ -192,8 +253,14 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
           },
           body: JSON.stringify({
-            text: String(jobData.narrationText || jobData.promptText || '').slice(0, 2000),
+            text: ttsText,
             voice: String(input.voice || 'fish-speech-1.5'),
+            jobContext: {
+              stage: 'step_2_tts',
+              taskLabel: 'MICROJOB · Narração TTS',
+              jobId,
+              brandId,
+            },
           }),
         });
         if (!ttsRes.ok) {
@@ -234,6 +301,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               prompt: `Selecione a trilha sonora ideal e monte o modelo temporário em JSON para o trabalho ${jobId}.`,
               model: target.llmModel,
               responseFormat: 'json',
+              jobContext: {
+                stage: 'step_3_temp_model',
+                taskLabel: 'MICROJOB · Modelo Temporário & BGM',
+                jobId,
+                brandId,
+              },
             }),
           });
           if (!llmRes.ok) {
@@ -326,8 +399,18 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           },
           body: JSON.stringify(
             assetKind === 'video'
-              ? { prompt: assetPrompt || 'Cinematic scene', model: assetModel, durationSec: Number(input.durationSec || 4) }
-              : { prompt: assetPrompt || 'Studio visual asset', model: assetModel, aspectRatio: String(input.aspectRatio || '9:16') }
+              ? {
+                  prompt: assetPrompt || 'Cinematic scene',
+                  model: assetModel,
+                  durationSec: Number(input.durationSec || 4),
+                  jobContext: { stage: 'step_5_noble_asset', taskLabel: 'MICROJOB · Vídeo Generativo', jobId, brandId },
+                }
+              : {
+                  prompt: assetPrompt || 'Studio visual asset',
+                  model: assetModel,
+                  aspectRatio: String(input.aspectRatio || '9:16'),
+                  jobContext: { stage: 'step_5_noble_asset', taskLabel: 'MICROJOB · Imagem Generativa', jobId, brandId },
+                }
           ),
         });
         if (!genRes.ok) {
@@ -397,6 +480,13 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               prompt: `Enriqueça a cena ${idx + 1} (motor ${engineMode}) com textos curtos, slots visuais Three.js/GSAP e sfxCues relativos (0 <= offsetSec <= sceneDur - 0.15) em JSON.`,
               model: target.llmModel,
               responseFormat: 'json',
+              jobContext: {
+                stage: 'step_6_enrich_scene',
+                taskLabel: 'MICROJOB · Enriquecimento de Cena',
+                sceneRange: `${idx + 1}`,
+                jobId,
+                brandId,
+              },
             }),
           });
           if (!llmRes.ok) {
@@ -471,6 +561,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               prompt: `Aplique transições suaves, micro-interações e reforço de SFX para o trabalho ${jobId} em JSON.`,
               model: target.llmModel,
               responseFormat: 'json',
+              jobContext: {
+                stage: 'step_9_polish',
+                taskLabel: 'MICROJOB · Polimento Final & QA',
+                jobId,
+                brandId,
+              },
             }),
           });
           if (!llmRes.ok) {
@@ -606,7 +702,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     jobPatch.errorMessage = '';
   }
 
-  await jobRef.set(jobPatch, { merge: true });
+  await jobRef.set(stripUndefinedDeep(jobPatch), { merge: true });
 
   return { graph: finalGraph, node, result };
 }

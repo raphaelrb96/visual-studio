@@ -9,6 +9,7 @@ import {
   Cpu,
   Film,
   Image as ImageIcon,
+  SlidersHorizontal,
   Layers,
   Loader2,
   Mic,
@@ -199,6 +200,7 @@ export function NewPlanAiDrawer({
   const [durationSec, setDurationSec] = useState<string>('30');
   const [objective, setObjective] = useState<string>('automatico');
   const [visualStyleId, setVisualStyleId] = useState<string>('automatico');
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
     isAdmin ? 'gemini_platform' : 'self_hosted_oss'
   );
@@ -314,7 +316,7 @@ export function NewPlanAiDrawer({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            kind: 'plan_create',
+            kind: 'planning',
             uid,
             brandId,
             title: idea.slice(0, 60),
@@ -506,80 +508,6 @@ export function NewPlanAiDrawer({
                   )}
                 </div>
               ))}
-
-              {/* Balão Interativo 1: Formato & Tempo */}
-              <div className="flex items-start gap-2.5 justify-start">
-                <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
-                  <Bot className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1 max-w-[88%] p-3 rounded-2xl rounded-bl-sm bg-zinc-900/90 border border-zinc-800 space-y-2">
-                  <div className="text-[11px] font-bold text-zinc-200">1. Defina o formato e a duração do vídeo:</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <Select
-                      value={aspectRatio}
-                      onChange={(val) => setAspectRatio(val)}
-                      disabled={loading}
-                      options={[
-                        { value: '9:16', label: '9:16 · Vertical (Reels/TikTok)' },
-                        { value: '16:9', label: '16:9 · Horizontal (YouTube)' },
-                        { value: '1:1', label: '1:1 · Quadrado (Feed/Ads)' },
-                      ]}
-                    />
-                    <Select
-                      value={durationSec}
-                      onChange={(val) => setDurationSec(val)}
-                      disabled={loading}
-                      options={[
-                        { value: '15', label: '15s · Ultra Curto' },
-                        { value: '30', label: '30s · Curto Padrão' },
-                        { value: '45', label: '45s · Médio' },
-                        { value: '60', label: '60s · Completo' },
-                        { value: '90', label: '90s · Longo / VSL' },
-                      ]}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Balão Interativo 2: Objetivo & Estilo Visual */}
-              <div className="flex items-start gap-2.5 justify-start">
-                <div className="w-7 h-7 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400 shrink-0 mt-0.5">
-                  <Bot className="w-3.5 h-3.5" />
-                </div>
-                <div className="flex-1 max-w-[88%] p-3 rounded-2xl rounded-bl-sm bg-zinc-900/90 border border-zinc-800 space-y-2">
-                  <div className="text-[11px] font-bold text-zinc-200">2. Escolha o objetivo e o estilo visual:</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <Select
-                      value={objective}
-                      onChange={(val) => setObjective(val)}
-                      disabled={loading}
-                      options={[
-                        { value: 'automatico', label: 'Objetivo: Livre / Automático' },
-                        { value: 'Vender / Gerar Conversão', label: 'Vender / Conversão' },
-                        { value: 'Gerar Autoridade e Seguidores', label: 'Autoridade / Seguidores' },
-                        { value: 'Educar / Tutorial Rápido', label: 'Educar / Tutorial' },
-                        { value: 'Lançamento de Produto', label: 'Lançamento de Produto' },
-                        { value: 'Retenção / Viralização', label: 'Retenção / Viralização' },
-                      ]}
-                    />
-                    <Select
-                      value={visualStyleId}
-                      onChange={(val) => setVisualStyleId(val)}
-                      disabled={loading}
-                      options={[
-                        { value: 'automatico', label: 'Estilo: Livre / Automático' },
-                        { value: 'flat-vector', label: 'Flat Vector' },
-                        { value: 'cartoon', label: 'Cartoon' },
-                        { value: 'anime-hd', label: 'Anime HD' },
-                        { value: 'cel-shaded-3d', label: 'Cel-Shaded 3D' },
-                        { value: 'neon-line', label: 'Neon Line' },
-                        { value: 'editorial-magazine', label: 'Editorial Magazine' },
-                        { value: 'dark-luxury', label: 'Dark Luxury' },
-                      ]}
-                    />
-                  </div>
-                </div>
-              </div>
               {loading && (
                 <div className="flex items-center gap-2 text-xs text-gold-400 pl-9">
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -588,8 +516,76 @@ export function NewPlanAiDrawer({
               )}
             </div>
 
-            {/* Rodapé com Input + Seletor de Motor/Modelo ao lado do botão Enviar */}
+            {/* Rodapé com Preferências Expansíveis + Input + Motor/Modelo */}
             <form onSubmit={handleSend} className="p-4 border-t border-zinc-800 bg-[#050505] space-y-2.5 shrink-0">
+              {prefsOpen && (
+                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 grid grid-cols-1 sm:grid-cols-2 gap-2 [&>div>div:last-child]:bottom-full [&>div>div:last-child]:top-auto [&>div>div:last-child]:mb-1.5">
+                  <Select
+                    value={aspectRatio}
+                    onChange={(val) => setAspectRatio(val)}
+                    disabled={loading}
+                    options={[
+                      { value: '9:16', label: '9:16 · Vertical (Reels/TikTok)' },
+                      { value: '16:9', label: '16:9 · Horizontal (YouTube)' },
+                      { value: '1:1', label: '1:1 · Quadrado (Feed/Ads)' },
+                    ]}
+                  />
+                  <Select
+                    value={durationSec}
+                    onChange={(val) => setDurationSec(val)}
+                    disabled={loading}
+                    options={[
+                      { value: '15', label: '15s · Ultra Curto' },
+                      { value: '30', label: '30s · Curto Padrão' },
+                      { value: '45', label: '45s · Médio' },
+                      { value: '60', label: '60s · Completo' },
+                      { value: '90', label: '90s · Longo / VSL' },
+                    ]}
+                  />
+                  <Select
+                    value={objective}
+                    onChange={(val) => setObjective(val)}
+                    disabled={loading}
+                    options={[
+                      { value: 'automatico', label: 'Objetivo: Livre / Automático' },
+                      { value: 'Vender / Gerar Conversão', label: 'Vender / Conversão' },
+                      { value: 'Gerar Autoridade e Seguidores', label: 'Autoridade / Seguidores' },
+                      { value: 'Educar / Tutorial Rápido', label: 'Educar / Tutorial' },
+                      { value: 'Lançamento de Produto', label: 'Lançamento de Produto' },
+                      { value: 'Retenção / Viralização', label: 'Retenção / Viralização' },
+                    ]}
+                  />
+                  <Select
+                    value={visualStyleId}
+                    onChange={(val) => setVisualStyleId(val)}
+                    disabled={loading}
+                    options={[
+                      { value: 'automatico', label: 'Estilo: Livre / Automático' },
+                      { value: 'flat-vector', label: 'Flat Vector' },
+                      { value: 'cartoon', label: 'Cartoon' },
+                      { value: 'anime-hd', label: 'Anime HD' },
+                      { value: 'cel-shaded-3d', label: 'Cel-Shaded 3D' },
+                      { value: 'neon-line', label: 'Neon Line' },
+                      { value: 'editorial-magazine', label: 'Editorial Magazine' },
+                      { value: 'dark-luxury', label: 'Dark Luxury' },
+                    ]}
+                  />
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPrefsOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition ${
+                    prefsOpen
+                      ? 'bg-gold-500/15 border-gold-500/40 text-gold-300'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Preferências ({aspectRatio} · {durationSec}s)</span>
+                </button>
+              </div>
               <textarea
                 rows={3}
                 value={input}

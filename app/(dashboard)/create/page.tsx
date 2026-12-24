@@ -74,6 +74,7 @@ import { buildPlanningAgentPrompt } from '@/lib/prompt-manifest';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
 import Select from '@/components/ui/Select';
 import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
+import { ScenesPlanModal } from '@/components/studio/ScenesPlanModal';
 import type { AiProviderProfile } from '@/types/ai';
 import type { JobManifestAsset } from '@/types/job-queue';
 
@@ -180,8 +181,9 @@ export default function VideoPlanningPage() {
   });
   const [strategyOpen, setStrategyOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
-  const [strategyStoryboardOpen, setStrategyStoryboardOpen] = useState(false);
-  const [confirmModal, setConfirmModal] = useState<null | 'generate_plan' | 'generate_video'>(null);
+  const [scenesModalOpen, setScenesModalOpen] = useState(false);
+  const [promptTab, setPromptTab] = useState<'general' | 'scenes'>('general');
+  const [confirmModal, setConfirmModal] = useState<null | 'generate_plan' | 'generate_scenes' | 'generate_video'>(null);
   const [createdPlanId, setCreatedPlanId] = useState<string | null>(null);
 
   // 1. Briefing
@@ -301,6 +303,7 @@ export default function VideoPlanningPage() {
   const [savedDraft, setSavedDraft] = useState(false);
   const [executingJob, setExecutingJob] = useState(false);
   const [generatingWithAi, setGeneratingWithAi] = useState(false);
+  const [creatingVideo, setCreatingVideo] = useState(false);
 
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   useEffect(() => {
@@ -1016,11 +1019,12 @@ export default function VideoPlanningPage() {
     }
   };
 
-  // Gera o Planejamento completo automaticamente via API (respeitando motor e observações do usuário)
+  // Gera o Planejamento completo (Geral + Cenas) ou apenas Plano de Cenas (onlyScenes)
   const handleCreateWithAi = async (opts?: {
     providerProfile?: AiProviderProfile;
     llmModel?: string;
     userObservations?: string;
+    onlyScenes?: boolean;
   }) => {
     if (!user?.uid) return;
     const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
@@ -1061,6 +1065,9 @@ export default function VideoPlanningPage() {
             : generatedPrompt,
           providerProfile: opts?.providerProfile || 'self_hosted_oss',
           llmModel: opts?.llmModel,
+          onlyScenes: Boolean(opts?.onlyScenes),
+          fullNarration: mainMessage || loadedPlan?.fullNarration || '',
+          storyboardStrategy: strategy.pillar || '',
           title,
           idea: [idea, mainMessage, objective ? `Objetivo: ${objective}` : '', ctaText ? `CTA: ${ctaText}` : '']
             .filter(Boolean)
@@ -1092,6 +1099,40 @@ export default function VideoPlanningPage() {
       if (typeof plan.styleId === 'string' && plan.styleId.trim()) {
         setSelectedStyleId(plan.styleId.trim());
       }
+      if (typeof plan.captionThemeId === 'string' && plan.captionThemeId.trim()) {
+        setCaptionThemeId(plan.captionThemeId.trim());
+      }
+      if (typeof plan.typography === 'string' && plan.typography.trim()) {
+        setTypography(plan.typography.trim());
+      }
+      if (Array.isArray(plan.selectedEffectIds) && plan.selectedEffectIds.length > 0) {
+        setSelectedEffectIds(plan.selectedEffectIds);
+      }
+      if (plan.briefing && typeof plan.briefing === 'object') {
+        const br = plan.briefing as Record<string, string>;
+        if (br.audience) setAudience(br.audience);
+        if (br.region) setRegion(br.region);
+        if (br.objective) setObjective(br.objective);
+        if (br.ctaText) setCtaText(br.ctaText);
+      }
+      if (plan.strategy && typeof plan.strategy === 'object') {
+        setStrategy((prev) => ({ ...prev, ...(plan.strategy as Record<string, unknown>) }));
+      }
+      if (plan.production_config && typeof plan.production_config === 'object') {
+        const pc = plan.production_config as Record<string, unknown>;
+        if (pc.pace === 'Calmo' || pc.pace === 'Dinâmico' || pc.pace === '1.0s Micro-cuts') {
+          setCutPacing(pc.pace);
+        }
+        if (typeof pc.hookStyle === 'string' && pc.hookStyle) setHookStyle(pc.hookStyle);
+        const narr = pc.narration as Record<string, string> | undefined;
+        if (narr?.voice) setTtsVoice(narr.voice);
+        if (narr?.rate) setTtsSpeed(narr.rate);
+        if (narr?.tone) setTtsTone(narr.tone);
+        const aud = pc.audio as Record<string, unknown> | undefined;
+        if (typeof aud?.includeBgm === 'boolean') setIncludeBgm(aud.includeBgm);
+        if (typeof aud?.bgm_track_id === 'string' && aud.bgm_track_id) setBgmStyle(aud.bgm_track_id);
+        if (typeof aud?.sfx_profile === 'string' && aud.sfx_profile) setSfxLevel(aud.sfx_profile);
+      }
       const rawScenes = Array.isArray(plan.beats) && plan.beats.length > 0
         ? plan.beats
         : Array.isArray(plan.scenes)
@@ -1113,7 +1154,7 @@ export default function VideoPlanningPage() {
           sfxRoles: Array.isArray(s.sfxRoles) ? (s.sfxRoles as string[]) : [],
         }));
         setPlanBeats(mappedBeats);
-        setStrategyStoryboardOpen(true);
+        setScenesModalOpen(true);
       }
       setLoadedPlan((prev) => (prev ? { ...prev, ...plan, beats: rawScenes.length > 0 ? rawScenes : prev.beats, status: 'ready' } : prev));
       setSavedDraft(true);
@@ -1141,14 +1182,18 @@ export default function VideoPlanningPage() {
       alert('Preencha pelo menos a ideia principal ou o assunto do vídeo antes de criar o vídeo.');
       return;
     }
-    setGeneratingWithAi(true);
+    setCreatingVideo(true);
     try {
       const savedPlanId = await handleSaveDraft();
       if (!savedPlanId) return;
       const newJobId = `job_${Date.now()}`;
-      await fetch('/api/studio/microjobs/step_1_init', {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/studio/microjobs/step_1_init', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
         body: JSON.stringify({
           uid: user.uid,
           brandId: targetBrand,
@@ -1168,13 +1213,17 @@ export default function VideoPlanningPage() {
           },
         }),
       });
+      if (!res.ok) {
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData?.error || `Erro HTTP ${res.status} ao criar trabalho.`);
+      }
       const isAdminRoute = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
       router.push(`${isAdminRoute ? '/admin/engine' : '/engine'}/${encodeURIComponent(newJobId)}?brandId=${encodeURIComponent(targetBrand)}`);
     } catch (err) {
       console.error('Erro ao criar vídeo:', err);
-      alert('Erro ao iniciar a geração do vídeo.');
+      alert(err instanceof Error ? err.message : 'Erro ao iniciar a geração do vídeo.');
     } finally {
-      setGeneratingWithAi(false);
+      setCreatingVideo(false);
     }
   };
 
@@ -1267,12 +1316,12 @@ export default function VideoPlanningPage() {
 
             <button
               type="button"
-              disabled={generatingWithAi}
+              disabled={creatingVideo || generatingWithAi}
               onClick={() => setConfirmModal('generate_video')}
-              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 transition-all"
+              className="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-black text-xs font-black flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 transition-all"
             >
-              <Play className="w-3.5 h-3.5" />
-              <span>Criar Vídeo</span>
+              {creatingVideo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+              <span>{creatingVideo ? 'Criando Vídeo...' : 'Criar Vídeo'}</span>
             </button>
           </div>
         </div>
@@ -1368,6 +1417,25 @@ export default function VideoPlanningPage() {
                     onOpenFullscreen={() => setFullscreenTarget('effects')}
                   />
                 </div>
+
+                {/* Botão Plano de Cenas (abre Modal Imersivo de Cenas) */}
+                <button
+                  type="button"
+                  onClick={() => setScenesModalOpen(true)}
+                  className="w-full p-3 rounded-xl bg-zinc-950/90 hover:bg-zinc-900 border border-gold-500/30 hover:border-gold-500/60 flex items-center justify-between gap-2 transition text-left"
+                >
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
+                      Plano de Cenas
+                    </span>
+                    <span className="text-xs font-extrabold text-white">
+                      {planBeats.length > 0 ? `${planBeats.length} cenas · ${durationSec}s` : 'Abrir Storyboard'}
+                    </span>
+                  </div>
+                  <span className="px-2 py-1 rounded-lg bg-gold-500/15 text-[10px] font-bold text-gold-300">
+                    Abrir
+                  </span>
+                </button>
 
                 {/* Métricas rápidas */}
                 <div className="grid grid-cols-2 gap-2 pt-2 border-t border-zinc-800/70">
@@ -2450,99 +2518,122 @@ export default function VideoPlanningPage() {
                     </div>
                   )}
                 </div>
-
-                {/* Contêiner 3: Storyboard por Cena & Mídias da Marca */}
-                <div className="rounded-2xl border border-zinc-800/90 bg-[#0a0a0c] overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() => setStrategyStoryboardOpen((v) => !v)}
-                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/60 transition"
-                  >
-                    <div>
-                      <div className="text-xs font-black uppercase tracking-wider text-gold-400">
-                        Storyboard por Cena & Mídias da Marca
-                      </div>
-                      <div className="text-[11px] text-zinc-400 mt-0.5">
-                        {planBeats.length} cena(s) configurada(s) · Clique para {strategyStoryboardOpen ? 'recolher' : 'expandir'}
-                      </div>
-                    </div>
-                    <ChevronDown className={`w-4 h-4 text-zinc-400 transition-transform ${strategyStoryboardOpen ? 'rotate-180' : ''}`} />
-                  </button>
-                  {strategyStoryboardOpen && (
-                    <div className="p-4 border-t border-zinc-800/80">
-                      <BrandVaultPlanPanel
-                        uid={user?.uid}
-                        activeBrand={activeBrand}
-                        topicTitle={brandOrTopic}
-                        strategy={strategy}
-                        onStrategyChange={setStrategy}
-                        scheduledFor={scheduledFor}
-                        onScheduledForChange={setScheduledFor}
-                        outputFilename={outputFilename}
-                        onOutputFilenameChange={setOutputFilename}
-                        manifestAssets={planAssets}
-                        onManifestAssetsChange={setPlanAssets}
-                        beats={planBeats}
-                        onBeatsChange={setPlanBeats}
-                        sceneDurationSec={sceneDurationSec}
-                      />
-                    </div>
-                  )}
-                </div>
               </div>
             )}
 
-            {/* Gaveta Lateral Universal de IA (Gerar Plano / Criar Vídeo) */}
+            {/* Gaveta Lateral Universal de IA (Gerar Plano / Gerar Cenas / Criar Vídeo) */}
             <NewPlanAiDrawer
               open={Boolean(confirmModal)}
               onClose={() => setConfirmModal(null)}
               uid={user?.uid || ''}
               brandId={selectedBrandId || urlBrand || loadedPlan?.brandId || brands[0]?.id || ''}
               brandName={activeBrand?.name}
-              title={confirmModal === 'generate_video' ? 'Criar Vídeo com IA' : 'Gerar Plano com IA'}
-              actionLabel={confirmModal === 'generate_video' ? 'Iniciar Vídeo' : 'Gerar Plano'}
+              title={
+                confirmModal === 'generate_video'
+                  ? 'Criar Vídeo com IA'
+                  : confirmModal === 'generate_scenes'
+                    ? 'Gerar Plano de Cenas'
+                    : 'Gerar Plano com IA'
+              }
+              actionLabel={
+                confirmModal === 'generate_video'
+                  ? 'Iniciar Vídeo'
+                  : confirmModal === 'generate_scenes'
+                    ? 'Gerar Cenas'
+                    : 'Gerar Plano'
+              }
               onConfirmExecute={(opts) => {
                 const action = confirmModal;
                 setConfirmModal(null);
                 if (action === 'generate_video') return handleCreateVideo(opts);
+                if (action === 'generate_scenes') return handleCreateWithAi({ ...opts, onlyScenes: true });
                 return handleCreateWithAi(opts);
               }}
             />
           </div>
 
-          {/* COLUNA 3 (Direita · 4 cols · Fixa na tela, apenas o prompt interno scrollável) */}
+          {/* COLUNA 3 (Direita · 4 cols · 2 Abas de Prompt com Prévia Limpa + Botão Principal de Ação + Ícone Copiar) */}
           <aside className="xl:col-span-4 xl:sticky xl:top-[84px] xl:h-[calc(100vh-116px)] xl:max-h-[calc(100vh-116px)] xl:overflow-hidden xl:flex xl:flex-col">
-            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-4 h-full min-h-0 overflow-hidden">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800/70 shrink-0">
+            <div className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 flex flex-col gap-3 h-full min-h-0 overflow-hidden">
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800/70 shrink-0">
                 <div>
                   <span className="text-[10px] font-black uppercase tracking-wider text-gold-400 block">
                     PROMPT PARA IA
                   </span>
                   <h3 className="text-xs font-extrabold text-white mt-0.5">
-                    Copie ou clique em Criar com IA
+                    {promptTab === 'general' ? 'Etapa 1 · Planejamento Geral' : 'Etapa 2 · Plano de Cenas'}
                   </h3>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">
-                  {generatedPrompt.length} chars
-                </span>
+                <div className="flex items-center gap-1 bg-zinc-950 p-1 rounded-lg border border-zinc-800">
+                  <button
+                    type="button"
+                    onClick={() => setPromptTab('general')}
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold transition ${
+                      promptTab === 'general' ? 'bg-gold-500 text-black' : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    1. Geral
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPromptTab('scenes')}
+                    className={`px-2 py-1 rounded-md text-[10px] font-bold transition ${
+                      promptTab === 'scenes' ? 'bg-gold-500 text-black' : 'text-zinc-400 hover:text-white'
+                    }`}
+                  >
+                    2. Cenas
+                  </button>
+                </div>
               </div>
 
               <div className="w-full xl:flex-1 xl:min-h-0 max-h-[540px] xl:max-h-none rounded-xl bg-black/80 border border-zinc-800 p-4 overflow-y-auto">
-                <RichMarkdownPrompt content={generatedPrompt} />
+                <RichMarkdownPrompt
+                  content={
+                    promptTab === 'general'
+                      ? generatedPrompt.replace(/###\s*CALLBACK HTTP[\s\S]*$/i, '').trim()
+                      : `### ETAPA 2 · PLANO DE CENAS (LOTES ESCALÁVEIS)\n- Vídeo: **${brandOrTopic || 'Novo Vídeo'}**\n- Duração: **${durationSec}s** (~${Math.max(1, Math.round(durationSec / Math.max(1, sceneDurationSec)))} cenas de ${sceneDurationSec}s)\n- Estilo travado: **${selectedStyleId}**\n- Regra de Efeitos: mínimo **${Math.max(1, Math.round(durationSec / Math.max(1, sceneDurationSec)))} efeitos** (sem repetição consecutiva)\n\n**Narrativa base:**\n${mainMessage || autoSummary || '(Preencha o briefing ou gere a Etapa 1)'}`
+                  }
+                />
               </div>
 
-              <button
-                type="button"
-                onClick={handleCopyPrompt}
-                className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all shrink-0"
-              >
-                {copied ? <Check className="w-4 h-4 stroke-[3]" /> : <Copy className="w-4 h-4" />}
-                <span>{copied ? 'Prompt v5.0 Copiado!' : 'Copiar Prompt'}</span>
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={generatingWithAi}
+                  onClick={() => setConfirmModal(promptTab === 'general' ? 'generate_plan' : 'generate_scenes')}
+                  className="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 disabled:opacity-50 text-black text-xs font-black flex items-center justify-center gap-2 shadow-lg shadow-gold-600/25 transition-all"
+                >
+                  {generatingWithAi ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                  <span>{promptTab === 'general' ? 'Gerar Plano' : 'Gerar Cenas'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyPrompt}
+                  title={copied ? 'Copiado!' : 'Copiar prompt completo (com instruções manuais)'}
+                  className="p-3 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-gold-400 transition shrink-0"
+                >
+                  {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
           </aside>
         </div>
       </main>
+
+      {/* Modal Imersivo de Plano de Cenas */}
+      <ScenesPlanModal
+        open={scenesModalOpen}
+        onClose={() => setScenesModalOpen(false)}
+        beats={planBeats}
+        onBeatsChange={setPlanBeats}
+        durationSec={durationSec}
+        sceneDurationSec={sceneDurationSec}
+        generating={generatingWithAi}
+        onGenerateScenesWithAi={() => {
+          setScenesModalOpen(false);
+          setConfirmModal('generate_scenes');
+        }}
+      />
 
       {/* Modais Imersivos com Prévias Visuais Reais (Portal document.body) */}
       <VideoModelPickerModal

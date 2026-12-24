@@ -16,6 +16,7 @@ interface SuperEditorShellProps {
   bottomTimeline: React.ReactNode;
   showRightInspector?: boolean;
   workspacePreset?: EditorWorkspacePreset;
+  isFullscreen?: boolean;
   storageKey?: string;
 }
 
@@ -30,11 +31,15 @@ export default function SuperEditorShell({
   bottomTimeline,
   showRightInspector = true,
   workspacePreset = 'editing',
+  isFullscreen = false,
   storageKey = 'vt_super_editor_layout_v13',
 }: SuperEditorShellProps) {
   const [leftWidth, setLeftWidth] = useState(296);
   const [rightWidth, setRightWidth] = useState(312);
   const [bottomHeight, setBottomHeight] = useState(272);
+
+  const sizesRef = useRef({ l: 296, r: 312, b: 272 });
+  sizesRef.current = { l: leftWidth, r: rightWidth, b: bottomHeight };
 
   const dragModeRef = useRef<'left' | 'right' | 'bottom' | null>(null);
   const startPosRef = useRef(0);
@@ -87,10 +92,7 @@ export default function SuperEditorShell({
       if (!dragModeRef.current) return;
       dragModeRef.current = null;
       try {
-        window.localStorage.setItem(
-          storageKey,
-          JSON.stringify({ l: leftWidth, r: rightWidth, b: bottomHeight })
-        );
+        window.localStorage.setItem(storageKey, JSON.stringify(sizesRef.current));
       } catch {
         // ignore
       }
@@ -102,10 +104,16 @@ export default function SuperEditorShell({
       window.removeEventListener('mousemove', onMove);
       window.removeEventListener('mouseup', onUp);
     };
-  }, [leftWidth, rightWidth, bottomHeight, storageKey]);
+  }, [storageKey]);
 
   return (
-    <div className="h-screen w-screen bg-[#050505] text-zinc-100 flex flex-col overflow-hidden">
+    <div
+      className={
+        isFullscreen
+          ? 'fixed inset-0 z-50 h-screen w-screen bg-[#050505] text-zinc-100 flex flex-col overflow-hidden'
+          : 'h-[calc(100vh-3.5rem)] w-full min-w-0 bg-[#050505] text-zinc-100 flex flex-col overflow-hidden'
+      }
+    >
       {/* Zona 1: Top Studio Bar */}
       <div className="shrink-0">{topBar}</div>
 

@@ -310,6 +310,13 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
             gap:10px !important;
             transform-origin:center center !important;
           }
+          .fx-fit-inner.fx-landscape-row{
+            flex-direction:row !important;
+            flex-wrap:nowrap !important;
+            align-items:center !important;
+            justify-content:center !important;
+            gap:16px !important;
+          }
           .fx-bg-media,.fx-scrim,.fx-focal-glow,.ig13-full{position:absolute !important;width:100% !important;height:100% !important;inset:0 !important;}
         `
         : isSquare
@@ -462,6 +469,21 @@ ${styleFontLink}
     if (!root || (ASPECT !== '16:9' && ASPECT !== '1:1')) return;
     ensureFitWrapper();
     if (!fitZoneEl || !fitInnerEl) return;
+
+    // Em 16:9, quando há 2+ blocos diretos de primeiro plano sem posicionamento absoluto,
+    // organiza em linha horizontal (.fx-landscape-row) para aproveitar a largura widescreen sem faixas vazias.
+    if (ASPECT === '16:9') {
+      var flowChildren = 0;
+      for (var k = 0; k < fitInnerEl.children.length; k++) {
+        var cPos = window.getComputedStyle(fitInnerEl.children[k]).position;
+        if (cPos !== 'absolute' && cPos !== 'fixed') flowChildren++;
+      }
+      if (flowChildren >= 2 && flowChildren <= 3 && fitInnerEl.scrollHeight > availH * 1.15) {
+        fitInnerEl.classList.add('fx-landscape-row');
+      } else {
+        fitInnerEl.classList.remove('fx-landscape-row');
+      }
+    }
 
     // Mede em escala 1:1 sem distorção
     fitInnerEl.style.transform = 'scale(1)';

@@ -13,6 +13,7 @@ import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions
 
 export type UniversalPromptKind =
   | 'planning'
+  | 'planning_scenes_batch'
   | 'worker_job'
   | 'scene_enrichment'
   | 'effect_create_edit'
@@ -115,46 +116,100 @@ export const ALL_PROMPT_TOPICS = [
 export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> = {
   planning: {
     kind: 'planning',
-    label: 'Planejamento de Vídeo (Roteiro + Blueprint)',
-    description: 'Usado na criação de novos vídeos via API Gemini e via Colagem Manual.',
+    label: 'Planejamento Geral (Etapa 1 · Atributos & Narrativa)',
+    description: 'Etapa 1 fixa do planejamento: preenche briefing, narrativa completa, estilo, tipografia, legenda, narração, trilha, estratégia e mídias da marca (SEM gerar cenas).',
     defaultSkills: [
-      'hyperframes',
-      'hyperframes-cli',
-      'motion-style-replicator',
       'video-script-architect',
-      'impeccable-visual-qa',
+      'humanizer-copy',
+      'cinema-director-opus',
     ],
     defaultTopics: [
       'brand_identity',
       'narration_first',
-      'video_models',
-      'effects',
       'styles',
-      'worlds',
-      'characters',
-      'objects',
       'animated_texts',
-      'transitions',
       'sound_design',
       'reference_analysis',
       'external_media',
-      'ondemand_assets',
-      'bootstrap_setup',
     ],
     responseSchemaJson: `{
-  "bgmRoute": "string ou null",
+  "title": "Título curto e forte do vídeo",
+  "styleId": "id_unico_do_estilo_para_o_video_inteiro",
   "narrativeFormat": "viral-short | cartoon-story | documentary | short-film | explainer",
   "captionThemeId": "hormozi-pop | vox-editorial | neon-outline | glass-minimal | kinetic-stamp | mono-terminal | cinema-subtitle | comic-burst | editorial-serif | minimal-bar",
-  "fullNarration": "Narração contínua natural em PT-BR sem clichês de IA",
+  "typography": "Nome da tipografia ou Seguir o modelo",
+  "fullNarration": "Narração contínua natural em PT-BR sem cortes e sem clichês de IA",
+  "briefing": {
+    "brandOrTopic": "Assunto principal",
+    "audience": "Público-alvo específico",
+    "region": "Brasil (Nacional)",
+    "objective": "Vender / gerar conversão",
+    "ctaText": "Chamada para ação final"
+  },
+  "format": {
+    "aspectRatio": "9:16 | 16:9 | 1:1",
+    "durationSec": 30,
+    "sceneDurationSec": 5,
+    "hookStyle": "Pergunta Direta | Dado Chocante | Dor + Promessa",
+    "cutPacing": "Dinâmico (Reels) | Frenético (TikTok) | Equilibrado (Editorial)"
+  },
+  "narration": {
+    "voice": "pt-BR-AntonioNeural",
+    "rate": "1.0x",
+    "tone": "Energético | Persuasivo | Didático | Cinematográfico"
+  },
+  "audio": {
+    "includeBgm": true,
+    "bgmRoute": "string ou null",
+    "sfxLevel": "Equilibrado | Impacto Viral | Sutil"
+  },
+  "strategy": {
+    "pillar": "Educação & Tutorial | Prova Social & Cases | Oferta Direta & Conversão",
+    "persona": "Decisor / Empreendedor",
+    "funnel_stage": "Topo (Atração) | Meio (Consideração) | Fundo (Conversão)",
+    "storyboardStrategy": "Resumo da linha narrativa e ritmo visual para guiar a Etapa 2 (Lotes de Cenas)"
+  },
+  "brandAssets": ["brandRoute:..."]
+}`,
+  },
+  planning_scenes_batch: {
+    kind: 'planning_scenes_batch',
+    label: 'Planejamento de Cenas em Lote (Etapa 2 · Escalável)',
+    description: 'Etapa 2 escalável do planejamento (Plano de Cenas): recebe a narrativa e estratégia da Etapa 1 + catálogo completo de cena (efeitos, mundos, personagens, objetos, transições) e gera exatamente N cenas inéditas por lote, garantindo cobertura de efeitos >= número de cenas.',
+    defaultSkills: [
+      'cinema-director-opus',
+      'cartoon-world-director',
+      'impeccable-visual-qa',
+    ],
+    defaultTopics: [
+      'narration_first',
+      'effects',
+      'worlds',
+      'characters',
+      'objects',
+      'transitions',
+      'sound_design',
+      'ondemand_assets',
+    ],
+    responseSchemaJson: `{
   "scenes": [
     {
-      "sceneIndex": 1,
+      "order": 1,
+      "title": "Título curto da cena",
       "act": "hook | tension | demo | proof | climax | cta",
+      "startSec": 0,
+      "endSec": 5,
+      "sceneSpeed": "normal | fast | slow",
       "effectId": "id_ativo_do_catalogo_cloud",
       "worldId": "id_ambiente_ativo_ou_opcional",
+      "characterIds": [],
+      "propIds": [],
+      "sfxRoles": ["whoosh", "pop"],
       "cameraMove": "dolly-in | pan-right | ken-burns | static",
       "transitionIn": "cross-zoom | whip-pan | fade-black | track-matte-zoom",
-      "spoken": "trecho falado desta cena"
+      "spoken": "trecho exato falado nesta cena",
+      "onScreenText": "TEXTO CURTO NA TELA",
+      "visualIntent": "Descrição visual clara da cena"
     }
   ]
 }`,

@@ -139,7 +139,18 @@ export function JobNodeGraphCanvas({
     try {
       let currentGraph = graph;
       for (let guard = 0; guard < 80; guard++) {
-        const nextNode = currentGraph.nodes.find((n) => n.status === 'pending');
+        // Nunca pular uma etapa com erro: sempre retentar o primeiro nó com erro antes de avançar
+        const failedNode = currentGraph.nodes.find((n) => n.status === 'error');
+        const nextNode =
+          failedNode ||
+          currentGraph.nodes.find((n) => {
+            if (n.status !== 'pending') return false;
+            const deps = n.dependsOn || [];
+            return deps.every((depId) => {
+              const dep = currentGraph.nodes.find((d) => d.taskId === depId);
+              return !dep || dep.status === 'done' || dep.status === 'skipped';
+            });
+          });
         if (!nextNode) break;
         const data = await runSingleNode(nextNode);
         if (!data?.ok || !data?.graph) break;
