@@ -1,17 +1,409 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { EdgeTTS } from 'node-edge-tts';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
-import { resolveAiProviderTarget } from '@/lib/server/ai-provider-router';
+import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
+import { signStoragePath } from '@/lib/server/favorite-audio-resolver';
+import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
 import {
+  clampEffectVariables,
+  extractEffectVariableSchema,
+  formatEffectSchemaForPrompt,
+  type EffectVariableSchema,
+} from '@/lib/studio-2d/effect-variable-schema';
+import {
+  buildCanonicalAgentId,
   createInitialMicrojobGraph,
   mapMicrojobStepToJobStatus,
   mapMicrojobStepToWorkflowNumber,
+  normalizeVoiceMotor,
+  STEP_EXECUTION_META,
+  type MicrojobAgentBranch,
+  type MicrojobArtifactKind,
+  type MicrojobArtifactRecord,
   type MicrojobExecutionResult,
   type MicrojobGraphState,
   type MicrojobNode,
   type MicrojobStepCode,
   type SceneEngineMode,
+  type TempModelArtifact,
+  type TempModelBgmSelection,
+  type TempModelSceneSummary,
 } from '@/lib/microjobs/types';
+
+function slugAgentKey(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64);
+}
+
+function upsertAgentAndAppendArtifacts(params: {
+  node: MicrojobNode;
+  agentIdOverride?: string;
+  subjobRole?: 'bgm' | 'temp_model';
+  agentKey: string;
+  agentLabel: string;
+  engine: string;
+  model?: string;
+  voice?: string;
+  speed?: string;
+  styleId?: string;
+  durationMs: number;
+  specs: Record<string, string>;
+  newArtifacts: Array<{
+    kind: MicrojobArtifactKind;
+    labelPrefix: string;
+    audioUrl?: string | null;
+    bgmUrl?: string | null;
+    videoUrl?: string | null;
+    imageUrl?: string | null;
+    narrationText?: string | null;
+    durationSec?: number;
+    bgmName?: string | null;
+    bgmMood?: string | null;
+    bgmVolume?: number;
+    tempModel?: TempModelArtifact | null;
+    specs: Record<string, string>;
+    meta?: Record<string, unknown>;
+  }>;
+}): void {
+  const { node, agentIdOverride, subjobRole, agentKey, agentLabel, engine, model, voice, speed, styleId, durationMs, specs, newArtifacts } = params;
+  const now = new Date().toISOString();
+  const nature = STEP_EXECUTION_META[node.stepCode]?.nature || 'code';
+  node.executionNature = nature;
+
+  const branches = Array.isArray(node.agentBranches) ? [...node.agentBranches] : [];
+  const artifacts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
+
+  const agentId = agentIdOverride?.trim() || `agent:${node.taskId}:${slugAgentKey(agentKey)}`;
+  const existingIdx = branches.findIndex((b) => b.agentId === agentId);
+  if (existingIdx >= 0) {
+    branches[existingIdx] = {
+      ...branches[existingIdx],
+      ...(subjobRole ? { subjobRole } : {}),
+      label: agentLabel,
+      status: 'done',
+      durationMs,
+      runsCount: (branches[existingIdx].runsCount || 0) + 1,
+      lastRunAt: now,
+      specs,
+    };
+  } else {
+    const newBranch: MicrojobAgentBranch = {
+      agentId,
+      parentTaskId: node.taskId,
+      stepCode: node.stepCode,
+      ...(subjobRole ? { subjobRole } : {}),
+      label: agentLabel,
+      executionNature: nature,
+      engine,
+      model,
+      voice,
+      speed,
+      styleId,
+      status: 'done',
+      durationMs,
+      runsCount: 1,
+      createdAt: now,
+      lastRunAt: now,
+      specs,
+    };
+    branches.push(newBranch);
+  }
+
+  const selectedByKind = { ...(node.selectedArtifactsByKind || {}) };
+
+  for (const item of newArtifacts) {
+    const sameKindCount = artifacts.filter((a) => a.kind === item.kind).length;
+    const versionIndex = sameKindCount + 1;
+    const artifactId = `art:${node.taskId}:${item.kind}:v${versionIndex}_${Date.now().toString(36)}`;
+
+    // Se ainda não há nenhum artefato oficial escolhido para este `kind`, marca este como escolhido;
+    // caso já exista escolha do usuário, mantém a escolha anterior intacta (ou promove na 1ª execução).
+    const alreadyHasSelection = artifacts.some((a) => a.kind === item.kind && a.isSelected);
+    const shouldSelect = !alreadyHasSelection;
+
+    const record: MicrojobArtifactRecord = {
+      artifactId,
+      parentTaskId: node.taskId,
+      agentId,
+      stepCode: node.stepCode,
+      kind: item.kind,
+      label: `${item.labelPrefix} #${versionIndex}`,
+      versionIndex,
+      isSelected: shouldSelect,
+      createdAt: now,
+      durationMs,
+      audioUrl: item.audioUrl ?? null,
+      bgmUrl: item.bgmUrl ?? null,
+      videoUrl: item.videoUrl ?? null,
+      imageUrl: item.imageUrl ?? null,
+      narrationText: item.narrationText ?? null,
+      durationSec: item.durationSec,
+      bgmName: item.bgmName ?? null,
+      bgmMood: item.bgmMood ?? null,
+      bgmVolume: item.bgmVolume,
+      tempModel: item.tempModel ?? null,
+      specs: item.specs,
+      meta: item.meta,
+    };
+    artifacts.push(record);
+    if (shouldSelect) {
+      selectedByKind[item.kind] = artifactId;
+      node.selectedArtifactId = artifactId;
+    }
+  }
+
+  node.agentBranches = branches;
+  node.artifacts = artifacts;
+  node.selectedArtifactsByKind = selectedByKind;
+}
 import type { AiProviderProfile } from '@/types/ai';
+
+interface CloudBgmOption {
+  id: string;
+  name: string;
+  filename: string;
+  url: string;
+  mood: string;
+  durationSec: number;
+  isFavorite: boolean;
+}
+
+interface CloudEffectOption {
+  id: string;
+  name: string;
+  category: string;
+  whenToUse: string;
+  durationSec: number;
+  variableSchema?: EffectVariableSchema;
+  sfxCues: Array<{
+    offsetSec: number;
+    sfxRole: string;
+    sfxAssetId?: string;
+    label?: string;
+    vol?: number;
+  }>;
+}
+
+function speedToEdgeRate(speedRaw?: unknown): string {
+  const s = String(speedRaw || '').trim().toLowerCase();
+  if (!s || s === 'automatico' || s === '1.0x' || s === '1x') return 'default';
+  const num = parseFloat(s.replace('x', ''));
+  if (!Number.isFinite(num) || num <= 0) return 'default';
+  const pct = Math.round((num - 1) * 100);
+  if (pct === 0) return 'default';
+  return `${pct > 0 ? '+' : ''}${Math.max(-30, Math.min(50, pct))}%`;
+}
+
+async function loadCloudBgmCatalog(uid: string, brandId: string): Promise<CloudBgmOption[]> {
+  const results: CloudBgmOption[] = [];
+  const seen = new Set<string>();
+
+  const classifyIsBgm = (d: Record<string, unknown>, id: string): boolean => {
+    const rawType = String(d.category || d.fileType || d.kind || d.role || d.sfxRole || d.type || '').toLowerCase();
+    const filename = String(d.filename || d.name || d.title || id).toLowerCase();
+    const combined = `${rawType} ${filename}`;
+    if (/narra|voice|voz|tts|speech/.test(combined)) return false;
+    return /bgm|music|trilha|soundtrack|beat|loop|ambient/.test(combined) || d.type === 'music';
+  };
+
+  try {
+    const globalSnap = await adminDb.collection('global_audio_assets').limit(220).get();
+    for (const docSnap of globalSnap.docs) {
+      const d = (docSnap.data() || {}) as Record<string, unknown>;
+      if (d.isActive === false) continue;
+      if (!classifyIsBgm(d, docSnap.id)) continue;
+      const rawUrl = String(d.url || d.audioUrl || d.gs_url || d.storage_path || '');
+      const playableUrl = rawUrl.startsWith('http')
+        ? rawUrl
+        : rawUrl
+          ? await signStoragePath(rawUrl)
+          : `/api/studio/effects/audio/${encodeURIComponent(docSnap.id)}`;
+      if (!playableUrl) continue;
+      seen.add(docSnap.id);
+      const filename = String(d.filename || d.name || d.title || docSnap.id);
+      results.push({
+        id: docSnap.id,
+        name: String(d.name || d.title || filename.replace(/\.[^.]+$/, '')),
+        filename,
+        url: playableUrl,
+        mood: String(d.mood || d.role || d.category || d.description || 'Trilha Studio'),
+        durationSec: Math.max(5, Number(d.durationSec || d.duration || 30) || 30),
+        isFavorite: Boolean(d.isFavorite || d.favorite),
+      });
+    }
+  } catch {
+    // fallback silencioso se coleção vazia
+  }
+
+  try {
+    const brandSnap = await adminDb
+      .collection('users')
+      .doc(uid)
+      .collection('brands')
+      .doc(brandId)
+      .collection('assets')
+      .limit(100)
+      .get();
+    for (const docSnap of brandSnap.docs) {
+      if (seen.has(docSnap.id)) continue;
+      const d = (docSnap.data() || {}) as Record<string, unknown>;
+      if (d.isActive === false) continue;
+      if (!classifyIsBgm(d, docSnap.id)) continue;
+      const rawUrl = String(d.url || d.audioUrl || d.gs_url || d.storage_path || '');
+      const playableUrl = rawUrl.startsWith('http') ? rawUrl : rawUrl ? await signStoragePath(rawUrl) : '';
+      if (!playableUrl) continue;
+      seen.add(docSnap.id);
+      const filename = String(d.filename || d.name || docSnap.id);
+      results.push({
+        id: docSnap.id,
+        name: String(d.name || filename.replace(/\.[^.]+$/, '')),
+        filename,
+        url: playableUrl,
+        mood: String(d.mood || d.role || 'Marca'),
+        durationSec: Math.max(5, Number(d.durationSec || d.duration || 30) || 30),
+        isFavorite: Boolean(d.isFavorite || d.favorite),
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  results.sort((a, b) => Number(b.isFavorite) - Number(a.isFavorite) || a.name.localeCompare(b.name, 'pt-BR'));
+  return results;
+}
+
+async function loadCloudEffectsCatalog(): Promise<CloudEffectOption[]> {
+  const byId = new Map<string, CloudEffectOption>();
+
+  for (const ef of BUILTIN_EFFECTS) {
+    byId.set(ef.id, {
+      id: ef.id,
+      name: ef.name,
+      category: ef.category,
+      whenToUse: ef.whenToUse || ef.description || '',
+      durationSec: Number(ef.durationSec || 4),
+      variableSchema: extractEffectVariableSchema(ef.htmlTemplate),
+      sfxCues: Array.isArray(ef.audio?.sfxCues) ? ef.audio.sfxCues : [],
+    });
+  }
+
+  try {
+    const snap = await adminDb.collection('effects').limit(150).get();
+    for (const docSnap of snap.docs) {
+      const d = (docSnap.data() || {}) as Record<string, unknown>;
+      if (d.isActive === false) continue;
+      const audioObj = (d.audio || {}) as Record<string, unknown>;
+      byId.set(docSnap.id, {
+        id: docSnap.id,
+        name: String(d.name || docSnap.id),
+        category: String(d.category || 'motion'),
+        whenToUse: String(d.whenToUse || d.description || ''),
+        durationSec: Number(d.durationSec || 4),
+        variableSchema: extractEffectVariableSchema(String(d.htmlTemplate || '')),
+        sfxCues: Array.isArray(audioObj.sfxCues)
+          ? (audioObj.sfxCues as CloudEffectOption['sfxCues'])
+          : [],
+      });
+    }
+  } catch {
+    // mantém BUILTIN_EFFECTS
+  }
+
+  return Array.from(byId.values());
+}
+
+async function callMicrojobLlmJson(params: {
+  target: ResolvedProviderTarget;
+  model: string;
+  prompt: string;
+  stage: string;
+  taskLabel: string;
+  jobId: string;
+  brandId: string;
+  sceneRange?: string;
+}): Promise<{ parsedJson: Record<string, unknown> | null; gpuSeconds: number; modelUsed: string }> {
+  const { target, model, prompt, stage, taskLabel, jobId, brandId, sceneRange } = params;
+
+  if (target.llmKind === 'gemini' && target.apiKey) {
+    const genAI = new GoogleGenerativeAI(target.apiKey);
+    const geminiModelName = model.startsWith('gemini') ? model : 'gemini-2.5-flash';
+    const gm = genAI.getGenerativeModel({
+      model: geminiModelName,
+      generationConfig: { responseMimeType: 'application/json' },
+    });
+    const resp = await gm.generateContent(prompt);
+    const raw = resp.response.text() || '';
+    const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+    try {
+      return {
+        parsedJson: JSON.parse(cleaned) as Record<string, unknown>,
+        gpuSeconds: 0,
+        modelUsed: geminiModelName,
+      };
+    } catch {
+      return { parsedJson: null, gpuSeconds: 0, modelUsed: geminiModelName };
+    }
+  }
+
+  if (target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) {
+    const llmRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
+      },
+      body: JSON.stringify({
+        prompt,
+        model,
+        responseFormat: 'json',
+        jobContext: {
+          stage,
+          taskLabel,
+          ...(sceneRange ? { sceneRange } : {}),
+          jobId,
+          brandId,
+        },
+      }),
+    });
+    if (!llmRes.ok) {
+      const errJson = await llmRes.json().catch(() => ({}));
+      throw new Error(errJson.detail || `O modelo ${model} falhou na etapa ${stage}.`);
+    }
+    const llmJson = await llmRes.json();
+    return {
+      parsedJson: (llmJson.parsedJson as Record<string, unknown>) || null,
+      gpuSeconds: Number(llmJson.gpuSeconds || 0),
+      modelUsed: model,
+    };
+  }
+
+  return { parsedJson: null, gpuSeconds: 0, modelUsed: model };
+}
+
+function splitNarrationIntoBeats(text: string, desiredCount = 4): string[] {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return ['Abertura impactante', 'Desenvolvimento principal', 'Prova visual', 'Chamada para ação'];
+  const sentences = clean
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (sentences.length >= 2 && sentences.length <= 8) return sentences;
+  const words = clean.split(' ');
+  const count = Math.max(2, Math.min(6, desiredCount));
+  const chunkSize = Math.max(1, Math.ceil(words.length / count));
+  const chunks: string[] = [];
+  for (let i = 0; i < words.length; i += chunkSize) {
+    chunks.push(words.slice(i, i + chunkSize).join(' '));
+  }
+  return chunks;
+}
 
 async function uploadDataUrlToStorage(
   dataUrl: string | null | undefined,
@@ -207,6 +599,114 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
   node.startedAt = new Date().toISOString();
   delete node.error;
 
+  const explicitScope = String(input.step3Scope || '').trim();
+  const explicitTargetAgentId =
+    typeof input.targetAgentId === 'string' && input.targetAgentId.trim()
+      ? input.targetAgentId.trim()
+      : '';
+  const resolvedStep3Scope: 'bgm' | 'temp_model' | 'both' =
+    explicitScope === 'bgm' || explicitScope === 'temp_model' || explicitScope === 'both'
+      ? explicitScope
+      : explicitTargetAgentId.includes(':bgm:')
+        ? 'bgm'
+        : explicitTargetAgentId.includes(':temp_model:')
+          ? 'temp_model'
+          : 'both';
+
+  // Registra imediatamente o galho do Agente em status `running` antes da execução concluir
+  if (stepCode === 'step_2_tts' || stepCode === 'step_3_temp_model') {
+    const nowIso = node.startedAt;
+    const branches = Array.isArray(node.agentBranches) ? [...node.agentBranches] : [];
+
+    if (stepCode === 'step_2_tts') {
+      const vName = String(input.voice || jobData.voice || 'pt-BR-AntonioNeural').trim();
+      const vShort = vName.replace(/^pt-BR-/, '').replace(/MultilingualNeural|Neural/g, '');
+      const normMotor = normalizeVoiceMotor(String(input.voiceLib || vName));
+      const mLabel = normMotor === 'edge-tts' ? 'Edge TTS Neural' : normMotor;
+      const spd = String(input.speed || '1.0x').trim();
+      const agentId =
+        explicitTargetAgentId ||
+        buildCanonicalAgentId({
+          taskId: node.taskId,
+          stepCode,
+          motor: normMotor,
+          voice: vName,
+          speed: spd,
+        });
+      const pendingLabel = `${mLabel} · ${vShort}`;
+      const pendingSpecs = { função: 'Narração', motor: mLabel };
+      const idx = branches.findIndex((b) => b.agentId === agentId);
+      if (idx >= 0) {
+        branches[idx] = { ...branches[idx], status: 'running', lastRunAt: nowIso };
+      } else {
+        branches.push({
+          agentId,
+          parentTaskId: node.taskId,
+          stepCode,
+          label: pendingLabel,
+          executionNature: STEP_EXECUTION_META[stepCode]?.nature || 'ai',
+          engine: mLabel,
+          status: 'running',
+          runsCount: 0,
+          createdAt: nowIso,
+          lastRunAt: nowIso,
+          specs: pendingSpecs,
+        });
+      }
+    } else {
+      const llmM = typeof input.llmModel === 'string' && input.llmModel.trim() ? input.llmModel.trim() : 'qwen3-14b';
+      const stId = typeof input.styleId === 'string' && input.styleId !== 'automatico' ? input.styleId : String(jobData.styleId || 'neon-line');
+      const engineLabel = providerProfile === 'self_hosted_oss' ? 'Motor Nuvem GPU' : 'Gemini';
+      const rolesToMark: Array<'bgm' | 'temp_model'> =
+        resolvedStep3Scope === 'both' ? ['bgm', 'temp_model'] : [resolvedStep3Scope];
+
+      for (const role of rolesToMark) {
+        const roleAgentId =
+          (rolesToMark.length === 1 && explicitTargetAgentId) ||
+          buildCanonicalAgentId({
+            taskId: node.taskId,
+            stepCode,
+            subjobRole: role,
+            model: llmM,
+          });
+        const roleLabel =
+          role === 'bgm' ? `Trilha Sonora · ${llmM}` : `Modelo Temporário · ${llmM}`;
+        const roleSpecs: Record<string, string> = {
+          função: role === 'bgm' ? 'Trilha Sonora (BGM)' : 'Modelo Temporário',
+          motor: llmM,
+        };
+        const idx = branches.findIndex((b) => b.agentId === roleAgentId);
+        if (idx >= 0) {
+          branches[idx] = {
+            ...branches[idx],
+            subjobRole: role,
+            label: roleLabel,
+            status: 'running',
+            lastRunAt: nowIso,
+          };
+        } else {
+          branches.push({
+            agentId: roleAgentId,
+            parentTaskId: node.taskId,
+            stepCode,
+            subjobRole: role,
+            label: roleLabel,
+            executionNature: STEP_EXECUTION_META[stepCode]?.nature || 'ai',
+            engine: engineLabel,
+            model: llmM,
+            styleId: stId,
+            status: 'running',
+            runsCount: 0,
+            createdAt: nowIso,
+            lastRunAt: nowIso,
+            specs: roleSpecs,
+          });
+        }
+      }
+    }
+    node.agentBranches = branches;
+  }
+
   const runningGraph = recomputeGraphStats(graph);
   const runningProgress = runningGraph.totalNodes > 0
     ? Math.min(99, Math.round((runningGraph.completedNodes / runningGraph.totalNodes) * 100))
@@ -235,6 +735,11 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     allowOssFallback: true,
   });
 
+  const effectiveLlmModel =
+    typeof input.llmModel === 'string' && input.llmModel.trim()
+      ? input.llmModel.trim()
+      : target.llmModel;
+
   const scenes = Array.isArray(jobData.scenes) ? (jobData.scenes as Array<Record<string, unknown>>) : [];
   let result: MicrojobExecutionResult;
 
@@ -244,39 +749,164 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         result = {
           ok: true,
           output: {
+            executionNature: 'code',
+            usesAi: false,
             sceneCount: scenes.length,
-            providerProfile: target.profile,
-            llmModel: target.llmModel,
+            styleId: String(jobData.styleId || 'neon-line'),
+            brandId,
           },
-          summaryLog: `Manifesto inicializado (${scenes.length} cenas · provedor ${target.profile}).`,
-          previewData: { sceneCount: scenes.length, provider: target.profile },
+          summaryLog: `Manifesto compilado via Código Determinístico (sem IA · ${scenes.length} cenas · estilo ${String(jobData.styleId || 'neon-line')}).`,
+          previewData: {
+            usesAi: false,
+            sceneCount: scenes.length,
+            styleId: String(jobData.styleId || 'neon-line'),
+            brandId,
+          },
         };
         break;
       }
 
       case 'step_2_tts': {
-        if (!target.gpuWorkerUrl) {
-          throw new Error('O motor de voz open-source não está configurado no servidor GPU. Configure AI_GPU_WORKER_URL para gerar a narração.');
+        let resolvedScenes = scenes;
+        let planFullNarration = '';
+        const linkedPlanId = String(jobData.planId || input.planId || '').trim();
+        if (linkedPlanId && (resolvedScenes.length === 0 || !jobData.fullNarration)) {
+          for (const col of ['plans', 'scheduled_jobs'] as const) {
+            const pSnap = await adminDb
+              .collection('users')
+              .doc(uid)
+              .collection('brands')
+              .doc(brandId)
+              .collection(col)
+              .doc(linkedPlanId)
+              .get();
+            if (pSnap.exists) {
+              const pData = pSnap.data() as Record<string, unknown>;
+              planFullNarration = String(pData.fullNarration || '').trim();
+              const pScenes = Array.isArray(pData.beats) && pData.beats.length > 0
+                ? (pData.beats as Array<Record<string, unknown>>)
+                : Array.isArray(pData.scenes)
+                  ? (pData.scenes as Array<Record<string, unknown>>)
+                  : [];
+              if (pScenes.length > 0) resolvedScenes = pScenes;
+              break;
+            }
+          }
         }
-        const scenesNarration = scenes
+
+        const scenesNarration = resolvedScenes
           .map((s) => String(s.spoken || s.narrationText || '').trim())
           .filter(Boolean)
           .join(' ');
         const ttsText = String(
           input.text ||
-            jobData.narrationText ||
-            jobData.fullNarration ||
-            jobData.promptText ||
             scenesNarration ||
+            planFullNarration ||
+            jobData.fullNarration ||
+            jobData.narrationText ||
+            jobData.mainMessage ||
             jobData.title ||
             ''
         )
           .trim()
-          .slice(0, 2000);
+          .slice(0, 4000);
         if (!ttsText) {
           throw new Error('Texto de narração vazio. Preencha a mensagem principal ou o roteiro das cenas no planejamento.');
         }
-        const ttsRes = await fetch(`${target.gpuWorkerUrl}/tts/fish`, {
+        const requestedVoiceLib = String(input.voiceLib || '').trim();
+        const requestedVoiceRaw = String(input.voice || jobData.voice || 'pt-BR-AntonioNeural').trim();
+        const speedStr = String(input.speed || '1.0x').trim();
+        const useGpuTts =
+          requestedVoiceLib === 'fish-speech-1.5' ||
+          requestedVoiceLib === 'xtts-v2' ||
+          requestedVoiceLib === 'kokoro-82m' ||
+          requestedVoiceRaw === 'gpu-oss' ||
+          requestedVoiceRaw.startsWith('fish-') ||
+          requestedVoiceRaw.startsWith('kokoro-') ||
+          requestedVoiceRaw.startsWith('xtts-');
+
+        if (!useGpuTts) {
+          const LIVE_EDGE_PTBR_VOICES = new Set([
+            'pt-BR-AntonioNeural',
+            'pt-BR-FranciscaNeural',
+            'pt-BR-ThalitaMultilingualNeural',
+          ]);
+          const edgeVoiceMatch = requestedVoiceRaw.match(/(pt-BR-[A-Za-z]+Neural)/);
+          const matchedVoice = edgeVoiceMatch ? edgeVoiceMatch[1] : 'pt-BR-AntonioNeural';
+          const edgeVoice = LIVE_EDGE_PTBR_VOICES.has(matchedVoice)
+            ? matchedVoice
+            : /Giovanna|Brenda|Yara|Leila|Leticia|Manuela|Elza|Francisca|Thalita/i.test(matchedVoice)
+              ? 'pt-BR-FranciscaNeural'
+              : 'pt-BR-AntonioNeural';
+          const edgeRate = speedToEdgeRate(speedStr);
+          // Sanitiza o texto para o payload SSML/XML do Edge TTS (evita WebSocket code 1007)
+          const safeEdgeText = ttsText
+            .replace(/[\u0000-\u001F\u007F]/g, ' ')
+            .replace(/[<>&]/g, (ch) => (ch === '&' ? ' e ' : ' '))
+            .replace(/[\uD800-\uDFFF]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim() || 'Narração do vídeo.';
+          const tmpMp3 = path.join(os.tmpdir(), `vt_tts_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp3`);
+          try {
+            const ttsEngine = new EdgeTTS({
+              voice: edgeVoice,
+              lang: 'pt-BR',
+              ...(edgeRate !== 'default' ? { rate: edgeRate } : {}),
+            });
+            await ttsEngine.ttsPromise(safeEdgeText, tmpMp3);
+          } catch (edgeErr) {
+            // Retry automático com voz garantida (AntonioNeural) e rate padrão
+            const ultraCleanText = safeEdgeText.replace(/[^\p{L}\p{N}\s.,!?;:()\-]/gu, ' ').replace(/\s+/g, ' ').trim() || 'Narração do vídeo.';
+            const retryEngine = new EdgeTTS({
+              voice: 'pt-BR-AntonioNeural',
+              lang: 'pt-BR',
+            });
+            try {
+              await retryEngine.ttsPromise(ultraCleanText, tmpMp3);
+            } catch {
+              throw edgeErr;
+            }
+          }
+          const mp3Buf = fs.readFileSync(tmpMp3);
+          fs.unlink(tmpMp3, () => {});
+          const dataUrl = `data:audio/mpeg;base64,${mp3Buf.toString('base64')}`;
+          const uploadedAudioUrl = await uploadDataUrlToStorage(
+            dataUrl,
+            `users/${uid}/brands/${brandId}/jobs/${jobId}/narration_${Date.now()}.mp3`
+          );
+          const speedFactor = Math.max(0.7, Math.min(1.5, parseFloat(speedStr.replace('x', '')) || 1));
+          const estimatedDurSec = Math.max(
+            2,
+            Number((ttsText.split(/\s+/).filter(Boolean).length / (2.5 * speedFactor)).toFixed(1))
+          );
+          result = {
+            ok: true,
+            output: {
+              voiceEngine: `edge-tts (${edgeVoice})`,
+              voice: edgeVoice,
+              speed: speedStr,
+              durationSec: estimatedDurSec,
+              audioUrl: uploadedAudioUrl,
+              narrationText: ttsText,
+            },
+            summaryLog: `Narração Neural PT-BR gerada via Edge TTS (${edgeVoice} · ${speedStr} · ~${estimatedDurSec}s) e salva no Storage.`,
+            previewData: {
+              voiceEngine: `edge-tts (${edgeVoice})`,
+              voice: edgeVoice,
+              speed: speedStr,
+              durationSec: estimatedDurSec,
+              audioUrl: uploadedAudioUrl,
+              narrationText: ttsText,
+            },
+          };
+          break;
+        }
+
+        if (!target.gpuWorkerUrl) {
+          throw new Error('O motor de voz open-source não está configurado no servidor GPU. Configure AI_GPU_WORKER_URL ou selecione Edge TTS Neural.');
+        }
+        const gpuEndpoint = requestedVoiceLib === 'xtts-v2' || requestedVoiceRaw.startsWith('xtts-') ? '/tts/generate' : '/tts/fish';
+        const ttsRes = await fetch(`${target.gpuWorkerUrl}${gpuEndpoint}`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -284,7 +914,10 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           },
           body: JSON.stringify({
             text: ttsText,
-            voice: String(input.voice || 'fish-speech-1.5'),
+            voice: requestedVoiceRaw,
+            ...(typeof input.referenceAudioUrl === 'string' && input.referenceAudioUrl.trim()
+              ? { referenceAudioUrl: input.referenceAudioUrl.trim() }
+              : {}),
             jobContext: {
               stage: 'step_2_tts',
               taskLabel: 'MICROJOB · Narração TTS',
@@ -305,63 +938,549 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         result = {
           ok: true,
           output: {
-            voiceEngine: String(ttsJson.engine || input.voice || 'fish-speech-1.5'),
+            voiceEngine: String(ttsJson.engine || requestedVoiceLib || requestedVoiceRaw),
+            voice: requestedVoiceRaw,
+            speed: speedStr,
             durationSec: Number(ttsJson.durationSec || 0),
             audioUrl: uploadedAudioUrl,
+            narrationText: ttsText,
             gpuSeconds: Number(ttsJson.gpuSeconds || 0),
           },
           summaryLog: `Narração real gerada (${Number(ttsJson.durationSec || 0)}s · ${Number(ttsJson.gpuSeconds || 0)}s GPU) e salva no Storage.`,
           previewData: {
-            voiceEngine: String(ttsJson.engine || 'fish-speech-1.5'),
+            voiceEngine: String(ttsJson.engine || requestedVoiceLib || requestedVoiceRaw),
+            voice: requestedVoiceRaw,
+            speed: speedStr,
             durationSec: Number(ttsJson.durationSec || 0),
             audioUrl: uploadedAudioUrl,
+            narrationText: ttsText,
           },
         };
         break;
       }
 
       case 'step_3_temp_model': {
-        if (target.llmKind === 'oss_openai_compat') {
-          if (!target.gpuWorkerUrl) {
-            throw new Error('O motor de IA open-source não está configurado no servidor GPU. Configure AI_GPU_WORKER_URL ou selecione outro provedor.');
+        const pushStep3Log = async (msg: string) => {
+          const line = `[${new Date().toLocaleTimeString('pt-BR')}] [ETAPA 3 · Trilha & Modelo] ${msg}`;
+          await jobRef
+            .set({ logs: admin.firestore.FieldValue.arrayUnion(line), currentStep: `3. Trilha + Modelo · ${msg}` }, { merge: true })
+            .catch(() => {});
+        };
+
+        // [1/5] Análise da Narrativa & Áudio Oficial da Etapa 2 (Narrativa-Primeiro)
+        const step2Node = graph.nodes.find((n) => n.stepCode === 'step_2_tts');
+        const officialNarrationArt =
+          step2Node?.artifacts?.find((a) => a.kind === 'narration' && a.isSelected) ||
+          step2Node?.artifacts?.filter((a) => a.kind === 'narration').slice(-1)[0] ||
+          null;
+
+        const narrationAudioUrl =
+          String(
+            officialNarrationArt?.audioUrl ||
+              step2Node?.previewData?.audioUrl ||
+              step2Node?.output?.audioUrl ||
+              jobData.narrationAudioUrl ||
+              ''
+          ).trim() || null;
+        const narrationText = String(
+          officialNarrationArt?.narrationText ||
+            step2Node?.previewData?.narrationText ||
+            step2Node?.output?.narrationText ||
+            jobData.fullNarration ||
+            jobData.narrationText ||
+            jobData.title ||
+            ''
+        ).trim();
+        const narrationDurationSec = Math.max(
+          4,
+          Number(
+            officialNarrationArt?.durationSec ||
+              step2Node?.previewData?.durationSec ||
+              step2Node?.output?.durationSec ||
+              jobData.narrationDurationSec ||
+              jobData.durationSec ||
+              16
+          )
+        );
+        const wordCount = narrationText.split(/\s+/).filter(Boolean).length;
+
+        await pushStep3Log(
+          `[1/5] Análise da Narrativa & Áudio concluída: ${officialNarrationArt?.label || 'Narração Etapa 2'} · ${wordCount} palavras · duração real ${narrationDurationSec}s.`
+        );
+
+        // [2/5] Carregamento Completo da Biblioteca na Nuvem conforme o escopo da Etapa 3
+        const [bgmCatalog, effectsCatalog] = await Promise.all([
+          resolvedStep3Scope === 'temp_model' ? Promise.resolve([]) : loadCloudBgmCatalog(uid, brandId),
+          resolvedStep3Scope === 'bgm' ? Promise.resolve([]) : loadCloudEffectsCatalog(),
+        ]);
+
+        const totalNativeSfx = effectsCatalog.reduce((acc, e) => acc + (e.sfxCues?.length || 0), 0);
+        await pushStep3Log(
+          `[2/5] Escopo "${resolvedStep3Scope}" · Catálogo carregado: ${bgmCatalog.length} trilhas BGM e ${effectsCatalog.length} efeitos visuais (${totalNativeSfx} cues SFX).`
+        );
+
+        const existingOfficialBgmArt =
+          node.artifacts?.find((a) => a.kind === 'bgm' && a.isSelected) ||
+          node.artifacts?.filter((a) => a.kind === 'bgm').slice(-1)[0] ||
+          null;
+        const existingOfficialTmArt =
+          node.artifacts?.find((a) => a.kind === 'temp_model' && a.isSelected) ||
+          node.artifacts?.filter((a) => a.kind === 'temp_model').slice(-1)[0] ||
+          null;
+
+        const preservedBgm: TempModelBgmSelection | null = existingOfficialBgmArt?.bgmUrl
+          ? {
+              assetId: String(node.previewData?.bgmAssetId || existingOfficialBgmArt.artifactId),
+              name: existingOfficialBgmArt.bgmName || existingOfficialBgmArt.label,
+              url: existingOfficialBgmArt.bgmUrl,
+              volume: existingOfficialBgmArt.bgmVolume ?? 0.18,
+              mood: existingOfficialBgmArt.bgmMood || undefined,
+            }
+          : typeof node.previewData?.bgmUrl === 'string' && node.previewData.bgmUrl
+            ? {
+                assetId: String(node.previewData.bgmAssetId || 'bgm_prev'),
+                name: String(node.previewData.bgmName || 'Trilha Sonora'),
+                url: node.previewData.bgmUrl,
+                volume: Number(node.previewData.bgmVolume ?? 0.18),
+                mood: typeof node.previewData.bgmMood === 'string' ? node.previewData.bgmMood : undefined,
+              }
+            : null;
+
+        const preservedTempModel = (existingOfficialTmArt?.tempModel ||
+          node.previewData?.tempModel ||
+          jobData.tempModel ||
+          null) as TempModelArtifact | null;
+
+        // 3. Resolve cenas base do job ou do planejamento vinculado
+        let baseScenes = scenes;
+        const linkedPlanId = String(jobData.planId || input.planId || '').trim();
+        if (linkedPlanId && baseScenes.length === 0) {
+          for (const col of ['plans', 'scheduled_jobs'] as const) {
+            const pSnap = await adminDb
+              .collection('users')
+              .doc(uid)
+              .collection('brands')
+              .doc(brandId)
+              .collection(col)
+              .doc(linkedPlanId)
+              .get();
+            if (pSnap.exists) {
+              const pData = pSnap.data() as Record<string, unknown>;
+              const pScenes = Array.isArray(pData.beats) && pData.beats.length > 0
+                ? (pData.beats as Array<Record<string, unknown>>)
+                : Array.isArray(pData.scenes)
+                  ? (pData.scenes as Array<Record<string, unknown>>)
+                  : [];
+              if (pScenes.length > 0) baseScenes = pScenes;
+              break;
+            }
           }
-          const llmRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
-            },
-            body: JSON.stringify({
-              prompt: `Selecione a trilha sonora ideal e monte o modelo temporário em JSON para o trabalho ${jobId}.`,
-              model: target.llmModel,
-              responseFormat: 'json',
-              jobContext: {
+        }
+
+        const effectiveStyleId =
+          typeof input.styleId === 'string' && input.styleId.trim() && input.styleId !== 'automatico'
+            ? input.styleId.trim()
+            : String(jobData.styleId || 'neon-line');
+        const effectiveAspectRatio = (
+          ['9:16', '16:9', '1:1'].includes(String(jobData.aspectRatio || ''))
+            ? String(jobData.aspectRatio)
+            : '9:16'
+        ) as '9:16' | '16:9' | '1:1';
+        const requestedBgmId =
+          typeof input.bgmAssetId === 'string' && input.bgmAssetId.trim() && input.bgmAssetId !== 'automatico'
+            ? input.bgmAssetId.trim()
+            : '';
+        const requestedBgmVolume = Math.max(
+          0.05,
+          Math.min(0.6, Number(input.bgmVolume ?? 0.18) || 0.18)
+        );
+        const userObservations = typeof input.userObservations === 'string' ? input.userObservations.trim() : '';
+        const rawMinScenes = Number(input.minScenes ?? jobData.minScenes ?? 0);
+        const minScenes = Number.isFinite(rawMinScenes) && rawMinScenes > 0 ? Math.min(60, Math.round(rawMinScenes)) : 0;
+
+        // Prepara lista de beats respeitando o Número Mínimo de Cenas (regra "a partir de", nunca limitando para baixo)
+        const desiredCount = Math.max(4, minScenes, baseScenes.length);
+        const rawSceneDrafts: Array<{ spoken: string; title?: string; headline?: string; caption?: string; effectId?: string; act?: string }> =
+          baseScenes.length >= desiredCount
+            ? baseScenes.map((s, idx) => ({
+                spoken: String(s.spoken || s.narrationText || '').trim(),
+                title: String(s.title || `Cena ${idx + 1}`),
+                headline: String(s.headline || s.title || '').trim(),
+                caption: String(s.caption || '').trim(),
+                effectId: typeof s.effectId === 'string' ? s.effectId : undefined,
+                act: typeof s.act === 'string' ? s.act : undefined,
+              }))
+            : splitNarrationIntoBeats(narrationText, desiredCount).map((beat, idx) => ({
+                spoken: beat,
+                title: `Cena ${idx + 1}`,
+                headline: beat.split(/\s+/).slice(0, 5).join(' '),
+              }));
+
+        let llmParsed: Record<string, unknown> | null = null;
+        let gpuSeconds = 0;
+        let modelUsed = effectiveLlmModel;
+
+        if (resolvedStep3Scope === 'bgm') {
+          const compactBgmGuide = bgmCatalog.map((b) => ({
+            id: b.id,
+            name: b.name,
+            mood: b.mood,
+            durSec: b.durationSec,
+          }));
+          await pushStep3Log(
+            `[3/5] Subtrabalho Trilha Sonora: analisando ${compactBgmGuide.length} trilhas BGM com ${effectiveLlmModel}...`
+          );
+          const bgmPromptText = [
+            `Você é o Diretor Musical do Video Turbo.`,
+            `Trabalho: "${String(jobData.title || jobId)}" · Duração da narração: ${narrationDurationSec}s.`,
+            userObservations ? `Instrução extra: ${userObservations}` : '',
+            `Narrativa: "${narrationText.slice(0, 600)}"`,
+            `GUIA COMPLETO DE TRILHAS SONORAS (BGM): ${JSON.stringify(compactBgmGuide)}`,
+            `Responda SOMENTE JSON válido: {"bgmAssetId":"<id real>","bgmMood":"<clima musical>"}`,
+          ]
+            .filter(Boolean)
+            .join('\n');
+          if (!requestedBgmId && compactBgmGuide.length > 0) {
+            try {
+              const llmOut = await callMicrojobLlmJson({
+                target,
+                model: effectiveLlmModel,
+                prompt: bgmPromptText,
                 stage: 'step_3_temp_model',
-                taskLabel: 'MICROJOB · Modelo Temporário & BGM',
+                taskLabel: 'MICROJOB · Subtrabalho Trilha Sonora',
                 jobId,
                 brandId,
-              },
-            }),
-          });
-          if (!llmRes.ok) {
-            const errJson = await llmRes.json().catch(() => ({}));
-            throw new Error(errJson.detail || 'O modelo de IA open-source não conseguiu montar o modelo temporário. Tente novamente.');
+              });
+              llmParsed = llmOut.parsedJson;
+              gpuSeconds = llmOut.gpuSeconds;
+              modelUsed = llmOut.modelUsed;
+            } catch (llmErr) {
+              console.warn('[step_3_temp_model:bgm] Fallback determinístico:', llmErr);
+            }
           }
-          const llmJson = await llmRes.json();
+
+          const llmBgmId = typeof llmParsed?.bgmAssetId === 'string' ? llmParsed.bgmAssetId.trim() : '';
+          const chosenBgmObj =
+            (requestedBgmId ? bgmCatalog.find((b) => b.id === requestedBgmId) : undefined) ||
+            (llmBgmId ? bgmCatalog.find((b) => b.id === llmBgmId) : undefined) ||
+            bgmCatalog[0] ||
+            null;
+
+          const selectedBgm: TempModelBgmSelection | null = chosenBgmObj
+            ? {
+                assetId: chosenBgmObj.id,
+                name: chosenBgmObj.name,
+                url: chosenBgmObj.url,
+                volume: requestedBgmVolume,
+                mood: typeof llmParsed?.bgmMood === 'string' && llmParsed.bgmMood ? llmParsed.bgmMood : chosenBgmObj.mood,
+                durationSec: chosenBgmObj.durationSec,
+              }
+            : null;
+
+          await pushStep3Log(
+            `[5/5] Subtrabalho Trilha Sonora concluído: ${selectedBgm?.name || 'Nenhuma trilha cadastrada'}.`
+          );
+
           result = {
             ok: true,
-            output: { llmModel: target.llmModel, bgmSelected: true, parsedJson: llmJson.parsedJson || null, gpuSeconds: llmJson.gpuSeconds || 0 },
-            summaryLog: `Modelo temporário montado com ${target.llmModel} (${llmJson.gpuSeconds || 0}s GPU).`,
-            previewData: { llmModel: target.llmModel },
+            output: {
+              step3Scope: 'bgm',
+              llmModel: modelUsed,
+              bgmSelected: Boolean(selectedBgm),
+              bgm: selectedBgm,
+              gpuSeconds,
+            },
+            summaryLog: selectedBgm
+              ? `Trilha "${selectedBgm.name}" selecionada (${modelUsed}).`
+              : 'Nenhuma trilha BGM cadastrada no catálogo.',
+            previewData: {
+              ...(node.previewData || {}),
+              llmModel: modelUsed,
+              promptUsed: bgmPromptText,
+              bgmUrl: selectedBgm?.url || null,
+              bgmAssetId: selectedBgm?.assetId || null,
+              bgmName: selectedBgm?.name || null,
+              bgmMood: selectedBgm?.mood || null,
+              bgmVolume: selectedBgm?.volume ?? requestedBgmVolume,
+              narrationAudioUrl,
+              ...(preservedTempModel ? { tempModel: preservedTempModel } : {}),
+            },
           };
-        } else {
-          result = {
-            ok: true,
-            output: { llmModel: target.llmModel, bgmSelected: true },
-            summaryLog: `Trilha sonora e modelo temporário montados com ${target.llmModel}.`,
-            previewData: { llmModel: target.llmModel },
-          };
+          break;
         }
+
+        const compactBgmGuide = bgmCatalog.map((b) => ({
+          id: b.id,
+          name: b.name,
+          mood: b.mood,
+          durSec: b.durationSec,
+        }));
+        const compactEffectsGuide = effectsCatalog.map((e) => ({
+          id: e.id,
+          name: e.name,
+          cat: e.category,
+          durSec: e.durationSec,
+          vars: e.variableSchema ? formatEffectSchemaForPrompt(e.variableSchema) : 'headline(3-28c)',
+          sfx: (e.sfxCues || []).map((c) => `${c.sfxRole}@${c.offsetSec}s`).join(',') || 'nativo',
+        }));
+
+        await pushStep3Log(
+          resolvedStep3Scope === 'temp_model'
+            ? `[3/5] Subtrabalho Modelo Temporário: enviando ${compactEffectsGuide.length} efeitos para ${effectiveLlmModel} · meta: ${minScenes > 0 ? `${minScenes}+ cenas` : `${rawSceneDrafts.length} cenas`}.`
+            : `[3/5] Enviando guia completo (${compactBgmGuide.length} trilhas + ${compactEffectsGuide.length} efeitos) para curadoria IA (${effectiveLlmModel}) · meta mínima: ${minScenes > 0 ? `${minScenes}+ cenas` : `${rawSceneDrafts.length} cenas`}.`
+        );
+
+        const curationPrompt = [
+          `Você é o Diretor de Áudio & Montagem do Video Turbo.`,
+          `Trabalho: "${String(jobData.title || jobId)}" · Estilo Visual: "${effectiveStyleId}" · Duração mínima da narração: ${narrationDurationSec}s.`,
+          minScenes > 0 ? `Meta de cenas: MÍNIMO de ${minScenes} cenas (entregue ${minScenes} ou mais se necessário — nunca corte efeitos no meio).` : '',
+          userObservations ? `Instrução extra do usuário: ${userObservations}` : '',
+          `REGRA DE SOUND DESIGN: Os efeitos visuais da biblioteca JÁ possuem seus próprios efeitos sonoros (sfx) embutidos e sincronizados na timeline. Escolha efeitos visuais coerentes respeitando seus SFX nativos.`,
+          `REGRA DE VARIÁVEIS & LIMITE DE CARACTERES: Cada efeito em "vars" lista exatamente suas variáveis e limites min-max de caracteres (ex: headline(3-26c), subtitle(8-54c), badge(3-20c), items[4](3-18c), metric(1-10c), ctaLabel(4-22c)). Preencha "variablesOverride" respeitando RIGOROSAMENTE cada variável e limite de caracteres do efeito escolhido para nunca quebrar a interface.`,
+          `Cenas/Roteiro (${rawSceneDrafts.length} cenas): ${JSON.stringify(rawSceneDrafts.map((s, i) => ({ order: i + 1, spoken: s.spoken.slice(0, 140), headline: s.headline })))}`,
+          resolvedStep3Scope === 'both' ? `GUIA COMPLETO DE TRILHAS SONORAS (BGM): ${JSON.stringify(compactBgmGuide)}` : '',
+          `GUIA COMPLETO DE EFEITOS VISUAIS (+ VARIÁVEIS + SFX NATIVOS): ${JSON.stringify(compactEffectsGuide)}`,
+          `Responda SOMENTE com JSON válido no formato:`,
+          resolvedStep3Scope === 'both'
+            ? `{"bgmAssetId":"<id real da lista ou vazio>","bgmMood":"<clima musical>","scenes":[{"order":1,"act":"hook|tension|demo|proof|climax|cta","headline":"<curta>","caption":"<curta>","effectId":"<id real da lista>","variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]}}]}`
+            : `{"scenes":[{"order":1,"act":"hook|tension|demo|proof|climax|cta","headline":"<curta>","caption":"<curta>","effectId":"<id real da lista>","variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]}}]}`,
+          `Regra: nunca repita o mesmo effectId em cenas consecutivas.`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        try {
+          const llmOut = await callMicrojobLlmJson({
+            target,
+            model: effectiveLlmModel,
+            prompt: curationPrompt,
+            stage: 'step_3_temp_model',
+            taskLabel:
+              resolvedStep3Scope === 'temp_model'
+                ? 'MICROJOB · Subtrabalho Modelo Temporário'
+                : 'MICROJOB · Trilha Sonora & Modelo Temporário',
+            jobId,
+            brandId,
+          });
+          llmParsed = llmOut.parsedJson;
+          gpuSeconds = llmOut.gpuSeconds;
+          modelUsed = llmOut.modelUsed;
+        } catch (llmErr) {
+          // Não derruba a etapa se apenas o LLM auxiliar oscilar: cai para curadoria determinística real da nuvem
+          console.warn('[step_3_temp_model] Fallback determinístico de curadoria:', llmErr);
+        }
+
+        // 5. Resolve a Trilha Sonora (BGM): se escopo for `temp_model`, preserva a BGM oficial existente!
+        const llmBgmId = typeof llmParsed?.bgmAssetId === 'string' ? llmParsed.bgmAssetId.trim() : '';
+        const chosenBgmObj =
+          resolvedStep3Scope === 'temp_model'
+            ? null
+            : (requestedBgmId ? bgmCatalog.find((b) => b.id === requestedBgmId) : undefined) ||
+              (llmBgmId ? bgmCatalog.find((b) => b.id === llmBgmId) : undefined) ||
+              bgmCatalog[0] ||
+              null;
+
+        const selectedBgm: TempModelBgmSelection | null =
+          resolvedStep3Scope === 'temp_model'
+            ? preservedBgm
+            : chosenBgmObj
+              ? {
+                  assetId: chosenBgmObj.id,
+                  name: chosenBgmObj.name,
+                  url: chosenBgmObj.url,
+                  volume: requestedBgmVolume,
+                  mood: typeof llmParsed?.bgmMood === 'string' && llmParsed.bgmMood ? llmParsed.bgmMood : chosenBgmObj.mood,
+                  durationSec: chosenBgmObj.durationSec,
+                }
+              : null;
+
+        // 6. Monta as cenas reais do Modelo Temporário (Narrativa-Primeiro + Efeitos reais variados)
+        const llmScenesArr = Array.isArray(llmParsed?.scenes)
+          ? (llmParsed.scenes as Array<Record<string, unknown>>)
+          : [];
+        const actsCycle: Array<TempModelSceneSummary['act']> = ['hook', 'tension', 'demo', 'proof', 'climax', 'cta'];
+        const effectById = new Map(effectsCatalog.map((e) => [e.id, e]));
+        const totalWords = Math.max(
+          1,
+          rawSceneDrafts.reduce((acc, s) => acc + Math.max(1, s.spoken.split(/\s+/).filter(Boolean).length), 0)
+        );
+
+        let cursorSec = 0;
+        let lastEffectId = '';
+        const assembledScenes: TempModelSceneSummary[] = rawSceneDrafts.map((draft, idx) => {
+          const llmScene = llmScenesArr[idx] || {};
+          const wordsInScene = Math.max(1, draft.spoken.split(/\s+/).filter(Boolean).length);
+          const isLast = idx === rawSceneDrafts.length - 1;
+          const rawDur = isLast
+            ? Math.max(1.5, Number((narrationDurationSec - cursorSec).toFixed(2)))
+            : Math.max(1.8, Number(((wordsInScene / totalWords) * narrationDurationSec).toFixed(2)));
+          const startSec = Number(cursorSec.toFixed(2));
+          cursorSec += rawDur;
+
+          const candidateIds = [
+            typeof llmScene.effectId === 'string' ? llmScene.effectId.trim() : '',
+            draft.effectId || '',
+          ].filter(Boolean);
+
+          let chosenEffect =
+            candidateIds.map((id) => effectById.get(id)).find((e) => Boolean(e && e.id !== lastEffectId)) ||
+            effectsCatalog.find((e, eIdx) => eIdx >= idx && e.id !== lastEffectId) ||
+            effectsCatalog[idx % Math.max(1, effectsCatalog.length)];
+
+          if (!chosenEffect) {
+            chosenEffect = {
+              id: 'kinetic-title-slam',
+              name: 'Kinetic Title Slam',
+              category: 'typography',
+              whenToUse: 'Abertura',
+              durationSec: rawDur,
+              sfxCues: [],
+            };
+          }
+          lastEffectId = chosenEffect.id;
+
+          const rawAct = String(llmScene.act || draft.act || actsCycle[idx % actsCycle.length]).toLowerCase();
+          const validAct = (
+            ['hook', 'tension', 'demo', 'proof', 'climax', 'cta'].includes(rawAct)
+              ? rawAct
+              : actsCycle[idx % actsCycle.length]
+          ) as TempModelSceneSummary['act'];
+
+          const headline = String(
+            llmScene.headline ||
+              draft.headline ||
+              draft.spoken.split(/\s+/).slice(0, 4).join(' ') ||
+              `Cena ${idx + 1}`
+          )
+            .trim()
+            .slice(0, 48);
+          const caption = String(llmScene.caption || draft.caption || draft.spoken.slice(0, 90)).trim();
+          const variablesOverride = clampEffectVariables(
+            {
+              headline,
+              ...(llmScene.variablesOverride && typeof llmScene.variablesOverride === 'object'
+                ? (llmScene.variablesOverride as Record<string, unknown>)
+                : {}),
+            },
+            chosenEffect.variableSchema
+          );
+
+          return {
+            order: idx + 1,
+            title: draft.title || `Cena ${idx + 1}`,
+            headline: typeof variablesOverride.headline === 'string' ? variablesOverride.headline : headline,
+            caption,
+            narrationText: draft.spoken || headline,
+            startSec,
+            durationSec: rawDur,
+            act: validAct,
+            effectId: chosenEffect.id,
+            effectName: chosenEffect.name,
+            variablesOverride,
+            fallbackSfxCues: chosenEffect.sfxCues,
+          };
+        });
+
+        const totalDurationSec = Number(
+          assembledScenes.reduce((acc, s) => acc + s.durationSec, 0).toFixed(2)
+        );
+
+        await pushStep3Log(
+          `[4/5] Modelo Temporário montado: ${assembledScenes.length} cenas (${totalDurationSec}s) · Trilha: ${selectedBgm?.name || 'Sem BGM'} · SFX nativos preservados em cada efeito.`
+        );
+
+        const tempModel: TempModelArtifact = {
+          id: `temp_model_${jobId}`,
+          name: `Modelo Temporário · ${String(jobData.title || jobId)}`,
+          aspectRatio: effectiveAspectRatio,
+          styleId: effectiveStyleId,
+          totalDurationSec,
+          narrationAudioUrl,
+          bgm: selectedBgm,
+          scenes: assembledScenes,
+          assembledAt: new Date().toISOString(),
+          llmModel: modelUsed,
+        };
+
+        // Armazena o modelo temporário a nível de usuário/marca (NUNCA global) para reaproveitamento
+        try {
+          await adminDb
+            .collection('users')
+            .doc(uid)
+            .collection('brands')
+            .doc(brandId)
+            .collection('assets')
+            .doc(`temp_model_${jobId}`)
+            .set(
+              {
+                id: `temp_model_${jobId}`,
+                scope: 'user_brand',
+                reusable: true,
+                kind: 'temp_model',
+                category: 'temp_model',
+                name: tempModel.name,
+                styleId: tempModel.styleId,
+                aspectRatio: tempModel.aspectRatio,
+                totalDurationSec: tempModel.totalDurationSec,
+                scenesCount: tempModel.scenes.length,
+                tempModel,
+                createdByJobId: jobId,
+                updatedAt: new Date().toISOString(),
+              },
+              { merge: true }
+            );
+        } catch (persistErr) {
+          console.warn('[step_3_temp_model] Aviso ao persistir modelo temporário na marca:', persistErr);
+        }
+
+        const effectsSummary = assembledScenes.map((s) => ({
+          order: s.order,
+          title: s.title,
+          headline: s.headline,
+          effectId: s.effectId,
+          effectName: s.effectName,
+          act: s.act,
+          startSec: s.startSec,
+          durationSec: s.durationSec,
+        }));
+
+        await pushStep3Log(
+          `[5/5] Salvando Artefatos na Malha Neural (Trilha BGM + Modelo Temporário com ${assembledScenes.length} cenas).`
+        );
+
+        result = {
+          ok: true,
+          output: {
+            step3Scope: resolvedStep3Scope,
+            llmModel: modelUsed,
+            bgmSelected: Boolean(selectedBgm),
+            bgm: selectedBgm,
+            styleId: effectiveStyleId,
+            scenesCount: assembledScenes.length,
+            totalDurationSec,
+            effectsSummary,
+            tempModel,
+            gpuSeconds,
+          },
+          summaryLog: selectedBgm
+            ? `Trilha "${selectedBgm.name}" selecionada e Modelo Temporário montado com ${assembledScenes.length} cenas/efeitos (${totalDurationSec}s · ${modelUsed}).`
+            : `Modelo Temporário montado com ${assembledScenes.length} cenas/efeitos (${totalDurationSec}s · ${modelUsed}). Nenhuma trilha BGM cadastrada no catálogo.`,
+          previewData: {
+            llmModel: modelUsed,
+            promptUsed: curationPrompt,
+            bgmUrl: selectedBgm?.url || null,
+            bgmAssetId: selectedBgm?.assetId || null,
+            bgmName: selectedBgm?.name || null,
+            bgmMood: selectedBgm?.mood || null,
+            bgmVolume: selectedBgm?.volume ?? requestedBgmVolume,
+            narrationAudioUrl,
+            styleId: effectiveStyleId,
+            scenesCount: assembledScenes.length,
+            totalDurationSec,
+            effectsSummary,
+            tempModel,
+          },
+        };
         break;
       }
 
@@ -378,11 +1497,111 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_5_assets': {
-        const customAssets = Array.isArray(input.customAssets) ? (input.customAssets as Array<Record<string, unknown>>) : [];
-        const spawnTasks = customAssets.map((asset, idx) => ({
+        const providedAssets = Array.isArray(input.customAssets)
+          ? (input.customAssets as Array<Record<string, unknown>>)
+          : [];
+        const MIN_GLOBAL_ASSETS = 5;
+        const plannedAssets: Array<Record<string, unknown>> = [...providedAssets];
+        let promptUsed = '';
+        let modelUsed = target.llmModel;
+
+        if (plannedAssets.length < MIN_GLOBAL_ASSETS) {
+          const step3Node = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
+          const step3TempModel = step3Node?.previewData?.tempModel as TempModelArtifact | undefined;
+          const jobTitle = String(jobData.title || jobId);
+          const styleId = String(step3TempModel?.styleId || jobData.styleId || 'neon-line');
+          const aspectRatio = String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
+          const neededCount = Math.max(MIN_GLOBAL_ASSETS, plannedAssets.length);
+
+          promptUsed = [
+            `Você é o Diretor de Arte & Ativos Globais do Video Turbo.`,
+            `Trabalho: "${jobTitle}" · Estilo Visual: "${styleId}" · Proporção: ${aspectRatio}.`,
+            step3TempModel?.scenes?.length
+              ? `Resumo do Modelo Temporário (${step3TempModel.scenes.length} cenas): ${step3TempModel.scenes
+                  .slice(0, 8)
+                  .map((s) => `${s.order}.${s.headline}`)
+                  .join(' | ')}`
+              : '',
+            `Planeje EXATAMENTE ${neededCount} ativos visuais GLOBAIS (reaproveitados em múltiplas cenas do vídeo — NÃO específicos de uma única cena).`,
+            `Inclua obrigatoriamente variedade entre: background/ambiente global (2D/3D), elemento de sobreposição contínua (overlay), personagem ou avatar âncora, objeto 2D/3D hero e textura/cenário temático.`,
+            `Responda SOMENTE com JSON válido no formato:`,
+            `{"assets":[{"label":"<nome curto em PT-BR>","kind":"image|environment|character|object|overlay","model":"flux-1-schnell","prompt":"<prompt visual detalhado em inglês coerente com o estilo ${styleId}>"}]}`,
+          ]
+            .filter(Boolean)
+            .join('\n');
+
+          try {
+            const llmOut = await callMicrojobLlmJson({
+              target,
+              model: target.llmModel,
+              prompt: promptUsed,
+              stage: 'step_5_assets',
+              taskLabel: 'MICROJOB · Planejamento de Ativos Globais (Min 5)',
+              jobId,
+              brandId,
+            });
+            modelUsed = llmOut.modelUsed;
+            const rawList = Array.isArray(llmOut.parsedJson?.assets)
+              ? (llmOut.parsedJson.assets as Array<Record<string, unknown>>)
+              : [];
+            for (const item of rawList) {
+              plannedAssets.push({
+                label: String(item.label || `Ativo Global ${plannedAssets.length + 1}`),
+                kind: String(item.kind || 'image'),
+                model: String(item.model || 'flux-1-schnell'),
+                prompt: String(item.prompt || `${jobTitle}, ${styleId} cinematic visual`),
+                aspectRatio,
+              });
+            }
+          } catch (llmErr) {
+            console.warn('[step_5_assets] Fallback determinístico para mínimo de 5 ativos globais:', llmErr);
+          }
+
+          const fallbackTemplates: Array<{ label: string; kind: string; prompt: string }> = [
+            {
+              label: 'Ambiente / Background Global',
+              kind: 'environment',
+              prompt: `Cinematic reusable background environment for "${jobTitle}", ${styleId} aesthetic, clean depth of field, studio lighting`,
+            },
+            {
+              label: 'Overlay Atmosférico Contínuo',
+              kind: 'overlay',
+              prompt: `Subtle futuristic light particles and atmospheric overlay texture for "${jobTitle}", ${styleId} style, dark background`,
+            },
+            {
+              label: 'Personagem / Avatar Âncora',
+              kind: 'character',
+              prompt: `Stylized studio presenter character matching "${jobTitle}", ${styleId} art direction, clean silhouette`,
+            },
+            {
+              label: 'Objeto Hero 2D/3D Global',
+              kind: 'object',
+              prompt: `Iconic 3D hero object representing "${jobTitle}", ${styleId} lighting, isolated clean studio render`,
+            },
+            {
+              label: 'Elemento Visual Temático',
+              kind: 'image',
+              prompt: `High-impact editorial visual card artwork for "${jobTitle}", ${styleId} palette, ultra crisp`,
+            },
+          ];
+          let fbIdx = 0;
+          while (plannedAssets.length < MIN_GLOBAL_ASSETS) {
+            const tpl = fallbackTemplates[fbIdx % fallbackTemplates.length];
+            fbIdx++;
+            plannedAssets.push({
+              label: tpl.label,
+              kind: tpl.kind,
+              model: 'flux-1-schnell',
+              prompt: tpl.prompt,
+              aspectRatio,
+            });
+          }
+        }
+
+        const spawnTasks = plannedAssets.map((asset, idx) => ({
           taskId: `step_5_asset_item:${idx + 1}`,
           stepCode: 'step_5_asset_item' as MicrojobStepCode,
-          label: `Ativo ${idx + 1}: ${String(asset.label || asset.kind || 'Mídia IA')}`,
+          label: `Ativo Global ${idx + 1}: ${String(asset.label || asset.kind || 'Mídia IA')}`,
           parentTaskId: 'step_5_assets',
           dependsOn: ['step_5_assets'],
           recommendedModel: String(asset.model || 'flux-1-schnell'),
@@ -390,10 +1609,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         }));
         result = {
           ok: true,
-          output: { spawnedAssets: spawnTasks.length },
-          summaryLog: spawnTasks.length > 0
-            ? `Ramificados ${spawnTasks.length} subnodes de geração de ativos (cache SHA-1 + GPU).`
-            : 'Nenhum ativo inédito pendente; seguindo para enriquecimento.',
+          output: { spawnedAssets: spawnTasks.length, minGlobalAssets: MIN_GLOBAL_ASSETS, modelUsed },
+          summaryLog: `Obrigatório: ramificados ${spawnTasks.length} ativos globais (mínimo ${MIN_GLOBAL_ASSETS}) com armazenamento reutilizável na marca.`,
+          previewData: promptUsed ? { promptUsed } : undefined,
           spawnTasks,
         };
         break;
@@ -402,7 +1620,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       case 'step_5_asset_item': {
         const assetKind = String(input.kind || 'image');
         const assetPrompt = String(input.prompt || input.label || '').trim();
-        const assetModel = String(input.model || (assetKind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell'));
+        const assetModel = String(input.model || (assetKind === 'video' ? 'wan-2.2-5b' : 'sdxl-turbo'));
         const specHash = crypto.createHash('sha1').update(`${assetKind}|${assetModel}|${assetPrompt}`).digest('hex');
 
         const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
@@ -467,6 +1685,36 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             gpuSeconds: Number(genJson.gpuSeconds || 0),
             createdAt: new Date().toISOString(),
           }, { merge: true });
+          // Armazena o ativo gerado a nível de usuário/marca (NUNCA global) para reaproveitamento
+          try {
+            await adminDb
+              .collection('users')
+              .doc(uid)
+              .collection('brands')
+              .doc(brandId)
+              .collection('assets')
+              .doc(`asset_${specHash.slice(0, 16)}`)
+              .set(
+                {
+                  id: `asset_${specHash.slice(0, 16)}`,
+                  scope: 'user_brand',
+                  reusable: true,
+                  kind: assetKind,
+                  category: assetKind,
+                  name: String(input.label || assetKind || 'Ativo Global'),
+                  model: assetModel,
+                  prompt: assetPrompt,
+                  url: mediaUrl,
+                  mediaUrl,
+                  specHash,
+                  createdByJobId: jobId,
+                  updatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              );
+          } catch (persistErr) {
+            console.warn('[step_5_asset_item] Aviso ao salvar ativo reutilizável na marca:', persistErr);
+          }
         }
         result = {
           ok: true,
@@ -506,41 +1754,35 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       case 'step_6_enrich_scene': {
         const idx = Number(input.sceneIndex ?? node.sceneIndex ?? 0);
         const engineMode = String(input.engineMode || '2d-vector');
-        let enrichedData: Record<string, unknown> = { sceneIndex: idx, enriched: true, engineMode };
+        const extraObs = typeof input.userObservations === 'string' && input.userObservations.trim()
+          ? ` Observações: ${input.userObservations.trim()}`
+          : '';
+        let enrichedData: Record<string, unknown> = { sceneIndex: idx, enriched: true, engineMode, llmModel: effectiveLlmModel };
 
-        if (target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) {
-          const llmRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
-            },
-            body: JSON.stringify({
-              prompt: `Enriqueça a cena ${idx + 1} (motor ${engineMode}) com textos curtos, slots visuais Three.js/GSAP e sfxCues relativos (0 <= offsetSec <= sceneDur - 0.15) em JSON.`,
-              model: target.llmModel,
-              responseFormat: 'json',
-              jobContext: {
-                stage: 'step_6_enrich_scene',
-                taskLabel: 'MICROJOB · Enriquecimento de Cena',
-                sceneRange: `${idx + 1}`,
-                jobId,
-                brandId,
-              },
-            }),
+        if ((target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) || (target.llmKind === 'gemini' && target.apiKey)) {
+          const llmOut = await callMicrojobLlmJson({
+            target,
+            model: effectiveLlmModel,
+            prompt: `Enriqueça a cena ${idx + 1} (motor ${engineMode}) com textos curtos, slots visuais Three.js/GSAP e sfxCues relativos (0 <= offsetSec <= sceneDur - 0.15) em JSON.${extraObs}`,
+            stage: 'step_6_enrich_scene',
+            taskLabel: 'MICROJOB · Enriquecimento de Cena',
+            sceneRange: `${idx + 1}`,
+            jobId,
+            brandId,
           });
-          if (!llmRes.ok) {
-            const errJson = await llmRes.json().catch(() => ({}));
-            throw new Error(errJson.detail || `Falha ao enriquecer a cena ${idx + 1} com ${target.llmModel}.`);
-          }
-          const llmJson = await llmRes.json();
-          enrichedData = { ...enrichedData, parsedJson: llmJson.parsedJson || null, gpuSeconds: Number(llmJson.gpuSeconds || 0) };
+          enrichedData = {
+            ...enrichedData,
+            llmModel: llmOut.modelUsed,
+            parsedJson: llmOut.parsedJson || null,
+            gpuSeconds: llmOut.gpuSeconds,
+          };
         }
 
         result = {
           ok: true,
           output: enrichedData,
-          summaryLog: `Cena ${idx + 1} enriquecida (${engineMode} · textos, slots visuais e SFX relativos).`,
-          previewData: { sceneIndex: idx, engineMode },
+          summaryLog: `Cena ${idx + 1} enriquecida (${engineMode} · ${String(enrichedData.llmModel)} · textos, slots visuais e SFX).`,
+          previewData: { sceneIndex: idx, engineMode, llmModel: enrichedData.llmModel },
         };
         break;
       }
@@ -586,39 +1828,28 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
 
       case 'step_9_polish': {
         let polishJson: Record<string, unknown> | null = null;
-        if (target.llmKind === 'oss_openai_compat') {
-          if (!target.gpuWorkerUrl) {
-            throw new Error('O servidor GPU open-source não está configurado (AI_GPU_WORKER_URL) para executar o Polish IA.');
-          }
-          const llmRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
-            },
-            body: JSON.stringify({
-              prompt: `Aplique transições suaves, micro-interações e reforço de SFX para o trabalho ${jobId} em JSON.`,
-              model: target.llmModel,
-              responseFormat: 'json',
-              jobContext: {
-                stage: 'step_9_polish',
-                taskLabel: 'MICROJOB · Polimento Final & QA',
-                jobId,
-                brandId,
-              },
-            }),
+        let usedModel = effectiveLlmModel;
+        const extraObs = typeof input.userObservations === 'string' && input.userObservations.trim()
+          ? ` Observações: ${input.userObservations.trim()}`
+          : '';
+        if ((target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) || (target.llmKind === 'gemini' && target.apiKey)) {
+          const llmOut = await callMicrojobLlmJson({
+            target,
+            model: effectiveLlmModel,
+            prompt: `Aplique transições suaves, micro-interações e reforço de SFX para o trabalho ${jobId} em JSON.${extraObs}`,
+            stage: 'step_9_polish',
+            taskLabel: 'MICROJOB · Polimento Final & QA',
+            jobId,
+            brandId,
           });
-          if (!llmRes.ok) {
-            const errJson = await llmRes.json().catch(() => ({}));
-            throw new Error(errJson.detail || 'O modelo de IA open-source falhou na etapa de Polish. Tente reexecutar este node.');
-          }
-          const llmData = await llmRes.json();
-          polishJson = (llmData.parsedJson as Record<string, unknown>) || null;
+          polishJson = llmOut.parsedJson;
+          usedModel = llmOut.modelUsed;
         }
         result = {
           ok: true,
-          output: { transitionsApplied: true, sfxReinforced: true, polishJson },
-          summaryLog: 'Transições suaves, micro-interações e reforço de SFX aplicados.',
+          output: { transitionsApplied: true, sfxReinforced: true, llmModel: usedModel, polishJson },
+          summaryLog: `Transições suaves, micro-interações e reforço de SFX aplicados (${usedModel}).`,
+          previewData: { llmModel: usedModel },
         };
         break;
       }
@@ -636,29 +1867,92 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_11_mix_deliver': {
-        let finalVideoUrl = String(jobData.outputVideoUrl || '');
+        let finalVideoUrl = String(jobData.outputVideoUrl || jobData.outputUrl || '');
+        let finalThumbUrl = String(jobData.thumbnailUrl || '');
+        const narrationUrl = String(
+          jobData.narrationAudioUrl ||
+            graph.nodes.find((n) => n.stepCode === 'step_2_tts')?.previewData?.audioUrl ||
+            ''
+        );
+
         if (target.renderWorkerUrl && !finalVideoUrl) {
-          const mixRes = await fetch(`${target.renderWorkerUrl}/render`, {
+          const mixRes = await fetch(`${target.renderWorkerUrl}/render/sync`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
             },
-            body: JSON.stringify({ uid, brandId, jobId, mode: 'mix_deliver' }),
+            body: JSON.stringify({
+              uid,
+              brandId,
+              jobId,
+              title: String(jobData.title || 'Vídeo Turbo'),
+              aspectRatio: String(jobData.aspectRatio || '9:16'),
+              durationSec: Number(jobData.durationSec || 30),
+              narrationAudioUrl: narrationUrl,
+              scenes,
+            }),
+            signal: AbortSignal.timeout(240000),
           });
-          if (!mixRes.ok) {
-            throw new Error('O render-worker falhou ao mixar e publicar o MP4 final. Tente reexecutar este node.');
-          }
           const mixJson = await mixRes.json().catch(() => ({}));
-          finalVideoUrl = String(mixJson.videoUrl || mixJson.outputVideoUrl || '');
+          if (!mixRes.ok || !mixJson?.videoDataUrl) {
+            throw new Error(mixJson?.error || 'O render-worker falhou ao mixar e publicar o MP4 final. Tente reexecutar este node.');
+          }
+          finalVideoUrl =
+            (await uploadDataUrlToStorage(
+              mixJson.videoDataUrl,
+              `users/${uid}/brands/${brandId}/videos/${jobId}_${Date.now()}.mp4`
+            )) || '';
+          if (mixJson.thumbDataUrl) {
+            finalThumbUrl =
+              (await uploadDataUrlToStorage(
+                mixJson.thumbDataUrl,
+                `users/${uid}/brands/${brandId}/videos/${jobId}_${Date.now()}_thumb.jpg`
+              )) || '';
+          }
         }
+
+        if (finalVideoUrl) {
+          await adminDb
+            .collection('users')
+            .doc(uid)
+            .collection('brands')
+            .doc(brandId)
+            .collection('videos')
+            .doc(jobId)
+            .set(
+              {
+                id: jobId,
+                jobId,
+                uid,
+                brandId,
+                title: String(jobData.title || 'Vídeo Gerado'),
+                videoUrl: finalVideoUrl,
+                outputUrl: finalVideoUrl,
+                thumbnailUrl: finalThumbUrl || null,
+                aspectRatio: String(jobData.aspectRatio || '9:16'),
+                status: 'ready',
+                createdAt: admin.firestore.FieldValue.serverTimestamp(),
+                updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+              },
+              { merge: true }
+            );
+        }
+
         result = {
           ok: true,
-          output: { lufs: -14, delivered: true, videoUrl: finalVideoUrl || null },
+          output: {
+            lufs: -14,
+            delivered: Boolean(finalVideoUrl),
+            videoUrl: finalVideoUrl || null,
+            thumbnailUrl: finalThumbUrl || null,
+          },
           summaryLog: finalVideoUrl
-            ? 'Mixagem final (-14 LUFS) e MP4 publicados com sucesso.'
-            : 'Mixagem final (-14 LUFS) concluída; aguardando URL do render-worker.',
-          previewData: finalVideoUrl ? { videoUrl: finalVideoUrl } : undefined,
+            ? 'Mixagem final (-14 LUFS) concluída, MP4 salvo no Storage e publicado em Vídeos Gerados.'
+            : 'Mixagem final (-14 LUFS) concluída; configure RENDER_WORKER_URL para gerar o MP4.',
+          previewData: finalVideoUrl
+            ? { videoUrl: finalVideoUrl, thumbnailUrl: finalThumbUrl || undefined }
+            : undefined,
         };
         break;
       }
@@ -672,12 +1966,262 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     }
 
     node.status = result.requiresUserApproval ? 'waiting_approval' : 'done';
+    node.executionNature = STEP_EXECUTION_META[node.stepCode]?.nature || 'code';
     node.output = result.output;
     node.summaryLog = result.summaryLog;
-    node.previewData = result.previewData;
+    // Preserva dados de prévia de outros subtrabalhos da mesma etapa (ex.: BGM ao regenerar Modelo Temporário)
+    node.previewData = result.previewData
+      ? {
+          ...(node.previewData || {}),
+          ...Object.fromEntries(
+            Object.entries(result.previewData).filter(([, v]) => v !== undefined && v !== null)
+          ),
+        }
+      : node.previewData;
     node.tokensUsed = result.tokensUsed;
     node.durationMs = Date.now() - t0;
     node.finishedAt = new Date().toISOString();
+
+    // ── REGISTRO DE AGENTES (GALHOS) & ARTEFATOS DIGITAIS ──
+    const stepDurationMs = node.durationMs || 0;
+    // Se já havia um áudio legado em previewData antes da v13.2 e artifacts[] estava vazio, preserva-o como #1
+    if (
+      node.stepCode === 'step_2_tts' &&
+      (!Array.isArray(node.artifacts) || node.artifacts.length === 0) &&
+      typeof node.previewData?.audioUrl === 'string' &&
+      node.previewData.audioUrl &&
+      node.previewData.audioUrl !== result.previewData?.audioUrl
+    ) {
+      const prevVoice = String(node.previewData.voice || 'pt-BR-AntonioNeural');
+      const prevShort = prevVoice.replace(/^pt-BR-/, '').replace(/MultilingualNeural|Neural/g, '');
+      const prevEngine = String(node.previewData.voiceEngine || 'Edge TTS Neural');
+      const prevSpeed = String(node.previewData.speed || '1.0x');
+      const prevDur = Number(node.previewData.durationSec || 0);
+      upsertAgentAndAppendArtifacts({
+        node,
+        agentKey: `${prevEngine}_${prevVoice}_${prevSpeed}`,
+        agentLabel: `${prevEngine} · ${prevShort}`,
+        engine: prevEngine,
+        voice: prevVoice,
+        speed: prevSpeed,
+        durationMs: node.durationMs || 0,
+        specs: { função: 'Narração', motor: prevEngine },
+        newArtifacts: [
+          {
+            kind: 'narration',
+            labelPrefix: `Áudio ${prevShort}`,
+            audioUrl: String(node.previewData.audioUrl),
+            narrationText: typeof node.previewData.narrationText === 'string' ? node.previewData.narrationText : '',
+            durationSec: prevDur,
+            specs: { motor: prevEngine, voz: prevVoice, velocidade: prevSpeed, duração: `${prevDur}s` },
+          },
+        ],
+      });
+    }
+    if (node.stepCode === 'step_1_init') {
+      upsertAgentAndAppendArtifacts({
+        node,
+        agentKey: 'manifest_compiler',
+        agentLabel: 'Compilador de Manifesto',
+        engine: 'Runtime Determinístico',
+        durationMs: stepDurationMs,
+        specs: {
+          natureza: 'Código (Sem IA)',
+          estilo: String(result.output.styleId || jobData.styleId || 'neon-line'),
+          cenas: String(result.output.sceneCount ?? 0),
+        },
+        newArtifacts: [
+          {
+            kind: 'manifest',
+            labelPrefix: 'Manifesto',
+            specs: {
+              estilo: String(result.output.styleId || 'neon-line'),
+              cenas: String(result.output.sceneCount ?? 0),
+            },
+          },
+        ],
+      });
+    } else if (node.stepCode === 'step_2_tts' && typeof result.previewData?.audioUrl === 'string') {
+      const voiceName = String(result.output.voice || input.voice || 'pt-BR-AntonioNeural');
+      const voiceShort = voiceName.replace(/^pt-BR-/, '').replace(/MultilingualNeural|Neural/g, '');
+      const normMotor = normalizeVoiceMotor(String(input.voiceLib || result.output.voiceEngine || voiceName));
+      const motorLabel = normMotor === 'edge-tts' ? 'Edge TTS Neural' : normMotor;
+      const speedVal = String(result.output.speed || input.speed || '1.0x');
+      const durSec = Number(result.output.durationSec || 0);
+      const canonicalId =
+        (typeof input.targetAgentId === 'string' && input.targetAgentId.trim()) ||
+        buildCanonicalAgentId({
+          taskId: node.taskId,
+          stepCode: node.stepCode,
+          motor: normMotor,
+          voice: voiceName,
+          speed: speedVal,
+        });
+
+      upsertAgentAndAppendArtifacts({
+        node,
+        agentIdOverride: canonicalId,
+        agentKey: `${normMotor}_${voiceName}_${speedVal}`,
+        agentLabel: `${motorLabel} · ${voiceShort}`,
+        engine: motorLabel,
+        model: normMotor,
+        voice: voiceName,
+        speed: speedVal,
+        durationMs: stepDurationMs,
+        specs: {
+          função: 'Narração',
+          motor: motorLabel,
+        },
+        newArtifacts: [
+          {
+            kind: 'narration',
+            labelPrefix: `Áudio ${voiceShort}`,
+            audioUrl: String(result.previewData.audioUrl),
+            narrationText: String(result.previewData.narrationText || ''),
+            durationSec: durSec,
+            specs: {
+              motor: motorLabel,
+              voz: voiceName,
+              velocidade: speedVal,
+              duração: `${durSec}s`,
+            },
+          },
+        ],
+      });
+    } else if (node.stepCode === 'step_3_temp_model') {
+      const usedModel = String(result.output.llmModel || effectiveLlmModel);
+      const usedStyle = String(result.output.styleId || jobData.styleId || 'neon-line');
+      const tm = (result.previewData?.tempModel || null) as TempModelArtifact | null;
+      const bgmUrl = typeof result.previewData?.bgmUrl === 'string' ? result.previewData.bgmUrl : null;
+      const bgmName = typeof result.previewData?.bgmName === 'string' ? result.previewData.bgmName : null;
+      const bgmMood = typeof result.previewData?.bgmMood === 'string' ? result.previewData.bgmMood : null;
+      const bgmVol = Number(result.previewData?.bgmVolume ?? 0.18);
+      const engineName = providerProfile === 'self_hosted_oss' ? 'Motor Nuvem GPU' : 'Gemini';
+
+      // Subtrabalho 1: Trilha Sonora (`bgm`) — recebe apenas artefatos `bgm`
+      if (resolvedStep3Scope !== 'temp_model' && bgmUrl) {
+        const bgmAgentId =
+          (resolvedStep3Scope === 'bgm' && explicitTargetAgentId) ||
+          buildCanonicalAgentId({
+            taskId: node.taskId,
+            stepCode: node.stepCode,
+            subjobRole: 'bgm',
+            model: usedModel,
+          });
+        upsertAgentAndAppendArtifacts({
+          node,
+          agentIdOverride: bgmAgentId,
+          subjobRole: 'bgm',
+          agentKey: `bgm_${usedModel}`,
+          agentLabel: `Trilha Sonora · ${usedModel}`,
+          engine: engineName,
+          model: usedModel,
+          durationMs: stepDurationMs,
+          specs: {
+            função: 'Trilha Sonora (BGM)',
+            motor: usedModel,
+          },
+          newArtifacts: [
+            {
+              kind: 'bgm',
+              labelPrefix: `Trilha ${bgmName ? bgmName.slice(0, 14) : 'BGM'}`,
+              bgmUrl,
+              bgmName: bgmName || 'Trilha Sonora',
+              bgmMood,
+              bgmVolume: bgmVol,
+              specs: {
+                trilha: bgmName || 'BGM',
+                clima: bgmMood || 'Estúdio',
+                volume: `${Math.round(bgmVol * 100)}%`,
+                llm: usedModel,
+              },
+            },
+          ],
+        });
+      }
+
+      // Subtrabalho 2: Modelo Temporário (`temp_model`) — recebe apenas artefatos `temp_model`
+      if (resolvedStep3Scope !== 'bgm' && tm) {
+        const tmAgentId =
+          (resolvedStep3Scope === 'temp_model' && explicitTargetAgentId) ||
+          buildCanonicalAgentId({
+            taskId: node.taskId,
+            stepCode: node.stepCode,
+            subjobRole: 'temp_model',
+            model: usedModel,
+          });
+        upsertAgentAndAppendArtifacts({
+          node,
+          agentIdOverride: tmAgentId,
+          subjobRole: 'temp_model',
+          agentKey: `temp_model_${usedModel}`,
+          agentLabel: `Modelo Temporário · ${usedModel}`,
+          engine: engineName,
+          model: usedModel,
+          styleId: usedStyle,
+          durationMs: stepDurationMs,
+          specs: {
+            função: 'Modelo Temporário',
+            motor: usedModel,
+          },
+          newArtifacts: [
+            {
+              kind: 'temp_model',
+              labelPrefix: 'Modelo Temp.',
+              tempModel: tm,
+              durationSec: tm.totalDurationSec,
+              specs: {
+                cenas: `${tm.scenes.length} cenas`,
+                estilo: tm.styleId,
+                duração: `${tm.totalDurationSec}s`,
+                llm: usedModel,
+              },
+            },
+          ],
+        });
+      }
+    } else if (node.stepCode === 'step_5_asset_item') {
+      const assetKind = String(input.kind || 'image') === 'video' ? 'video' : 'image';
+      const assetModel = String(result.output.model || input.model || 'sdxl-turbo');
+      const mediaUrl = typeof result.output.mediaUrl === 'string' ? result.output.mediaUrl : null;
+      if (mediaUrl) {
+        upsertAgentAndAppendArtifacts({
+          node,
+          agentKey: `${assetKind}_${assetModel}`,
+          agentLabel: `Gerador ${assetModel}`,
+          engine: 'GPU Media',
+          model: assetModel,
+          durationMs: stepDurationMs,
+          specs: { tipo: assetKind, modelo: assetModel },
+          newArtifacts: [
+            {
+              kind: assetKind,
+              labelPrefix: assetKind === 'video' ? 'Vídeo IA' : 'Imagem IA',
+              imageUrl: assetKind === 'image' ? mediaUrl : null,
+              videoUrl: assetKind === 'video' ? mediaUrl : null,
+              specs: { modelo: assetModel },
+            },
+          ],
+        });
+      }
+    } else if (node.stepCode === 'step_11_mix_deliver' && typeof result.previewData?.videoUrl === 'string') {
+      upsertAgentAndAppendArtifacts({
+        node,
+        agentKey: 'ffmpeg_master_lufs14',
+        agentLabel: 'Masterizador FFmpeg (-14 LUFS)',
+        engine: 'Render Worker CPU',
+        durationMs: stepDurationMs,
+        specs: { loudness: '-14 LUFS', formato: 'MP4' },
+        newArtifacts: [
+          {
+            kind: 'final_video',
+            labelPrefix: 'MP4 Final',
+            videoUrl: String(result.previewData.videoUrl),
+            specs: { loudness: '-14 LUFS' },
+          },
+        ],
+      });
+    }
 
     // Injeta subnodes dinâmicos (Fan-out escalável) sem duplicar taskId
     if (Array.isArray(result.spawnTasks) && result.spawnTasks.length > 0) {
@@ -729,8 +2273,32 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     updatedAt: new Date().toISOString(),
   };
 
-  if (node.stepCode === 'step_2_tts' && typeof node.previewData?.audioUrl === 'string' && node.previewData.audioUrl) {
-    jobPatch.narrationAudioUrl = node.previewData.audioUrl;
+  if (node.stepCode === 'step_2_tts') {
+    const selectedNar = node.artifacts?.find((a) => a.kind === 'narration' && a.isSelected);
+    const activeAudioUrl = selectedNar?.audioUrl || (typeof node.previewData?.audioUrl === 'string' ? node.previewData.audioUrl : '');
+    if (activeAudioUrl) {
+      jobPatch.narrationAudioUrl = activeAudioUrl;
+      const dur = selectedNar?.durationSec ?? (typeof node.previewData?.durationSec === 'number' ? node.previewData.durationSec : undefined);
+      if (typeof dur === 'number') jobPatch.narrationDurationSec = dur;
+    }
+  }
+  if (node.stepCode === 'step_3_temp_model') {
+    const selectedBgmArt = node.artifacts?.find((a) => a.kind === 'bgm' && a.isSelected);
+    const selectedTmArt = node.artifacts?.find((a) => a.kind === 'temp_model' && a.isSelected);
+    const activeBgmUrl = selectedBgmArt?.bgmUrl || (typeof node.previewData?.bgmUrl === 'string' ? node.previewData.bgmUrl : '');
+    if (activeBgmUrl) {
+      jobPatch.bgmAudioUrl = activeBgmUrl;
+      jobPatch.bgmAssetId = node.previewData?.bgmAssetId || null;
+      jobPatch.bgmName = selectedBgmArt?.bgmName || node.previewData?.bgmName || null;
+    }
+    const activeTm = (selectedTmArt?.tempModel || node.previewData?.tempModel || null) as TempModelArtifact | null;
+    if (activeTm) {
+      jobPatch.tempModel = activeTm;
+      if (activeTm.styleId) jobPatch.styleId = activeTm.styleId;
+      if (Array.isArray(activeTm.scenes) && activeTm.scenes.length > 0) {
+        jobPatch.scenes = activeTm.scenes;
+      }
+    }
   }
   if (node.stepCode === 'step_11_mix_deliver' && typeof node.previewData?.videoUrl === 'string' && node.previewData.videoUrl) {
     jobPatch.outputUrl = node.previewData.videoUrl;

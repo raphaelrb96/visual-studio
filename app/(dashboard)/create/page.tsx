@@ -185,6 +185,34 @@ export default function VideoPlanningPage() {
     delivery: false,
   });
   const [bgmType, setBgmType] = useState<string>('automatico');
+  const [voiceLib, setVoiceLib] = useState<string>('edge-tts');
+  const [previewingVoice, setPreviewingVoice] = useState(false);
+  const voicePreviewAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  const handlePlayVoicePreview = async () => {
+    if (voicePreviewAudioRef.current) {
+      voicePreviewAudioRef.current.pause();
+      voicePreviewAudioRef.current = null;
+    }
+    setPreviewingVoice(true);
+    try {
+      const res = await fetch('/api/studio/tts/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voiceLib, voice: ttsVoice }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json?.audioDataUrl) {
+        alert(json?.error || 'Não foi possível gerar a prévia da voz agora.');
+        return;
+      }
+      const audio = new Audio(json.audioDataUrl);
+      voicePreviewAudioRef.current = audio;
+      await audio.play();
+    } finally {
+      setPreviewingVoice(false);
+    }
+  };
   const [strategyOpen, setStrategyOpen] = useState(false);
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [scenesModalOpen, setScenesModalOpen] = useState(false);
@@ -310,6 +338,20 @@ export default function VideoPlanningPage() {
   const [executingJob, setExecutingJob] = useState(false);
   const [generatingWithAi, setGeneratingWithAi] = useState(false);
   const [creatingVideo, setCreatingVideo] = useState(false);
+  const [processLogs, setProcessLogs] = useState<Array<{ id: string; time: string; level: 'info' | 'success' | 'error'; message: string }>>([]);
+
+  const pushProcessLog = (level: 'info' | 'success' | 'error', message: string) => {
+    setProcessLogs((prev) => [
+      ...prev,
+      {
+        id: `plog_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`,
+        time: new Date().toLocaleTimeString(),
+        level,
+        message,
+      },
+    ]);
+  };
+  const isProcessing = generatingWithAi || creatingVideo;
 
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   useEffect(() => {
@@ -1044,8 +1086,11 @@ export default function VideoPlanningPage() {
     }
 
     setGeneratingWithAi(true);
+    setProcessLogs([]);
+    pushProcessLog('info', 'Etapa 1 · Salvando rascunho do planejamento na nuvem...');
     try {
       const savedPlanId = await handleSaveDraft();
+      pushProcessLog('success', 'Etapa 1 · Rascunho salvo. Iniciando geração com IA...');
       const title =
         brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Planejamento';
       const idea = autoSummary.trim() || mainMessage.trim() || loadedPlan?.idea || '';
@@ -1189,9 +1234,12 @@ export default function VideoPlanningPage() {
       return;
     }
     setCreatingVideo(true);
+    setProcessLogs([]);
+    pushProcessLog('info', 'Etapa 1 · Salvando planejamento e inicializando trabalho na nuvem...');
     try {
       const savedPlanId = await handleSaveDraft();
       if (!savedPlanId) return;
+      pushProcessLog('success', 'Etapa 1 · Manifesto salvo. Disparando step_1_init...');
       const newJobId = `job_${Date.now()}`;
       const idToken = await user.getIdToken();
       const res = await fetch('/api/studio/microjobs/step_1_init', {
@@ -1563,7 +1611,7 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                 </span>
               </div>
 
-              <div className="space-y-4 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1">
+              <div className={`space-y-4 xl:flex-1 xl:min-h-0 xl:overflow-y-auto xl:pr-1 transition-opacity ${isProcessing ? 'pointer-events-none opacity-55 select-none' : ''}`}>
                 {/* Seletor de Marca com Logomarca Real DENTRO do Resumo do Manifesto */}
                 <BrandRichSelector
                   brands={brands}
@@ -1699,8 +1747,53 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
             </div>
           </aside>
 
-          {/* COLUNA 2 (Centro · 5 cols): Configuração Fluida do Planejamento v5.0 */}
+          {/* COLUNA 2 (Centro · 5 cols): Configuração Fluida ou Prévia de Logs em Processamento */}
           <div className="xl:col-span-5 space-y-5">
+            {isProcessing ? (
+              <section className="p-5 rounded-2xl bg-[#0a0a0c] border border-gold-500/40 shadow-xl space-y-4">
+                <div className="flex items-center justify-between gap-2 pb-3 border-b border-zinc-800">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-gold-400" />
+                    <div>
+                      <h3 className="text-xs font-black uppercase tracking-wider text-gold-300">
+                        {creatingVideo ? 'Inicializando Trabalho de Vídeo' : 'Gerando Planejamento com IA'}
+                      </h3>
+                      <p className="text-[11px] text-zinc-400">
+                        Edição bloqueada temporariamente durante o processamento.
+                      </p>
+                    </div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded bg-gold-500/15 border border-gold-500/35 text-[10px] font-mono text-gold-300">
+                    AO VIVO
+                  </span>
+                </div>
+
+                <div className="space-y-2 max-h-[420px] overflow-y-auto pr-1">
+                  {processLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="p-2.5 rounded-xl bg-[#050505] border border-zinc-800/90 flex items-start gap-2.5 text-xs"
+                    >
+                      <span className="text-[10px] font-mono text-zinc-500 shrink-0 mt-0.5">
+                        {log.time}
+                      </span>
+                      <span
+                        className={
+                          log.level === 'error'
+                            ? 'text-rose-300 font-semibold'
+                            : log.level === 'success'
+                              ? 'text-emerald-300 font-semibold'
+                              : 'text-zinc-200'
+                        }
+                      >
+                        {log.message}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : (
+              <>
             {/* Switch Automático vs Manual (Títulos brancos quando checados!) */}
             <section className="p-5 rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2461,58 +2554,111 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                     )}
                   </button>
                   {openAccordions.narration && (
-                    <div className="px-5 pb-5 pt-3 grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-zinc-800/70">
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Voz da Narração</label>
-                        <Select
-                          value={ttsVoice}
-                          onChange={setTtsVoice}
-                          className="w-full"
-                          options={[
-                            { value: 'automatico', label: 'Livre / Automático' },
-                            { value: 'pt-BR-AntonioNeural (Masculina firme)', label: 'Antonio (Masculina firme)' },
-                            { value: 'pt-BR-FranciscaNeural (Feminina natural)', label: 'Francisca (Feminina natural)' },
-                            { value: 'pt-BR-ThalitaMultilingualNeural (Feminina moderna)', label: 'Thalita (Feminina moderna)' },
-                            { value: 'pt-BR-FabioNeural (Masculina jovem)', label: 'Fabio (Masculina jovem)' },
-                            { value: 'pt-BR-GiovannaNeural (Feminina expressiva)', label: 'Giovanna (Feminina expressiva)' },
-                            { value: 'pt-BR-BrendaNeural (Feminina suave)', label: 'Brenda (Feminina suave)' },
-                            { value: 'pt-BR-DonatoNeural (Masculina grave)', label: 'Donato (Masculina grave)' },
-                          ]}
-                        />
+                    <div className="px-5 pb-5 pt-3 space-y-3 border-t border-zinc-800/70">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Motor / Lib de Voz</label>
+                          <Select
+                            value={voiceLib}
+                            onChange={setVoiceLib}
+                            className="w-full"
+                            options={[
+                              { value: 'edge-tts', label: 'Edge TTS Neural (PT-BR · Estúdio · Grátis)' },
+                              { value: 'xtts-v2', label: 'Coqui XTTS-v2 GPU (Clonagem + Vozes PT-BR)' },
+                              { value: 'gemini-tts', label: 'Gemini TTS (Sua Chave)' },
+                            ]}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="text-[11px] font-bold text-zinc-300">Voz da Narração</label>
+                            <button
+                              type="button"
+                              disabled={previewingVoice}
+                              onClick={() => void handlePlayVoicePreview()}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/40 text-[10px] font-bold text-gold-300 disabled:opacity-50 transition"
+                            >
+                              {previewingVoice ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Play className="w-3 h-3 fill-current" />
+                              )}
+                              <span>{previewingVoice ? 'Gerando...' : 'Ouvir Prévia (6s)'}</span>
+                            </button>
+                          </div>
+                          <Select
+                            value={ttsVoice}
+                            onChange={setTtsVoice}
+                            className="w-full"
+                            options={
+                              voiceLib === 'xtts-v2'
+                                ? [
+                                    { value: 'xtts-damien', label: 'Damien Black (Masculina grave · XTTS-v2)' },
+                                    { value: 'xtts-claribel', label: 'Claribel Dervla (Feminina natural · XTTS-v2)' },
+                                    { value: 'xtts-andrew', label: 'Andrew Chipper (Masculina dinâmica · XTTS-v2)' },
+                                    { value: 'xtts-gracie', label: 'Gracie Wise (Feminina expressiva · XTTS-v2)' },
+                                  ]
+                                : [
+                                    { value: 'automatico', label: 'Livre / Automático' },
+                                    { value: 'pt-BR-AntonioNeural (Masculina firme)', label: 'Antonio (Masculina firme)' },
+                                    { value: 'pt-BR-FranciscaNeural (Feminina natural)', label: 'Francisca (Feminina natural)' },
+                                    { value: 'pt-BR-ThalitaMultilingualNeural (Feminina moderna)', label: 'Thalita (Feminina moderna)' },
+                                    { value: 'pt-BR-FabioNeural (Masculina jovem)', label: 'Fabio (Masculina jovem)' },
+                                    { value: 'pt-BR-GiovannaNeural (Feminina expressiva)', label: 'Giovanna (Feminina expressiva)' },
+                                    { value: 'pt-BR-BrendaNeural (Feminina suave)', label: 'Brenda (Feminina suave)' },
+                                    { value: 'pt-BR-DonatoNeural (Masculina grave)', label: 'Donato (Masculina grave)' },
+                                  ]
+                            }
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
+                          <Select
+                            value={ttsSpeed}
+                            onChange={setTtsSpeed}
+                            className="w-full"
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático' },
+                              { value: '0.85x', label: '0.85x · Calma' },
+                              { value: '0.95x', label: '0.95x · Pausada' },
+                              { value: '1.0x', label: '1.0x · Natural' },
+                              { value: '1.1x', label: '1.1x · Dinâmica' },
+                              { value: '1.2x', label: '1.2x · Ágil (Reels)' },
+                              { value: '1.3x', label: '1.3x · Frenética' },
+                            ]}
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Tom da Narrativa</label>
+                          <Select
+                            value={ttsTone}
+                            onChange={setTtsTone}
+                            className="w-full"
+                            options={[
+                              { value: 'automatico', label: 'Livre / Automático' },
+                              { value: 'Energético & Viral', label: 'Energético & Viral' },
+                              { value: 'Persuasivo & Vendas', label: 'Persuasivo & Vendas' },
+                              { value: 'Didático & Claro', label: 'Didático & Claro' },
+                              { value: 'Cinematográfico & Épico', label: 'Cinematográfico & Épico' },
+                              { value: 'Conversacional & Próximo', label: 'Conversacional & Próximo' },
+                              { value: 'Autoridade & Executivo', label: 'Autoridade & Executivo' },
+                              { value: 'Storytelling Emocional', label: 'Storytelling Emocional' },
+                            ]}
+                          />
+                        </div>
                       </div>
                       <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Velocidade</label>
-                        <Select
-                          value={ttsSpeed}
-                          onChange={setTtsSpeed}
-                          className="w-full"
-                          options={[
-                            { value: 'automatico', label: 'Livre / Automático' },
-                            { value: '0.85x', label: '0.85x · Calma' },
-                            { value: '0.95x', label: '0.95x · Pausada' },
-                            { value: '1.0x', label: '1.0x · Natural' },
-                            { value: '1.1x', label: '1.1x · Dinâmica' },
-                            { value: '1.2x', label: '1.2x · Ágil (Reels)' },
-                            { value: '1.3x', label: '1.3x · Frenética' },
-                          ]}
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <label className="text-[11px] font-bold text-zinc-300">Tom da Narrativa</label>
-                        <Select
-                          value={ttsTone}
-                          onChange={setTtsTone}
-                          className="w-full"
-                          options={[
-                            { value: 'automatico', label: 'Livre / Automático' },
-                            { value: 'Energético & Viral', label: 'Energético & Viral' },
-                            { value: 'Persuasivo & Vendas', label: 'Persuasivo & Vendas' },
-                            { value: 'Didático & Claro', label: 'Didático & Claro' },
-                            { value: 'Cinematográfico & Épico', label: 'Cinematográfico & Épico' },
-                            { value: 'Conversacional & Próximo', label: 'Conversacional & Próximo' },
-                            { value: 'Autoridade & Executivo', label: 'Autoridade & Executivo' },
-                            { value: 'Storytelling Emocional', label: 'Storytelling Emocional' },
-                          ]}
+                        <label className="text-[11px] font-bold text-zinc-300">
+                          Texto da Narração (Roteiro Completo)
+                        </label>
+                        <textarea
+                          rows={4}
+                          value={mainMessage}
+                          onChange={(e) => setMainMessage(e.target.value)}
+                          placeholder="Texto completo que será narrado no vídeo..."
+                          className={INPUT_CLS}
                         />
                       </div>
                     </div>
@@ -2840,6 +2986,8 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                 return handleCreateWithAi(opts);
               }}
             />
+              </>
+            )}
           </div>
 
           {/* COLUNA 3 (Direita · 4 cols · 2 Abas de Prompt com Prévia Limpa + Botão Principal de Ação + Ícone Copiar) */}

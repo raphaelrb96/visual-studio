@@ -1,0 +1,831 @@
+import type { Edge, Node } from '@xyflow/react';
+import {
+  buildCanonicalAgentId,
+  normalizeVoiceMotor,
+  STEP_EXECUTION_META,
+  type MicrojobAgentBranch,
+  type MicrojobArtifactRecord,
+  type MicrojobExecutionNature,
+  type MicrojobGraphState,
+  type MicrojobNode,
+  type MicrojobNodeStatus,
+  type TempModelArtifact,
+} from '@/lib/microjobs/types';
+
+export interface CoreMetaInput {
+  jobTitle: string;
+  jobId: string;
+  brandId: string;
+  styleId: string;
+  aspectRatio: '9:16' | '16:9' | '1:1';
+  providerLabel: string;
+  narrationBrief: string;
+  createdAtMs: number;
+  finishedAtMs: number | null;
+  executionMode: 'auto' | 'manual';
+  onToggleExecutionMode: (mode: 'auto' | 'manual') => void;
+}
+
+export interface CoreNodeData extends CoreMetaInput, Record<string, unknown> {
+  fixedWidth: number;
+  portCount: number;
+  totalSteps: number;
+  completedSteps: number;
+  totalAgents: number;
+  totalArtifacts: number;
+  totalExecutionMs: number;
+  state: MicrojobGraphState['state'];
+  activeLabel: string;
+  officialNarrationLabel: string | null;
+  officialBgmLabel: string | null;
+  officialTempModelLabel: string | null;
+}
+
+export interface SubcoreNodeData extends Record<string, unknown> {
+  node: MicrojobNode;
+  stepNumber: number;
+  executionNature: MicrojobExecutionNature;
+  natureBadgeLabel: string;
+  shortPurpose: string;
+  isSelected: boolean;
+  isBusy: boolean;
+  isScalable: boolean;
+  agentCount: number;
+  artifactCount: number;
+  activeEngineModel: string;
+  officialArtifactSummary: string | null;
+}
+
+export interface AgentBranchNodeData extends Record<string, unknown> {
+  agent: MicrojobAgentBranch;
+  parentNode: MicrojobNode;
+  artifactCount: number;
+  hasOfficialArtifact: boolean;
+  isSelected: boolean;
+  isBusy: boolean;
+  isExecutableSubtask?: boolean;
+  subtaskNode?: MicrojobNode;
+}
+
+export interface ArtifactOctagonNodeData extends Record<string, unknown> {
+  artifact: MicrojobArtifactRecord;
+  parentNode: MicrojobNode;
+  isSelectedInInspector: boolean;
+}
+
+export interface NeuralEdgeData extends Record<string, unknown> {
+  variant: 'core' | 'agent' | 'artifact';
+  status: MicrojobNodeStatus | 'active_focus' | 'official';
+  animatedPulse: boolean;
+  /** Índice do irmão da esquerda para a direita (para alocação matemática de trilha sem cruzamento) */
+  siblingIndex: number;
+  /** Total de irmãos saindo do mesmo nó pai */
+  siblingCount: number;
+}
+
+export const SCALABLE_SUBCORE_IDS = new Set([
+  'step_5_assets',
+  'step_6_enrich',
+  'step_7_validate',
+  'step_8_render',
+]);
+
+export const ORDERED_11_IDS = [
+  'step_1_init',
+  'step_2_tts',
+  'step_3_temp_model',
+  'step_4_checkpoint_1',
+  'step_5_assets',
+  'step_6_enrich',
+  'step_7_validate',
+  'step_8_render',
+  'step_9_polish',
+  'step_10_checkpoint_2',
+  'step_11_mix_deliver',
+];
+
+function resolveEdgeStatus(
+  targetStatus?: MicrojobNodeStatus,
+  isSelected?: boolean,
+  isOfficial?: boolean
+): MicrojobNodeStatus | 'active_focus' | 'official' {
+  if (targetStatus === 'running') return 'running';
+  if (targetStatus === 'error') return 'error';
+  if (isSelected) return 'active_focus';
+  if (isOfficial) return 'official';
+  if (targetStatus === 'done') return 'done';
+  if (targetStatus === 'waiting_approval') return 'waiting_approval';
+  return 'pending';
+}
+
+export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
+  branches: MicrojobAgentBranch[];
+  artifacts: MicrojobArtifactRecord[];
+} {
+  const existingBranches = Array.isArray(node.agentBranches) ? node.agentBranches : [];
+  const existingArtifacts = Array.isArray(node.artifacts) ? node.artifacts : [];
+  if (existingBranches.length > 0 || existingArtifacts.length > 0) {
+    // Caso especial Etapa 3: sempre separar em 2 subtrabalhos dedicados (`bgm` e `temp_model`)
+    if (node.stepCode === 'step_3_temp_model') {
+      const nowIso = node.finishedAt || node.startedAt || new Date().toISOString();
+      const defaultModel = String(
+        node.previewData?.llmModel || node.recommendedModel || 'qwen3-14b'
+      ).trim();
+      const defaultStyle = String(node.previewData?.styleId || 'neon-line');
+      const mergedByCanonical = new Map<string, MicrojobAgentBranch>();
+      const remappedArtifacts: MicrojobArtifactRecord[] = [];
+
+      const ensureStep3Branch = (
+        role: 'bgm' | 'temp_model',
+        modelName: string,
+        sourceBranch?: MicrojobAgentBranch | null
+      ): string => {
+        const canonicalId = buildCanonicalAgentId({
+          taskId: node.taskId,
+          stepCode: node.stepCode,
+          subjobRole: role,
+          model: modelName,
+        });
+        if (!mergedByCanonical.has(canonicalId)) {
+          mergedByCanonical.set(canonicalId, {
+            agentId: canonicalId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            subjobRole: role,
+            label:
+              role === 'bgm'
+                ? `Trilha Sonora · ${modelName}`
+                : `Modelo Temporário · ${modelName}`,
+            executionNature: 'ai',
+            engine: sourceBranch?.engine || 'Motor Nuvem GPU',
+            model: modelName,
+            styleId: sourceBranch?.styleId || defaultStyle,
+            status: sourceBranch?.status || 'pending',
+            durationMs: sourceBranch?.durationMs,
+            runsCount: sourceBranch?.runsCount ?? 0,
+            createdAt: sourceBranch?.createdAt || nowIso,
+            lastRunAt: sourceBranch?.lastRunAt || nowIso,
+            specs:
+              role === 'bgm'
+                ? {
+                    função: 'Trilha Sonora (BGM)',
+                    modelo: modelName,
+                  }
+                : {
+                    função: 'Modelo Temporário',
+                    modelo: modelName,
+                    estilo: sourceBranch?.styleId || defaultStyle,
+                  },
+          });
+        }
+        return canonicalId;
+      };
+
+      for (const art of existingArtifacts) {
+        const role: 'bgm' | 'temp_model' = art.kind === 'bgm' ? 'bgm' : 'temp_model';
+        const srcBr = existingBranches.find((b) => b.agentId === art.agentId) || null;
+        const modelName = String(
+          art.specs?.llm || srcBr?.model || srcBr?.specs?.modelo || defaultModel
+        ).trim();
+        const canonicalId = ensureStep3Branch(role, modelName, srcBr);
+        const existingBr = mergedByCanonical.get(canonicalId)!;
+        if (existingBr.status === 'pending' && !srcBr) {
+          existingBr.status = 'done';
+          existingBr.runsCount = Math.max(1, existingBr.runsCount);
+        }
+        remappedArtifacts.push({ ...art, agentId: canonicalId });
+      }
+
+      for (const br of existingBranches) {
+        const modelName = String(br.model || br.specs?.modelo || defaultModel).trim();
+        const inferredRole: 'bgm' | 'temp_model' | 'both' =
+          br.subjobRole === 'bgm' || br.agentId.includes(':bgm:')
+            ? 'bgm'
+            : br.subjobRole === 'temp_model' || br.agentId.includes(':temp_model:')
+              ? 'temp_model'
+              : 'both';
+        if (inferredRole === 'both') {
+          ensureStep3Branch('bgm', modelName, br);
+          ensureStep3Branch('temp_model', modelName, br);
+        } else {
+          const cid = ensureStep3Branch(inferredRole, modelName, br);
+          const cur = mergedByCanonical.get(cid)!;
+          if (br.status === 'running') cur.status = 'running';
+        }
+      }
+
+      // Garante que sempre exista pelo menos 1 subtrabalho Trilha Sonora e 1 Modelo Temporário
+      const allBranches = Array.from(mergedByCanonical.values());
+      if (!allBranches.some((b) => b.subjobRole === 'bgm')) {
+        ensureStep3Branch('bgm', defaultModel, null);
+      }
+      if (!allBranches.some((b) => b.subjobRole === 'temp_model')) {
+        ensureStep3Branch('temp_model', defaultModel, null);
+      }
+
+      const sortedBranches = Array.from(mergedByCanonical.values()).sort((a, b) => {
+        if (a.subjobRole === b.subjobRole) return 0;
+        return a.subjobRole === 'bgm' ? -1 : 1;
+      });
+
+      return { branches: sortedBranches, artifacts: remappedArtifacts };
+    }
+
+    // Consolida automaticamente agentes duplicados que executam o MESMO MOTOR
+    // (unifica também trabalhos já salvos antes desta regra!)
+    const mergedByCanonical = new Map<string, MicrojobAgentBranch>();
+    const oldToCanonical = new Map<string, string>();
+
+    for (const br of existingBranches) {
+      const canonicalId =
+        node.stepCode === 'step_2_tts'
+          ? buildCanonicalAgentId({
+              taskId: node.taskId,
+              stepCode: node.stepCode,
+              motor: br.engine || br.specs?.motor || br.model,
+            })
+          : br.agentId;
+
+      oldToCanonical.set(br.agentId, canonicalId);
+      const prev = mergedByCanonical.get(canonicalId);
+      if (!prev) {
+        const motorName =
+          node.stepCode === 'step_2_tts'
+            ? normalizeVoiceMotor(br.engine || br.specs?.motor) === 'edge-tts'
+              ? 'Edge TTS Neural'
+              : normalizeVoiceMotor(br.engine || br.specs?.motor)
+            : br.label;
+        mergedByCanonical.set(canonicalId, {
+          ...br,
+          agentId: canonicalId,
+          label: node.stepCode === 'step_2_tts' ? `Motor ${motorName}` : br.label,
+          engine: motorName,
+        });
+      } else {
+        mergedByCanonical.set(canonicalId, {
+          ...prev,
+          status: br.status === 'running' || prev.status === 'running' ? 'running' : br.status,
+          runsCount: (prev.runsCount || 0) + (br.runsCount || 0),
+          durationMs: br.durationMs ?? prev.durationMs,
+          lastRunAt: br.lastRunAt > prev.lastRunAt ? br.lastRunAt : prev.lastRunAt,
+        });
+      }
+    }
+
+    const remappedArtifacts = existingArtifacts.map((art) => ({
+      ...art,
+      agentId: oldToCanonical.get(art.agentId) || art.agentId,
+    }));
+
+    return {
+      branches: Array.from(mergedByCanonical.values()),
+      artifacts: remappedArtifacts,
+    };
+  }
+
+  const p = node.previewData || {};
+  const now = node.finishedAt || node.startedAt || new Date().toISOString();
+  const nature = STEP_EXECUTION_META[node.stepCode]?.nature || 'code';
+
+  if (node.stepCode === 'step_2_tts' && typeof p.audioUrl === 'string' && p.audioUrl) {
+    const engineStr = String(p.voiceEngine || 'Edge TTS Neural');
+    const voiceStr = String(p.voice || 'pt-BR-AntonioNeural');
+    const speedStr = String(p.speed || '1.0x');
+    const durSec = Number(p.durationSec || 0);
+    const agentId = `legacy_agent_${node.taskId}`;
+    return {
+      branches: [
+        {
+          agentId,
+          parentTaskId: node.taskId,
+          stepCode: node.stepCode,
+          label: engineStr,
+          executionNature: nature,
+          engine: engineStr,
+          voice: voiceStr,
+          speed: speedStr,
+          status: node.status,
+          durationMs: node.durationMs,
+          runsCount: Math.max(1, node.attempts || 1),
+          createdAt: now,
+          lastRunAt: now,
+          specs: { motor: engineStr, voz: voiceStr, velocidade: speedStr },
+        },
+      ],
+      artifacts: [
+        {
+          artifactId: `legacy_art_nar_${node.taskId}`,
+          parentTaskId: node.taskId,
+          agentId,
+          stepCode: node.stepCode,
+          kind: 'narration',
+          label: 'Áudio #1',
+          versionIndex: 1,
+          isSelected: true,
+          createdAt: now,
+          durationMs: node.durationMs,
+          audioUrl: p.audioUrl,
+          narrationText: typeof p.narrationText === 'string' ? p.narrationText : null,
+          durationSec: durSec,
+          specs: { motor: engineStr, voz: voiceStr, velocidade: speedStr, duração: `${durSec}s` },
+        },
+      ],
+    };
+  }
+
+  if (node.stepCode === 'step_3_temp_model') {
+    const llmStr = String(p.llmModel || node.recommendedModel || 'qwen3-14b');
+    const styleStr = String(p.styleId || 'neon-line');
+    const bgmAgentId = buildCanonicalAgentId({
+      taskId: node.taskId,
+      stepCode: node.stepCode,
+      subjobRole: 'bgm',
+      model: llmStr,
+    });
+    const tmAgentId = buildCanonicalAgentId({
+      taskId: node.taskId,
+      stepCode: node.stepCode,
+      subjobRole: 'temp_model',
+      model: llmStr,
+    });
+
+    const arts: MicrojobArtifactRecord[] = [];
+    if (typeof p.bgmUrl === 'string' && p.bgmUrl) {
+      arts.push({
+        artifactId: `legacy_art_bgm_${node.taskId}`,
+        parentTaskId: node.taskId,
+        agentId: bgmAgentId,
+        stepCode: node.stepCode,
+        kind: 'bgm',
+        label: 'Trilha #1',
+        versionIndex: 1,
+        isSelected: true,
+        createdAt: now,
+        durationMs: node.durationMs,
+        bgmUrl: p.bgmUrl,
+        bgmName: typeof p.bgmName === 'string' ? p.bgmName : 'Trilha Sonora',
+        bgmMood: typeof p.bgmMood === 'string' ? p.bgmMood : null,
+        bgmVolume: Number(p.bgmVolume ?? 0.18),
+        specs: { trilha: String(p.bgmName || 'BGM'), llm: llmStr },
+      });
+    }
+    const tm = p.tempModel as TempModelArtifact | undefined;
+    if (tm && Array.isArray(tm.scenes)) {
+      arts.push({
+        artifactId: `legacy_art_tm_${node.taskId}`,
+        parentTaskId: node.taskId,
+        agentId: tmAgentId,
+        stepCode: node.stepCode,
+        kind: 'temp_model',
+        label: 'Modelo Temp. #1',
+        versionIndex: 1,
+        isSelected: true,
+        createdAt: now,
+        durationMs: node.durationMs,
+        tempModel: tm,
+        durationSec: tm.totalDurationSec,
+        specs: { cenas: `${tm.scenes.length} cenas`, estilo: tm.styleId, llm: llmStr },
+      });
+    }
+
+    const hasBgm = arts.some((a) => a.kind === 'bgm');
+    const hasTm = arts.some((a) => a.kind === 'temp_model');
+
+    return {
+      branches: [
+        {
+          agentId: bgmAgentId,
+          parentTaskId: node.taskId,
+          stepCode: node.stepCode,
+          subjobRole: 'bgm',
+          label: `Trilha Sonora · ${llmStr}`,
+          executionNature: 'ai',
+          engine: 'Motor Nuvem GPU',
+          model: llmStr,
+          status: hasBgm ? node.status : 'pending',
+          durationMs: hasBgm ? node.durationMs : undefined,
+          runsCount: hasBgm ? Math.max(1, node.attempts || 1) : 0,
+          createdAt: now,
+          lastRunAt: now,
+          specs: { função: 'Trilha Sonora (BGM)', modelo: llmStr },
+        },
+        {
+          agentId: tmAgentId,
+          parentTaskId: node.taskId,
+          stepCode: node.stepCode,
+          subjobRole: 'temp_model',
+          label: `Modelo Temporário · ${llmStr}`,
+          executionNature: 'ai',
+          engine: 'Motor Nuvem GPU',
+          model: llmStr,
+          styleId: styleStr,
+          status: hasTm ? node.status : 'pending',
+          durationMs: hasTm ? node.durationMs : undefined,
+          runsCount: hasTm ? Math.max(1, node.attempts || 1) : 0,
+          createdAt: now,
+          lastRunAt: now,
+          specs: { função: 'Modelo Temporário', modelo: llmStr, estilo: styleStr },
+        },
+      ],
+      artifacts: arts,
+    };
+  }
+
+  return { branches: [], artifacts: [] };
+}
+
+/**
+ * Layout Bottom-Up Anti-Sobreposição (Árvore Genealógica Real):
+ * Nível 0: Núcleo Orquestrador com LARGURA FIXA (1420px) centralizado e UM ÚNICO NÚCLEO SINÁPTICO
+ *          no centro inferior (`core-hub`) de onde partem TODAS as 11 conexões de base!
+ * Nível 1: Todas as 11 Etapas (cards enriquecidos com telemetria completa)
+ * Nível 2: Galhos de Agentes (Retângulos lado a lado com especificações completas)
+ * Nível 3: Artefatos Digitais (Octógonos 3D de 8 lados lado a lado abaixo de cada Agente)
+ */
+export function buildNeuralGenealogyGraph(params: {
+  graph: MicrojobGraphState;
+  selectedSelectionId: string;
+  busyTaskId: string | null;
+  coreMeta: CoreMetaInput;
+}): { nodes: Node[]; edges: Edge<NeuralEdgeData>[] } {
+  const { graph, selectedSelectionId, busyTaskId, coreMeta } = params;
+
+  const nodeById = new Map<string, MicrojobNode>();
+  const subtasksByParent = new Map<string, MicrojobNode[]>();
+  for (const n of graph.nodes) {
+    nodeById.set(n.taskId, n);
+    if (n.category === 'subtask' && n.parentTaskId) {
+      const list = subtasksByParent.get(n.parentTaskId) || [];
+      list.push(n);
+      subtasksByParent.set(n.parentTaskId, list);
+    }
+  }
+
+  // Geometria com folga generosa para linhas limpas e ZERO sobreposição de cards
+  const CORE_FIXED_W = 1420;
+  const STAGE_CARD_W = 274;
+  const AGENT_CARD_W = 258;
+  const ARTIFACT_W = 166;
+  const ARTIFACT_GAP = 28;
+  const AGENT_GAP = 42;
+  const STAGE_COL_GAP = 64;
+
+  const Y_CORE = 20;
+  const Y_STAGE_BASE = 740;
+  const Y_AGENT_OFFSET = 350;
+  const Y_ARTIFACT_OFFSET = 660;
+
+  // No modo Automático, oculta os nós de Checkpoints humanos (Etapa 4 e Etapa 10)
+  const visibleStageIds =
+    coreMeta.executionMode === 'auto'
+      ? ORDERED_11_IDS.filter(
+          (id) => id !== 'step_4_checkpoint_1' && id !== 'step_10_checkpoint_2'
+        )
+      : ORDERED_11_IDS;
+
+  interface ComputedAgentSlot {
+    id: string;
+    branch: MicrojobAgentBranch;
+    subtaskNode?: MicrojobNode;
+    artifacts: MicrojobArtifactRecord[];
+    width: number;
+  }
+
+  interface ComputedStageColumn {
+    taskId: string;
+    stepNumber: number;
+    node: MicrojobNode;
+    agentSlots: ComputedAgentSlot[];
+    totalArtifacts: number;
+    officialSummary: string | null;
+    activeEngineModel: string;
+    width: number;
+    centerX: number;
+    startX: number;
+  }
+
+  const columns: ComputedStageColumn[] = [];
+  let totalAgentsGlobal = 0;
+  let totalArtifactsGlobal = 0;
+  let totalExecutionMs = 0;
+  let completedSteps = 0;
+
+  let officialNarrationLabel: string | null = null;
+  let officialBgmLabel: string | null = null;
+  let officialTempModelLabel: string | null = null;
+
+  // Passo 1 (Bottom-Up): mede a largura real de cada subárvore
+  visibleStageIds.forEach((taskId, idx) => {
+    const n = nodeById.get(taskId);
+    if (!n) return;
+
+    if (n.status === 'done' || n.status === 'skipped') completedSteps += 1;
+    if (typeof n.durationMs === 'number' && n.durationMs > 0) totalExecutionMs += n.durationMs;
+
+    const { branches, artifacts } = resolveEffectiveBranchesAndArtifacts(n);
+    const dynamicSubtasks = subtasksByParent.get(taskId) || [];
+
+    let officialSummary: string | null = null;
+    if (taskId === 'step_2_tts') {
+      const sel = artifacts.find((a) => a.kind === 'narration' && a.isSelected) || artifacts[artifacts.length - 1];
+      if (sel) {
+        officialNarrationLabel = `${sel.label}${sel.durationSec ? ` (${sel.durationSec}s)` : ''}`;
+        officialSummary = officialNarrationLabel;
+      }
+    } else if (taskId === 'step_3_temp_model') {
+      const selBgm = artifacts.find((a) => a.kind === 'bgm' && a.isSelected);
+      if (selBgm) officialBgmLabel = selBgm.bgmName || selBgm.label;
+      const selTm = artifacts.find((a) => a.kind === 'temp_model' && a.isSelected);
+      if (selTm) officialTempModelLabel = `${selTm.label} · ${selTm.tempModel?.scenes?.length || 0} cenas`;
+      if (officialBgmLabel || officialTempModelLabel) {
+        officialSummary = officialBgmLabel || officialTempModelLabel;
+      }
+    } else {
+      const selAny = artifacts.find((a) => a.isSelected);
+      if (selAny) officialSummary = selAny.label;
+    }
+
+    const activeEngineModel =
+      String(
+        n.previewData?.voiceEngine ||
+          n.previewData?.llmModel ||
+          n.output?.llmModel ||
+          n.output?.voiceEngine ||
+          n.recommendedModel ||
+          (STEP_EXECUTION_META[n.stepCode]?.nature === 'code'
+            ? 'Motor Determinístico'
+            : STEP_EXECUTION_META[n.stepCode]?.nature === 'human'
+              ? 'Revisão Humana'
+              : 'Automático')
+      );
+
+    const agentSlots: ComputedAgentSlot[] = [];
+
+    for (const br of branches) {
+      const brArts = artifacts.filter((a) => a.agentId === br.agentId);
+      const artsRowW =
+        brArts.length > 0
+          ? brArts.length * ARTIFACT_W + (brArts.length - 1) * ARTIFACT_GAP
+          : 0;
+      const slotW = Math.max(AGENT_CARD_W, artsRowW);
+      agentSlots.push({
+        id: br.agentId,
+        branch: br,
+        artifacts: brArts,
+        width: slotW,
+      });
+    }
+
+    for (const sub of dynamicSubtasks) {
+      if (typeof sub.durationMs === 'number' && sub.durationMs > 0) totalExecutionMs += sub.durationMs;
+      const subResolved = resolveEffectiveBranchesAndArtifacts(sub);
+      const subArts = subResolved.artifacts;
+      const artsRowW =
+        subArts.length > 0
+          ? subArts.length * ARTIFACT_W + (subArts.length - 1) * ARTIFACT_GAP
+          : 0;
+      const slotW = Math.max(AGENT_CARD_W, artsRowW);
+      const subNature = STEP_EXECUTION_META[sub.stepCode]?.nature || 'ai';
+      agentSlots.push({
+        id: sub.taskId,
+        subtaskNode: sub,
+        branch: {
+          agentId: sub.taskId,
+          parentTaskId: taskId,
+          stepCode: sub.stepCode,
+          label: sub.label,
+          executionNature: subNature,
+          engine: sub.engineMode || sub.recommendedModel || 'Worker',
+          model: sub.recommendedModel,
+          status: sub.status,
+          durationMs: sub.durationMs,
+          runsCount: sub.attempts || 0,
+          createdAt: sub.startedAt || new Date().toISOString(),
+          lastRunAt: sub.finishedAt || sub.startedAt || new Date().toISOString(),
+          specs: {
+            ...(sub.engineMode ? { modo: sub.engineMode } : {}),
+            ...(sub.recommendedModel ? { modelo: sub.recommendedModel } : {}),
+          },
+        },
+        artifacts: subArts,
+        width: slotW,
+      });
+    }
+
+    const totalAgentsW =
+      agentSlots.length > 0
+        ? agentSlots.reduce((acc, s) => acc + s.width, 0) + (agentSlots.length - 1) * AGENT_GAP
+        : 0;
+    const colW = Math.max(STAGE_CARD_W, totalAgentsW);
+    const colArtCount = agentSlots.reduce((acc, s) => acc + s.artifacts.length, 0);
+
+    totalAgentsGlobal += agentSlots.length;
+    totalArtifactsGlobal += colArtCount;
+
+    columns.push({
+      taskId,
+      stepNumber: idx + 1,
+      node: n,
+      agentSlots,
+      totalArtifacts: colArtCount,
+      officialSummary,
+      activeEngineModel,
+      width: colW,
+      startX: 0,
+      centerX: 0,
+    });
+  });
+
+  // Passo 2 (Top-Down): distribui colunas X sem sobreposição e centraliza o Núcleo Fixo sobre o grafo
+  let cursorX = 40;
+  for (const col of columns) {
+    col.startX = cursorX;
+    col.centerX = cursorX + col.width / 2;
+    cursorX += col.width + STAGE_COL_GAP;
+  }
+
+  const totalGraphWidth = cursorX - STAGE_COL_GAP + 40;
+  const coreX = Math.round((totalGraphWidth - CORE_FIXED_W) / 2);
+
+  const activeNode =
+    graph.nodes.find((n) => n.status === 'running') ||
+    graph.nodes.find((n) => n.taskId === selectedSelectionId) ||
+    graph.nodes[0];
+
+  const rfNodes: Node[] = [];
+  const rfEdges: Edge<NeuralEdgeData>[] = [];
+
+  // ── NÍVEL 0: NÚCLEO ORQUESTRADOR (Largura Fixa + Núcleo Emissor Único no Centro Inferior) ──
+  rfNodes.push({
+    id: 'core_orchestrator',
+    type: 'coreOrchestrator',
+    position: { x: coreX, y: Y_CORE },
+    draggable: true,
+    data: {
+      ...coreMeta,
+      fixedWidth: CORE_FIXED_W,
+      portCount: columns.length,
+      totalSteps: columns.length,
+      completedSteps,
+      totalAgents: totalAgentsGlobal,
+      totalArtifacts: totalArtifactsGlobal,
+      totalExecutionMs,
+      state: graph.state,
+      activeLabel: activeNode?.label || 'Pronto',
+      officialNarrationLabel,
+      officialBgmLabel,
+      officialTempModelLabel,
+    } satisfies CoreNodeData,
+  });
+
+  // ── NÍVEIS 1, 2 e 3: ETAPAS (2 NÍVEIS LIMPOS) → AGENTES → ARTEFATOS ──
+  columns.forEach((col, colIdx) => {
+    const meta = STEP_EXECUTION_META[col.node.stepCode];
+    const stageX = Math.round(col.centerX - STAGE_CARD_W / 2);
+    const tierOffset = (colIdx % 2) * 75;
+    const stageY = Y_STAGE_BASE + tierOffset;
+    const agentY = stageY + Y_AGENT_OFFSET;
+    const artifactY = stageY + Y_ARTIFACT_OFFSET;
+    const isStageSelected = selectedSelectionId === col.taskId;
+
+    rfNodes.push({
+      id: col.taskId,
+      type: 'neuralSubcore',
+      position: { x: stageX, y: stageY },
+      draggable: true,
+      data: {
+        node: col.node,
+        stepNumber: col.stepNumber,
+        executionNature: meta?.nature || 'code',
+        natureBadgeLabel: meta?.badgeLabel || 'Código',
+        shortPurpose: meta?.shortPurpose || '',
+        isSelected: isStageSelected,
+        isBusy: busyTaskId === col.taskId,
+        isScalable: SCALABLE_SUBCORE_IDS.has(col.taskId),
+        agentCount: col.agentSlots.length,
+        artifactCount: col.totalArtifacts,
+        activeEngineModel: col.activeEngineModel,
+        officialArtifactSummary: col.officialSummary,
+      } satisfies SubcoreNodeData,
+    });
+
+    // Cada etapa conecta-se à sua própria porta distinta no Núcleo Orquestrador com trilha dedicada
+    const stageEdgeStatus = resolveEdgeStatus(col.node.status, isStageSelected, false);
+    rfEdges.push({
+      id: `e-core-${col.taskId}`,
+      source: 'core_orchestrator',
+      sourceHandle: `core-out-${colIdx}`,
+      target: col.taskId,
+      type: 'neuralSynapse',
+      data: {
+        variant: 'core',
+        status: stageEdgeStatus,
+        animatedPulse:
+          stageEdgeStatus === 'running' ||
+          stageEdgeStatus === 'active_focus' ||
+          col.node.status === 'done',
+        siblingIndex: colIdx,
+        siblingCount: columns.length,
+      },
+    });
+
+    // Galhos de Agentes lado a lado abaixo da Etapa
+    if (col.agentSlots.length > 0) {
+      const slotsTotalW =
+        col.agentSlots.reduce((acc, s) => acc + s.width, 0) +
+        (col.agentSlots.length - 1) * AGENT_GAP;
+      let agentCursorX = col.centerX - slotsTotalW / 2;
+
+      col.agentSlots.forEach((slot, slotIdx) => {
+        const slotCenterX = agentCursorX + slot.width / 2;
+        const agentCardX = Math.round(slotCenterX - AGENT_CARD_W / 2);
+        const isAgentSelected = selectedSelectionId === slot.id;
+        const hasOfficialChild = slot.artifacts.some((a) => a.isSelected);
+
+        rfNodes.push({
+          id: slot.id,
+          type: 'neuralAgentBranch',
+          position: { x: agentCardX, y: agentY },
+          draggable: true,
+          data: {
+            agent: slot.branch,
+            parentNode: col.node,
+            artifactCount: slot.artifacts.length,
+            hasOfficialArtifact: hasOfficialChild,
+            isSelected: isAgentSelected,
+            isBusy: busyTaskId === slot.id,
+            isExecutableSubtask: Boolean(slot.subtaskNode),
+            subtaskNode: slot.subtaskNode,
+          } satisfies AgentBranchNodeData,
+        });
+
+        const agentEdgeStatus = resolveEdgeStatus(
+          slot.branch.status,
+          isAgentSelected,
+          hasOfficialChild
+        );
+
+        rfEdges.push({
+          id: `e-agent-${col.taskId}-${slot.id}`,
+          source: col.taskId,
+          target: slot.id,
+          type: 'neuralSynapse',
+          data: {
+            variant: 'agent',
+            status: agentEdgeStatus,
+            animatedPulse:
+              agentEdgeStatus === 'running' ||
+              agentEdgeStatus === 'active_focus' ||
+              hasOfficialChild,
+            siblingIndex: slotIdx,
+            siblingCount: col.agentSlots.length,
+          },
+        });
+
+        // Artefatos Digitais lado a lado abaixo do seu Agente
+        if (slot.artifacts.length > 0) {
+          const artsTotalW =
+            slot.artifacts.length * ARTIFACT_W +
+            (slot.artifacts.length - 1) * ARTIFACT_GAP;
+          let artCursorX = slotCenterX - artsTotalW / 2;
+
+          slot.artifacts.forEach((art, artIdx) => {
+            const isArtSelected = selectedSelectionId === art.artifactId;
+            rfNodes.push({
+              id: art.artifactId,
+              type: 'digitalArtifactOctagon',
+              position: { x: Math.round(artCursorX), y: artifactY },
+              draggable: true,
+              data: {
+                artifact: art,
+                parentNode: slot.subtaskNode || col.node,
+                isSelectedInInspector: isArtSelected,
+              } satisfies ArtifactOctagonNodeData,
+            });
+
+            const artEdgeStatus = resolveEdgeStatus('done', isArtSelected, art.isSelected);
+            rfEdges.push({
+              id: `e-art-${slot.id}-${art.artifactId}`,
+              source: slot.id,
+              target: art.artifactId,
+              type: 'neuralSynapse',
+              data: {
+                variant: 'artifact',
+                status: artEdgeStatus,
+                animatedPulse: isArtSelected || art.isSelected,
+                siblingIndex: artIdx,
+                siblingCount: slot.artifacts.length,
+              },
+            });
+
+            artCursorX += ARTIFACT_W + ARTIFACT_GAP;
+          });
+        }
+
+        agentCursorX += slot.width + AGENT_GAP;
+      });
+    }
+  });
+
+  return { nodes: rfNodes, edges: rfEdges };
+}

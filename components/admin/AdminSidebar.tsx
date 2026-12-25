@@ -145,7 +145,7 @@ export function AdminSidebar({ adminName, adminRole }: AdminSidebarProps) {
   const isImmersiveEditor =
     (parts[0] === 'admin' && parts[1] === 'catalog' && parts.length >= 4) ||
     (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2) ||
-    (parts[0] === 'admin' && parts[1] === 'engine' && parts[3] === 'editor') ||
+    (parts[0] === 'admin' && parts[1] === 'engine' && parts.length >= 3) ||
     (parts[0] === 'admin' && parts[1] === 'code-graph');
 
   if (isImmersiveEditor) {

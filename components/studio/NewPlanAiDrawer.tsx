@@ -73,93 +73,78 @@ const TEST_PILLAR_OPTIONS = [
 const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
   planning: {
     label: 'Planejamento de Roteiro & Cenas',
-    subtitle: 'Exibindo apenas modelos de raciocínio e narrativa compatíveis com planejamento.',
+    subtitle: 'Exibindo apenas modelos de raciocínio e narrativa ativos na infraestrutura.',
     icon: Layers,
     geminiModels: [
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Precisão' },
     ],
     ossModels: [
-      { id: 'qwen3-14b', label: 'Qwen 2.5 7B', badge: 'Padrão GPU' },
-      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Raciocínio' },
-      { id: 'llama-3.1-8b-instruct', label: 'Llama 3.1 8B', badge: 'Veloz' },
-      { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B', badge: 'PT-BR' },
+      { id: 'qwen2.5-7b-instruct', label: 'Qwen 2.5 7B Instruct', badge: 'Padrão GPU' },
     ],
   },
   job_execution: {
     label: 'Orquestração & Execução de Trabalho',
-    subtitle: 'Exibindo apenas motores aptos para enriquecimento JSON, código e direção de cenas.',
+    subtitle: 'Exibindo apenas motores ativos aptos para enriquecimento JSON e direção de cenas.',
     icon: Wand2,
     geminiModels: [
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Padrão' },
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Avançado' },
     ],
     ossModels: [
-      { id: 'qwen3-coder', label: 'Qwen 2.5 7B Coder', badge: 'Padrão GPU' },
-      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Direção' },
-      { id: 'qwen3-14b', label: 'Qwen 3 14B', badge: 'Rápido' },
+      { id: 'qwen2.5-7b-instruct', label: 'Qwen 2.5 7B Instruct', badge: 'Padrão GPU' },
     ],
   },
   text: {
     label: 'Copywriting & Texto',
-    subtitle: 'Exibindo apenas modelos de linguagem otimizados para roteiro e copy.',
+    subtitle: 'Exibindo apenas modelos de linguagem ativos.',
     icon: Sparkles,
     geminiModels: [
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Editorial' },
     ],
     ossModels: [
-      { id: 'qwen3-14b', label: 'Qwen 2.5 7B', badge: 'Padrão GPU' },
-      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Copy' },
-      { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B', badge: 'Natural' },
+      { id: 'qwen2.5-7b-instruct', label: 'Qwen 2.5 7B Instruct', badge: 'Padrão GPU' },
     ],
   },
   code: {
     label: 'Geração de Código Visual (HTML/GSAP/3D)',
-    subtitle: 'Exibindo apenas modelos especialistas em código estruturado e motion.',
+    subtitle: 'Exibindo apenas modelos ativos para código estruturado.',
     icon: Cpu,
     geminiModels: [
       { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', badge: 'Código Pro' },
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Rápido' },
     ],
     ossModels: [
-      { id: 'qwen3-coder', label: 'Qwen 2.5 7B Coder', badge: 'Especialista' },
-      { id: 'deepseek-v4', label: 'DeepSeek V4', badge: 'Arquitetura' },
+      { id: 'qwen2.5-7b-instruct', label: 'Qwen 2.5 7B Instruct', badge: 'Padrão GPU' },
     ],
   },
   image: {
     label: 'Geração de Imagem',
-    subtitle: 'Exibindo apenas modelos de geração de imagem compatíveis.',
+    subtitle: 'Exibindo apenas modelos de geração de imagem ativos na GPU.',
     icon: ImageIcon,
     geminiModels: [
-      { id: 'imagen-3.0-generate-002', label: 'Imagen 3', badge: 'Fotorrealismo' },
-      { id: 'gemini-2.5-flash-image', label: 'Gemini Flash Image', badge: 'Rápido' },
+      { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Sua Chave' },
     ],
     ossModels: [
-      { id: 'z-image-turbo', label: 'Z-Image Turbo', badge: 'Ultra Rápido' },
-      { id: 'flux-1-schnell', label: 'FLUX.1 Schnell', badge: 'Alta Qualidade' },
-      { id: 'flux-1-dev', label: 'FLUX.1 Dev FP8', badge: 'Cinematográfico' },
+      { id: 'sdxl-turbo', label: 'SDXL-Turbo (FP16)', badge: 'GPU · ~2s' },
     ],
   },
   video: {
     label: 'Geração de Vídeo Generativo',
-    subtitle: 'Exibindo apenas modelos de síntese de vídeo compatíveis.',
+    subtitle: 'Motor de vídeo generativo em preparação — nenhum modelo ativo no momento.',
     icon: Film,
-    geminiModels: [{ id: 'veo-2.0-generate-001', label: 'Veo 2', badge: 'Cinema' }],
-    ossModels: [
-      { id: 'wan-2.2-5b', label: 'Wan 2.2 (5B)', badge: 'L4 Otimizado' },
-      { id: 'ltx-2.5', label: 'LTX 2.5', badge: 'Rápido' },
-      { id: 'hunyuan-video-1.5', label: 'HunyuanVideo 1.5', badge: 'Realista' },
-    ],
+    geminiModels: [],
+    ossModels: [],
   },
   audio: {
     label: 'Síntese de Voz & Áudio',
-    subtitle: 'Exibindo apenas modelos de voz e áudio compatíveis.',
+    subtitle: 'Exibindo apenas motores de voz ativos e validados.',
     icon: Mic,
-    geminiModels: [{ id: 'gemini-2.5-flash-preview-tts', label: 'Gemini TTS', badge: 'Natural' }],
+    geminiModels: [{ id: 'gemini-2.5-flash-preview-tts', label: 'Gemini TTS', badge: 'Sua Chave' }],
     ossModels: [
-      { id: 'fish-speech-1.5', label: 'Fish Speech 1.5', badge: 'Padrão GPU' },
-      { id: 'kokoro-82m', label: 'Kokoro 82M', badge: 'Instantâneo' },
+      { id: 'edge-tts', label: 'Edge TTS Neural (PT-BR)', badge: 'Estúdio · Grátis' },
+      { id: 'xtts-v2', label: 'Coqui XTTS-v2 (GPU)', badge: 'Clonagem + PT-BR' },
     ],
   },
 };
@@ -227,7 +212,7 @@ export function NewPlanAiDrawer({
   const [input, setInput] = useState('');
   const [aspectRatio, setAspectRatio] = useState<string>('9:16');
   const [durationSec, setDurationSec] = useState<string>('30');
-  const [sceneDurationSec, setSceneDurationSec] = useState<string>('automatico');
+  const [minScenes, setMinScenes] = useState<string>('automatico');
   const [objective, setObjective] = useState<string>('automatico');
   const [visualStyleId, setVisualStyleId] = useState<string>('automatico');
   const [videoModelId, setVideoModelId] = useState<string>('automatico');
@@ -326,7 +311,7 @@ export function NewPlanAiDrawer({
     return [{ value: 'automatico', label: 'Modelo: Livre / Automático' }, ...enriched];
   }, [platformVideoModels, favoriteModelIds]);
 
-  const [llmModel, setLlmModel] = useState<string>(taskSpec.ossModels[0]?.id || 'qwen3-14b');
+  const [llmModel, setLlmModel] = useState<string>(taskSpec.ossModels[0]?.id || 'qwen2.5-7b-instruct');
   const [loading, setLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -385,12 +370,7 @@ export function NewPlanAiDrawer({
       return;
     }
 
-    const resolvedSceneSec =
-      sceneDurationSec === 'automatico'
-        ? Number(durationSec) <= 15
-          ? 3
-          : 5
-        : Number(sceneDurationSec) || 3;
+    const resolvedMinScenes = minScenes === 'automatico' ? undefined : Number(minScenes) || undefined;
     const parsedTopics = massMode
       ? massTopicsText
           .split(/\r?\n/)
@@ -406,7 +386,7 @@ export function NewPlanAiDrawer({
     const userPrefTags = [
       aspectRatio,
       `Mín. ${durationSec}s`,
-      sceneDurationSec !== 'automatico' ? `${sceneDurationSec}s/cena` : null,
+      resolvedMinScenes ? `Mín. ${resolvedMinScenes} cenas` : null,
       objective !== 'automatico' ? objective : null,
       visualStyleId !== 'automatico' && styleLabel ? `Estilo: ${styleLabel}` : null,
       videoModelId !== 'automatico' && modelLabel ? `Modelo: ${modelLabel}` : null,
@@ -457,7 +437,7 @@ export function NewPlanAiDrawer({
             title: idea.slice(0, 60),
             idea,
             durationSec: Number(durationSec) || 30,
-            sceneDurationSec: resolvedSceneSec,
+            minScenes: resolvedMinScenes,
             aspectRatio,
             objective: objective === 'automatico' ? undefined : objective,
             styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
@@ -492,7 +472,7 @@ export function NewPlanAiDrawer({
               promptText: `${officialPromptText}${prefsPromptBlock}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
               objective: objective === 'automatico' ? undefined : objective,
               durationSec: Number(durationSec) || 30,
-              sceneDurationSec: resolvedSceneSec,
+              minScenes: resolvedMinScenes,
               aspectRatio,
               styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
               modelId: videoModelId === 'automatico' ? undefined : videoModelId,
@@ -546,7 +526,7 @@ export function NewPlanAiDrawer({
           idea,
           objective: objective === 'automatico' ? undefined : objective,
           durationSec: Number(durationSec) || 30,
-          sceneDurationSec: resolvedSceneSec,
+          minScenes: resolvedMinScenes,
           aspectRatio,
           styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
           modelId: videoModelId === 'automatico' ? undefined : videoModelId,
@@ -810,20 +790,18 @@ export function NewPlanAiDrawer({
                   />
                   <Select
                     direction="up"
-                    value={sceneDurationSec}
-                    onChange={setSceneDurationSec}
+                    value={minScenes}
+                    onChange={setMinScenes}
                     disabled={loading}
                     className="w-full"
                     options={[
-                      { value: 'automatico', label: 'Cena: Livre / Automático' },
-                      { value: '1', label: '1s por cena (Micro-cuts)' },
-                      { value: '2', label: '2s por cena (Dinâmico)' },
-                      { value: '3', label: '3s por cena (Equilibrado)' },
-                      { value: '4', label: '4s por cena' },
-                      { value: '5', label: '5s por cena (Padrão)' },
-                      { value: '6', label: '6s por cena' },
-                      { value: '8', label: '8s por cena (Calmo)' },
-                      { value: '10', label: '10s por cena (Editorial)' },
+                      { value: 'automatico', label: 'Cenas: Livre / Automático' },
+                      { value: '5', label: 'Mínimo 5 cenas' },
+                      { value: '8', label: 'Mínimo 8 cenas' },
+                      { value: '10', label: 'Mínimo 10 cenas' },
+                      { value: '15', label: 'Mínimo 15 cenas' },
+                      { value: '20', label: 'Mínimo 20 cenas' },
+                      { value: '30', label: 'Mínimo 30 cenas' },
                     ]}
                   />
                   <Select

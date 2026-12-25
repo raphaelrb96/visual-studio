@@ -1,5 +1,10 @@
 import { NextResponse } from 'next/server';
 import { executeMicrojobStep } from '@/lib/server/microjobs/orchestrator';
+import {
+  debitCreditsForJob,
+  InsufficientCreditsError,
+  refundCreditsForJob,
+} from '@/lib/billing/credits-engine';
 import type { AiProviderProfile } from '@/types/ai';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +37,21 @@ export async function POST(request: Request) {
       );
     }
 
+    const isAdmin = Boolean(body.isAdmin);
+    let debitedForJob = false;
+
+    // Reserva atômica de crédito antes de disparar o orquestrador (isentando superadmin)
+    if (!isAdmin) {
+      await debitCreditsForJob({
+        uid,
+        jobId,
+        cost: 1,
+        actor: { id: uid, type: 'user' },
+        reason: `Reserva atômica de crédito — Job ${jobId}`,
+      });
+      debitedForJob = true;
+    }
+
     const execution = await executeMicrojobStep({
       uid,
       brandId,
@@ -42,9 +62,18 @@ export async function POST(request: Request) {
         planId: body.planId,
         executionMode: body.executionMode || 'turbo',
       },
-      providerProfile: body.providerProfile || body.aiProviderProfile || (body.isAdmin ? 'gemini_platform' : 'self_hosted_oss'),
-      isAdmin: Boolean(body.isAdmin),
+      providerProfile: body.providerProfile || body.aiProviderProfile || (isAdmin ? 'gemini_platform' : 'self_hosted_oss'),
+      isAdmin,
     });
+
+    // Estorno automático se a inicialização falhar definitivamente
+    if (debitedForJob && !execution.result.ok) {
+      await refundCreditsForJob({
+        uid,
+        jobId,
+        reason: `Estorno automático — falha na inicialização do job ${jobId}: ${execution.result.error || 'erro desconhecido'}`,
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       ok: execution.result.ok,
@@ -55,6 +84,18 @@ export async function POST(request: Request) {
       error: execution.result.error,
     });
   } catch (err) {
+    if (err instanceof InsufficientCreditsError) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: err.message,
+          code: 'INSUFFICIENT_CREDITS',
+          available: err.available,
+          required: err.required,
+        },
+        { status: 402 }
+      );
+    }
     const message = err instanceof Error ? err.message : 'Falha ao iniciar orquestrador DAG.';
     return NextResponse.json({ ok: false, error: message }, { status: 500 });
   }

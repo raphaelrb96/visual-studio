@@ -10,6 +10,19 @@ import type { AiProviderProfile } from '@/types/ai';
 
 export const dynamic = 'force-dynamic';
 
+function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number): string[] {
+  const clean = String(fullNarration || '').replace(/\s+/g, ' ').trim();
+  if (!clean || sceneCount <= 0) return Array.from({ length: Math.max(0, sceneCount) }, () => '');
+  const words = clean.split(' ');
+  const slices: string[] = [];
+  for (let i = 0; i < sceneCount; i++) {
+    const start = Math.floor((i * words.length) / sceneCount);
+    const end = Math.floor(((i + 1) * words.length) / sceneCount);
+    slices.push(words.slice(start, Math.max(start, end)).join(' ').trim());
+  }
+  return slices;
+}
+
 function safeParseJsonObject(rawText: string): Record<string, unknown> | null {
   const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
   const firstBrace = stripped.indexOf('{');
@@ -349,6 +362,7 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       narrationWords > 0 ? Math.ceil(narrationWords / wordsPerSceneBudget) : minSceneCount;
     const expectedSceneCount = Math.min(120, Math.max(minSceneCount, narrationNeededScenes));
     const extraScenesAdded = Math.max(0, expectedSceneCount - minSceneCount);
+    const narrationSlices = splitNarrationIntoSceneSlices(lockedNarration, expectedSceneCount);
 
     const BATCH_SIZE = 8;
     const allScenes: Array<Record<string, unknown>> = [];
@@ -361,14 +375,18 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       const batchCount = Math.min(BATCH_SIZE, expectedSceneCount - allScenes.length);
       const endOrder = startOrder + batchCount - 1;
       const lastEffect = allScenes.length > 0 ? String(allScenes[allScenes.length - 1]?.effectId || '') : 'nenhum';
+      const batchSlicesBlock = Array.from({ length: batchCount }, (_, i) => {
+        const orderNum = startOrder + i;
+        return `  - Cena ${orderNum}: "${narrationSlices[orderNum - 1] || ''}"`;
+      }).join('\n');
 
       const batchInstruction = `### LOTE ATUAL DE CENAS (OBRIGATÓRIO)
 - Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · mínimo ${targetDurationSec}s · cadência fixa de ${targetSceneSec}s por cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final para comportar toda a narração sem cortes` : ''})
-- Narrativa completa travada (Etapa 1): "${lockedNarration}"
 - Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}"
 - Último effectId usado na cena anterior: "${lastEffect}" (NÃO repita efeito consecutivo!)
 - **REGRA DE EFEITOS (>= CENAS)**: toda cena DEVE ter pelo menos 1 effectId principal válido (podendo incluir efeitos extras em secondaryEffectIds[]), garantindo cobertura visual rica e zero repetição consecutiva.
-- **REGRA DE FALA POR CENA**: distribua no máximo ~${Math.ceil(wordsPerSceneBudget)} palavras por cena de ${targetSceneSec}s para nunca estourar a leitura.
+- **FALAS TRAVADAS DESTE LOTE (USE EXATAMENTE ESTES TRECHOS EM "spoken" — NÃO INVENTE NEM REPITA)**:
+${batchSlicesBlock}
 - **GERE EXATAMENTE ${batchCount} CENAS INÉDITAS** numeradas de \`order: ${startOrder}\` até \`order: ${endOrder}\` (nem uma a mais, nem uma a menos).
 - Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
 
@@ -418,11 +436,13 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
     const normalizedScenes = exactScenes.map((scene, idx) => {
       const startSec = Number((idx * targetSceneSec).toFixed(2));
       const endSec = Number(((idx + 1) * targetSceneSec).toFixed(2));
+      const lockedSlice = narrationSlices[idx] || String(scene.spoken || '').trim();
       return {
         ...scene,
         order: idx + 1,
         startSec,
         endSec,
+        spoken: lockedSlice,
       };
     });
     const actualDurationSec =

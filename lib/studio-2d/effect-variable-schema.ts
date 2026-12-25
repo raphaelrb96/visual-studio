@@ -1,0 +1,206 @@
+/**
+ * Analisador determinístico de variáveis e limites de caracteres (`minChars` / `maxChars`)
+ * para Efeitos Visuais Atômicos (`htmlTemplate`).
+ *
+ * Garante que a IA preencha exatamente as variáveis suportadas por cada efeito
+ * (headline, subtitle, badge, items[], metric, metricLabel, ctaLabel, mediaSlots[])
+ * sem jamais estourar o layout ou deixar textos placeholder de catálogo.
+ */
+
+export interface EffectVariableSlot {
+  key: 'headline' | 'subtitle' | 'badge' | 'metric' | 'metricLabel' | 'ctaLabel' | 'items';
+  label: string;
+  minChars: number;
+  maxChars: number;
+  /** Preenchido quando `key === 'items'` (ex.: 3 cards, 4 tags/etiquetas) */
+  count?: number;
+}
+
+export interface EffectVariableSchema {
+  slots: EffectVariableSlot[];
+  mediaSlots: string[];
+}
+
+function stripTags(html: string): string {
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function clamp(n: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, n));
+}
+
+function extractTextMatches(html: string, regex: RegExp): string[] {
+  const out: string[] = [];
+  let m: RegExpExecArray | null;
+  const re = new RegExp(regex.source, regex.flags.includes('g') ? regex.flags : `${regex.flags}g`);
+  while ((m = re.exec(html)) !== null) {
+    const raw = stripTags(m[1] || m[2] || '');
+    if (raw.length >= 2) out.push(raw);
+  }
+  return out;
+}
+
+export function extractEffectVariableSchema(rawHtml?: string | null): EffectVariableSchema {
+  const html = String(rawHtml || '');
+  if (!html.trim()) {
+    return {
+      slots: [{ key: 'headline', label: 'Título', minChars: 4, maxChars: 28 }],
+      mediaSlots: [],
+    };
+  }
+
+  const slots: EffectVariableSlot[] = [];
+
+  // 1. Media slots (`data-media-slot="..."`)
+  const mediaSlotsSet = new Set<string>();
+  const mediaRe = /data-media-slot\s*=\s*["']([^"']+)["']/gi;
+  let mm: RegExpExecArray | null;
+  while ((mm = mediaRe.exec(html)) !== null) {
+    if (mm[1]?.trim()) mediaSlotsSet.add(mm[1].trim());
+  }
+
+  // 2. Headline (`<h1>`, `<h2>`, `.headline`, `.title`)
+  const headingMatches = [
+    ...extractTextMatches(html, /<h[12][^>]*>([\s\S]*?)<\/h[12]>/gi),
+    ...extractTextMatches(
+      html,
+      /<(?:div|span)[^>]*class="[^"]*(?:headline|hero-title|main-title|big-word|backdrop-word|led-text)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span)>/gi
+    ),
+  ];
+  const primaryHeadingLen = headingMatches[0]?.length || 18;
+  slots.push({
+    key: 'headline',
+    label: 'Título Principal',
+    minChars: 3,
+    maxChars: clamp(primaryHeadingLen + 8, 12, 34),
+  });
+
+  // 3. Badge / Kicker / Pill
+  const badgeMatches = extractTextMatches(
+    html,
+    /<(?:span|div|small)[^>]*class="[^"]*(?:fx-pill|badge|kicker|pill|eyebrow|op-td-k|op-kb-pill|ig\d+-pill|ig\d+-kicker|kh-pill)[^"]*"[^>]*>([^<]{3,42})<\/(?:span|div|small)>/gi
+  );
+  if (badgeMatches.length > 0) {
+    const bLen = badgeMatches[0].length;
+    slots.push({
+      key: 'badge',
+      label: 'Etiqueta / Kicker',
+      minChars: 3,
+      maxChars: clamp(bLen + 6, 10, 26),
+    });
+  }
+
+  // 4. Subtitle / Description (`<p>`, `.sub`, `.desc`, `.subtitle`)
+  const subMatches = [
+    ...extractTextMatches(html, /<p[^>]*>([\s\S]*?)<\/p>/gi),
+    ...extractTextMatches(
+      html,
+      /<(?:div|span)[^>]*class="[^"]*(?:subtitle|sub-title|desc|description|caption|body-copy)[^"]*"[^>]*>([\s\S]*?)<\/(?:div|span)>/gi
+    ),
+  ];
+  if (subMatches.length > 0) {
+    const sLen = subMatches[0].length;
+    slots.push({
+      key: 'subtitle',
+      label: 'Subtítulo / Descrição',
+      minChars: 8,
+      maxChars: clamp(sLen + 14, 24, 72),
+    });
+  }
+
+  // 5. Metric / KPI / Progress Ring
+  const hasMetric = /class="[^"]*(?:metric|kpi|counter|stat-num|ring-val|pct|score)[^"]*"/i.test(html);
+  if (hasMetric) {
+    slots.push({ key: 'metric', label: 'Métrica / Número', minChars: 1, maxChars: 10 });
+    slots.push({ key: 'metricLabel', label: 'Rótulo da Métrica', minChars: 3, maxChars: 18 });
+  }
+
+  // 6. CTA Button / Pill
+  const hasCta =
+    /<button[^>]*>/i.test(html) ||
+    /Seguir Agora|GARANTA HOJE|COMEÇAR AGORA|class="[^"]*(?:cta|action-btn)[^"]*"/i.test(html);
+  if (hasCta) {
+    slots.push({ key: 'ctaLabel', label: 'Texto do Botão CTA', minChars: 4, maxChars: 22 });
+  }
+
+  // 7. Repeating Items (cards, checklist, tags, steps, li)
+  const liMatches = extractTextMatches(html, /<li[^>]*>([\s\S]*?)<\/li>/gi);
+  const tagMatches = extractTextMatches(
+    html,
+    /<(?:span|div)[^>]*class="[^"]*(?:tag|chip|step-item|check-item|list-item|card-label|pill-item)[^"]*"[^>]*>([^<]{2,40})<\/(?:span|div)>/gi
+  );
+  const listSource = liMatches.length >= 2 ? liMatches : tagMatches.length >= 2 ? tagMatches : [];
+  if (listSource.length >= 2) {
+    const avgLen = Math.round(
+      listSource.reduce((acc, s) => acc + s.length, 0) / Math.max(1, listSource.length)
+    );
+    slots.push({
+      key: 'items',
+      label: 'Itens / Etiquetas',
+      count: clamp(listSource.length, 2, 6),
+      minChars: 3,
+      maxChars: clamp(avgLen + 6, 12, 32),
+    });
+  }
+
+  return {
+    slots,
+    mediaSlots: Array.from(mediaSlotsSet),
+  };
+}
+
+/**
+ * Formata o schema em uma string compacta para envio no prompt da IA
+ * (economiza tokens e informa exatamente cada variável + limites min-max).
+ */
+export function formatEffectSchemaForPrompt(schema: EffectVariableSchema): string {
+  const parts = schema.slots.map((s) =>
+    s.count
+      ? `${s.key}[${s.count}](${s.minChars}-${s.maxChars}c)`
+      : `${s.key}(${s.minChars}-${s.maxChars}c)`
+  );
+  if (schema.mediaSlots.length > 0) {
+    parts.push(`media:[${schema.mediaSlots.join(',')}]`);
+  }
+  return parts.join(', ');
+}
+
+function truncateText(value: string, maxChars: number): string {
+  const clean = String(value || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxChars) return clean;
+  const cut = clean.slice(0, Math.max(1, maxChars - 1)).trim();
+  const lastSpace = cut.lastIndexOf(' ');
+  return (lastSpace > maxChars * 0.55 ? cut.slice(0, lastSpace) : cut).replace(/[.,;:!?-]+$/, '');
+}
+
+/**
+ * Garante determinísticamente que todas as variáveis retornadas pela IA
+ * respeitem os limites `maxChars` do efeito escolhido (nunca quebrando a interface).
+ */
+export function clampEffectVariables(
+  rawVars: unknown,
+  schema?: EffectVariableSchema | null
+): Record<string, string | string[]> {
+  if (!rawVars || typeof rawVars !== 'object') return {};
+  const input = rawVars as Record<string, unknown>;
+  const slotByKey = new Map<string, EffectVariableSlot>();
+  for (const s of schema?.slots || []) slotByKey.set(s.key, s);
+
+  const out: Record<string, string | string[]> = {};
+  for (const [k, v] of Object.entries(input)) {
+    const slot = slotByKey.get(k);
+    if (Array.isArray(v)) {
+      const maxItems = slot?.count || 6;
+      const maxLen = slot?.maxChars || 32;
+      const cleaned = v
+        .map((item) => truncateText(String(item || ''), maxLen))
+        .filter(Boolean)
+        .slice(0, maxItems);
+      if (cleaned.length > 0) out[k] = cleaned;
+    } else if (typeof v === 'string' && v.trim()) {
+      const maxLen = slot?.maxChars || (k === 'headline' ? 32 : k === 'subtitle' ? 72 : 28);
+      out[k] = truncateText(v, maxLen);
+    }
+  }
+  return out;
+}

@@ -9,11 +9,20 @@ export function AdminMainWrapper({ children }: { children: React.ReactNode }) {
   const isImmersiveEditor =
     (parts[0] === 'admin' && parts[1] === 'catalog' && parts.length >= 4) ||
     (parts[0] === 'admin' && parts[1] === 'create' && parts.length >= 2) ||
-    (parts[0] === 'admin' && parts[1] === 'engine' && parts[3] === 'editor');
+    (parts[0] === 'admin' && parts[1] === 'engine' && parts.length >= 3) ||
+    (parts[0] === 'admin' && parts[1] === 'code-graph');
+
+  const isFixedViewport =
+    (parts[0] === 'admin' && parts[1] === 'engine' && parts.length >= 3) ||
+    (parts[0] === 'admin' && parts[1] === 'code-graph');
 
   if (isImmersiveEditor) {
     return (
-      <main className="flex-1 min-w-0 h-screen overflow-y-auto overflow-x-hidden bg-[#050505] p-0">
+      <main
+        className={`flex-1 min-w-0 h-screen bg-[#050505] p-0 ${
+          isFixedViewport ? 'overflow-hidden flex flex-col' : 'overflow-y-auto overflow-x-hidden'
+        }`}
+      >
         {children}
       </main>
     );

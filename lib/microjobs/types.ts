@@ -28,11 +28,200 @@ export type MicrojobNodeStatus =
 
 export type SceneEngineMode = '2d-vector' | '3d-cinema' | 'ai-video-realistic';
 
+export type MicrojobExecutionNature = 'ai' | 'code' | 'human';
+
+export type Step3SubjobScope = 'bgm' | 'temp_model' | 'both';
+
+export type MicrojobArtifactKind =
+  | 'manifest'
+  | 'narration'
+  | 'bgm'
+  | 'temp_model'
+  | 'image'
+  | 'video'
+  | 'scene_code'
+  | 'validation'
+  | 'render_block'
+  | 'polish'
+  | 'final_video';
+
+export interface MicrojobAgentBranch {
+  agentId: string;
+  parentTaskId: string;
+  stepCode: MicrojobStepCode;
+  subjobRole?: 'bgm' | 'temp_model';
+  label: string;
+  executionNature: MicrojobExecutionNature;
+  engine: string;
+  model?: string;
+  voice?: string;
+  speed?: string;
+  styleId?: string;
+  status: MicrojobNodeStatus;
+  durationMs?: number;
+  runsCount: number;
+  createdAt: string;
+  lastRunAt: string;
+  specs: Record<string, string>;
+}
+
+export interface MicrojobArtifactRecord {
+  artifactId: string;
+  parentTaskId: string;
+  agentId: string;
+  stepCode: MicrojobStepCode;
+  kind: MicrojobArtifactKind;
+  label: string;
+  versionIndex: number;
+  isSelected: boolean;
+  createdAt: string;
+  durationMs?: number;
+  audioUrl?: string | null;
+  bgmUrl?: string | null;
+  videoUrl?: string | null;
+  imageUrl?: string | null;
+  narrationText?: string | null;
+  durationSec?: number;
+  bgmName?: string | null;
+  bgmMood?: string | null;
+  bgmVolume?: number;
+  tempModel?: TempModelArtifact | null;
+  specs: Record<string, string>;
+  meta?: Record<string, unknown>;
+}
+
+export const STEP_EXECUTION_META: Record<
+  MicrojobStepCode,
+  { nature: MicrojobExecutionNature; badgeLabel: string; shortPurpose: string }
+> = {
+  step_1_init: {
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Compila manifesto, marca e roteiro (sem IA)',
+  },
+  step_2_tts: {
+    nature: 'ai',
+    badgeLabel: 'IA Voz',
+    shortPurpose: 'Síntese neural de narração e durações reais',
+  },
+  step_3_temp_model: {
+    nature: 'ai',
+    badgeLabel: 'IA + Catálogo',
+    shortPurpose: 'Curadoria de trilha BGM e montagem de cenas/efeitos',
+  },
+  step_4_checkpoint_1: {
+    nature: 'human',
+    badgeLabel: 'Humano',
+    shortPurpose: 'Revisão e aprovação de voz, trilha e modelo temp.',
+  },
+  step_5_assets: {
+    nature: 'ai',
+    badgeLabel: 'IA Mídia',
+    shortPurpose: 'Orquestra geração de imagens e vídeos inéditos',
+  },
+  step_5_asset_item: {
+    nature: 'ai',
+    badgeLabel: 'IA Mídia',
+    shortPurpose: 'Gera ativo visual em GPU ou cache SHA-1',
+  },
+  step_6_enrich: {
+    nature: 'ai',
+    badgeLabel: 'IA Direção',
+    shortPurpose: 'Ramifica enriquecimento de copy, motion e SFX',
+  },
+  step_6_enrich_scene: {
+    nature: 'ai',
+    badgeLabel: 'IA Direção',
+    shortPurpose: 'Enriquece cena com textos, slots e cues SFX',
+  },
+  step_7_validate: {
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Validação determinística de mídias e matemática SFX',
+  },
+  step_7_validate_scene: {
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Audita sincronia e integridade da cena',
+  },
+  step_8_render: {
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Divide renderização quadro a quadro em blocos',
+  },
+  step_8_render_scene: {
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Renderiza frames do bloco no worker CPU',
+  },
+  step_9_polish: {
+    nature: 'ai',
+    badgeLabel: 'IA Polish',
+    shortPurpose: 'Aplica transições cinematográficas e reforço SFX',
+  },
+  step_10_checkpoint_2: {
+    nature: 'human',
+    badgeLabel: 'Humano',
+    shortPurpose: 'Aprovação final da prévia audiovisual completa',
+  },
+  step_11_mix_deliver: {
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Mixagem final FFmpeg (-14 LUFS) e entrega MP4',
+  },
+};
+
+export interface TempModelSceneSummary {
+  order: number;
+  title: string;
+  headline: string;
+  caption?: string;
+  narrationText: string;
+  startSec: number;
+  durationSec: number;
+  act: 'hook' | 'tension' | 'demo' | 'proof' | 'climax' | 'cta';
+  effectId: string;
+  effectName: string;
+  worldId?: string;
+  /** Variáveis granuladas preenchidas pela IA respeitando min/max caracteres do efeito */
+  variablesOverride?: Record<string, string | string[]>;
+  fallbackSfxCues?: Array<{
+    offsetSec: number;
+    sfxRole: string;
+    sfxAssetId?: string;
+    label?: string;
+    vol?: number;
+  }>;
+}
+
+export interface TempModelBgmSelection {
+  assetId: string;
+  name: string;
+  url: string;
+  volume: number;
+  mood?: string;
+  durationSec?: number;
+}
+
+export interface TempModelArtifact {
+  id: string;
+  name: string;
+  aspectRatio: '9:16' | '16:9' | '1:1';
+  styleId: string;
+  totalDurationSec: number;
+  narrationAudioUrl?: string | null;
+  bgm?: TempModelBgmSelection | null;
+  scenes: TempModelSceneSummary[];
+  assembledAt: string;
+  llmModel?: string;
+}
+
 export interface MicrojobNode {
   taskId: string;
   stepCode: MicrojobStepCode;
   label: string;
   category: 'core' | 'subcore' | 'subtask';
+  executionNature?: MicrojobExecutionNature;
   parentTaskId?: string;
   dependsOn: string[];
   status: MicrojobNodeStatus;
@@ -44,6 +233,10 @@ export interface MicrojobNode {
   output?: Record<string, unknown>;
   summaryLog?: string;
   previewData?: Record<string, unknown>;
+  agentBranches?: MicrojobAgentBranch[];
+  artifacts?: MicrojobArtifactRecord[];
+  selectedArtifactId?: string;
+  selectedArtifactsByKind?: Record<string, string>;
   tokensUsed?: { input: number; output: number };
   durationMs?: number;
   error?: string;
@@ -57,7 +250,9 @@ export interface MicrojobGraphState {
   currentTaskId: string | null;
   totalNodes: number;
   completedNodes: number;
+  createdAt?: string;
   updatedAt: string;
+  selectedArtifacts?: Record<string, string>;
   nodes: MicrojobNode[];
 }
 
@@ -102,6 +297,52 @@ export const VALID_MICROJOB_STEP_CODES: ReadonlySet<MicrojobStepCode> = new Set<
   'step_10_checkpoint_2',
   'step_11_mix_deliver',
 ]);
+
+export function normalizeVoiceMotor(raw?: string): string {
+  const s = String(raw || '').toLowerCase().trim();
+  if (!s || s.includes('edge')) return 'edge-tts';
+  if (s.includes('xtts')) return 'xtts-v2';
+  if (s.includes('fish')) return 'fish-speech-1.5';
+  if (s.includes('kokoro')) return 'kokoro-82m';
+  if (s.includes('gemini')) return 'gemini-tts';
+  return s.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+export function buildCanonicalAgentId(params: {
+  taskId: string;
+  stepCode: MicrojobStepCode;
+  subjobRole?: 'bgm' | 'temp_model';
+  motor?: string;
+  voice?: string;
+  speed?: string;
+  provider?: string;
+  model?: string;
+  styleId?: string;
+  customKey?: string;
+}): string {
+  const slug = (v: string) =>
+    v
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 64);
+
+  if (params.customKey) {
+    return `agent:${params.taskId}:${slug(params.customKey)}`;
+  }
+  if (params.stepCode === 'step_2_tts') {
+    // 1 Agente único por MOTOR (ex.: xtts-v2, edge-tts, fish-speech-1.5, kokoro-82m)
+    const motor = normalizeVoiceMotor(params.motor);
+    return `agent:${params.taskId}:${slug(motor)}`;
+  }
+  if (params.stepCode === 'step_3_temp_model') {
+    // 2 Subtrabalhos dedicados por MODELO LLM: Trilha Sonora (`bgm`) e Modelo Temporário (`temp_model`)
+    const role = params.subjobRole || 'temp_model';
+    const mod = String(params.model || 'qwen3-14b').trim();
+    return `agent:${params.taskId}:${role}:${slug(mod)}`;
+  }
+  return `agent:${params.taskId}:${slug(`${params.motor || params.model || 'default'}`)}`;
+}
 
 export function isValidMicrojobStepCode(code: string): code is MicrojobStepCode {
   return VALID_MICROJOB_STEP_CODES.has(code as MicrojobStepCode);
@@ -207,6 +448,7 @@ export function createInitialMicrojobGraph(): MicrojobGraphState {
     stepCode: s.stepCode,
     label: s.label,
     category: 'subcore',
+    executionNature: STEP_EXECUTION_META[s.stepCode]?.nature || 'code',
     parentTaskId: 'core_orchestrator',
     dependsOn: s.dependsOn,
     status: 'pending',
@@ -220,6 +462,7 @@ export function createInitialMicrojobGraph(): MicrojobGraphState {
     currentTaskId: null,
     totalNodes: nodes.length,
     completedNodes: 0,
+    createdAt: now,
     updatedAt: now,
     nodes,
   };

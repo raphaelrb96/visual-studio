@@ -1,74 +1,408 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
-  Clock,
-  Cpu,
+  Background,
+  BackgroundVariant,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  useViewport,
+  type NodeMouseHandler,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import {
   AlertTriangle,
-  Play,
-  RotateCcw,
+  ArrowRight,
+  Bot,
+  Box,
+  CheckCircle2,
+  Clapperboard,
+  Clock,
+  Code2,
+  Crosshair,
+  Crown,
+  GitBranch,
+  Headphones,
+  Loader2,
+  Maximize2,
+  Mic,
+  Music,
+  Network,
   Pause,
+  Play,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  UserCheck,
+  Volume2,
   ZoomIn,
   ZoomOut,
-  Maximize2,
-  Sparkles,
-  Layers,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
-import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
 import {
+  buildCanonicalAgentId,
   createInitialMicrojobGraph,
+  normalizeVoiceMotor,
+  STEP_EXECUTION_META,
+  type MicrojobAgentBranch,
   type MicrojobApiRequest,
   type MicrojobApiResponse,
+  type MicrojobArtifactRecord,
   type MicrojobGraphState,
   type MicrojobNode,
   type MicrojobNodeStatus,
+  type TempModelArtifact,
 } from '@/lib/microjobs/types';
 import type { AiProviderProfile } from '@/types/ai';
+import {
+  buildNeuralGenealogyGraph,
+  resolveEffectiveBranchesAndArtifacts,
+  SCALABLE_SUBCORE_IDS,
+  type CoreMetaInput,
+} from './orchestrator/neural-layout';
+import { NEURAL_EDGE_TYPES, NEURAL_NODE_TYPES } from './orchestrator/NeuralFlowNodes';
+import { OrchestratorFactory3DView } from './orchestrator/OrchestratorFactory3DView';
+import { TempModelPreviewModal } from './TempModelPreviewModal';
 
 interface JobNodeGraphCanvasProps {
   uid: string;
   brandId: string;
   jobId: string;
+  jobTitle?: string;
+  jobStyleId?: string;
+  jobAspectRatio?: '9:16' | '16:9' | '1:1';
+  jobNarrationBrief?: string;
+  jobCreatedAtMs?: number;
+  jobFinishedAtMs?: number | null;
+  liveLogs?: Array<{ id: string; step: string; level: string; message: string }>;
   initialGraph?: MicrojobGraphState | null;
   initialProviderProfile?: AiProviderProfile;
   isAdmin?: boolean;
+  editorHref?: string;
   onGraphUpdate?: (graph: MicrojobGraphState) => void;
 }
 
-const STATUS_STYLE: Record<MicrojobNodeStatus, { badge: string; border: string; text: string; label: string }> = {
-  pending: { badge: 'bg-zinc-800 text-zinc-400', border: 'border-zinc-700/80', text: 'text-zinc-300', label: 'Pendente' },
-  running: { badge: 'bg-amber-500/20 text-amber-300 animate-pulse', border: 'border-amber-400 shadow-[0_0_18px_rgba(245,158,11,0.28)]', text: 'text-amber-200', label: 'Executando' },
-  done: { badge: 'bg-emerald-500/20 text-emerald-300', border: 'border-emerald-500/70', text: 'text-emerald-200', label: 'Concluído' },
-  error: { badge: 'bg-rose-500/20 text-rose-300', border: 'border-rose-500', text: 'text-rose-200', label: 'Erro' },
-  waiting_approval: { badge: 'bg-sky-500/20 text-sky-300', border: 'border-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.25)]', text: 'text-sky-200', label: 'Aguardando Aprovação' },
-  skipped: { badge: 'bg-zinc-800/80 text-zinc-500', border: 'border-zinc-800', text: 'text-zinc-500', label: 'Pulado' },
+type CanvasViewMode = 'flow' | 'factory3d';
+
+interface CloudModelOption {
+  id: string;
+  label: string;
+  badge?: string;
+  provider: string;
+  category: string;
+}
+
+interface CloudBgmItem {
+  id: string;
+  name: string;
+  url: string;
+  role?: string;
+  durationSec?: number;
+}
+
+interface CloudStyleItem {
+  id: string;
+  name: string;
+}
+
+const FALLBACK_OSS_LLM_MODELS = [
+  { id: 'qwen3-14b', label: 'Qwen 3 14B (GPU)' },
+  { id: 'qwen3-coder', label: 'Qwen 3 Coder (GPU)' },
+  { id: 'deepseek-v4', label: 'DeepSeek V4 (GPU)' },
+  { id: 'llama-3.1-8b-instruct', label: 'Llama 3.1 8B (GPU)' },
+  { id: 'mistral-nemo-12b', label: 'Mistral Nemo 12B (PT-BR)' },
+];
+
+const FALLBACK_GEMINI_LLM_MODELS = [
+  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro' },
+];
+
+const FALLBACK_IMAGE_MODELS = [
+  { id: 'flux-1-schnell', label: 'FLUX.1 Schnell (GPU)' },
+  { id: 'flux-1-dev', label: 'FLUX.1 Dev FP8 (GPU)' },
+  { id: 'z-image-turbo', label: 'Z-Image Turbo (GPU)' },
+  { id: 'imagen-3.0-generate-002', label: 'Imagen 3 (Gemini)' },
+];
+
+const FALLBACK_VIDEO_MODELS = [
+  { id: 'wan-2.2-5b', label: 'Wan 2.2 5B (GPU)' },
+  { id: 'ltx-2.5', label: 'LTX 2.5 (GPU)' },
+  { id: 'hunyuan-video-1.5', label: 'HunyuanVideo 1.5 (GPU)' },
+  { id: 'veo-2.0-generate-001', label: 'Veo 2 (Gemini)' },
+];
+
+const EDGE_TTS_VOICES = [
+  { value: 'pt-BR-AntonioNeural', label: 'Antonio (Masculina firme)' },
+  { value: 'pt-BR-FranciscaNeural', label: 'Francisca (Feminina natural)' },
+  { value: 'pt-BR-ThalitaMultilingualNeural', label: 'Thalita (Feminina moderna)' },
+];
+
+const XTTS_VOICES = [
+  { value: 'xtts-damien', label: 'Damien Black (Masculina grave · XTTS)' },
+  { value: 'xtts-claribel', label: 'Claribel Dervla (Feminina natural · XTTS)' },
+  { value: 'xtts-andrew', label: 'Andrew Chipper (Masculina dinâmica · XTTS)' },
+  { value: 'xtts-gracie', label: 'Gracie Wise (Feminina expressiva · XTTS)' },
+];
+
+const SPEED_OPTIONS = [
+  { value: '0.85x', label: '0.85x · Calma' },
+  { value: '0.95x', label: '0.95x · Pausada' },
+  { value: '1.0x', label: '1.0x · Natural' },
+  { value: '1.1x', label: '1.1x · Dinâmica' },
+  { value: '1.2x', label: '1.2x · Ágil (Reels)' },
+  { value: '1.3x', label: '1.3x · Frenética' },
+];
+
+const STATUS_BADGE: Record<MicrojobNodeStatus, { cls: string; label: string }> = {
+  pending: { cls: 'bg-zinc-800/90 text-zinc-400 border-zinc-700', label: 'Aguardando' },
+  running: { cls: 'bg-amber-500/20 text-amber-300 border-amber-400/50 animate-pulse', label: 'Executando' },
+  done: { cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40', label: 'Concluído' },
+  error: { cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40', label: 'Erro' },
+  waiting_approval: { cls: 'bg-sky-500/15 text-sky-300 border-sky-400/50', label: 'Aguardando Aprovação' },
+  skipped: { cls: 'bg-zinc-900 text-zinc-500 border-zinc-800', label: 'Pulado' },
 };
+
+function getStep3AgentRole(ag: MicrojobAgentBranch): 'bgm' | 'temp_model' {
+  if (ag.subjobRole === 'bgm' || ag.agentId.includes(':bgm:')) return 'bgm';
+  return 'temp_model';
+}
+
+const STEP3_LIVE_PHASES = [
+  '1. Analisando Narrativa & Áudio Oficial da Etapa 2',
+  '2. Carregando biblioteca completa (Trilhas BGM + Efeitos & SFX nativos)',
+  '3. Curadoria IA escolhendo trilha e efeitos respeitando SFX embutidos',
+  '4. Montando Modelo Temporário e sincronizando tempos',
+  '5. Registrando Artefatos na Malha Neural',
+];
+
+function NeuralCanvasControls({
+  onFocusSelected,
+}: {
+  onFocusSelected: () => void;
+}) {
+  const { zoomIn, zoomOut, fitView } = useReactFlow();
+  const { zoom } = useViewport();
+
+  return (
+    <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0a0a0d]/95 border border-zinc-800/90 backdrop-blur-md shadow-2xl">
+      <button
+        type="button"
+        onClick={() => zoomOut({ duration: 220 })}
+        className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+        title="Diminuir zoom"
+      >
+        <ZoomOut className="w-3.5 h-3.5" />
+      </button>
+      <span className="text-[11px] font-mono text-zinc-300 w-10 text-center select-none">
+        {Math.round(zoom * 100)}%
+      </span>
+      <button
+        type="button"
+        onClick={() => zoomIn({ duration: 220 })}
+        className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+        title="Aumentar zoom"
+      >
+        <ZoomIn className="w-3.5 h-3.5" />
+      </button>
+      <div className="h-4 w-px bg-zinc-800 mx-0.5" />
+      <button
+        type="button"
+        onClick={() => fitView({ padding: 0.08, duration: 350 })}
+        className="px-2.5 py-1 rounded-lg text-[11px] font-semibold text-zinc-300 hover:text-white hover:bg-zinc-800 transition"
+        title="Ajustar todo o grafo na tela"
+      >
+        Fit
+      </button>
+      <button
+        type="button"
+        onClick={onFocusSelected}
+        className="p-1.5 rounded-lg text-zinc-400 hover:text-amber-300 hover:bg-zinc-800 transition"
+        title="Centralizar no item selecionado"
+      >
+        <Crosshair className="w-3.5 h-3.5" />
+      </button>
+    </div>
+  );
+}
+
+function NeuralFlowViewport({
+  graph,
+  selectedSelectionId,
+  busyTaskId,
+  coreMeta,
+  onSelectId,
+}: {
+  graph: MicrojobGraphState;
+  selectedSelectionId: string;
+  busyTaskId: string | null;
+  coreMeta: CoreMetaInput;
+  onSelectId: (id: string) => void;
+}) {
+  const { fitView, setCenter } = useReactFlow();
+
+  const { nodes, edges } = useMemo(
+    () =>
+      buildNeuralGenealogyGraph({
+        graph,
+        selectedSelectionId,
+        busyTaskId,
+        coreMeta,
+      }),
+    [graph, selectedSelectionId, busyTaskId, coreMeta]
+  );
+
+  const handleNodeClick: NodeMouseHandler = useCallback(
+    (_event, node) => {
+      if (node.id === 'core_orchestrator') return;
+      onSelectId(node.id);
+    },
+    [onSelectId]
+  );
+
+  const handleFocusSelected = useCallback(() => {
+    const target = nodes.find((n) => n.id === selectedSelectionId);
+    if (!target) {
+      fitView({ padding: 0.08, duration: 350 });
+      return;
+    }
+    setCenter(target.position.x + 110, target.position.y + 65, { zoom: 0.92, duration: 400 });
+  }, [nodes, selectedSelectionId, setCenter, fitView]);
+
+  return (
+    <div className="relative w-full h-full">
+      <div
+        className="pointer-events-none absolute inset-x-0 top-0 h-56 z-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 55% 45% at 50% 8%, rgba(245,184,0,0.09), transparent 72%)',
+        }}
+      />
+
+      <ReactFlow
+        nodes={nodes}
+        edges={edges}
+        nodeTypes={NEURAL_NODE_TYPES}
+        edgeTypes={NEURAL_EDGE_TYPES}
+        onNodeClick={handleNodeClick}
+        fitView
+        fitViewOptions={{ padding: 0.08 }}
+        minZoom={0.12}
+        maxZoom={1.75}
+        proOptions={{ hideAttribution: true }}
+        className="bg-[#050505]"
+      >
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} color="#27272a" />
+        <MiniMap
+          position="bottom-left"
+          style={{
+            marginBottom: 56,
+            marginLeft: 16,
+            backgroundColor: '#09090c',
+            border: '1px solid #27272a',
+            borderRadius: 12,
+            width: 180,
+            height: 98,
+          }}
+          maskColor="rgba(5, 5, 5, 0.72)"
+          nodeColor={(n) => {
+            if (n.id === 'core_orchestrator') return '#F5B800';
+            if (n.type === 'digitalArtifactOctagon') {
+              const d = n.data as { artifact?: MicrojobArtifactRecord };
+              return d?.artifact?.isSelected ? '#10b981' : '#818cf8';
+            }
+            const d = n.data as { node?: MicrojobNode; isSelected?: boolean };
+            if (d?.isSelected) return '#F5B800';
+            if (d?.node?.status === 'done') return '#10b981';
+            if (d?.node?.status === 'running') return '#f59e0b';
+            if (d?.node?.status === 'error') return '#f43f5e';
+            return '#3f3f46';
+          }}
+        />
+      </ReactFlow>
+
+      <NeuralCanvasControls onFocusSelected={handleFocusSelected} />
+    </div>
+  );
+}
 
 export function JobNodeGraphCanvas({
   uid,
   brandId,
   jobId,
+  jobTitle = 'Orquestrador de Trabalho',
+  jobStyleId = 'neon-line',
+  jobAspectRatio = '9:16',
+  jobNarrationBrief = '',
+  jobCreatedAtMs,
+  jobFinishedAtMs = null,
+  liveLogs = [],
   initialGraph,
   initialProviderProfile,
   isAdmin = false,
+  editorHref,
   onGraphUpdate,
 }: JobNodeGraphCanvasProps) {
   const { user } = useAuth();
-  const [graph, setGraph] = useState<MicrojobGraphState>(() => initialGraph || createInitialMicrojobGraph());
+  const [graph, setGraph] = useState<MicrojobGraphState>(
+    () => initialGraph || createInitialMicrojobGraph()
+  );
+  const [viewMode, setViewMode] = useState<CanvasViewMode>('flow');
+  const [executionMode, setExecutionMode] = useState<'auto' | 'manual'>('manual');
   const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
     initialProviderProfile && initialProviderProfile !== 'gemini_platform'
       ? initialProviderProfile
       : 'self_hosted_oss'
   );
-  const [selectedTaskId, setSelectedTaskId] = useState<string>('step_1_init');
-  const [zoom, setZoom] = useState<number>(1);
-  const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+  const [selectedSelectionId, setSelectedSelectionId] = useState<string>(() => {
+    const running = initialGraph?.nodes.find((n) => n.status === 'running');
+    if (running) return running.taskId;
+    const nextPending = initialGraph?.nodes.find((n) => n.status === 'pending' && n.category === 'subcore');
+    return nextPending?.taskId || 'step_1_init';
+  });
+
   const [isAutoRunning, setIsAutoRunning] = useState<boolean>(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
+  const [busyStartedAtMs, setBusyStartedAtMs] = useState<number>(0);
+  const [busyElapsedSec, setBusyElapsedSec] = useState<number>(0);
+  const [selectingArtifactId, setSelectingArtifactId] = useState<string | null>(null);
+  const [addingSubtaskFor, setAddingSubtaskFor] = useState<string | null>(null);
   const [apiBannerError, setApiBannerError] = useState<string | null>(null);
-  const [nodeDrawerOpen, setNodeDrawerOpen] = useState(false);
+  const [toastSuccess, setToastSuccess] = useState<string | null>(null);
+
+  // Catálogos carregados da nuvem
+  const [cloudModels, setCloudModels] = useState<CloudModelOption[]>([]);
+  const [bgmCatalog, setBgmCatalog] = useState<CloudBgmItem[]>([]);
+  const [stylesCatalog, setStylesCatalog] = useState<CloudStyleItem[]>([]);
+
+  // Seletores de atributos do trabalho (Painel Direito)
+  const [selectedLlmModel, setSelectedLlmModel] = useState<string>('qwen3-14b');
+  const [voiceLib, setVoiceLib] = useState<string>('edge-tts');
+  const [selectedVoice, setSelectedVoice] = useState<string>('pt-BR-AntonioNeural');
+  const [voiceSpeed, setVoiceSpeed] = useState<string>('1.0x');
+  const [customNarrationText, setCustomNarrationText] = useState<string>('');
+  const [previewingVoice, setPreviewingVoice] = useState<boolean>(false);
+  const [voiceSampleUrl, setVoiceSampleUrl] = useState<string | null>(null);
+  const [referenceAudioUrl, setReferenceAudioUrl] = useState<string>('');
+  const [showPromptModal, setShowPromptModal] = useState<boolean>(false);
+
+  const [selectedBgmId, setSelectedBgmId] = useState<string>('automatico');
+  const [selectedBgmVolume, setSelectedBgmVolume] = useState<number>(0.18);
+  const [selectedMinScenes, setSelectedMinScenes] = useState<string>('automatico');
+  const [selectedStyleOverride, setSelectedStyleOverride] = useState<string>('automatico');
+  const [selectedAssetModel, setSelectedAssetModel] = useState<string>('flux-1-schnell');
+  const [customAssetPrompt, setCustomAssetPrompt] = useState<string>('');
+  const [userObservations, setUserObservations] = useState<string>('');
+
+  // Mix Audio (Narração Oficial + Trilha BGM)
+  const [isPlayingMix, setIsPlayingMix] = useState<boolean>(false);
+  const mixVoiceRef = useRef<HTMLAudioElement | null>(null);
+  const mixBgmRef = useRef<HTMLAudioElement | null>(null);
+
+  // Modal de Prévia do Modelo Temporário
+  const [previewingTempModel, setPreviewingTempModel] = useState<TempModelArtifact | null>(null);
 
   useEffect(() => {
     if (initialGraph && Array.isArray(initialGraph.nodes) && initialGraph.nodes.length > 0) {
@@ -76,31 +410,466 @@ export function JobNodeGraphCanvas({
     }
   }, [initialGraph]);
 
-  const subcores = useMemo(
-    () => graph.nodes.filter((n) => n.category === 'subcore'),
+  // Cronômetro em tempo real durante a execução de um nó
+  useEffect(() => {
+    if (!busyTaskId || !busyStartedAtMs) {
+      setBusyElapsedSec(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setBusyElapsedSec(Number(((Date.now() - busyStartedAtMs) / 1000).toFixed(1)));
+    }, 150);
+    return () => clearInterval(id);
+  }, [busyTaskId, busyStartedAtMs]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const qs = uid && brandId ? `?uid=${encodeURIComponent(uid)}&brandId=${encodeURIComponent(brandId)}` : '';
+    Promise.all([
+      fetch('/api/studio/ai-models').then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/studio/audio${qs ? `${qs}&` : '?'}category=bgm`).then((r) => r.json()).catch(() => ({})),
+      fetch('/api/studio/styles').then((r) => r.json()).catch(() => ({})),
+    ]).then(([mData, aData, sData]) => {
+      if (cancelled) return;
+      if (Array.isArray(mData?.models)) setCloudModels(mData.models);
+      if (Array.isArray(aData?.items)) setBgmCatalog(aData.items);
+      if (Array.isArray(sData?.styles)) setStylesCatalog(sData.styles);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [uid, brandId]);
+
+  // Resolve a seleção polimórfica: Etapa, Agente (Galho) ou Artefato Digital (Pentágono 3D)
+  const resolvedSelection = useMemo<{
+    kind: 'stage' | 'agent' | 'artifact';
+    targetNode: MicrojobNode | null;
+    agentBranch: MicrojobAgentBranch | null;
+    artifact: MicrojobArtifactRecord | null;
+  }>(() => {
+    // 1. Verifica se é um nó direto (etapa ou subtask escalável)
+    const directNode = graph.nodes.find((n) => n.taskId === selectedSelectionId);
+    if (directNode) {
+      return { kind: 'stage', targetNode: directNode, agentBranch: null, artifact: null };
+    }
+    // 2. Procura dentro dos agentBranches e artifacts de todos os nós
+    for (const n of graph.nodes) {
+      const { branches, artifacts } = resolveEffectiveBranchesAndArtifacts(n);
+      const art = artifacts.find((a) => a.artifactId === selectedSelectionId);
+      if (art) {
+        const br = branches.find((b) => b.agentId === art.agentId) || null;
+        return { kind: 'artifact', targetNode: n, agentBranch: br, artifact: art };
+      }
+      const br = branches.find((b) => b.agentId === selectedSelectionId);
+      if (br) {
+        return { kind: 'agent', targetNode: n, agentBranch: br, artifact: null };
+      }
+    }
+    return { kind: 'stage', targetNode: graph.nodes[0] || null, agentBranch: null, artifact: null };
+  }, [graph.nodes, selectedSelectionId]);
+
+  const selectedNode = resolvedSelection.targetNode;
+
+  // Referências oficiais das Etapas 2 e 3
+  const step2Node = useMemo(
+    () => graph.nodes.find((n) => n.stepCode === 'step_2_tts') || null,
+    [graph.nodes]
+  );
+  const step3Node = useMemo(
+    () => graph.nodes.find((n) => n.stepCode === 'step_3_temp_model') || null,
     [graph.nodes]
   );
 
-  const childrenByParent = useMemo(() => {
-    const map = new Map<string, MicrojobNode[]>();
-    for (const node of graph.nodes) {
-      if (node.category === 'subtask' && node.parentTaskId) {
-        const list = map.get(node.parentTaskId) || [];
-        list.push(node);
-        map.set(node.parentTaskId, list);
-      }
-    }
-    return map;
-  }, [graph.nodes]);
-
-  const selectedNode = useMemo(
-    () => graph.nodes.find((n) => n.taskId === selectedTaskId) || graph.nodes[0] || null,
-    [graph.nodes, selectedTaskId]
+  const step2Artifacts = useMemo(
+    () => (step2Node ? resolveEffectiveBranchesAndArtifacts(step2Node).artifacts : []),
+    [step2Node]
   );
+  const officialNarrationArtifact = useMemo(
+    () =>
+      step2Artifacts.find((a) => a.kind === 'narration' && a.isSelected) ||
+      step2Artifacts.filter((a) => a.kind === 'narration').slice(-1)[0] ||
+      null,
+    [step2Artifacts]
+  );
+
+  const step3Artifacts = useMemo(
+    () => (step3Node ? resolveEffectiveBranchesAndArtifacts(step3Node).artifacts : []),
+    [step3Node]
+  );
+  const officialBgmArtifact = useMemo(
+    () =>
+      step3Artifacts.find((a) => a.kind === 'bgm' && a.isSelected) ||
+      step3Artifacts.filter((a) => a.kind === 'bgm').slice(-1)[0] ||
+      null,
+    [step3Artifacts]
+  );
+  const officialTempModelArtifact = useMemo(
+    () =>
+      step3Artifacts.find((a) => a.kind === 'temp_model' && a.isSelected) ||
+      step3Artifacts.filter((a) => a.kind === 'temp_model').slice(-1)[0] ||
+      null,
+    [step3Artifacts]
+  );
+
+  const narrationAudioUrlForMix =
+    officialNarrationArtifact?.audioUrl ||
+    (typeof step2Node?.previewData?.audioUrl === 'string' ? step2Node.previewData.audioUrl : null);
+
+  const activeBgmUrlForMix =
+    (resolvedSelection.artifact?.kind === 'bgm' ? resolvedSelection.artifact.bgmUrl : null) ||
+    officialBgmArtifact?.bgmUrl ||
+    (typeof step3Node?.previewData?.bgmUrl === 'string' ? step3Node.previewData.bgmUrl : null);
+
+  // Para o mix ao trocar de seleção
+  useEffect(() => {
+    mixVoiceRef.current?.pause();
+    mixBgmRef.current?.pause();
+    setIsPlayingMix(false);
+    setVoiceSampleUrl(null);
+    if (selectedNode?.stepCode === 'step_5_asset_item') {
+      const kind = String(selectedNode.input?.kind || 'image');
+      setSelectedAssetModel(
+        String(selectedNode.input?.model || (kind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell'))
+      );
+      setCustomAssetPrompt(String(selectedNode.input?.prompt || selectedNode.input?.label || ''));
+    }
+  }, [selectedSelectionId, selectedNode?.taskId]);
+
+  const llmModelOptions = useMemo(() => {
+    const isGemini = providerProfile === 'gemini_byok' || providerProfile === 'gemini_platform';
+    const cloudFiltered = cloudModels.filter((m) => {
+      const providerOk = isGemini
+        ? m.provider === 'gemini' || m.provider === 'gemini_byok'
+        : m.provider === 'self_hosted_oss' || m.provider === 'oss';
+      const cat = String(m.category || '').toLowerCase();
+      return providerOk && ['text', 'llm', 'code'].includes(cat);
+    });
+    if (cloudFiltered.length > 0) {
+      return cloudFiltered.map((m) => ({ id: m.id, label: m.label }));
+    }
+    return isGemini ? FALLBACK_GEMINI_LLM_MODELS : FALLBACK_OSS_LLM_MODELS;
+  }, [cloudModels, providerProfile]);
+
+  useEffect(() => {
+    if (!llmModelOptions.some((m) => m.id === selectedLlmModel)) {
+      setSelectedLlmModel(llmModelOptions[0]?.id || 'qwen3-14b');
+    }
+  }, [llmModelOptions, selectedLlmModel]);
+
+  const showSuccessToast = (msg: string) => {
+    setToastSuccess(msg);
+    setTimeout(() => setToastSuccess(null), 3200);
+  };
+
+  const togglePlayMix = () => {
+    if (!activeBgmUrlForMix && !narrationAudioUrlForMix) return;
+    if (isPlayingMix) {
+      mixVoiceRef.current?.pause();
+      mixBgmRef.current?.pause();
+      setIsPlayingMix(false);
+      return;
+    }
+    if (mixVoiceRef.current) {
+      mixVoiceRef.current.currentTime = 0;
+      mixVoiceRef.current.volume = 0.96;
+      mixVoiceRef.current.play().catch(() => {});
+    }
+    if (mixBgmRef.current) {
+      mixBgmRef.current.currentTime = 0;
+      mixBgmRef.current.volume = selectedBgmVolume;
+      mixBgmRef.current.loop = true;
+      mixBgmRef.current.play().catch(() => {});
+    }
+    setIsPlayingMix(true);
+  };
+
+  const handlePreviewVoice6s = async () => {
+    setPreviewingVoice(true);
+    setApiBannerError(null);
+    try {
+      const res = await fetch('/api/studio/tts/preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ voiceLib, voice: selectedVoice }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.audioDataUrl) {
+        setVoiceSampleUrl(String(data.audioDataUrl));
+      } else {
+        setApiBannerError(data?.error || 'Não foi possível gerar a prévia de 6s da voz.');
+      }
+    } catch {
+      setApiBannerError('Falha ao conectar com o serviço de prévia de voz.');
+    } finally {
+      setPreviewingVoice(false);
+    }
+  };
+
+  const handleSelectOfficialArtifact = async (
+    taskId: string,
+    artifactId: string,
+    saveAsBrandDefaultVoice = false
+  ) => {
+    setSelectingArtifactId(artifactId);
+    setApiBannerError(null);
+    try {
+      const idToken = user ? await user.getIdToken().catch(() => null) : null;
+      const res = await fetch('/api/studio/microjobs/select-artifact', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
+        body: JSON.stringify({
+          uid,
+          brandId,
+          jobId,
+          taskId,
+          artifactId,
+          saveAsBrandDefaultVoice,
+        }),
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: 'Erro ao salvar escolha oficial.' }));
+      if (!res.ok || !data?.ok || !data?.graph) {
+        setApiBannerError(data?.error || 'Não foi possível definir este artefato como oficial.');
+        return;
+      }
+      setGraph(data.graph);
+      onGraphUpdate?.(data.graph);
+      showSuccessToast(
+        saveAsBrandDefaultVoice
+          ? '★ Artefato definido como oficial e Voz salva como padrão global da Marca!'
+          : '★ Artefato definido como escolha oficial para as próximas etapas!'
+      );
+    } catch {
+      setApiBannerError('Falha de conexão ao definir escolha oficial.');
+    } finally {
+      setSelectingArtifactId(null);
+    }
+  };
+
+  const handleAddSubtask = async (parentTaskId: string) => {
+    setAddingSubtaskFor(parentTaskId);
+    setApiBannerError(null);
+    try {
+      const idToken = user ? await user.getIdToken().catch(() => null) : null;
+      const res = await fetch('/api/studio/microjobs/subtask', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(idToken ? { Authorization: `Bearer ${idToken}` } : {}),
+        },
+        body: JSON.stringify({ uid, brandId, jobId, parentTaskId }),
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: 'Erro ao adicionar subtrabalho.' }));
+      if (!res.ok || !data?.ok || !data?.graph) {
+        setApiBannerError(data?.error || 'Não foi possível adicionar subtrabalho.');
+        return;
+      }
+      setGraph(data.graph);
+      onGraphUpdate?.(data.graph);
+      if (data.node?.taskId) {
+        setSelectedSelectionId(data.node.taskId);
+      }
+      showSuccessToast('Novo agente subtrabalho adicionado à subárvore.');
+    } catch {
+      setApiBannerError('Falha de rede ao adicionar subtrabalho.');
+    } finally {
+      setAddingSubtaskFor(null);
+    }
+  };
+
+  const buildNodeExecutionInput = (node: MicrojobNode): Record<string, unknown> => {
+    // Se um Agente específico está selecionado, usa os parâmetros FIXOS (engessados) daquele agente!
+    if (resolvedSelection.kind === 'agent' && resolvedSelection.agentBranch) {
+      const ag = resolvedSelection.agentBranch;
+      if (node.stepCode === 'step_2_tts') {
+        return {
+          targetAgentId: ag.agentId,
+          voiceLib: normalizeVoiceMotor(ag.engine),
+          voice: selectedVoice || ag.voice || ag.specs?.voz,
+          speed: voiceSpeed || ag.speed || ag.specs?.velocidade || '1.0x',
+          ...(referenceAudioUrl.trim()
+            ? { referenceAudioUrl: referenceAudioUrl.trim() }
+            : {}),
+          ...(customNarrationText.trim()
+            ? { customText: customNarrationText.trim() }
+            : {}),
+        };
+      }
+      if (node.stepCode === 'step_3_temp_model') {
+        const role = getStep3AgentRole(ag);
+        return {
+          targetAgentId: ag.agentId,
+          step3Scope: role,
+          llmModel: ag.model || ag.specs?.modelo || selectedLlmModel,
+          ...(role === 'bgm'
+            ? {
+                bgmAssetId: selectedBgmId,
+                bgmVolume: selectedBgmVolume,
+              }
+            : {
+                styleId: ag.styleId || ag.specs?.estilo || selectedStyleOverride,
+                ...(selectedMinScenes !== 'automatico'
+                  ? { minScenes: Number(selectedMinScenes) }
+                  : {}),
+              }),
+        };
+      }
+      return {
+        targetAgentId: ag.agentId,
+        llmModel: ag.model || selectedLlmModel,
+      };
+    }
+
+    if (node.stepCode === 'step_2_tts') {
+      return {
+        voiceLib,
+        voice: selectedVoice,
+        speed: voiceSpeed,
+        ...(customNarrationText.trim() ? { text: customNarrationText.trim() } : {}),
+      };
+    }
+    if (node.stepCode === 'step_3_temp_model') {
+      return {
+        step3Scope: 'both',
+        llmModel: selectedLlmModel,
+        bgmAssetId: selectedBgmId,
+        bgmVolume: selectedBgmVolume,
+        styleId: selectedStyleOverride,
+        ...(selectedMinScenes !== 'automatico' ? { minScenes: Number(selectedMinScenes) } : {}),
+        ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
+      };
+    }
+    if (node.stepCode === 'step_5_asset_item') {
+      return {
+        model: selectedAssetModel,
+        ...(customAssetPrompt.trim() ? { prompt: customAssetPrompt.trim() } : {}),
+      };
+    }
+    return {
+      llmModel: selectedLlmModel,
+      ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
+    };
+  };
 
   async function runSingleNode(node: MicrojobNode, extraInput: Record<string, unknown> = {}) {
     setBusyTaskId(node.taskId);
+    setBusyStartedAtMs(Date.now());
     setApiBannerError(null);
+
+    // Atualização otimista IMEDIATA: exibe o novo galho de Agente em `running` no instante em que inicia!
+    if (node.stepCode === 'step_2_tts' || node.stepCode === 'step_3_temp_model') {
+      const nowIso = new Date().toISOString();
+      setGraph((prev) => {
+        const nextNodes = prev.nodes.map((n) => {
+          if (n.taskId !== node.taskId) return n;
+          const branches = Array.isArray(n.agentBranches) ? [...n.agentBranches] : [];
+          let label = '';
+          let engine = '';
+          let specs: Record<string, string> = {};
+          let agentId =
+            typeof extraInput.targetAgentId === 'string' && extraInput.targetAgentId.trim()
+              ? extraInput.targetAgentId.trim()
+              : '';
+          if (node.stepCode === 'step_2_tts') {
+            const vName = String(extraInput.voice || selectedVoice);
+            const vShort = vName.replace(/^pt-BR-/, '').replace(/MultilingualNeural|Neural/g, '');
+            const normMotor = normalizeVoiceMotor(String(extraInput.voiceLib || voiceLib));
+            const mLabel = normMotor === 'edge-tts' ? 'Edge TTS Neural' : normMotor;
+            const spd = String(extraInput.speed || voiceSpeed);
+            if (!agentId) {
+              agentId = buildCanonicalAgentId({
+                taskId: n.taskId,
+                stepCode: n.stepCode,
+                motor: normMotor,
+                voice: vName,
+                speed: spd,
+              });
+            }
+            label = `${mLabel} · ${vShort}`;
+            engine = mLabel;
+            specs = { motor: mLabel, voz: vName, velocidade: spd };
+            const idx = branches.findIndex((b) => b.agentId === agentId);
+            if (idx >= 0) {
+              branches[idx] = { ...branches[idx], status: 'running', lastRunAt: nowIso };
+            } else {
+              branches.push({
+                agentId,
+                parentTaskId: n.taskId,
+                stepCode: n.stepCode,
+                label,
+                executionNature: STEP_EXECUTION_META[n.stepCode]?.nature || 'ai',
+                engine,
+                status: 'running',
+                runsCount: 0,
+                createdAt: nowIso,
+                lastRunAt: nowIso,
+                specs,
+              });
+            }
+          } else {
+            const llmM = String(extraInput.llmModel || selectedLlmModel);
+            const stId = String(
+              extraInput.styleId && extraInput.styleId !== 'automatico' ? extraInput.styleId : jobStyleId
+            );
+            const scope = (extraInput.step3Scope as 'bgm' | 'temp_model' | 'both') || 'both';
+            const roles: Array<'bgm' | 'temp_model'> =
+              scope === 'both' ? ['bgm', 'temp_model'] : [scope];
+            const engineName = providerProfile === 'self_hosted_oss' ? 'Motor Nuvem GPU' : 'Gemini';
+
+            for (const role of roles) {
+              const roleAgentId =
+                (roles.length === 1 && agentId) ||
+                buildCanonicalAgentId({
+                  taskId: n.taskId,
+                  stepCode: n.stepCode,
+                  subjobRole: role,
+                  model: llmM,
+                });
+              const roleLabel =
+                role === 'bgm' ? `Trilha Sonora · ${llmM}` : `Modelo Temporário · ${llmM}`;
+              const roleSpecs: Record<string, string> = {
+                função: role === 'bgm' ? 'Trilha Sonora (BGM)' : 'Modelo Temporário',
+                provedor: providerProfile,
+                modelo: llmM,
+                ...(role === 'temp_model' ? { estilo: stId } : {}),
+              };
+              const idx = branches.findIndex((b) => b.agentId === roleAgentId);
+              if (idx >= 0) {
+                branches[idx] = {
+                  ...branches[idx],
+                  subjobRole: role,
+                  label: roleLabel,
+                  status: 'running',
+                  lastRunAt: nowIso,
+                };
+              } else {
+                branches.push({
+                  agentId: roleAgentId,
+                  parentTaskId: n.taskId,
+                  stepCode: n.stepCode,
+                  subjobRole: role,
+                  label: roleLabel,
+                  executionNature: STEP_EXECUTION_META[n.stepCode]?.nature || 'ai',
+                  engine: engineName,
+                  model: llmM,
+                  styleId: stId,
+                  status: 'running',
+                  runsCount: 0,
+                  createdAt: nowIso,
+                  lastRunAt: nowIso,
+                  specs: roleSpecs,
+                });
+              }
+            }
+          }
+          return { ...n, status: 'running' as MicrojobNodeStatus, startedAt: nowIso, agentBranches: branches };
+        });
+        return { ...prev, state: 'running', currentTaskId: node.taskId, nodes: nextNodes };
+      });
+    }
+
     try {
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
       const bodyPayload: MicrojobApiRequest = {
@@ -119,21 +888,27 @@ export function JobNodeGraphCanvas({
         },
         body: JSON.stringify(bodyPayload),
       });
-      const data = (await res.json().catch(() => ({ ok: false, error: `Erro HTTP ${res.status}` }))) as MicrojobApiResponse;
+      const data = (await res
+        .json()
+        .catch(() => ({ ok: false, error: `Erro HTTP ${res.status}` }))) as MicrojobApiResponse;
       if (data.graph) {
         setGraph(data.graph);
         onGraphUpdate?.(data.graph);
       }
       if (!data.ok && data.error) {
         setApiBannerError(data.error);
+      } else if (data.ok) {
+        showSuccessToast(`Concluído: ${node.label}`);
       }
       return data;
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Falha de conexão com o servidor de microtrabalhos.';
+      const msg =
+        err instanceof Error ? err.message : 'Falha de conexão com o servidor de microtrabalhos.';
       setApiBannerError(msg);
       return { ok: false, error: msg } as MicrojobApiResponse;
     } finally {
       setBusyTaskId(null);
+      setBusyStartedAtMs(0);
     }
   }
 
@@ -142,7 +917,6 @@ export function JobNodeGraphCanvas({
     try {
       let currentGraph = graph;
       for (let guard = 0; guard < 80; guard++) {
-        // Nunca pular uma etapa com erro ou travada em running: sempre retentar antes de avançar
         const stuckOrFailedNode = currentGraph.nodes.find(
           (n) => n.status === 'error' || n.status === 'running'
         );
@@ -157,7 +931,8 @@ export function JobNodeGraphCanvas({
             });
           });
         if (!nextNode) break;
-        const data = await runSingleNode(nextNode);
+        setSelectedSelectionId(nextNode.taskId);
+        const data = await runSingleNode(nextNode, buildNodeExecutionInput(nextNode));
         if (!data?.ok || !data?.graph) break;
         currentGraph = data.graph;
         if (data.result?.requiresUserApproval) break;
@@ -167,294 +942,1193 @@ export function JobNodeGraphCanvas({
     }
   }
 
-  return (
-    <div
-      className={
-        isFullscreen
-          ? 'fixed inset-0 z-50 bg-[#050505] flex flex-col overflow-hidden'
-          : 'rounded-2xl border border-zinc-800 bg-zinc-950/90 overflow-hidden'
+  const providerLabel =
+    providerProfile === 'gemini_platform'
+      ? 'Gemini Plataforma'
+      : providerProfile === 'gemini_byok'
+        ? 'Gemini (Sua Chave)'
+        : 'Nuvem GPU';
+
+  const coreMeta = useMemo<CoreMetaInput>(
+    () => ({
+      jobTitle,
+      jobId,
+      brandId,
+      styleId: selectedStyleOverride === 'automatico' ? jobStyleId : selectedStyleOverride,
+      aspectRatio: jobAspectRatio,
+      providerLabel,
+      narrationBrief:
+        officialNarrationArtifact?.narrationText ||
+        (typeof step2Node?.previewData?.narrationText === 'string'
+          ? step2Node.previewData.narrationText
+          : '') ||
+        jobNarrationBrief,
+      createdAtMs:
+        jobCreatedAtMs && jobCreatedAtMs > 0
+          ? jobCreatedAtMs
+          : graph.createdAt
+            ? Date.parse(graph.createdAt)
+            : Date.now(),
+      finishedAtMs: jobFinishedAtMs,
+      executionMode,
+      onToggleExecutionMode: setExecutionMode,
+    }),
+    [
+      jobTitle,
+      jobId,
+      brandId,
+      selectedStyleOverride,
+      jobStyleId,
+      jobAspectRatio,
+      providerLabel,
+      officialNarrationArtifact,
+      step2Node,
+      jobNarrationBrief,
+      jobCreatedAtMs,
+      jobFinishedAtMs,
+      graph.createdAt,
+      executionMode,
+    ]
+  );
+
+  const effectiveVoiceLib =
+    resolvedSelection.kind === 'agent' &&
+    resolvedSelection.agentBranch &&
+    selectedNode?.stepCode === 'step_2_tts'
+      ? normalizeVoiceMotor(
+          resolvedSelection.agentBranch.model || resolvedSelection.agentBranch.engine
+        )
+      : voiceLib;
+
+  const effectiveLlmModel =
+    resolvedSelection.kind === 'agent' &&
+    resolvedSelection.agentBranch &&
+    selectedNode?.stepCode !== 'step_2_tts'
+      ? resolvedSelection.agentBranch.model ||
+        resolvedSelection.agentBranch.specs?.motor ||
+        resolvedSelection.agentBranch.specs?.modelo ||
+        selectedLlmModel
+      : selectedLlmModel;
+
+  useEffect(() => {
+    if (resolvedSelection.kind === 'agent' && resolvedSelection.agentBranch) {
+      if (selectedNode?.stepCode === 'step_2_tts') {
+        const agMotor = normalizeVoiceMotor(
+          resolvedSelection.agentBranch.model || resolvedSelection.agentBranch.engine
+        );
+        setVoiceLib(agMotor);
+        const targetList = agMotor === 'xtts-v2' ? XTTS_VOICES : EDGE_TTS_VOICES;
+        if (!targetList.some((v) => v.value === selectedVoice)) {
+          setSelectedVoice(targetList[0].value);
+        }
+      } else if (resolvedSelection.agentBranch.model) {
+        setSelectedLlmModel(resolvedSelection.agentBranch.model);
       }
-    >
-      {/* Barra superior do Canvas de Nodes */}
-      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-zinc-800 bg-zinc-900/70 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-            <Cpu className="w-4 h-4" />
+    }
+  }, [resolvedSelection, selectedNode?.stepCode, selectedVoice]);
+
+  const voiceChoices = effectiveVoiceLib === 'xtts-v2' ? XTTS_VOICES : EDGE_TTS_VOICES;
+  const selectedStepMeta = selectedNode ? STEP_EXECUTION_META[selectedNode.stepCode] : null;
+  const step3LivePhaseIndex = Math.min(3, Math.floor(busyElapsedSec / 2.2));
+  const selectedStep3Role =
+    resolvedSelection.kind === 'agent' &&
+    resolvedSelection.agentBranch &&
+    selectedNode?.stepCode === 'step_3_temp_model'
+      ? getStep3AgentRole(resolvedSelection.agentBranch)
+      : null;
+
+  return (
+    <div className="flex-1 min-h-0 w-full flex flex-col lg:flex-row bg-[#050505] overflow-hidden">
+      {/* Áudios ocultos para Mix (Narração Oficial + Trilha BGM) */}
+      {narrationAudioUrlForMix && (
+        <audio
+          ref={mixVoiceRef}
+          src={narrationAudioUrlForMix}
+          onEnded={() => {
+            mixBgmRef.current?.pause();
+            setIsPlayingMix(false);
+          }}
+        />
+      )}
+      {activeBgmUrlForMix && <audio ref={mixBgmRef} src={activeBgmUrlForMix} loop />}
+
+      {/* ═══════════════════════════════════════════════════════════════════════
+          COLUNA PRINCIPAL: FLUXO NEURAL OU FÁBRICA 3D ISOMÉTRICA
+         ═══════════════════════════════════════════════════════════════════════ */}
+      <div className="relative flex-1 min-w-0 min-h-[420px] flex flex-col overflow-hidden">
+        {/* Barra flutuante superior: Seletor Fluxo Neural vs Fábrica 3D + Ação Global */}
+        <div className="pointer-events-none absolute top-3.5 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2">
+          {/* Switcher dos 2 Modos Reais: Fluxo Neural | Fábrica 3D */}
+          <div className="pointer-events-auto inline-flex items-center p-1 rounded-xl bg-[#0a0a0d]/95 border border-zinc-800/90 backdrop-blur-md shadow-xl">
+            <button
+              type="button"
+              onClick={() => setViewMode('flow')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'flow'
+                  ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Network className="w-3.5 h-3.5" />
+              Fluxo Neural
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('factory3d')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'factory3d'
+                  ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Box className="w-3.5 h-3.5" />
+              Fábrica 3D (Agentes)
+            </button>
           </div>
-          <div>
-            <h3 className="text-sm font-semibold text-zinc-100">
-              Fluxo de Produção do Vídeo
-            </h3>
-            <p className="text-[11px] text-zinc-400">
-              {graph.completedNodes}/{graph.totalNodes} etapas concluídas · Estado: <span className="text-amber-300 font-medium">{graph.state}</span>
-            </p>
+
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              disabled={isAutoRunning || Boolean(busyTaskId)}
+              onClick={runNextPendingChain}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_20px_rgba(245,184,0,0.28)] transition"
+            >
+              {isAutoRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {isAutoRunning ? 'Produzindo...' : 'Iniciar / Retomar Fluxo'}
+            </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={providerProfile === 'gemini_platform' ? 'self_hosted_oss' : providerProfile}
-            onChange={(e) => setProviderProfile(e.target.value as AiProviderProfile)}
-            className="px-2 py-1.5 rounded-lg bg-zinc-800 border border-zinc-700 text-xs text-zinc-200 focus:outline-none focus:border-amber-400"
-            title="Motor de IA para produção"
-          >
-            <option value="self_hosted_oss">Motor Nuvem GPU</option>
-            <option value="gemini_byok">Gemini (Sua Chave)</option>
-          </select>
+        {/* Banner de Erro ou Sucesso */}
+        {apiBannerError && (
+          <div className="absolute top-16 left-4 right-4 z-30 px-3.5 py-2.5 rounded-xl bg-rose-950/95 border border-rose-500/50 backdrop-blur-md text-xs text-rose-100 flex items-center justify-between gap-2 shadow-xl">
+            <div className="flex items-center gap-2 min-w-0">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
+              <span className="truncate">{apiBannerError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setApiBannerError(null)}
+              className="text-[10px] font-bold uppercase text-rose-300 hover:text-white shrink-0"
+            >
+              Fechar
+            </button>
+          </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.max(0.65, Number((z - 0.1).toFixed(2))))}
-            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-            title="Diminuir zoom"
-          >
-            <ZoomOut className="w-4 h-4" />
-          </button>
-          <span className="text-xs text-zinc-400 w-10 text-center">{Math.round(zoom * 100)}%</span>
-          <button
-            type="button"
-            onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.1).toFixed(2))))}
-            className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
-            title="Aumentar zoom"
-          >
-            <ZoomIn className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setIsFullscreen((v) => !v);
-              setZoom(1);
-            }}
-            className={`p-1.5 rounded-lg transition ${
-              isFullscreen
-                ? 'bg-amber-500 text-black'
-                : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300'
-            }`}
-            title={isFullscreen ? 'Sair da tela cheia' : 'Expandir tela cheia'}
-          >
-            <Maximize2 className="w-4 h-4" />
-          </button>
+        {toastSuccess && !apiBannerError && (
+          <div className="absolute top-16 right-4 z-30 px-3.5 py-2 rounded-xl bg-emerald-950/95 border border-emerald-500/50 backdrop-blur-md text-xs font-bold text-emerald-200 flex items-center gap-2 shadow-xl">
+            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <span>{toastSuccess}</span>
+          </div>
+        )}
 
-          <button
-            type="button"
-            disabled={isAutoRunning || Boolean(busyTaskId)}
-            onClick={runNextPendingChain}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-zinc-950 text-xs font-semibold"
-          >
-            {isAutoRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-            {isAutoRunning ? 'Executando...' : 'Iniciar / Retomar Produção'}
-          </button>
-        </div>
+        {viewMode === 'flow' ? (
+          <ReactFlowProvider>
+            <NeuralFlowViewport
+              graph={graph}
+              selectedSelectionId={selectedSelectionId}
+              busyTaskId={busyTaskId}
+              coreMeta={coreMeta}
+              onSelectId={setSelectedSelectionId}
+            />
+          </ReactFlowProvider>
+        ) : (
+          <OrchestratorFactory3DView
+            graph={graph}
+            selectedSelectionId={selectedSelectionId}
+            jobTitle={jobTitle}
+            executionMode={executionMode}
+            liveLogs={liveLogs}
+            onToggleExecutionMode={setExecutionMode}
+            onSelectId={setSelectedSelectionId}
+          />
+        )}
       </div>
 
-      {/* Banner de erro claro (sem fallback silencioso) */}
-      {apiBannerError && (
-        <div className="px-4 py-2.5 bg-rose-950/60 border-b border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-rose-400" />
-          <span>{apiBannerError}</span>
-        </div>
-      )}
-
-      {/* Área do Canvas + Inspetor Lateral */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[460px]">
-        {/* Canvas Interativo */}
-        <div
-          className="lg:col-span-8 p-5 overflow-auto bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:18px_18px]"
-        >
-          <div style={{ transform: `scale(${zoom})`, transformOrigin: 'top left' }} className="space-y-5">
-            {/* Node Raiz: Núcleo Orquestrador */}
-            <div className="inline-flex items-center gap-3 px-4 py-3 rounded-xl border-2 border-amber-500/70 bg-zinc-900/95 shadow-[0_0_24px_rgba(245,158,11,0.18)]">
-              <Sparkles className="w-5 h-5 text-amber-400" />
-              <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-amber-400">
-                  Núcleo Orquestrador
+      {/* ═══════════════════════════════════════════════════════════════════════
+          PAINEL DIREITO FIXO: INSPETOR POLIMÓRFICO (ETAPA / AGENTE / ARTEFATO 3D)
+         ═══════════════════════════════════════════════════════════════════════ */}
+      <aside className="w-full lg:w-[400px] xl:w-[430px] shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800/90 bg-[#08080a] flex flex-col min-h-0 overflow-hidden">
+        {/* Cabeçalho do Item Selecionado */}
+        <div className="px-4 py-3.5 border-b border-zinc-800/90 bg-[#0a0a0d] shrink-0">
+          {resolvedSelection.kind === 'artifact' && resolvedSelection.artifact ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span
+                    className="w-3.5 h-3.5 bg-amber-400 shrink-0"
+                    style={{
+                      clipPath:
+                        'polygon(30% 0%, 70% 0%, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0% 70%, 0% 30%)',
+                    }}
+                  />
+                  <h3 className="text-sm font-black text-white truncate">
+                    {resolvedSelection.artifact.label}
+                  </h3>
                 </div>
-                <div className="text-xs text-zinc-300">
-                  Despacha microtrabalhos e ramificações dinâmicas ({graph.totalNodes} nodes)
-                </div>
+                {resolvedSelection.artifact.isSelected ? (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-[10px] font-black text-emerald-300 shrink-0">
+                    <Crown className="w-3 h-3" />
+                    OFICIAL
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-zinc-800 border border-zinc-700 text-[10px] font-bold text-zinc-400 shrink-0">
+                    Variação #{resolvedSelection.artifact.versionIndex}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center justify-between text-[10px] font-mono text-zinc-400">
+                <span>Artefato Digital 3D · {resolvedSelection.targetNode?.label}</span>
+                {resolvedSelection.artifact.durationMs && (
+                  <span className="text-amber-300">
+                    {(resolvedSelection.artifact.durationMs / 1000).toFixed(1)}s exec.
+                  </span>
+                )}
               </div>
             </div>
-
-            {/* Subnúcleos conectados ao Núcleo */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-4 border-l-2 border-amber-500/30">
-              {subcores.map((node) => {
-                const st = STATUS_STYLE[node.status];
-                const children = childrenByParent.get(node.taskId) || [];
-                const isSelected = selectedTaskId === node.taskId;
-                return (
-                  <div
-                    key={node.taskId}
-                    onClick={() => setSelectedTaskId(node.taskId)}
-                    className={`cursor-pointer rounded-xl border p-3 bg-zinc-900/90 transition-all ${st.border} ${
-                      isSelected ? 'ring-2 ring-amber-400/70' : 'hover:border-zinc-500'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-zinc-100 truncate">{node.label}</div>
-                        {node.recommendedModel && (
-                          <div className="text-[10px] text-zinc-400 mt-0.5">
-                            Modelo: <span className="text-amber-300/90">{node.recommendedModel}</span>
-                          </div>
-                        )}
-                      </div>
-                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${st.badge}`}>
-                        {st.label}
-                      </span>
-                    </div>
-
-                    {node.summaryLog && (
-                      <p className="text-[11px] text-zinc-400 mt-2 line-clamp-2">{node.summaryLog}</p>
-                    )}
-
-                    {/* Ramificações (Subtrabalhos filhos) */}
-                    {children.length > 0 && (
-                      <div className="mt-2.5 pt-2 border-t border-zinc-800 space-y-1.5">
-                        <div className="flex items-center gap-1 text-[10px] font-medium text-zinc-400">
-                          <Layers className="w-3 h-3 text-amber-400" />
-                          {children.length} ramificações
-                        </div>
-                        <div className="flex flex-wrap gap-1.5">
-                          {children.map((child) => {
-                            const cst = STATUS_STYLE[child.status];
-                            return (
-                              <button
-                                key={child.taskId}
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedTaskId(child.taskId);
-                                }}
-                                className={`px-2 py-1 rounded-md border text-[10px] font-medium transition ${cst.border} ${cst.badge}`}
-                              >
-                                {child.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Inspetor Lateral do Node Selecionado */}
-        <div className="lg:col-span-4 border-t lg:border-t-0 lg:border-l border-zinc-800 bg-zinc-900/50 p-4 flex flex-col justify-between gap-4">
-          {selectedNode ? (
-            <div className="space-y-3">
+          ) : resolvedSelection.kind === 'agent' && resolvedSelection.agentBranch ? (
+            <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold text-zinc-100">{selectedNode.label}</h4>
-                <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium ${STATUS_STYLE[selectedNode.status].badge}`}>
-                  {STATUS_STYLE[selectedNode.status].label}
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Bot className="w-4 h-4 text-amber-400 shrink-0" />
+                  <h3 className="text-sm font-black text-white truncate">
+                    {resolvedSelection.agentBranch.label}
+                  </h3>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 text-[10px] font-bold text-violet-200 shrink-0">
+                  Agente ({resolvedSelection.agentBranch.runsCount}x)
                 </span>
               </div>
-
-              <div className="text-xs text-zinc-400 space-y-1">
-                <div>ID: <code className="text-zinc-300">{selectedNode.taskId}</code></div>
-                <div>Tentativas: <span className="text-zinc-200">{selectedNode.attempts}</span></div>
-                {selectedNode.durationMs !== undefined && (
-                  <div>Duração: <span className="text-zinc-200">{selectedNode.durationMs}ms</span></div>
+              <div className="text-[10px] font-mono text-zinc-400">
+                Galho de {resolvedSelection.targetNode?.label} ·{' '}
+                {resolvedSelection.agentBranch.durationMs
+                  ? `${(resolvedSelection.agentBranch.durationMs / 1000).toFixed(1)}s`
+                  : '—'}
+              </div>
+            </div>
+          ) : selectedNode ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-black text-white truncate">{selectedNode.label}</h3>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                    STATUS_BADGE[selectedNode.status].cls
+                  }`}
+                >
+                  {STATUS_BADGE[selectedNode.status].label}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[10px]">
+                {selectedStepMeta && (
+                  <span
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-black uppercase ${
+                      selectedStepMeta.nature === 'ai'
+                        ? 'bg-violet-500/20 text-violet-200 border border-violet-400/40'
+                        : selectedStepMeta.nature === 'human'
+                          ? 'bg-sky-500/20 text-sky-200 border border-sky-400/40'
+                          : 'bg-cyan-500/15 text-cyan-200 border border-cyan-500/40'
+                    }`}
+                  >
+                    {selectedStepMeta.nature === 'ai' ? (
+                      <Sparkles className="w-2.5 h-2.5" />
+                    ) : selectedStepMeta.nature === 'human' ? (
+                      <UserCheck className="w-2.5 h-2.5" />
+                    ) : (
+                      <Code2 className="w-2.5 h-2.5" />
+                    )}
+                    {selectedStepMeta.badgeLabel}
+                  </span>
                 )}
-                {selectedNode.engineMode && (
-                  <div>Motor v13: <span className="text-amber-300">{selectedNode.engineMode}</span></div>
+                <span className="font-mono text-zinc-400">Tentativas: {selectedNode.attempts}</span>
+                {typeof selectedNode.durationMs === 'number' && selectedNode.durationMs > 0 && (
+                  <span className="font-mono text-amber-300">
+                    {(selectedNode.durationMs / 1000).toFixed(1)}s
+                  </span>
                 )}
               </div>
+            </div>
+          ) : (
+            <div className="text-xs text-zinc-500 flex items-center gap-2">
+              <Clock className="w-4 h-4" /> Selecione um nó no canvas.
+            </div>
+          )}
+        </div>
 
+        {/* Corpo Rolável do Inspetor */}
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+          {/* ═══════════════════════════════════════════════════════════════════
+              MODO INSPEÇÃO DE ARTEFATO DIGITAL (PENTÁGONO 3D CLICADO)
+             ═══════════════════════════════════════════════════════════════════ */}
+          {resolvedSelection.kind === 'artifact' &&
+            resolvedSelection.artifact &&
+            selectedNode && (
+              <div className="space-y-3">
+                {/* Especificações do Artefato */}
+                <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1.5">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
+                    Especificações do Artefato
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    {Object.entries(resolvedSelection.artifact.specs || {}).map(([k, v]) => (
+                      <div key={k} className="px-2 py-1 rounded bg-zinc-900/80 border border-zinc-800/80">
+                        <span className="text-[9px] uppercase text-zinc-500 block">{k}</span>
+                        <span className="font-mono text-zinc-200 truncate block">{v}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Player de Narração desta Variação */}
+                {resolvedSelection.artifact.kind === 'narration' &&
+                  resolvedSelection.artifact.audioUrl && (
+                    <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-emerald-500/35 space-y-2">
+                      <div className="text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5">
+                        <Volume2 className="w-3.5 h-3.5" />
+                        Ouvir {resolvedSelection.artifact.label}
+                      </div>
+                      <audio
+                        controls
+                        src={resolvedSelection.artifact.audioUrl}
+                        className="w-full h-9"
+                      />
+                    </div>
+                  )}
+
+                {/* Player de Trilha BGM desta Variação + Mix */}
+                {resolvedSelection.artifact.kind === 'bgm' && resolvedSelection.artifact.bgmUrl && (
+                  <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-amber-500/35 space-y-2.5">
+                    <div className="text-xs font-bold text-amber-300 inline-flex items-center gap-1.5">
+                      <Music className="w-3.5 h-3.5" />
+                      {resolvedSelection.artifact.bgmName || resolvedSelection.artifact.label}
+                    </div>
+                    <audio
+                      controls
+                      src={resolvedSelection.artifact.bgmUrl}
+                      className="w-full h-9"
+                    />
+                    {narrationAudioUrlForMix && (
+                      <button
+                        type="button"
+                        onClick={togglePlayMix}
+                        className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-bold text-zinc-200"
+                      >
+                        {isPlayingMix ? (
+                          <>
+                            <Square className="w-3.5 h-3.5 fill-current text-amber-400" />
+                            Parar Mix (Narração Oficial + Trilha)
+                          </>
+                        ) : (
+                          <>
+                            <Headphones className="w-3.5 h-3.5 text-amber-400" />
+                            Ouvir Mix (Narração Oficial + Esta Trilha)
+                          </>
+                        )}
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {/* Prévia do Modelo Temporário desta Variação */}
+                {resolvedSelection.artifact.kind === 'temp_model' &&
+                  resolvedSelection.artifact.tempModel && (
+                    <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-violet-500/40 space-y-2.5">
+                      <div className="text-xs font-bold text-violet-200 inline-flex items-center gap-1.5">
+                        <Clapperboard className="w-3.5 h-3.5 text-amber-400" />
+                        {resolvedSelection.artifact.tempModel.scenes.length} cenas com efeitos (
+                        {resolvedSelection.artifact.tempModel.totalDurationSec}s)
+                      </div>
+                      <div className="space-y-1 max-h-32 overflow-y-auto">
+                        {resolvedSelection.artifact.tempModel.scenes.map((sc) => (
+                          <div
+                            key={sc.order}
+                            className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-zinc-950 border border-zinc-800 text-[11px]"
+                          >
+                            <span className="text-zinc-200 truncate">
+                              {sc.order}. {sc.effectName}
+                            </span>
+                            <span className="font-mono text-[10px] text-zinc-500">
+                              {sc.durationSec.toFixed(1)}s
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPreviewingTempModel(resolvedSelection.artifact?.tempModel || null)
+                        }
+                        className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 text-xs font-black"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        Visualizar Prévia deste Modelo Temporário
+                      </button>
+                    </div>
+                  )}
+
+                {/* Botões de Escolha Global Oficial */}
+                <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/35 space-y-2">
+                  <button
+                    type="button"
+                    disabled={
+                      Boolean(selectingArtifactId) || resolvedSelection.artifact.isSelected
+                    }
+                    onClick={() =>
+                      handleSelectOfficialArtifact(
+                        selectedNode.taskId,
+                        resolvedSelection.artifact!.artifactId,
+                        false
+                      )
+                    }
+                    className={`w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-black transition ${
+                      resolvedSelection.artifact.isSelected
+                        ? 'bg-emerald-500/20 border border-emerald-500/50 text-emerald-300 cursor-default'
+                        : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
+                    }`}
+                  >
+                    {selectingArtifactId === resolvedSelection.artifact.artifactId ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Crown className="w-4 h-4" />
+                    )}
+                    {resolvedSelection.artifact.isSelected
+                      ? '★ Já é a Escolha Oficial deste Trabalho'
+                      : '★ Definir como Escolha Oficial deste Trabalho'}
+                  </button>
+
+                  {resolvedSelection.artifact.kind === 'narration' && (
+                    <button
+                      type="button"
+                      disabled={Boolean(selectingArtifactId)}
+                      onClick={() =>
+                        handleSelectOfficialArtifact(
+                          selectedNode.taskId,
+                          resolvedSelection.artifact!.artifactId,
+                          true
+                        )
+                      }
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-amber-500/35 text-[11px] font-bold text-amber-200 transition"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      Usar Oficial + Salvar Voz como Padrão da Marca
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedSelectionId(selectedNode.taskId)}
+                  className="w-full py-1.5 text-[11px] font-semibold text-zinc-400 hover:text-amber-300 transition"
+                >
+                  ← Voltar para os parâmetros de {selectedNode.label}
+                </button>
+              </div>
+            )}
+
+          {/* ═══════════════════════════════════════════════════════════════════
+              MODO INSPEÇÃO DE ETAPA OU AGENTE
+             ═══════════════════════════════════════════════════════════════════ */}
+          {resolvedSelection.kind !== 'artifact' && selectedNode && (
+            <>
+              {/* Erro específico do nó */}
+              {selectedNode.error && (
+                <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
+                  <span className="leading-relaxed">{selectedNode.error}</span>
+                </div>
+              )}
+
+              {/* Se for um Agente selecionado, mostra suas especificações */}
+              {resolvedSelection.kind === 'agent' && resolvedSelection.agentBranch && (
+                <div className="p-3 rounded-xl bg-violet-950/20 border border-violet-500/35 space-y-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-violet-300">
+                    Especificações deste Agente
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <div className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">
+                      <span className="text-[9px] uppercase text-zinc-500 block">função</span>
+                      <span className="font-mono text-zinc-200 truncate block">
+                        {resolvedSelection.agentBranch.specs?.função ||
+                          (resolvedSelection.agentBranch.stepCode === 'step_2_tts'
+                            ? 'Narração'
+                            : resolvedSelection.agentBranch.subjobRole === 'bgm'
+                              ? 'Trilha Sonora (BGM)'
+                              : resolvedSelection.agentBranch.subjobRole === 'temp_model'
+                                ? 'Modelo Temporário'
+                                : selectedNode.label)}
+                      </span>
+                    </div>
+                    <div className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">
+                      <span className="text-[9px] uppercase text-zinc-500 block">motor</span>
+                      <span className="font-mono text-zinc-200 truncate block">
+                        {resolvedSelection.agentBranch.specs?.motor ||
+                          resolvedSelection.agentBranch.specs?.modelo ||
+                          resolvedSelection.agentBranch.model ||
+                          resolvedSelection.agentBranch.engine ||
+                          '—'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Log resumido (compacto para priorizar a primeira dobra) */}
               {selectedNode.summaryLog && (
-                <div className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-300">
+                <div className="px-2.5 py-2 rounded-lg bg-zinc-950/70 border border-zinc-800/70 text-[11px] text-zinc-400 leading-snug">
                   {selectedNode.summaryLog}
                 </div>
               )}
 
-              {/* Prévia Parcial ao Vivo (Áudio, Vídeo ou Imagem) */}
-              {typeof selectedNode.previewData?.audioUrl === 'string' && selectedNode.previewData.audioUrl && (
-                <div className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1.5">
-                  <div className="text-[10px] uppercase tracking-wider text-amber-400">Prévia de Áudio</div>
-                  <audio controls src={selectedNode.previewData.audioUrl} className="w-full h-8" />
+              {/* Prompt Exato expansível (nível trabalho / subtrabalho) */}
+              {Boolean(
+                (selectedNode.previewData as { promptUsed?: string } | undefined)?.promptUsed ||
+                  (selectedNode.output as { promptUsed?: string } | undefined)?.promptUsed
+              ) && (
+                <details className="rounded-xl bg-zinc-950 border border-violet-500/30 overflow-hidden">
+                  <summary className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-violet-300 cursor-pointer hover:text-violet-200 select-none flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Sparkles className="w-3 h-3 text-violet-400" />
+                      Prompt Exato (IA)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        const text = String(
+                          (selectedNode.previewData as { promptUsed?: string } | undefined)?.promptUsed ||
+                            (selectedNode.output as { promptUsed?: string } | undefined)?.promptUsed ||
+                            ''
+                        );
+                        if (text) navigator.clipboard?.writeText(text).catch(() => {});
+                      }}
+                      className="px-2 py-0.5 rounded bg-violet-500/20 hover:bg-violet-500/35 text-[9px] font-bold text-violet-200"
+                    >
+                      Copiar
+                    </button>
+                  </summary>
+                  <pre className="p-3 text-[10px] font-mono text-zinc-300 bg-black/50 border-t border-zinc-800/80 whitespace-pre-wrap max-h-60 overflow-y-auto leading-relaxed">
+                    {String(
+                      (selectedNode.previewData as { promptUsed?: string } | undefined)?.promptUsed ||
+                        (selectedNode.output as { promptUsed?: string } | undefined)?.promptUsed ||
+                        ''
+                    )}
+                  </pre>
+                </details>
+              )}
+
+              {/* ── ETAPA 2: GALERIA DE TODAS AS VARIAÇÕES DE NARRAÇÃO + ESCOLHA OFICIAL ── */}
+              {selectedNode.stepCode === 'step_2_tts' && step2Artifacts.length > 0 && (
+                <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-zinc-800 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5">
+                      <Volume2 className="w-3.5 h-3.5" />
+                      Variações de Narração ({step2Artifacts.length})
+                    </span>
+                    <span className="text-[10px] text-zinc-500">Clique para escolher ★</span>
+                  </div>
+
+                  {officialNarrationArtifact?.audioUrl && (
+                    <div className="p-2.5 rounded-lg bg-emerald-950/25 border border-emerald-500/35 space-y-1.5">
+                      <div className="flex items-center justify-between text-[10px] font-bold text-emerald-300">
+                        <span className="inline-flex items-center gap-1">
+                          <Crown className="w-3 h-3" />
+                          Oficial: {officialNarrationArtifact.label}
+                        </span>
+                        <span className="font-mono">
+                          {officialNarrationArtifact.durationSec}s
+                        </span>
+                      </div>
+                      <audio
+                        controls
+                        src={officialNarrationArtifact.audioUrl}
+                        className="w-full h-8"
+                      />
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+                    {step2Artifacts.map((art) => (
+                      <div
+                        key={art.artifactId}
+                        onClick={() => setSelectedSelectionId(art.artifactId)}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition ${
+                          art.isSelected
+                            ? 'bg-emerald-500/10 border-emerald-500/45 text-emerald-200'
+                            : 'bg-zinc-950 border-zinc-800 hover:border-amber-400/50 text-zinc-300'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] font-bold truncate flex items-center gap-1.5">
+                            {art.isSelected && <Crown className="w-3 h-3 text-emerald-400 shrink-0" />}
+                            <span>{art.label}</span>
+                          </div>
+                          <div className="text-[9.5px] font-mono text-zinc-500 truncate">
+                            {art.specs?.motor} · {art.specs?.velocidade} · {art.durationSec}s
+                          </div>
+                        </div>
+                        {!art.isSelected && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleSelectOfficialArtifact(selectedNode.taskId, art.artifactId, false);
+                            }}
+                            className="px-2 py-1 rounded bg-zinc-800 hover:bg-emerald-500 hover:text-zinc-950 text-[10px] font-bold text-zinc-200 shrink-0 transition"
+                          >
+                            Escolher
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              {typeof selectedNode.previewData?.videoUrl === 'string' && selectedNode.previewData.videoUrl && (
-                <div className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1.5">
-                  <div className="text-[10px] uppercase tracking-wider text-amber-400">Prévia de Vídeo</div>
-                  <video controls src={selectedNode.previewData.videoUrl} className="w-full rounded-md max-h-48" />
-                </div>
+              {/* ── ETAPA 3: TRANSPARÊNCIA TOTAL (NARRAÇÃO BASE + PROGRESSO AO VIVO + BGM + PRÉVIA) ── */}
+              {(selectedNode.stepCode === 'step_3_temp_model' ||
+                selectedNode.stepCode === 'step_4_checkpoint_1') && (
+                <>
+                  {/* Banner da Narração Base Oficial da Etapa 2 */}
+                  <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/35 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[9px] font-black uppercase tracking-wider text-emerald-400 block">
+                        ★ Narração Oficial Base (Etapa 2)
+                      </span>
+                      <span className="text-xs font-bold text-white truncate block">
+                        {officialNarrationArtifact
+                          ? `${officialNarrationArtifact.label} · ${officialNarrationArtifact.durationSec}s`
+                          : 'Execute a Etapa 2 primeiro para gerar a narração'}
+                      </span>
+                    </div>
+                    {officialNarrationArtifact && (
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/20 text-[10px] font-mono text-emerald-300 shrink-0">
+                        Sincronizado
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Checklist Ao Vivo enquanto a Etapa 3 executa (ZERO confusão!) */}
+                  {busyTaskId === 'step_3_temp_model' && (
+                    <div className="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/50 space-y-2">
+                      <div className="flex items-center justify-between text-xs font-black text-amber-300">
+                        <span className="inline-flex items-center gap-1.5">
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          Montando Trilha & Modelo Temporário...
+                        </span>
+                        <span className="font-mono">{busyElapsedSec.toFixed(1)}s</span>
+                      </div>
+                      <div className="space-y-1.5">
+                        {STEP3_LIVE_PHASES.map((phaseText, idx) => (
+                          <div
+                            key={phaseText}
+                            className={`flex items-center gap-2 text-[11px] ${
+                              idx < step3LivePhaseIndex
+                                ? 'text-emerald-300'
+                                : idx === step3LivePhaseIndex
+                                  ? 'text-amber-200 font-bold'
+                                  : 'text-zinc-500'
+                            }`}
+                          >
+                            {idx < step3LivePhaseIndex ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                            ) : idx === step3LivePhaseIndex ? (
+                              <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-amber-400" />
+                            ) : (
+                              <Clock className="w-3.5 h-3.5 shrink-0 opacity-50" />
+                            )}
+                            <span>{phaseText}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Card Player de Trilha Sonora Oficial + Mix (visível no pai ou no subtrabalho Trilha Sonora) */}
+                  {selectedStep3Role !== 'temp_model' && (
+                  <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-zinc-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-amber-300 inline-flex items-center gap-1.5">
+                        <Music className="w-3.5 h-3.5" />
+                        Trilha Sonora Oficial (BGM)
+                      </span>
+                      {officialBgmArtifact?.bgmMood && (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-[10px] font-semibold text-amber-200">
+                          {officialBgmArtifact.bgmMood}
+                        </span>
+                      )}
+                    </div>
+
+                    {activeBgmUrlForMix ? (
+                      <>
+                        <div className="text-xs font-semibold text-white truncate">
+                          {officialBgmArtifact?.bgmName || 'Trilha Sonora'}
+                        </div>
+                        <audio controls src={activeBgmUrlForMix} className="w-full h-9" />
+                        {narrationAudioUrlForMix && (
+                          <button
+                            type="button"
+                            onClick={togglePlayMix}
+                            className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
+                              isPlayingMix
+                                ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/80 text-zinc-200'
+                            }`}
+                          >
+                            {isPlayingMix ? (
+                              <>
+                                <Square className="w-3.5 h-3.5 fill-current" />
+                                Parar Mix (Narração + Trilha)
+                              </>
+                            ) : (
+                              <>
+                                <Headphones className="w-3.5 h-3.5 text-amber-400" />
+                                Ouvir Mix (Narração Oficial + Trilha)
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-zinc-500">
+                        Execute este trabalho para gerar o artefato da Trilha Sonora.
+                      </p>
+                    )}
+                  </div>
+                  )}
+
+                  {/* Card Modelo Temporário Oficial + Botão Prévia (visível no pai ou no subtrabalho Modelo Temporário) */}
+                  {selectedStep3Role !== 'bgm' && (
+                  <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-zinc-800 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-white inline-flex items-center gap-1.5">
+                        <Clapperboard className="w-3.5 h-3.5 text-amber-400" />
+                        Modelo Temporário Oficial
+                      </span>
+                      {officialTempModelArtifact?.tempModel && (
+                        <span className="text-[10px] font-mono text-zinc-400">
+                          {officialTempModelArtifact.tempModel.scenes.length} cenas ·{' '}
+                          {officialTempModelArtifact.tempModel.totalDurationSec}s
+                        </span>
+                      )}
+                    </div>
+
+                    {officialTempModelArtifact?.tempModel ? (
+                      <>
+                        <div className="space-y-1 max-h-28 overflow-y-auto pr-1">
+                          {officialTempModelArtifact.tempModel.scenes.map((sc) => (
+                            <div
+                              key={sc.order}
+                              className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800/80 text-[11px]"
+                            >
+                              <span className="text-zinc-200 font-medium truncate">
+                                {sc.order}. {sc.effectName}
+                              </span>
+                              <span className="text-[10px] font-mono text-zinc-500 shrink-0">
+                                {sc.durationSec.toFixed(1)}s
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPreviewingTempModel(officialTempModelArtifact.tempModel || null)
+                          }
+                          className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 text-zinc-950 text-xs font-black shadow-[0_0_22px_rgba(245,184,0,0.28)] transition"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                          Visualizar Prévia do Modelo Temporário
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-[11px] text-zinc-500">
+                        Nenhum modelo temporário montado ainda.
+                      </p>
+                    )}
+                  </div>
+                  )}
+                </>
               )}
 
-              {typeof selectedNode.previewData?.imageUrl === 'string' && selectedNode.previewData.imageUrl && (
-                <div className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 space-y-1.5">
-                  <div className="text-[10px] uppercase tracking-wider text-amber-400">Prévia de Imagem</div>
-                  <img src={selectedNode.previewData.imageUrl} alt={selectedNode.label} className="w-full rounded-md max-h-48 object-contain" />
+              {/* ═══════════════════════════════════════════════════════════════
+                  PARÂMETROS DESTE TRABALHO (Livre na Etapa; Engessado no Agente!)
+                 ═══════════════════════════════════════════════════════════════ */}
+              {resolvedSelection.kind === 'agent' && (
+                <div className="px-3 py-2 rounded-xl bg-zinc-950 border border-amber-500/25 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-zinc-300 inline-flex items-center gap-1.5">
+                    <Bot className="w-3.5 h-3.5 text-amber-400" />
+                    Motor Fixo neste Agente
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSelectionId(selectedNode.taskId)}
+                    className="text-[10px] text-amber-300 underline font-semibold hover:text-amber-200"
+                  >
+                    Trocar motor na etapa
+                  </button>
                 </div>
               )}
+              <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-zinc-800/95 space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-100">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
+                  Parâmetros para Nova Execução
+                </div>
 
-              {selectedNode.error && (
-                <div className="p-2.5 rounded-lg bg-rose-950/40 border border-rose-500/40 text-xs text-rose-200 flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{selectedNode.error}</span>
-                </div>
-              )}
+                {selectedNode.stepCode === 'step_2_tts' ? (
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
+                        <span>Motor de Voz</span>
+                        {resolvedSelection.kind === 'agent' && (
+                          <span className="text-[9px] text-amber-400 font-semibold">
+                            Bloqueado no agente
+                          </span>
+                        )}
+                      </label>
+                      <select
+                        disabled={resolvedSelection.kind === 'agent'}
+                        value={effectiveVoiceLib}
+                        onChange={(e) => {
+                          const nextLib = e.target.value;
+                          setVoiceLib(nextLib);
+                          setSelectedVoice(
+                            nextLib === 'xtts-v2' ? XTTS_VOICES[0].value : EDGE_TTS_VOICES[0].value
+                          );
+                        }}
+                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        <option value="edge-tts">Edge TTS Neural (PT-BR · Grátis)</option>
+                        <option value="xtts-v2">XTTS-v2 (GPU Open-Source)</option>
+                        <option value="fish-speech-1.5">Fish Speech 1.5 (GPU)</option>
+                        <option value="kokoro-82m">Kokoro 82M (GPU)</option>
+                      </select>
+                    </div>
+
+                    {(effectiveVoiceLib === 'xtts-v2' || effectiveVoiceLib === 'fish-speech-1.5') && (
+                      <div className="space-y-1">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Áudio de Referência (Clone de Voz · URL)
+                        </label>
+                        <input
+                          type="url"
+                          value={referenceAudioUrl}
+                          onChange={(e) => setReferenceAudioUrl(e.target.value)}
+                          placeholder="https://.../voz-referencia.wav"
+                          className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-400"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Voz
+                        </label>
+                        <button
+                          type="button"
+                          disabled={previewingVoice}
+                          onClick={handlePreviewVoice6s}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-300 hover:text-amber-200 disabled:opacity-50"
+                        >
+                          {previewingVoice ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Mic className="w-3 h-3" />
+                          )}
+                          Ouvir prévia (6s)
+                        </button>
+                      </div>
+                      <select
+                        value={selectedVoice}
+                        onChange={(e) => setSelectedVoice(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                      >
+                        {voiceChoices.map((v) => (
+                          <option key={v.value} value={v.value}>
+                            {v.label}
+                          </option>
+                        ))}
+                      </select>
+                      {voiceSampleUrl && (
+                        <audio controls autoPlay src={voiceSampleUrl} className="w-full h-8 mt-1.5" />
+                      )}
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Velocidade
+                      </label>
+                      <select
+                        value={voiceSpeed}
+                        onChange={(e) => setVoiceSpeed(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                      >
+                        {SPEED_OPTIONS.map((sp) => (
+                          <option key={sp.value} value={sp.value}>
+                            {sp.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Texto Personalizado (opcional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={customNarrationText}
+                        onChange={(e) => setCustomNarrationText(e.target.value)}
+                        placeholder="Deixe vazio para usar o roteiro do trabalho..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-400 resize-none"
+                      />
+                    </div>
+                  </div>
+                ) : selectedNode.stepCode === 'step_5_asset_item' ? (
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Modelo Generativo
+                      </label>
+                      <select
+                        value={selectedAssetModel}
+                        onChange={(e) => setSelectedAssetModel(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                      >
+                        {(selectedNode.input?.kind === 'video'
+                          ? FALLBACK_VIDEO_MODELS
+                          : FALLBACK_IMAGE_MODELS
+                        ).map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Prompt do Ativo
+                      </label>
+                      <textarea
+                        rows={3}
+                        value={customAssetPrompt}
+                        onChange={(e) => setCustomAssetPrompt(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400 resize-none"
+                      />
+                    </div>
+                  </div>
+                ) : selectedStepMeta?.nature === 'code' ? (
+                  <p className="text-[11px] text-cyan-200/80 leading-relaxed">
+                    Esta etapa executa <strong>Código Determinístico</strong> (não consome LLM/IA). Clique abaixo para executar ou revalidar.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Provedor IA
+                      </label>
+                      <select
+                        value={providerProfile}
+                        onChange={(e) => setProviderProfile(e.target.value as AiProviderProfile)}
+                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                      >
+                        <option value="self_hosted_oss">Motor Nuvem GPU</option>
+                        <option value="gemini_byok">Gemini (Sua Chave)</option>
+                        {isAdmin && <option value="gemini_platform">Gemini Plataforma (ADM)</option>}
+                      </select>
+                    </div>
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
+                        <span>Modelo LLM</span>
+                        {resolvedSelection.kind === 'agent' && (
+                          <span className="text-[9px] text-amber-400 font-semibold">
+                            Bloqueado no agente
+                          </span>
+                        )}
+                      </label>
+                      <select
+                        disabled={resolvedSelection.kind === 'agent'}
+                        value={effectiveLlmModel}
+                        onChange={(e) => setSelectedLlmModel(e.target.value)}
+                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400 disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {llmModelOptions.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {selectedNode.stepCode === 'step_3_temp_model' && (
+                      <>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Trilha Sonora (BGM)
+                          </label>
+                          <select
+                            value={selectedBgmId}
+                            onChange={(e) => setSelectedBgmId(e.target.value)}
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="automatico">Automático (IA escolhe da nuvem)</option>
+                            {bgmCatalog.map((b) => (
+                              <option key={b.id} value={b.id}>
+                                {b.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                              Volume BGM no Mix
+                            </label>
+                            <span className="text-[10px] font-mono text-amber-300">
+                              {Math.round(selectedBgmVolume * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            type="range"
+                            min={0.05}
+                            max={0.45}
+                            step={0.01}
+                            value={selectedBgmVolume}
+                            onChange={(e) => setSelectedBgmVolume(Number(e.target.value))}
+                            className="w-full accent-amber-400"
+                          />
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Número Mínimo de Cenas
+                          </label>
+                          <select
+                            value={selectedMinScenes}
+                            onChange={(e) => setSelectedMinScenes(e.target.value)}
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="automatico">Livre / Automático (Narrativa manda)</option>
+                            <option value="5">Mínimo 5 cenas (a partir de 5)</option>
+                            <option value="8">Mínimo 8 cenas (a partir de 8)</option>
+                            <option value="10">Mínimo 10 cenas (a partir de 10)</option>
+                            <option value="15">Mínimo 15 cenas (a partir de 15)</option>
+                            <option value="20">Mínimo 20 cenas (a partir de 20)</option>
+                            <option value="30">Mínimo 30 cenas (a partir de 30)</option>
+                          </select>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Estilo Visual
+                          </label>
+                          <select
+                            value={selectedStyleOverride}
+                            onChange={(e) => setSelectedStyleOverride(e.target.value)}
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="automatico">Manter estilo do trabalho ({jobStyleId})</option>
+                            {stylesCatalog.map((s) => (
+                              <option key={s.id} value={s.id}>
+                                {s.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                        Instrução Extra (opcional)
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={userObservations}
+                        onChange={(e) => setUserObservations(e.target.value)}
+                        placeholder="Ex: usar ritmo mais acelerado, clima épico..."
+                        className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-400 resize-none"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
 
               {isAdmin && selectedNode.output && (
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1">Payload Output (ADM)</div>
-                  <pre className="p-2.5 rounded-lg bg-zinc-950 border border-zinc-800 text-[10px] text-zinc-300 overflow-auto max-h-40">
+                <details className="rounded-xl bg-zinc-950 border border-zinc-800/80 overflow-hidden">
+                  <summary className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-500 cursor-pointer hover:text-zinc-300 select-none">
+                    Payload Output (ADM)
+                  </summary>
+                  <pre className="p-3 pt-0 text-[10px] font-mono text-zinc-400 overflow-auto max-h-44">
                     {JSON.stringify(selectedNode.output, null, 2)}
                   </pre>
-                </div>
+                </details>
               )}
-            </div>
-          ) : (
-            <div className="text-xs text-zinc-500 flex items-center gap-2">
-              <Clock className="w-4 h-4" /> Selecione um node no canvas.
-            </div>
+            </>
           )}
+        </div>
 
-          {selectedNode && (
-            <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800">
-              {selectedNode.status === 'waiting_approval' && (
-                <button
-                  type="button"
-                  disabled={Boolean(busyTaskId)}
-                  onClick={() => runSingleNode(selectedNode, { approved: true })}
-                  className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold"
-                >
-                  <CheckCircle2 className="w-4 h-4" /> Aprovar Checkpoint
-                </button>
-              )}
+        {/* Rodapé Fixo com CTA Principal "Executar esse trabalho" (oculto quando um Artefato estiver selecionado) */}
+        {selectedNode && resolvedSelection.kind !== 'artifact' && (
+          <div className="p-4 border-t border-zinc-800/90 bg-[#070709] shrink-0 space-y-2">
+            {SCALABLE_SUBCORE_IDS.has(selectedNode.taskId) && (
+              <button
+                type="button"
+                disabled={addingSubtaskFor === selectedNode.taskId}
+                onClick={() => handleAddSubtask(selectedNode.taskId)}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-violet-200 text-xs font-bold transition disabled:opacity-50"
+              >
+                {addingSubtaskFor === selectedNode.taskId ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <GitBranch className="w-3.5 h-3.5" />
+                )}
+                + Adicionar Agente Subtrabalho
+              </button>
+            )}
+            {selectedNode.status === 'waiting_approval' && (
               <button
                 type="button"
                 disabled={Boolean(busyTaskId)}
-                onClick={() => setNodeDrawerOpen(true)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-xs font-medium"
+                onClick={() => runSingleNode(selectedNode, { approved: true })}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 text-xs font-black transition"
               >
-                <RotateCcw className="w-3.5 h-3.5" />
-                {busyTaskId === selectedNode.taskId ? 'Executando...' : 'Reexecutar só este Node'}
+                <CheckCircle2 className="w-4 h-4" />
+                Aprovar Checkpoint
               </button>
-            </div>
-          )}
-        </div>
-      </div>
+            )}
+            <button
+              type="button"
+              disabled={Boolean(busyTaskId)}
+              onClick={() => runSingleNode(selectedNode, buildNodeExecutionInput(selectedNode))}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_24px_rgba(245,184,0,0.25)] transition"
+            >
+              {busyTaskId === selectedNode.taskId ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Executando ({busyElapsedSec.toFixed(1)}s)...
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4" />
+                  Executar esse trabalho
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </div>
+        )}
+      </aside>
 
-      <NewPlanAiDrawer
-        open={nodeDrawerOpen}
-        onClose={() => setNodeDrawerOpen(false)}
-        uid={uid}
+      {/* Modal Fullscreen de Prévia Real do Modelo Temporário */}
+      <TempModelPreviewModal
+        open={Boolean(previewingTempModel)}
+        onClose={() => setPreviewingTempModel(null)}
+        tempModel={previewingTempModel}
         brandId={brandId}
-        isAdmin={isAdmin}
-        title={`Reexecutar: ${selectedNode?.label || 'Node'}`}
-        actionLabel="Reexecutar Node"
-        onConfirmExecute={async (opts) => {
-          if (!selectedNode) return;
-          setProviderProfile(opts.providerProfile);
-          await runSingleNode(selectedNode, {
-            llmModel: opts.llmModel,
-            userObservations: opts.userObservations,
-          });
-        }}
+        editorHref={editorHref}
       />
     </div>
   );

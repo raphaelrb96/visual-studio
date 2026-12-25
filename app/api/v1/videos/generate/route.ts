@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import {
+  debitCreditsForJob,
+  InsufficientCreditsError,
+} from '@/lib/billing/credits-engine';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +31,15 @@ export async function POST(request: Request) {
 
     const brandId = body.brandId?.trim() || 'default';
     const jobToken = `vt_api_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+
+    // Reserva atômica de crédito antes de enfileirar na API v1
+    await debitCreditsForJob({
+      uid: auth.ownerUid,
+      jobId: jobToken,
+      cost: 1,
+      actor: { id: auth.ownerUid, type: 'api', label: 'public_api_v1' },
+      reason: `Reserva atômica via API v1 — ${body.title.trim()}`,
+    });
 
     const jobRef = await adminDb
       .collection('users')
@@ -75,6 +88,12 @@ export async function POST(request: Request) {
       { status: 202 }
     );
   } catch (err) {
+    if (err instanceof InsufficientCreditsError) {
+      return NextResponse.json(
+        { error: err.message, code: 'INSUFFICIENT_CREDITS', available: err.available },
+        { status: 402 }
+      );
+    }
     if (err instanceof PublicApiAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

@@ -216,8 +216,10 @@ export default function TimelineStageCompositor({
   );
 
   const activeVisualClips = useMemo(() => {
-    const visibleTrackIds = new Set(
-      project.tracks.filter((t) => t.visible && t.kind !== 'audio').map((t) => t.id)
+    const visibleTracks = project.tracks.filter((t) => t.visible && t.kind !== 'audio');
+    const visibleTrackIds = new Set(visibleTracks.map((t) => t.id));
+    const trackOrderById = new Map(
+      visibleTracks.map((t, idx) => [t.id, typeof t.order === 'number' ? t.order : idx])
     );
     return project.clips
       .filter(
@@ -227,7 +229,14 @@ export default function TimelineStageCompositor({
           currentTimeSec >= c.startSec &&
           currentTimeSec < c.startSec + c.durationSec
       )
-      .sort((a, b) => (Z_PRIORITY[a.kind] || 30) - (Z_PRIORITY[b.kind] || 30));
+      .sort((a, b) => {
+        const zDiff = (Z_PRIORITY[a.kind] || 30) - (Z_PRIORITY[b.kind] || 30);
+        if (zDiff !== 0) return zDiff;
+        // Camadas de mesma família empilham conforme a ordem da trilha (infinitas sobreposições determinísticas)
+        const orderA = trackOrderById.get(a.trackId) ?? 0;
+        const orderB = trackOrderById.get(b.trackId) ?? 0;
+        return orderB - orderA;
+      });
   }, [project.clips, project.tracks, currentTimeSec]);
 
   // Propaga a luz/sombra do ambiente ativo (editorSceneLight) para personagens e objetos 2D

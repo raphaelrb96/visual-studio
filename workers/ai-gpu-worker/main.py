@@ -75,26 +75,18 @@ def get_llm_pipeline(model_id: str):
     return _LLM_CACHE[hf_repo], hf_repo
 
 
-def get_tts_pipeline(voice_id: str):
+def get_tts_pipeline(_voice_id: str = "xtts-v2"):
     import torch
-    from transformers import AutoTokenizer, VitsModel
+    from TTS.api import TTS
 
-    hf_repo = {
-        "fish-speech-1.5": "facebook/mms-tts-por",
-        "xtts-v2": "facebook/mms-tts-por",
-        "f5-tts": "facebook/mms-tts-por",
-        "kokoro-82m": "facebook/mms-tts-por",
-    }.get(voice_id, "facebook/mms-tts-por")
-
-    if hf_repo not in _TTS_CACHE:
-        use_local_ssd = os.path.isdir(LOCAL_MODEL_CACHE)
-        cache_path = LOCAL_MODEL_CACHE if use_local_ssd else HF_HOME
-        tokenizer = AutoTokenizer.from_pretrained(hf_repo, cache_dir=cache_path, local_files_only=use_local_ssd)
-        model = VitsModel.from_pretrained(hf_repo, cache_dir=cache_path, local_files_only=use_local_ssd)
+    model_name = "tts_models/multilingual/multi-dataset/xtts_v2"
+    if model_name not in _TTS_CACHE:
+        os.environ["COQUI_TOS_AGREED"] = "1"
+        tts = TTS(model_name)
         if torch.cuda.is_available():
-            model = model.to("cuda")
-        _TTS_CACHE[hf_repo] = (tokenizer, model)
-    return _TTS_CACHE[hf_repo], hf_repo
+            tts = tts.to("cuda")
+        _TTS_CACHE[model_name] = tts
+    return _TTS_CACHE[model_name], model_name
 
 
 def get_video_pipeline(model_id: str):
@@ -138,48 +130,21 @@ def run_external_media_cmd(env_var: str, replacements: dict[str, str], friendly_
 
 
 OPEN_SOURCE_MODELS_CATALOG = {
-    "video": [
-        {"id": "wan-2.2-5b", "label": "Wan 2.2 (5B)", "vramGb": 16},
-        {"id": "ltx-2.5", "label": "LTX-Video / LTX-2.5", "vramGb": 12},
-        {"id": "hunyuanvideo-1.5", "label": "HunyuanVideo (FP8)", "vramGb": 20},
-        {"id": "cogvideox-5b", "label": "CogVideoX-5B", "vramGb": 16},
-    ],
+    "video": [],
     "image": [
-        {"id": "z-image-turbo", "label": "Z-Image-Turbo (6B)", "vramGb": 10},
-        {"id": "flux-1-schnell", "label": "FLUX.1 Schnell (FP8)", "vramGb": 14},
-        {"id": "flux-1-dev", "label": "FLUX.1 Dev (FP8)", "vramGb": 16},
-        {"id": "sd-3.5-medium", "label": "Stable Diffusion 3.5 Medium", "vramGb": 10},
+        {"id": "sdxl-turbo", "label": "SDXL-Turbo (FP16 · ~2s)", "vramGb": 7},
     ],
     "code": [
-        {"id": "qwen3-coder", "label": "Qwen3 Coder (AWQ)", "vramGb": 14},
-        {"id": "deepseek-v4", "label": "DeepSeek-V4 / Coder", "vramGb": 16},
-        {"id": "codestral-22b", "label": "Mistral Codestral 22B", "vramGb": 16},
-        {"id": "starcoder2-15b", "label": "StarCoder2 15B", "vramGb": 12},
+        {"id": "qwen2.5-7b-instruct", "label": "Qwen 2.5 7B Instruct", "vramGb": 14},
     ],
     "text": [
-        {"id": "qwen3-14b", "label": "Qwen3 14B Instruct", "vramGb": 12},
-        {"id": "llama-3.1-8b-instruct", "label": "Llama 3.1 8B Instruct", "vramGb": 8},
-        {"id": "mistral-nemo-12b", "label": "Mistral Nemo 12B", "vramGb": 10},
-        {"id": "gemma-2-9b-it", "label": "Gemma 2 9B IT", "vramGb": 9},
+        {"id": "qwen2.5-7b-instruct", "label": "Qwen 2.5 7B Instruct", "vramGb": 14},
     ],
     "voice": [
-        {"id": "fish-speech-1.5", "label": "Fish Speech 1.5 (Clonagem + PT-BR)", "vramGb": 4},
-        {"id": "xtts-v2", "label": "Coqui XTTS-v2 (Multilíngue)", "vramGb": 4},
-        {"id": "f5-tts", "label": "F5-TTS (Zero-Shot Natural)", "vramGb": 4},
-        {"id": "kokoro-82m", "label": "Kokoro 82M (Ultra Rápido)", "vramGb": 2},
+        {"id": "xtts-v2", "label": "Coqui XTTS-v2 (Clonagem + PT-BR)", "vramGb": 4},
     ],
-    "lipsync": [
-        {"id": "latentsync-1.6", "label": "LatentSync 1.6 (Diffusion)", "vramGb": 10},
-        {"id": "musetalk-1.5", "label": "MuseTalk 1.5 (Tempo Real)", "vramGb": 8},
-        {"id": "wav2lip-hq", "label": "Wav2Lip HQ (Clássico Rápido)", "vramGb": 4},
-        {"id": "sadtalker", "label": "SadTalker (Expressão Facial)", "vramGb": 6},
-    ],
-    "faceswap": [
-        {"id": "facefusion-3", "label": "FaceFusion 3 (Alta Fidelidade)", "vramGb": 8},
-        {"id": "inswapper-128", "label": "InsightFace InSwapper 128 + GFPGAN", "vramGb": 6},
-        {"id": "simswap-512", "label": "SimSwap 512 (HD Vídeo)", "vramGb": 8},
-        {"id": "roop-unleashed", "label": "Roop Unleashed (Rápido)", "vramGb": 6},
-    ],
+    "lipsync": [],
+    "faceswap": [],
 }
 
 
@@ -305,35 +270,61 @@ def list_models():
     }
 
 
+def clean_pt_text_for_tts(raw_text: str) -> str:
+    import re
+    t = str(raw_text or "").strip()
+    t = re.sub(r"[*_`#~|]+", " ", t)
+    t = re.sub(r"\.{2,}", ", ", t)
+    t = re.sub(r"\s*[;:]\s*", ", ", t)
+    t = re.sub(r"\s*\n+\s*", ", ", t)
+    t = re.sub(r"\s*\.\s*", ", ", t)
+    t = re.sub(r",\s*,+", ", ", t)
+    t = re.sub(r"\s{2,}", " ", t).strip(" ,")
+    return t
+
+
 @app.post("/tts/fish")
+@app.post("/tts/generate")
 def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
-    if not req.text.strip():
+    cleaned_text = clean_pt_text_for_tts(req.text)
+    if not cleaned_text:
         raise HTTPException(status_code=400, detail="Texto da narração vazio.")
     t0 = time.time()
-    log_gpu_event("tts", req.voice, "vits-mms-tts", "started", {"textLength": len(req.text)}, req.jobContext)
+    log_gpu_event("tts", req.voice, "coqui-xtts-v2", "started", {"textLength": len(cleaned_text), "hasReferenceAudio": bool(req.referenceAudioUrl)}, req.jobContext)
     import soundfile as sf
-    import torch
 
-    (tokenizer, model), hf_repo = get_tts_pipeline(req.voice)
-    inputs = tokenizer(req.text.strip(), return_tensors="pt")
-    if torch.cuda.is_available():
-        inputs = {k: v.to("cuda") for k, v in inputs.items()}
-    with torch.no_grad():
-        waveform = model(**inputs).waveform[0].cpu().numpy()
+    tts, model_name = get_tts_pipeline(req.voice)
+    speaker_map = {
+        "xtts-damien": "Damien Black",
+        "xtts-claribel": "Claribel Dervla",
+        "xtts-andrew": "Andrew Chipper",
+        "xtts-gracie": "Gracie Wise",
+        "fish-speech-1.5": "Damien Black",
+        "xtts-v2": "Damien Black",
+    }
+    speaker_name = speaker_map.get(req.voice, "Damien Black")
 
-    sr = int(getattr(model.config, "sampling_rate", 16000))
-    duration_sec = round(len(waveform) / float(sr), 3)
-    buf = io.BytesIO()
-    sf.write(buf, waveform, sr, format="WAV")
-    b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_wav = os.path.join(tmpdir, "out.wav")
+        if req.referenceAudioUrl:
+            ref_wav = os.path.join(tmpdir, "ref.wav")
+            urllib.request.urlretrieve(req.referenceAudioUrl, ref_wav)
+            tts.tts_to_file(text=cleaned_text, speaker_wav=ref_wav, language="pt", split_sentences=True, file_path=out_wav)
+        else:
+            tts.tts_to_file(text=cleaned_text, speaker=speaker_name, language="pt", split_sentences=True, file_path=out_wav)
+        data, sr = sf.read(out_wav)
+        duration_sec = round(len(data) / float(sr), 3)
+        with open(out_wav, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode("utf-8")
+
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
-    log_gpu_event("tts", req.voice, "vits-mms-tts", "completed", {"gpuSeconds": gpu_seconds, "durationSec": duration_sec, "hfRepo": hf_repo}, req.jobContext)
+    log_gpu_event("tts", req.voice, "coqui-xtts-v2", "completed", {"gpuSeconds": gpu_seconds, "durationSec": duration_sec, "hfRepo": model_name}, req.jobContext)
 
     return {
         "ok": True,
-        "engine": req.voice,
-        "hfRepo": hf_repo,
+        "engine": f"xtts-v2 ({speaker_name})",
+        "hfRepo": model_name,
         "durationSec": duration_sec,
         "audioDataUrl": f"data:audio/wav;base64,{b64}",
         "gpuModel": "nvidia-l4",

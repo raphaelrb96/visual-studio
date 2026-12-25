@@ -130,7 +130,8 @@ export default function DashboardLayout({
     pathname.startsWith('/editor/') ||
     pathname === '/video-editor' ||
     pathname.startsWith('/video-editor/') ||
-    pathname.startsWith('/planning/editor');
+    pathname.startsWith('/planning/editor') ||
+    pathname.startsWith('/engine/');
 
   if (loading || !user || roleStatus !== 'user') {
     return (
