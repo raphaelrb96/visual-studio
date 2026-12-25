@@ -36,6 +36,7 @@ import {
   type ResolvedProviderTarget,
 } from '@/lib/server/ai-provider-router';
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
+import { runWithConcurrency } from '@/lib/server/orchestration-utils';
 import {
   STAGE1_GENERAL_PLAN_JSON_SCHEMA,
   STAGE4_ENRICHMENT_JSON_SCHEMA,
@@ -194,6 +195,7 @@ async function callGeminiJson(
 
 async function callCloudOrchestratorJson(params: {
   prompt: string;
+  systemPrompt?: string;
   feature: string;
   explicitModel?: string;
   target?: ResolvedProviderTarget | null;
@@ -206,6 +208,7 @@ async function callCloudOrchestratorJson(params: {
     const res = await callUnifiedLlmJson({
       target: params.target,
       prompt: params.prompt,
+      systemPrompt: params.systemPrompt,
       modelOverride: params.explicitModel,
       maxNewTokens: 2048,
       jsonSchema: params.jsonSchema,
@@ -228,6 +231,30 @@ async function callCloudOrchestratorJson(params: {
   }
   return callGeminiJson(params.prompt, params.feature, params.explicitModel);
 }
+
+const STAGE4_STATIC_SYSTEM_PROMPT = `Você é o Diretor de Arte do Visual Studio v5.0 (Etapa 4 — Micro-Lote).
+Enriqueça as variáveis e o plano de mídia das cenas fornecidas com COERÊNCIA TOTAL à fala.
+
+REGRAS:
+1. headline <= 28 chars, subtitle <= 48 chars, kpiValue <= 12 chars.
+2. Se a fala citar mais de 3 itens, preencha extendedItems[] para extensão dinâmica do efeito.
+3. Em slotAssignments, use "brandRoute:<path>" ou "publicSearch:<query_em_ingles_fotografica>" para o slot "hero" (e "sticker" se aplicável).
+4. Opcionalmente, adicione animatedTextLayers[] (kind: caption|headline|description|topic|code-block|checklist-block; enterFx: mask-reveal|split-blur|pop-spring|slide-up|blur-in|typewriter|stamp-hit|word-cascade; sync: speech-word|sfx-cue|fixed) e proceduralAction (idle-breathe|walk-cycle|wave-hand|point-to-target|talk-gesture|jump-celebrate) para palcos 2D/3D.
+5. Se criar \`html_gsap\` em \`slotAssignments\`, use easing real (\`expo.out\`/\`power4.inOut\`), motion blur em trocas rápidas e micro-movimento contínuo (zero tela congelada).
+
+Retorne APENAS JSON:
+{
+  "enriched": [
+    {
+      "sceneIndex": 1,
+      "variablesOverride": { "headline": "...", "subtitle": "...", "items": ["..."] },
+      "slotAssignments": { "hero": "publicSearch:..." },
+      "extendedItems": [],
+      "animatedTextLayers": [],
+      "proceduralAction": "talk-gesture"
+    }
+  ]
+}`;
 
 /**
  * Orquestrador IA na Nuvem v5.0:
@@ -280,7 +307,11 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   ]);
 
   // Chamada 1: Etapa 2 — Prompt Universal de Planejamento (idêntico à Colagem Manual!)
-  const { prompt: stage2Prompt } = buildUniversalPrompt({
+  const {
+    prompt: stage2Prompt,
+    systemPrompt: stage2SystemPrompt,
+    userPrompt: stage2UserPrompt,
+  } = buildUniversalPrompt({
     kind: 'planning',
     params: {
       brandName: params.brandName,
@@ -298,7 +329,8 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   });
 
   const s2 = await callCloudOrchestratorJson({
-    prompt: stage2Prompt,
+    prompt: ossTarget ? stage2UserPrompt : stage2Prompt,
+    systemPrompt: ossTarget ? stage2SystemPrompt : undefined,
     feature: 'cloud_ai_stage2_blueprint',
     explicitModel: params.llmModel,
     target: ossTarget,
@@ -323,47 +355,43 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   let totalOut = s2.outputTokens;
   let totalTok = s2.totalTokens;
 
-  // Chamada 2+: Etapa 4 — Enriquecimento + Extensão Dinâmica em Micro-Lotes de 3 Cenas
-  const enrichedScenes: CloudAiSceneResult[] = [];
+  // Chamada 2+: Etapa 4 — Enriquecimento em Micro-Lotes Paralelos de 3 Cenas (Prefix Caching)
+  const stage4Batches: Array<{ start: number; batch: typeof rawScenes }> = [];
   for (let start = 0; start < rawScenes.length; start += 3) {
-    const batch = rawScenes.slice(start, start + 3);
-    const stage4Prompt = `Você é o Diretor de Arte do Visual Studio v5.0 (Etapa 4 — Micro-Lote).
-Enriqueça as variáveis e o plano de mídia das cenas abaixo com COERÊNCIA TOTAL à fala.
-MÍDIAS PRIVADAS DA MARCA (rotas): ${JSON.stringify(params.brandAssetRoutes || [])}
+    stage4Batches.push({ start, batch: rawScenes.slice(start, start + 3) });
+  }
 
-CENAS DO LOTE:
-${JSON.stringify(batch, null, 2)}
+  const stage4Concurrency = Math.max(
+    1,
+    Math.min(6, Number(process.env.LLM_BATCH_CONCURRENCY || 3))
+  );
 
-REGRAS:
-1. headline <= 28 chars, subtitle <= 48 chars, kpiValue <= 12 chars.
-2. Se a fala citar mais de 3 itens, preencha extendedItems[] para extensão dinâmica do efeito.
-3. Em slotAssignments, use "brandRoute:<path>" ou "publicSearch:<query_em_ingles_fotografica>" para o slot "hero" (e "sticker" se aplicável).
-4. Opcionalmente, adicione animatedTextLayers[] (kind: caption|headline|description|topic|code-block|checklist-block; enterFx: mask-reveal|split-blur|pop-spring|slide-up|blur-in|typewriter|stamp-hit|word-cascade; sync: speech-word|sfx-cue|fixed) e proceduralAction (idle-breathe|walk-cycle|wave-hand|point-to-target|talk-gesture|jump-celebrate) para palcos 2D/3D.
-5. Se criar \`html_gsap\` em \`slotAssignments\`, use easing real (\`expo.out\`/\`power4.inOut\`), motion blur em trocas rápidas e micro-movimento contínuo (zero tela congelada).
+  const stage4Results = await runWithConcurrency(
+    stage4Batches,
+    stage4Concurrency,
+    async ({ start, batch }) => {
+      const stage4UserPrompt = [
+        `MÍDIAS PRIVADAS DA MARCA (rotas): ${JSON.stringify(params.brandAssetRoutes || [])}`,
+        `CENAS DO LOTE:\n${JSON.stringify(batch, null, 2)}`,
+      ].join('\n\n');
 
-Retorne APENAS JSON:
-{
-  "enriched": [
-    {
-      "sceneIndex": 1,
-      "variablesOverride": { "headline": "...", "subtitle": "...", "items": ["..."] },
-      "slotAssignments": { "hero": "publicSearch:..." },
-      "extendedItems": [],
-      "animatedTextLayers": [],
-      "proceduralAction": "talk-gesture"
+      const s4 = await callCloudOrchestratorJson({
+        prompt: ossTarget ? stage4UserPrompt : `${STAGE4_STATIC_SYSTEM_PROMPT}\n\n${stage4UserPrompt}`,
+        systemPrompt: ossTarget ? STAGE4_STATIC_SYSTEM_PROMPT : undefined,
+        feature: `cloud_ai_stage4_batch_${start + 1}`,
+        explicitModel: params.llmModel,
+        target: ossTarget,
+        jsonSchema: STAGE4_ENRICHMENT_JSON_SCHEMA,
+        schemaName: 'stage4_enrichment',
+        workerStage: 'llm_enrichment',
+        triggeredBy: params.uid,
+      });
+      return { start, batch, s4 };
     }
-  ]
-}`;
-    const s4 = await callCloudOrchestratorJson({
-      prompt: stage4Prompt,
-      feature: `cloud_ai_stage4_batch_${start + 1}`,
-      explicitModel: params.llmModel,
-      target: ossTarget,
-      jsonSchema: STAGE4_ENRICHMENT_JSON_SCHEMA,
-      schemaName: 'stage4_enrichment',
-      workerStage: 'llm_enrichment',
-      triggeredBy: params.uid,
-    });
+  );
+
+  const enrichedScenes: CloudAiSceneResult[] = [];
+  for (const { start, batch, s4 } of stage4Results) {
     totalIn += s4.inputTokens;
     totalOut += s4.outputTokens;
     totalTok += s4.totalTokens;

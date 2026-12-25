@@ -11,6 +11,11 @@ import {
   type JsonSchemaObject,
 } from '@/lib/prompts/schemas/planning-schemas';
 import { callUnifiedLlmJson, safeParseJsonObject } from '@/lib/server/oss-llm-client';
+import {
+  enforceNoConsecutiveEffectRepeats,
+  pruneSnapshotForPrompt,
+  runWithConcurrency,
+} from '@/lib/server/orchestration-utils';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import type { AiProviderProfile } from '@/types/ai';
 
@@ -31,6 +36,7 @@ function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number
 
 async function callLlmJson(args: {
   prompt: string;
+  systemPrompt?: string;
   target: ResolvedProviderTarget;
   modelOverride?: string;
   maxNewTokens: number;
@@ -52,6 +58,7 @@ async function callLlmJson(args: {
   const res = await callUnifiedLlmJson({
     target: args.target,
     prompt: args.prompt,
+    systemPrompt: args.systemPrompt,
     modelOverride: args.modelOverride,
     maxNewTokens: args.maxNewTokens,
     jsonSchema: args.jsonSchema,
@@ -364,11 +371,16 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       : {}) as Record<string, unknown>;
 
     // =========================================================================
-    // ETAPA 2 (ESCALÁVEL · kind: 'planning_scenes_batch') — Lotes Exatos de Cenas
+    // ETAPA 2 (ESCALÁVEL · kind: 'planning_scenes_batch') — Lotes Paralelos + Prefix Caching
     // =========================================================================
+    const prunedSnapshot = pruneSnapshotForPrompt(snapshot, {
+      styleId: lockedStyleId,
+      preferredEffectIds: body.selectedEffectIds,
+    });
+
     const stage2BaseBuilt = buildUniversalPrompt({
       kind: 'planning_scenes_batch',
-      snapshot,
+      snapshot: prunedSnapshot,
       override: stage2Override,
       params: {
         uid,
@@ -383,11 +395,12 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       },
     });
 
+    const validEffectIds = prunedSnapshot.effects.map((e) => String(e.id || '')).filter(Boolean);
     const compactSceneCatalog = [
-      `Efeitos válidos: ${snapshot.effects.slice(0, 32).map((e) => e.id).join(', ')}`,
-      `Ambientes válidos: ${snapshot.worlds.slice(0, 12).map((w) => w.id).join(', ')}`,
-      `Personagens válidos: ${snapshot.characters.slice(0, 10).map((c) => c.id).join(', ')}`,
-      `Objetos válidos: ${snapshot.objects.slice(0, 16).map((o) => o.id).join(', ')}`,
+      `Efeitos válidos: ${validEffectIds.join(', ')}`,
+      `Ambientes válidos: ${prunedSnapshot.worlds.map((w) => w.id).join(', ')}`,
+      `Personagens válidos: ${prunedSnapshot.characters.map((c) => c.id).join(', ')}`,
+      `Objetos válidos: ${prunedSnapshot.objects.map((o) => o.id).join(', ')}`,
     ].join('\n');
 
     // Regra de Duração Mínima + Cenas Extras no Final (cadência fixa targetSceneSec)
@@ -400,79 +413,152 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
     const narrationSlices = splitNarrationIntoSceneSlices(lockedNarration, expectedSceneCount);
 
     const BATCH_SIZE = 8;
-    const allScenes: Array<Record<string, unknown>> = [];
-    const maxAttempts = Math.ceil(expectedSceneCount / BATCH_SIZE) + 3;
-    let totalInputTokens = stage1InputTokens;
-    let totalOutputTokens = stage1OutputTokens;
-    let totalCachedTokens = stage1CachedTokens;
+    const totalBatches = Math.max(1, Math.ceil(expectedSceneCount / BATCH_SIZE));
+    const batchConcurrency = Math.max(
+      1,
+      Math.min(6, Number(process.env.LLM_BATCH_CONCURRENCY || 3))
+    );
 
-    for (let attempt = 0; attempt < maxAttempts && allScenes.length < expectedSceneCount; attempt++) {
-      const startOrder = allScenes.length + 1;
-      const batchCount = Math.min(BATCH_SIZE, expectedSceneCount - allScenes.length);
+    const stage2StaticSystemPrompt =
+      target.llmKind === 'oss_openai_compat'
+        ? [
+            `Você é o Diretor de Cenas do Visual Studio (Etapa 2: Lote de Cenas).`,
+            `Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · cadência fixa de ${targetSceneSec}s/cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final` : ''}).`,
+            `Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}".`,
+            compactSceneCatalog,
+            `REGRAS: use apenas IDs válidos do catálogo, varie os efeitos sem repetição consecutiva, preserve EXATAMENTE os trechos de "spoken" fornecidos em cada cena e retorne APENAS JSON válido no formato {"scenes":[...]}.`,
+            `Formato exato de cada item em "scenes": { "order": 1, "title": "Título curto", "act": "hook|tension|demo|proof|climax|cta", "sceneSpeed": "normal|fast|slow", "effectId": "id_valido", "worldId": "", "characterIds": [], "propIds": [], "sfxRoles": ["whoosh"], "cameraMove": "dolly-in|pan-right|ken-burns|static", "transitionIn": "cross-zoom|whip-pan|fade-black", "spoken": "trecho falado", "onScreenText": "TEXTO CURTO", "visualIntent": "Descrição visual" }`,
+          ].join('\n\n')
+        : stage2BaseBuilt.systemPrompt;
+
+    const batchSpecs = Array.from({ length: totalBatches }, (_, batchIdx) => {
+      const startOrder = batchIdx * BATCH_SIZE + 1;
+      const batchCount = Math.min(BATCH_SIZE, expectedSceneCount - batchIdx * BATCH_SIZE);
       const endOrder = startOrder + batchCount - 1;
-      const lastEffect = allScenes.length > 0 ? String(allScenes[allScenes.length - 1]?.effectId || '') : 'nenhum';
       const batchSlicesBlock = Array.from({ length: batchCount }, (_, i) => {
         const orderNum = startOrder + i;
         return `  - Cena ${orderNum}: "${narrationSlices[orderNum - 1] || ''}"`;
       }).join('\n');
+      return {
+        batchIndex: batchIdx + 1,
+        startOrder,
+        endOrder,
+        batchCount,
+        batchSlicesBlock,
+      };
+    });
 
-      const batchInstruction = `### LOTE ATUAL DE CENAS (OBRIGATÓRIO)
-- Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · mínimo ${targetDurationSec}s · cadência fixa de ${targetSceneSec}s por cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final para comportar toda a narração sem cortes` : ''})
-- Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}"
-- Último effectId usado na cena anterior: "${lastEffect}" (NÃO repita efeito consecutivo!)
-- **REGRA DE EFEITOS (>= CENAS)**: toda cena DEVE ter pelo menos 1 effectId principal válido (podendo incluir efeitos extras em secondaryEffectIds[]), garantindo cobertura visual rica e zero repetição consecutiva.
+    logStep(
+      `Etapa 2/2 · Gerando Plano de Cenas em ${totalBatches} lote(s) paralelo(s) (concorrência ${batchConcurrency})...`
+    );
+
+    const runBatchSpec = async (spec: (typeof batchSpecs)[number]) => {
+      const batchInstruction = `### LOTE ${spec.batchIndex}/${totalBatches} (CENAS ${spec.startOrder} A ${spec.endOrder})
 - **FALAS TRAVADAS DESTE LOTE (USE EXATAMENTE ESTES TRECHOS EM "spoken" — NÃO INVENTE NEM REPITA)**:
-${batchSlicesBlock}
-- **GERE EXATAMENTE ${batchCount} CENAS INÉDITAS** numeradas de \`order: ${startOrder}\` até \`order: ${endOrder}\` (nem uma a mais, nem uma a menos).
+${spec.batchSlicesBlock}
+- **GERE EXATAMENTE ${spec.batchCount} CENAS INÉDITAS** numeradas de \`order: ${spec.startOrder}\` até \`order: ${spec.endOrder}\`.
 - Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
 
-      const stage2Prompt =
+      const userPrompt =
         target.llmKind === 'oss_openai_compat'
-          ? `Você é o Diretor de Cenas do Visual Studio (Etapa 2: Lote de Cenas).\n${compactSceneCatalog}\n\n${batchInstruction}\n\nFormato exato de cada item em "scenes":\n{ "order": ${startOrder}, "title": "Título curto", "act": "hook|demo|proof|cta", "sceneSpeed": "normal|fast|slow", "effectId": "id_valido", "worldId": "", "characterIds": [], "propIds": [], "sfxRoles": ["whoosh"], "spoken": "trecho falado", "onScreenText": "TEXTO CURTO", "visualIntent": "Descrição visual" }`
-          : `${stage2BaseBuilt.prompt}\n\n${batchInstruction}`;
+          ? batchInstruction
+          : `${stage2BaseBuilt.userPrompt}\n\n${batchInstruction}`;
 
-      try {
-        const totalBatches = Math.max(1, Math.ceil(expectedSceneCount / BATCH_SIZE));
-        const currentBatchIndex = Math.min(totalBatches, Math.floor((startOrder - 1) / BATCH_SIZE) + 1);
-        logStep(`Etapa 2/2 · Gerando Plano de Cenas · Lote ${currentBatchIndex}/${totalBatches} (Cenas ${startOrder}–${endOrder})...`);
-        const batchCall = await callLlmJson({
-          prompt: stage2Prompt,
-          target,
-          modelOverride: body.llmModel,
-          maxNewTokens: Math.min(2200, batchCount * 220),
-          jsonSchema: STAGE2_SCENES_BATCH_JSON_SCHEMA,
-          schemaName: 'planning_scenes_batch',
-          jobContext: {
-            stage: 'stage_2_scenes_batch',
-            taskLabel: 'ETAPA 2 · Plano de Cenas',
-            batchIndex: currentBatchIndex,
-            batchTotal: totalBatches,
-            sceneRange: `${startOrder}-${endOrder}`,
-            planId: body.planId || undefined,
-            brandId,
-          },
-        });
-        totalInputTokens += batchCall.usage?.promptTokenCount || 0;
-        totalOutputTokens += batchCall.usage?.candidatesTokenCount || 0;
-        totalCachedTokens += batchCall.usage?.cachedTokenCount || 0;
-        totalGpuSeconds += batchCall.gpuSeconds || 0;
+      let batchScenes: Array<Record<string, unknown>> = [];
+      let inTok = 0;
+      let outTok = 0;
+      let cacheTok = 0;
+      let gpuSec = 0;
 
-        const batchParsed = safeParseJsonObject(batchCall.rawText);
-        const batchScenes =
-          batchParsed && Array.isArray(batchParsed.scenes)
-            ? (batchParsed.scenes as Array<Record<string, unknown>>)
-            : [];
+      for (let retry = 0; retry < 2; retry++) {
+        try {
+          const batchCall = await callLlmJson({
+            prompt: userPrompt,
+            systemPrompt: stage2StaticSystemPrompt,
+            target,
+            modelOverride: body.llmModel,
+            maxNewTokens: Math.min(2200, spec.batchCount * 220),
+            jsonSchema: STAGE2_SCENES_BATCH_JSON_SCHEMA,
+            schemaName: 'planning_scenes_batch',
+            jobContext: {
+              stage: 'stage_2_scenes_batch',
+              taskLabel: 'ETAPA 2 · Plano de Cenas',
+              batchIndex: spec.batchIndex,
+              batchTotal: totalBatches,
+              sceneRange: `${spec.startOrder}-${spec.endOrder}`,
+              planId: body.planId || undefined,
+              brandId,
+            },
+          });
+          inTok += batchCall.usage?.promptTokenCount || 0;
+          outTok += batchCall.usage?.candidatesTokenCount || 0;
+          cacheTok += batchCall.usage?.cachedTokenCount || 0;
+          gpuSec += batchCall.gpuSeconds || 0;
 
-        if (batchScenes.length > 0) {
-          allScenes.push(...batchScenes.slice(0, batchCount));
-          logStep(`Lote ${currentBatchIndex}/${totalBatches} concluído (${allScenes.length}/${expectedSceneCount} cenas prontas).`);
+          const batchParsed = safeParseJsonObject(batchCall.rawText);
+          const parsedScenes =
+            batchParsed && Array.isArray(batchParsed.scenes)
+              ? (batchParsed.scenes as Array<Record<string, unknown>>)
+              : [];
+          if (parsedScenes.length >= spec.batchCount) {
+            batchScenes = parsedScenes.slice(0, spec.batchCount);
+            break;
+          }
+          if (parsedScenes.length > batchScenes.length) {
+            batchScenes = parsedScenes;
+          }
+        } catch {
+          // tenta retry único antes do fallback determinístico
         }
-      } catch {
-        // tenta o próximo ciclo até o limite de maxAttempts
       }
+
+      // Garante exatamente spec.batchCount cenas mesmo em falha parcial
+      while (batchScenes.length < spec.batchCount) {
+        const idxInBatch = batchScenes.length;
+        const orderNum = spec.startOrder + idxInBatch;
+        const sliceText = narrationSlices[orderNum - 1] || '';
+        const fallbackEffect =
+          validEffectIds[(orderNum - 1) % Math.max(1, validEffectIds.length)] || 'cover-star';
+        batchScenes.push({
+          order: orderNum,
+          title: `Cena ${orderNum}`,
+          act: orderNum === 1 ? 'hook' : orderNum === expectedSceneCount ? 'cta' : 'demo',
+          sceneSpeed: 'normal',
+          effectId: fallbackEffect,
+          worldId: '',
+          characterIds: [],
+          propIds: [],
+          sfxRoles: ['whoosh'],
+          spoken: sliceText,
+          onScreenText: sliceText.split(/\s+/).slice(0, 4).join(' ').toUpperCase(),
+          visualIntent: sliceText || lockedTitle,
+        });
+      }
+
+      logStep(
+        `Lote ${spec.batchIndex}/${totalBatches} concluído (Cenas ${spec.startOrder}–${spec.endOrder}).`
+      );
+      return { batchScenes, inTok, outTok, cacheTok, gpuSec };
+    };
+
+    const batchResults = await runWithConcurrency(batchSpecs, batchConcurrency, runBatchSpec);
+    let totalInputTokens = stage1InputTokens;
+    let totalOutputTokens = stage1OutputTokens;
+    let totalCachedTokens = stage1CachedTokens;
+    const mergedRawScenes: Array<Record<string, unknown>> = [];
+
+    for (const br of batchResults) {
+      totalInputTokens += br.inTok;
+      totalOutputTokens += br.outTok;
+      totalCachedTokens += br.cacheTok;
+      totalGpuSeconds += br.gpuSec;
+      mergedRawScenes.push(...br.batchScenes);
     }
 
-    const exactScenes = allScenes.slice(0, expectedSceneCount);
+    const exactScenes = enforceNoConsecutiveEffectRepeats(
+      mergedRawScenes.slice(0, expectedSceneCount),
+      validEffectIds
+    );
     const normalizedScenes = exactScenes.map((scene, idx) => {
       const startSec = Number((idx * targetSceneSec).toFixed(2));
       const endSec = Number(((idx + 1) * targetSceneSec).toFixed(2));

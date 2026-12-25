@@ -1,8 +1,10 @@
+import crypto from 'node:crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import { EdgeTTS } from 'node-edge-tts';
+import { adminDb } from '@/app/lib/firebase-admin';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
@@ -41,6 +43,7 @@ export async function POST(req: NextRequest) {
     const voice = String(body.voice || 'pt-BR-AntonioNeural').trim();
     const refUrl = String(body.referenceAudioUrl || '').trim();
     const cacheKey = `${voiceLib}|${voice}|${refUrl}`;
+    const previewHash = crypto.createHash('sha1').update(cacheKey).digest('hex');
 
     const cached = getCachedPreview(cacheKey);
     if (cached) {
@@ -51,6 +54,45 @@ export async function POST(req: NextRequest) {
         cached: true,
       });
     }
+
+    try {
+      const fsSnap = await adminDb.collection('tts_preview_cache').doc(previewHash).get();
+      if (fsSnap.exists) {
+        const fsData = fsSnap.data() || {};
+        if (typeof fsData.audioDataUrl === 'string' && fsData.audioDataUrl) {
+          const fsEngine = String(fsData.engine || voiceLib);
+          setCachedPreview(cacheKey, fsEngine, fsData.audioDataUrl);
+          return NextResponse.json({
+            ok: true,
+            engine: fsEngine,
+            audioDataUrl: fsData.audioDataUrl,
+            cached: true,
+            cacheLayer: 'firestore',
+          });
+        }
+      }
+    } catch {
+      // fail-safe
+    }
+
+    const persistPreviewCache = async (engine: string, audioDataUrl: string) => {
+      if (audioDataUrl.length >= 900_000) return;
+      try {
+        await adminDb.collection('tts_preview_cache').doc(previewHash).set(
+          {
+            previewHash,
+            voiceLib,
+            voice,
+            engine,
+            audioDataUrl,
+            updatedAt: new Date().toISOString(),
+          },
+          { merge: true }
+        );
+      } catch {
+        // fail-safe
+      }
+    };
 
     const useEdgeTts =
       voiceLib === 'edge-tts' ||
@@ -68,6 +110,7 @@ export async function POST(req: NextRequest) {
         const engine = `edge-tts (${edgeVoice})`;
         const audioDataUrl = `data:audio/mpeg;base64,${buf.toString('base64')}`;
         setCachedPreview(cacheKey, engine, audioDataUrl);
+        await persistPreviewCache(engine, audioDataUrl);
         return NextResponse.json({
           ok: true,
           engine,
@@ -112,6 +155,7 @@ export async function POST(req: NextRequest) {
 
     const engine = gpuJson.engine || 'xtts-v2';
     setCachedPreview(cacheKey, engine, gpuJson.audioDataUrl);
+    await persistPreviewCache(engine, gpuJson.audioDataUrl);
     return NextResponse.json({
       ok: true,
       engine,

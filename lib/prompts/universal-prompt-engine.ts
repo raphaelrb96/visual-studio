@@ -693,6 +693,8 @@ export function buildUniversalPrompt(args: {
   override?: PromptTemplateOverride | null;
 }): {
   prompt: string;
+  systemPrompt: string;
+  userPrompt: string;
   estimatedTokens: number;
   activeTopics: string[];
   snapshotFetchedAtIso: string;
@@ -705,15 +707,16 @@ export function buildUniversalPrompt(args: {
       : meta.defaultTopics;
   const has = (topicId: string) => activeTopics.includes(topicId);
 
-  const sections: string[] = [];
+  const systemSections: string[] = [];
+  const userSections: string[] = [];
 
-  // Header / System Preamble
-  sections.push(
+  // Header / System Preamble (100% estático)
+  systemSections.push(
     override?.systemPreamble?.trim() ||
       `Você é o Diretor Criativo & Orquestrador Técnico do Visual Studio v12.0 (${meta.label}).\nArquitetura 100% Cloud-First, Híbrida 2D/2.5D + Three.js/WebGL + GSAP (suporte a SVG, HTML/CSS, GSAP e Three.js/WebGL para interfaces e efeitos visuais 2.5D), tinta plum #241726, sombras violeta #5B5173 e Narrativa-Primeiro.`
   );
 
-  // Contexto imediato da chamada
+  // Contexto imediato da chamada (dinâmico -> userPrompt)
   const ctxLines: string[] = [];
   if (params.brandName) ctxLines.push(`MARCA: ${params.brandName} (Pronúncia TTS: ${params.ttsPronunciation || params.brandName})`);
   if (params.title) ctxLines.push(`TÍTULO: ${params.title}`);
@@ -733,17 +736,17 @@ export function buildUniversalPrompt(args: {
   }
   if (params.instruction) ctxLines.push(`INSTRUÇÃO DIRETA DO OPERADOR: ${params.instruction}`);
   if (ctxLines.length > 0) {
-    sections.push(`## CONTEXTO DA EXECUÇÃO\n${ctxLines.join('\n')}`);
+    userSections.push(`## CONTEXTO DA EXECUÇÃO\n${ctxLines.join('\n')}`);
   }
 
-  // Documento completo do Planejamento Aprovado (100% dos atributos e cenas planejadas)
+  // Documento completo do Planejamento Aprovado (dinâmico -> userPrompt)
   if (params.currentItem && Object.keys(params.currentItem).length > 0) {
-    sections.push(
+    userSections.push(
       `## PLANEJAMENTO APROVADO (100% DO DOCUMENTO)\n\`\`\`json\n${JSON.stringify(params.currentItem, null, 2).slice(0, 16000)}\n\`\`\``
     );
   }
   if (params.scenesBatch && params.scenesBatch.length > 0) {
-    sections.push(
+    userSections.push(
       `## CENAS PLANEJADAS PARA EXECUÇÃO (${params.scenesBatch.length} cenas)\n\`\`\`json\n${JSON.stringify(params.scenesBatch, null, 2)}\n\`\`\``
     );
   }
@@ -772,6 +775,13 @@ export function buildUniversalPrompt(args: {
   const isSchemaTopic = (topicId: string) =>
     topicId === 'response_schema' || topicId.startsWith('schema_');
 
+  const isRequestSpecificTopic = (topicId: string) => {
+    if (topicId === 'reference_analysis' && Boolean(params.referenceNotes)) return true;
+    if (topicId === 'external_media' && Boolean(params.brandAssetRoutes?.length)) return true;
+    if (topicId === 'sound_design' && Boolean(params.bgmRoutes?.length)) return true;
+    return false;
+  };
+
   const renderTopic = (topicId: string) => {
     const rawTemplate = topicOverrides[topicId]?.trim() || defaultTemplates[topicId] || '';
     if (!rawTemplate) return;
@@ -786,7 +796,13 @@ export function buildUniversalPrompt(args: {
       const schemaKind = SCHEMA_VAR_TO_KIND[match] || kind;
       return PROMPT_RESPONSE_SCHEMAS[schemaKind] || meta.responseSchemaJson;
     });
-    if (compiled.trim()) sections.push(compiled.trim());
+    if (compiled.trim()) {
+      if (isRequestSpecificTopic(topicId)) {
+        userSections.push(compiled.trim());
+      } else {
+        systemSections.push(compiled.trim());
+      }
+    }
   };
 
   for (const topic of ALL_PROMPT_TOPICS) {
@@ -800,7 +816,7 @@ export function buildUniversalPrompt(args: {
     renderTopic(topicId);
   }
 
-  // Skills exclusivas ativadas para este prompt (por extenso quando disponível)
+  // Skills exclusivas ativadas para este prompt (estáticas -> systemPrompt)
   const activeSkills = override?.enabledSkills ?? meta.defaultSkills ?? [];
   if (activeSkills.length > 0) {
     const skillBlocks = activeSkills.map((sid) => {
@@ -811,41 +827,45 @@ export function buildUniversalPrompt(args: {
       }
       return `- \`.agents/skills/${sid}/SKILL.md\`${sk ? ` — ${sk.desc}` : ''}`;
     });
-    sections.push(`### SKILLS ATIVAS PARA ESTE PROMPT (POR EXTENSO)\n${skillBlocks.join('\n\n')}`);
+    systemSections.push(`### SKILLS ATIVAS PARA ESTE PROMPT (POR EXTENSO)\n${skillBlocks.join('\n\n')}`);
   }
 
-  // Dados específicos de edição ou lote
+  // Dados específicos de edição ou lote (dinâmicos -> userPrompt)
   if (params.scenesBatch && params.scenesBatch.length > 0) {
-    sections.push(`## LOTE DE CENAS PARA ENRIQUECIMENTO\n${JSON.stringify(params.scenesBatch, null, 2)}`);
+    userSections.push(`## LOTE DE CENAS PARA ENRIQUECIMENTO\n${JSON.stringify(params.scenesBatch, null, 2)}`);
   }
   if (params.currentItem) {
-    sections.push(`## JSON ATUAL DO ATIVO\n${JSON.stringify(params.currentItem, null, 2).slice(0, 16000)}`);
+    userSections.push(`## JSON ATUAL DO ATIVO\n${JSON.stringify(params.currentItem, null, 2).slice(0, 16000)}`);
   }
 
-  // Diretrizes Extras & Regras Negativas editadas manualmente no ADM (efeito global!)
+  // Diretrizes Extras & Regras Negativas editadas manualmente no ADM (estáticas -> systemPrompt)
   if (override?.extraInstructions?.trim()) {
-    sections.push(`## DIRETRIZES GLOBAIS ADICIONAIS DO ADM\n${override.extraInstructions.trim()}`);
+    systemSections.push(`## DIRETRIZES GLOBAIS ADICIONAIS DO ADM\n${override.extraInstructions.trim()}`);
   }
   if (override?.negativeRules?.trim()) {
-    sections.push(`## REGRAS NEGATIVAS / PROIBIÇÕES DO ADM\n${override.negativeRules.trim()}`);
+    systemSections.push(`## REGRAS NEGATIVAS / PROIBIÇÕES DO ADM\n${override.negativeRules.trim()}`);
   }
 
-  // 16. Contratos / Schemas JSON Estritos de Retorno por Objeto (SEMPRE no final)
+  // 16. Contratos / Schemas JSON Estritos de Retorno por Objeto (estáticos -> systemPrompt)
   for (const topicId of activeTopics) {
     if (isSchemaTopic(topicId)) {
       renderTopic(topicId);
     }
   }
 
-  // 17. Comandos HTTP de Callback (SOMENTE quando deliveryMode === 'manual_copy')
+  // 17. Comandos HTTP de Callback (SOMENTE quando deliveryMode === 'manual_copy' -> userPrompt)
   const manualHttpBlock = buildManualHttpCallbackBlock(kind, params);
   if (manualHttpBlock) {
-    sections.push(manualHttpBlock);
+    userSections.push(manualHttpBlock);
   }
 
-  const prompt = sections.join('\n\n');
+  const systemPrompt = systemSections.join('\n\n');
+  const userPrompt = userSections.join('\n\n');
+  const prompt = [systemPrompt, userPrompt].filter(Boolean).join('\n\n');
   return {
     prompt,
+    systemPrompt,
+    userPrompt,
     estimatedTokens: estimateTokens(prompt),
     activeTopics,
     snapshotFetchedAtIso: snapshot.fetchedAtIso,

@@ -17,6 +17,7 @@ import {
   type JsonSchemaObject,
 } from '@/lib/prompts/schemas/planning-schemas';
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
+import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 
 const DEFAULT_OSS_IMAGE_MODEL = process.env.DEFAULT_OSS_IMAGE_MODEL || 'sdxl-turbo';
@@ -1821,7 +1822,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           `[CREATIVE IDEA] ${rawAssetIdea || 'Studio visual asset'}.`,
           `[QUALITY] Ultra sharp, cohesive with brand palette, zero watermarks, zero distorted text.`,
         ].join(' ');
-        const specHash = crypto.createHash('sha1').update(`${assetKind}|${assetModel}|${assetPrompt}`).digest('hex');
+        const specHash = buildMediaCacheHash({
+          kind: assetKind,
+          model: assetModel,
+          aspectRatio,
+          prompt: assetPrompt,
+        });
 
         const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
         const cacheSnap = await cacheRef.get();
@@ -2116,7 +2122,13 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           if (binding?.source === 'generate' && typeof binding.prompt === 'string' && binding.prompt.trim() && target.gpuWorkerUrl) {
             const slotPrompt = binding.prompt.trim();
             const slotImageModel = String(input.imageModel || DEFAULT_OSS_IMAGE_MODEL).trim();
-            const specHash = crypto.createHash('sha1').update(`image|${slotImageModel}|${slotPrompt}`).digest('hex');
+            const slotAspectRatio = String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
+            const specHash = buildMediaCacheHash({
+              kind: 'image',
+              model: slotImageModel,
+              aspectRatio: slotAspectRatio,
+              prompt: slotPrompt,
+            });
             const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
             const cacheSnap = await cacheRef.get();
             if (cacheSnap.exists && typeof cacheSnap.data()?.mediaUrl === 'string') {
