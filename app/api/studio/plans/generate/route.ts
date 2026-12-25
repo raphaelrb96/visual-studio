@@ -1,10 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
 import { buildUniversalPrompt, PROMPT_KIND_REGISTRY } from '@/lib/prompts/universal-prompt-engine';
+import {
+  NARRATION_EXPAND_JSON_SCHEMA,
+  STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+  STAGE2_SCENES_BATCH_JSON_SCHEMA,
+  type JsonSchemaObject,
+} from '@/lib/prompts/schemas/planning-schemas';
+import { callUnifiedLlmJson, safeParseJsonObject } from '@/lib/server/oss-llm-client';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import type { AiProviderProfile } from '@/types/ai';
 
@@ -23,104 +29,48 @@ function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number
   return slices;
 }
 
-function safeParseJsonObject(rawText: string): Record<string, unknown> | null {
-  const stripped = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
-  const firstBrace = stripped.indexOf('{');
-  const lastBrace = stripped.lastIndexOf('}');
-  const candidate =
-    firstBrace !== -1 && lastBrace > firstBrace
-      ? stripped.slice(firstBrace, lastBrace + 1)
-      : stripped;
-  const cleaned = candidate.replace(/,\s*([}\]])/g, '$1');
-
-  try {
-    return JSON.parse(cleaned) as Record<string, unknown>;
-  } catch {
-    let repaired = cleaned;
-    const openBrackets = (repaired.match(/\[/g) || []).length - (repaired.match(/\]/g) || []).length;
-    const openBraces = (repaired.match(/\{/g) || []).length - (repaired.match(/\}/g) || []).length;
-    if (openBrackets > 0) repaired += ']'.repeat(openBrackets);
-    if (openBraces > 0) repaired += '}'.repeat(openBraces);
-    try {
-      return JSON.parse(repaired.replace(/,\s*([}\]])/g, '$1')) as Record<string, unknown>;
-    } catch {
-      return null;
-    }
-  }
-}
-
 async function callLlmJson(args: {
   prompt: string;
   target: ResolvedProviderTarget;
   modelOverride?: string;
   maxNewTokens: number;
+  jsonSchema?: JsonSchemaObject;
+  schemaName?: string;
   attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
   jobContext?: Record<string, unknown>;
 }): Promise<{
   rawText: string;
-  usage?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number };
+  usage?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    cachedTokenCount?: number;
+    totalTokenCount?: number;
+  };
   modelUsed: string;
+  gpuSeconds: number;
 }> {
-  const { prompt, target, modelOverride, maxNewTokens, attachments = [], jobContext } = args;
-  const modelUsed = String(modelOverride || target.llmModel || (target.llmKind === 'oss_openai_compat' ? 'qwen3-coder' : 'gemini-2.5-flash'));
-
-  if (target.llmKind === 'oss_openai_compat') {
-    if (!target.gpuWorkerUrl) {
-      throw new Error('O servidor GPU open-source não está configurado (AI_GPU_WORKER_URL).');
-    }
-    const gpuRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
-      },
-      body: JSON.stringify({
-        prompt,
-        model: modelUsed,
-        responseFormat: 'json',
-        maxNewTokens,
-        ...(jobContext ? { jobContext } : {}),
-      }),
-      signal: AbortSignal.timeout(180000),
-    });
-    if (!gpuRes.ok) {
-      const errJson = await gpuRes.json().catch(() => ({}));
-      throw new Error(errJson.detail || `O modelo open-source (${modelUsed}) falhou ao responder.`);
-    }
-    const gpuJson = await gpuRes.json();
-    const rawText = gpuJson.parsedJson ? JSON.stringify(gpuJson.parsedJson) : String(gpuJson.text || '{}');
-    return { rawText, modelUsed };
-  }
-
-  const genAI = new GoogleGenerativeAI(target.apiKey || '');
-  const model = genAI.getGenerativeModel({
-    model: modelUsed,
-    generationConfig: {
-      responseMimeType: 'application/json',
-      temperature: 0.9,
-    },
+  const res = await callUnifiedLlmJson({
+    target: args.target,
+    prompt: args.prompt,
+    modelOverride: args.modelOverride,
+    maxNewTokens: args.maxNewTokens,
+    jsonSchema: args.jsonSchema,
+    schemaName: args.schemaName,
+    attachments: args.attachments,
+    jobContext: args.jobContext,
+    temperature: args.target.llmKind === 'gemini' ? 0.9 : 0.2,
   });
 
-  const parts: Array<string | { inlineData: { data: string; mimeType: string } }> = [prompt];
-  for (const att of attachments.slice(0, 6)) {
-    if (!att?.url) continue;
-    try {
-      const res = await fetch(att.url);
-      if (!res.ok) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.byteLength > 18 * 1024 * 1024) continue;
-      const mime = att.mimeType || res.headers.get('content-type') || 'image/jpeg';
-      parts.push({ inlineData: { data: buf.toString('base64'), mimeType: mime } });
-    } catch {
-      // ignora anexo inacessível sem abortar
-    }
-  }
-
-  const result = await model.generateContent(parts);
   return {
-    rawText: result.response.text().trim(),
-    usage: result.response.usageMetadata,
-    modelUsed,
+    rawText: res.rawText,
+    usage: {
+      promptTokenCount: res.usage.promptTokens,
+      candidatesTokenCount: res.usage.completionTokens,
+      cachedTokenCount: res.usage.cachedTokens,
+      totalTokenCount: res.usage.totalTokens,
+    },
+    modelUsed: res.modelUsed,
+    gpuSeconds: res.gpuSeconds,
   };
 }
 
@@ -238,6 +188,8 @@ export async function POST(req: NextRequest) {
     let stage1CallModel = String(body.llmModel || target.llmModel || 'qwen3-coder');
     let stage1InputTokens = 0;
     let stage1OutputTokens = 0;
+    let stage1CachedTokens = 0;
+    let totalGpuSeconds = 0;
     let generalPlan: Record<string, unknown> = {};
 
     if (body.onlyScenes) {
@@ -297,6 +249,8 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
         target,
         modelOverride: body.llmModel,
         maxNewTokens: Math.max(1600, Math.round(maxNarrationWords * 5)),
+        jsonSchema: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+        schemaName: 'planning_general',
         attachments: body.attachments,
         jobContext: {
           stage: 'stage_1_general',
@@ -308,6 +262,8 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       stage1CallModel = stage1Call.modelUsed;
       stage1InputTokens = stage1Call.usage?.promptTokenCount || 0;
       stage1OutputTokens = stage1Call.usage?.candidatesTokenCount || 0;
+      stage1CachedTokens = stage1Call.usage?.cachedTokenCount || 0;
+      totalGpuSeconds += stage1Call.gpuSeconds || 0;
 
       const stage1Parsed = safeParseJsonObject(stage1Call.rawText);
       generalPlan =
@@ -346,6 +302,8 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
             target,
             modelOverride: body.llmModel,
             maxNewTokens: Math.max(1200, Math.round(maxNarrationWords * 5)),
+            jsonSchema: NARRATION_EXPAND_JSON_SCHEMA,
+            schemaName: 'narration_expand',
             jobContext: {
               stage: 'stage_1_narration_expand',
               taskLabel: `ETAPA 1 · Expansão de Narração Contínua (${pass}/2)`,
@@ -353,6 +311,10 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
               brandId,
             },
           });
+          totalGpuSeconds += expandCall.gpuSeconds || 0;
+          stage1InputTokens += expandCall.usage?.promptTokenCount || 0;
+          stage1OutputTokens += expandCall.usage?.candidatesTokenCount || 0;
+          stage1CachedTokens += expandCall.usage?.cachedTokenCount || 0;
           const expandedParsed = safeParseJsonObject(expandCall.rawText);
           const expandedText = String(expandedParsed?.fullNarration || '').trim();
           const expandedCount = expandedText.split(/\s+/).filter(Boolean).length;
@@ -442,6 +404,7 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
     const maxAttempts = Math.ceil(expectedSceneCount / BATCH_SIZE) + 3;
     let totalInputTokens = stage1InputTokens;
     let totalOutputTokens = stage1OutputTokens;
+    let totalCachedTokens = stage1CachedTokens;
 
     for (let attempt = 0; attempt < maxAttempts && allScenes.length < expectedSceneCount; attempt++) {
       const startOrder = allScenes.length + 1;
@@ -477,6 +440,8 @@ ${batchSlicesBlock}
           target,
           modelOverride: body.llmModel,
           maxNewTokens: Math.min(2200, batchCount * 220),
+          jsonSchema: STAGE2_SCENES_BATCH_JSON_SCHEMA,
+          schemaName: 'planning_scenes_batch',
           jobContext: {
             stage: 'stage_2_scenes_batch',
             taskLabel: 'ETAPA 2 · Plano de Cenas',
@@ -489,6 +454,8 @@ ${batchSlicesBlock}
         });
         totalInputTokens += batchCall.usage?.promptTokenCount || 0;
         totalOutputTokens += batchCall.usage?.candidatesTokenCount || 0;
+        totalCachedTokens += batchCall.usage?.cachedTokenCount || 0;
+        totalGpuSeconds += batchCall.gpuSeconds || 0;
 
         const batchParsed = safeParseJsonObject(batchCall.rawText);
         const batchScenes =
@@ -648,6 +615,7 @@ ${batchSlicesBlock}
       savedId = docRef.id;
     }
 
+    const roundedGpuSeconds = Number(totalGpuSeconds.toFixed(3));
     await recordAiUsage({
       provider: target.llmKind === 'oss_openai_compat' ? 'self_hosted_oss' : 'gemini',
       model: stage1CallModel,
@@ -659,8 +627,12 @@ ${batchSlicesBlock}
       tokens: {
         input: totalInputTokens,
         output: totalOutputTokens,
+        cached: totalCachedTokens,
         total: totalInputTokens + totalOutputTokens,
       },
+      ...(target.llmKind === 'oss_openai_compat' && roundedGpuSeconds > 0
+        ? { gpu: { gpuModel: 'nvidia-l4', gpuSeconds: roundedGpuSeconds, workerStage: 'llm_planning' } }
+        : {}),
       inputSummary: `Plano 2-etapas (${expectedSceneCount} cenas · ${targetDurationSec}s): ${lockedTitle}`,
       outputSummary: `${normalizedScenes.length}/${expectedSceneCount} cenas geradas · estilo ${lockedStyleId}`,
       triggeredBy: uid,
@@ -680,7 +652,9 @@ ${batchSlicesBlock}
       usage: {
         input: totalInputTokens,
         output: totalOutputTokens,
+        cached: totalCachedTokens,
         total: totalInputTokens + totalOutputTokens,
+        gpuSeconds: roundedGpuSeconds,
         durationMs: Date.now() - startedAt,
       },
     };

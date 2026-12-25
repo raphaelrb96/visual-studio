@@ -3,7 +3,10 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
-import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
+import {
+  getGlobalSkillOverrides,
+  getPromptTemplateOverride,
+} from '@/lib/server/prompt-templates-store';
 import {
   buildUniversalPrompt,
   PROMPT_KIND_REGISTRY,
@@ -68,9 +71,10 @@ export async function POST(request: Request) {
     };
     body.params = mergedParams;
 
-    const [snapshot, override] = await Promise.all([
+    const [snapshot, override, globalSkillOverrides] = await Promise.all([
       getLiveCloudCatalogSnapshot({ forceRefresh: Boolean(body.forceRefresh) }),
       getPromptTemplateOverride(body.kind, Boolean(body.forceRefresh)),
+      getGlobalSkillOverrides(Boolean(body.forceRefresh)),
     ]);
 
     const inferredOrigin = (() => {
@@ -98,6 +102,12 @@ export async function POST(request: Request) {
 
     await Promise.all(
       activeSkills.map(async (sid) => {
+        // Prioridade 1: Override da Skill salvo no Firestore (Prompt Studio ADM)
+        if (globalSkillOverrides[sid]?.content?.trim()) {
+          resolvedSkillsContent[sid] = globalSkillOverrides[sid].content!.trim();
+          return;
+        }
+        // Prioridade 2: Resumo oficial em PT-BR (skills-summary.json)
         if (skillSummaries[sid]) {
           resolvedSkillsContent[sid] = skillSummaries[sid];
           return;

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { saveGeneratedMediaToStorage } from '@/lib/server/storage-media-save';
+import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const gpuUrl = (process.env.AI_GPU_WORKER_URL || '').replace(/\/$/, '');
+    const gpuUrl = getMediaWorkerUrl();
     if (!gpuUrl) {
       return NextResponse.json({ error: 'Motor de face-swap indisponível no momento.' }, { status: 503 });
     }

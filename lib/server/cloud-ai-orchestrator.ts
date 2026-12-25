@@ -31,6 +31,17 @@ import {
   fetchAiIntegrationsConfig,
   resolveDefaultAiModel,
 } from '@/lib/ai-telemetry/modelResolver';
+import {
+  resolveAiProviderTarget,
+  type ResolvedProviderTarget,
+} from '@/lib/server/ai-provider-router';
+import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
+import {
+  STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+  STAGE4_ENRICHMENT_JSON_SCHEMA,
+  type JsonSchemaObject,
+} from '@/lib/prompts/schemas/planning-schemas';
+import type { AiProviderProfile } from '@/types/ai';
 
 export interface CloudAiSceneResult {
   sceneIndex: number;
@@ -181,6 +192,43 @@ async function callGeminiJson(
   }
 }
 
+async function callCloudOrchestratorJson(params: {
+  prompt: string;
+  feature: string;
+  explicitModel?: string;
+  target?: ResolvedProviderTarget | null;
+  jsonSchema?: JsonSchemaObject;
+  schemaName?: string;
+  workerStage?: 'llm_planning' | 'llm_enrichment';
+  triggeredBy?: string;
+}) {
+  if (params.target && params.target.llmKind === 'oss_openai_compat') {
+    const res = await callUnifiedLlmJson({
+      target: params.target,
+      prompt: params.prompt,
+      modelOverride: params.explicitModel,
+      maxNewTokens: 2048,
+      jsonSchema: params.jsonSchema,
+      schemaName: params.schemaName,
+      telemetry: {
+        record: true,
+        feature: params.feature,
+        category: 'video',
+        workerStage: params.workerStage || 'llm_planning',
+        triggeredBy: params.triggeredBy,
+      },
+    });
+    return {
+      parsed: res.parsedJson || {},
+      inputTokens: res.usage.promptTokens,
+      outputTokens: res.usage.completionTokens,
+      totalTokens: res.usage.totalTokens,
+      modelUsed: res.modelUsed,
+    };
+  }
+  return callGeminiJson(params.prompt, params.feature, params.explicitModel);
+}
+
 /**
  * Orquestrador IA na Nuvem v5.0:
  * Executa Etapa 2 (Roteiro + BGM + Modelo Efêmero) e Etapa 4 (Enriquecimento + Extensão Dinâmica em micro-lotes de 3 cenas)
@@ -196,7 +244,34 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   sceneDurationSec?: number;
   bgmRoutes?: string[];
   brandAssetRoutes?: string[];
+  providerProfile?: AiProviderProfile;
+  uid?: string;
+  isAdmin?: boolean;
+  llmModel?: string;
 }): Promise<CloudAiBlueprintResult> {
+  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+  const hasOssConfigured = Boolean(
+    process.env.OSS_LLM_BASE_URL || process.env.AI_MEDIA_WORKER_URL || process.env.AI_GPU_WORKER_URL
+  );
+  let ossTarget: ResolvedProviderTarget | null = null;
+  if (params.providerProfile === 'self_hosted_oss' || (!hasGeminiKey && hasOssConfigured)) {
+    ossTarget = await resolveAiProviderTarget({
+      profile: 'self_hosted_oss',
+      uid: params.uid || 'system',
+      isAdmin: Boolean(params.isAdmin),
+      allowOssFallback: true,
+    });
+  } else if (params.providerProfile === 'gemini_byok' && params.uid) {
+    const resolved = await resolveAiProviderTarget({
+      profile: 'gemini_byok',
+      uid: params.uid,
+      isAdmin: Boolean(params.isAdmin),
+      allowOssFallback: true,
+    });
+    if (resolved.llmKind === 'oss_openai_compat') {
+      ossTarget = resolved;
+    }
+  }
   // 100% Cloud-First: Snapshot vivo do Firestore + Overrides manuais do Prompt Studio ADM
   const [snapshot, planningOverride, enrichOverride] = await Promise.all([
     getLiveCloudCatalogSnapshot(),
@@ -222,7 +297,16 @@ export async function runCloudAiPlanningAndEnrichment(params: {
     override: planningOverride,
   });
 
-  const s2 = await callGeminiJson(stage2Prompt, 'cloud_ai_stage2_blueprint');
+  const s2 = await callCloudOrchestratorJson({
+    prompt: stage2Prompt,
+    feature: 'cloud_ai_stage2_blueprint',
+    explicitModel: params.llmModel,
+    target: ossTarget,
+    jsonSchema: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+    schemaName: 'planning_general',
+    workerStage: 'llm_planning',
+    triggeredBy: params.uid,
+  });
   const rawScenes: Array<{
     sceneIndex?: number;
     act?: string;
@@ -270,7 +354,16 @@ Retorne APENAS JSON:
     }
   ]
 }`;
-    const s4 = await callGeminiJson(stage4Prompt, `cloud_ai_stage4_batch_${start + 1}`);
+    const s4 = await callCloudOrchestratorJson({
+      prompt: stage4Prompt,
+      feature: `cloud_ai_stage4_batch_${start + 1}`,
+      explicitModel: params.llmModel,
+      target: ossTarget,
+      jsonSchema: STAGE4_ENRICHMENT_JSON_SCHEMA,
+      schemaName: 'stage4_enrichment',
+      workerStage: 'llm_enrichment',
+      triggeredBy: params.uid,
+    });
     totalIn += s4.inputTokens;
     totalOut += s4.outputTokens;
     totalTok += s4.totalTokens;

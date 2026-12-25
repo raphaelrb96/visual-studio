@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import { resolveAiProviderTarget } from '@/lib/server/ai-provider-router';
+import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
+import { GRANULAR_REWRITE_JSON_SCHEMA } from '@/lib/prompts/schemas/planning-schemas';
+import type { AiProvider, AiProviderProfile } from '@/types/ai';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -28,9 +32,20 @@ export async function POST(req: Request) {
       actionId?: string;
       prompt?: string;
       currentVariables?: Record<string, unknown>;
+      providerProfile?: AiProviderProfile;
+      isAdmin?: boolean;
     };
 
-    const { uid = 'system', brandId = 'default', clipId, actionId, prompt, currentVariables = {} } = body;
+    const {
+      uid = 'system',
+      brandId = 'default',
+      clipId,
+      actionId,
+      prompt,
+      currentVariables = {},
+      providerProfile,
+      isAdmin = false,
+    } = body;
     if (!clipId || !actionId) {
       return NextResponse.json(
         { error: 'clipId e actionId são obrigatórios para cirurgia IA granular.' },
@@ -42,49 +57,55 @@ export async function POST(req: Request) {
     let patch: GranularClipPatch | null = null;
     let suggestions: string[] = [];
     let message = `Ação "${actionId}" concluída no clipe.`;
+    let usedProvider: AiProvider = 'deterministic';
+    let usedModel = 'deterministic-fallback';
+    let usedTokens: { input?: number; output?: number; cached?: number; total?: number } = {};
+    let usedGpuSeconds = 0;
 
     if (actionId === 'rewrite_hook') {
       const original = String(
         currentVariables.text || currentVariables.headline || prompt || 'Destaque principal'
       ).trim();
 
-      // Gera variações mais diretas e humanas (tenta Gemini se houver chave configurada; fallback determinístico)
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (apiKey && original.length > 0) {
+      const hasOss = Boolean(
+        process.env.OSS_LLM_BASE_URL || process.env.AI_MEDIA_WORKER_URL || process.env.AI_GPU_WORKER_URL
+      );
+      const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+      const preferredProfile: AiProviderProfile | null =
+        providerProfile ||
+        (hasOss ? 'self_hosted_oss' : hasGeminiKey ? 'gemini_platform' : null);
+
+      if (preferredProfile && original.length > 0) {
         try {
-          const gRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [
-                  {
-                    parts: [
-                      {
-                        text: `Reescreva esta chamada de vídeo curto em 3 variações curtas, diretas e naturais em português do Brasil (máximo 8 palavras cada). Retorne apenas JSON: {"variations":["...","...","..."]}. Texto original: "${original}"`,
-                      },
-                    ],
-                  },
-                ],
-              }),
-            }
-          );
-          if (gRes.ok) {
-            const gJson = (await gRes.json()) as {
-              candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          const target = await resolveAiProviderTarget({
+            profile: preferredProfile,
+            uid,
+            isAdmin: Boolean(isAdmin || preferredProfile === 'gemini_platform'),
+            allowOssFallback: true,
+          });
+          const llmRes = await callUnifiedLlmJson({
+            target,
+            prompt: `Reescreva esta chamada de vídeo curto em 3 variações curtas, diretas e naturais em português do Brasil (máximo 8 palavras cada). Texto original: "${original}"`,
+            maxNewTokens: 256,
+            temperature: 0.7,
+            jsonSchema: GRANULAR_REWRITE_JSON_SCHEMA,
+            schemaName: 'granular_rewrite',
+          });
+          const rawVariations = llmRes.parsedJson?.variations;
+          if (Array.isArray(rawVariations) && rawVariations.length > 0) {
+            suggestions = rawVariations.map((v) => String(v).trim()).filter(Boolean);
+            usedProvider = target.llmKind === 'oss_openai_compat' ? 'self_hosted_oss' : 'gemini';
+            usedModel = llmRes.modelUsed;
+            usedTokens = {
+              input: llmRes.usage.promptTokens,
+              output: llmRes.usage.completionTokens,
+              cached: llmRes.usage.cachedTokens,
+              total: llmRes.usage.totalTokens,
             };
-            const rawText = gJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
-            const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-            if (jsonMatch) {
-              const parsed = JSON.parse(jsonMatch[0]) as { variations?: string[] };
-              if (Array.isArray(parsed.variations) && parsed.variations.length > 0) {
-                suggestions = parsed.variations.map((v) => String(v).trim()).filter(Boolean);
-              }
-            }
+            usedGpuSeconds = llmRes.gpuSeconds;
           }
         } catch {
-          // fallback abaixo
+          // fallback determinístico abaixo
         }
       }
 
@@ -155,13 +176,16 @@ export async function POST(req: Request) {
     }
 
     await recordAiUsage({
-      provider: 'google-gemini',
-      model: 'gemini-2.5-flash',
+      provider: usedProvider,
+      model: usedModel,
       category: 'text',
       feature: `granular_editor_${actionId}`,
       status: 'success',
       latencyMs: Math.max(10, Date.now() - startedAt),
-      tokens: {},
+      tokens: usedTokens,
+      ...(usedProvider === 'self_hosted_oss' && usedGpuSeconds > 0
+        ? { gpu: { gpuModel: 'nvidia-l4', gpuSeconds: usedGpuSeconds, workerStage: 'llm_enrichment' } }
+        : {}),
       inputSummary: (prompt || actionId).slice(0, 120),
       outputSummary: `brand:${brandId} clip:${clipId}`,
       triggeredBy: uid,

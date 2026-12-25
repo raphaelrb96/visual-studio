@@ -44,9 +44,30 @@ Interface TypeScript: **`PlanningScenesBatchOutput`** (`types/prompt-schemas.ts`
 
 ---
 
-## 4. Todos os 16 `UniversalPromptKind`
+## 4. Todos os 19 Tópicos de Schema JSON e Variáveis `{{SCHEMA_*}}`
 
-Todos definidos em `PROMPT_RESPONSE_SCHEMAS` dentro de `types/prompt-schemas.ts`:
-`planning`, `planning_scenes_batch`, `worker_job`, `scene_enrichment`, `queue_dispatch`, `effect_create_edit`, `model_create_edit`, `world_create_edit`, `character_create_edit`, `object_create_edit`, `style_create_edit`, `animated_text_create_edit`, `temporary_model_audio`, `noble_assets`, `polish_qa`, `reference_extract_8in1`.
+Cada tipo de objeto de retorno possui agora **seu próprio tópico dedicado de Schema** (`schema_*`) + **variável de tipagem dinâmica** (`{{SCHEMA_*}}`) definida em `PROMPT_SCHEMA_TOPICS_META` dentro de `types/prompt-schemas.ts` — nunca escrita manualmente nos tópicos:
 
-> **Regra de Manutenção**: Ao adicionar qualquer novo campo na interface do front ou no banco, atualize primeiro `types/prompt-schemas.ts`. O Motor Universal e o preview da UI herdam automaticamente sem duplicação.
+| `UniversalPromptKind` | Tópico Dedicado | Variável de Tipagem | Objeto de Retorno |
+| :--- | :--- | :--- | :--- |
+| `planning` | `schema_planning` | `{{SCHEMA_PLANNING}}` | Planejamento Geral (Etapa 1 + `socialPublication`) |
+| `planning_scenes_batch` | `schema_planning_scenes` | `{{SCHEMA_PLANNING_SCENES}}` | Lote de Cenas (Etapa 2) |
+| `worker_job` | `schema_worker_job` | `{{SCHEMA_WORKER_JOB}}` | Fila de Render (`scenes_queue[]` + `renderChecklist`) |
+| `scene_enrichment` | `schema_scene_enrichment` | `{{SCHEMA_SCENE_ENRICHMENT}}` | Enriquecimento de Micro-Lotes + `polishManifest` |
+| `queue_dispatch` | `schema_queue_dispatch` | `{{SCHEMA_QUEUE_DISPATCH}}` | Despacho de Fila de Trabalhos |
+| `effect_create_edit` | `schema_effect` | `{{SCHEMA_EFFECT}}` | Efeito Visual (360×640, tokens `--st-*`, GSAP, SFX) |
+| `model_create_edit` | `schema_model` | `{{SCHEMA_MODEL}}` | Modelo de Vídeo Composto |
+| `world_create_edit` | `schema_world` | `{{SCHEMA_WORLD}}` | Ambiente 2D/2.5D (`groundPlane`, 8 camadas, luz) |
+| `character_create_edit` | `schema_character` | `{{SCHEMA_CHARACTER}}` | Personagem 2D (rig, visemas, `dualColorLock`) |
+| `object_create_edit` | `schema_object` | `{{SCHEMA_OBJECT}}` | Objeto 2D (`motionPreset`, `propConfig`, SVG) |
+| `style_create_edit` | `schema_style` | `{{SCHEMA_STYLE}}` | Tema & Estilo (`tokens`, `surfaceFx`, `aiDirectives`) |
+| `animated_text_create_edit` | `schema_animated_text` | `{{SCHEMA_ANIMATED_TEXT}}` | Texto Animado & Legenda |
+| `temporary_model_audio` | `schema_temporary_model_audio` | `{{SCHEMA_TEMPORARY_MODEL_AUDIO}}` | Modelo Temporário + BGM + SFX |
+| `noble_assets` | `schema_noble_assets` | `{{SCHEMA_NOBLE_ASSETS}}` | Ativos Nobres Sob Demanda |
+| `polish_qa` | `schema_polish_qa` | `{{SCHEMA_POLISH_QA}}` | Auditoria Visual & Patch de Polimento |
+| `reference_extract_8in1` | `schema_reference_8in1` | `{{SCHEMA_REFERENCE_8IN1}}` | Extrator 8-em-1 de Referência |
+| `brand_enrich` | `schema_brand_enrich` | `{{SCHEMA_BRAND_ENRICH}}` | Brand Kit + Mini-Dossiê |
+| `narration_expand` | `schema_narration_expand` | `{{SCHEMA_NARRATION_EXPAND}}` | Expansão de Narração Contínua PT-BR |
+| `bgm_selection` | `schema_bgm_selection` | `{{SCHEMA_BGM_SELECTION}}` | Seleção de Trilha Sonora (BGM) |
+
+> **Regra de Manutenção**: Ao adicionar ou enriquecer qualquer campo de retorno, atualize apenas `types/prompt-schemas.ts`. Todas as variáveis `{{SCHEMA_*}}`, os tópicos do Prompt Studio e o Motor Universal herdam a tipagem automaticamente sem duplicação.

@@ -3,11 +3,59 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { EdgeTTS } from 'node-edge-tts';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
 import { signStoragePath } from '@/lib/server/favorite-audio-resolver';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
+import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
+import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
+import { buildUniversalPrompt, type UniversalPromptKind } from '@/lib/prompts/universal-prompt-engine';
+import {
+  MICROJOB_BGM_SELECTION_JSON_SCHEMA,
+  MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
+  NARRATION_EXPAND_JSON_SCHEMA,
+  type JsonSchemaObject,
+} from '@/lib/prompts/schemas/planning-schemas';
+import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
+import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+
+const DEFAULT_OSS_IMAGE_MODEL = process.env.DEFAULT_OSS_IMAGE_MODEL || 'sdxl-turbo';
+
+async function buildStudioPromptForStep(
+  kind: UniversalPromptKind,
+  params: {
+    uid: string;
+    brandId: string;
+    jobId: string;
+    title: string;
+    idea?: string;
+    styleId?: string;
+    aspectRatio?: '9:16' | '16:9' | '1:1';
+    instruction: string;
+  }
+): Promise<string> {
+  const [snapshot, override] = await Promise.all([
+    getLiveCloudCatalogSnapshot(),
+    getPromptTemplateOverride(kind),
+  ]);
+  const built = buildUniversalPrompt({
+    kind,
+    snapshot,
+    override,
+    params: {
+      uid: params.uid,
+      brandId: params.brandId,
+      jobId: params.jobId,
+      title: params.title,
+      idea: params.idea || params.title,
+      styleId: params.styleId,
+      aspectRatio: params.aspectRatio,
+      deliveryMode: 'internal_api',
+      instruction: params.instruction,
+    },
+  });
+  return built.prompt;
+}
 import {
   clampEffectVariables,
   extractEffectVariableSchema,
@@ -327,64 +375,50 @@ async function callMicrojobLlmJson(params: {
   taskLabel: string;
   jobId: string;
   brandId: string;
+  uid?: string;
   sceneRange?: string;
+  jsonSchema?: JsonSchemaObject;
+  schemaName?: string;
 }): Promise<{ parsedJson: Record<string, unknown> | null; gpuSeconds: number; modelUsed: string }> {
-  const { target, model, prompt, stage, taskLabel, jobId, brandId, sceneRange } = params;
+  const { target, model, prompt, stage, taskLabel, jobId, brandId, uid, sceneRange, jsonSchema, schemaName } = params;
+  const triggeredBy = uid || brandId;
 
-  if (target.llmKind === 'gemini' && target.apiKey) {
-    const genAI = new GoogleGenerativeAI(target.apiKey);
-    const geminiModelName = model.startsWith('gemini') ? model : 'gemini-2.5-flash';
-    const gm = genAI.getGenerativeModel({
-      model: geminiModelName,
-      generationConfig: { responseMimeType: 'application/json' },
-    });
-    const resp = await gm.generateContent(prompt);
-    const raw = resp.response.text() || '';
-    const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
-    try {
-      return {
-        parsedJson: JSON.parse(cleaned) as Record<string, unknown>,
-        gpuSeconds: 0,
-        modelUsed: geminiModelName,
-      };
-    } catch {
-      return { parsedJson: null, gpuSeconds: 0, modelUsed: geminiModelName };
-    }
+  if (target.llmKind === 'gemini' && !target.apiKey) {
+    return { parsedJson: null, gpuSeconds: 0, modelUsed: model };
+  }
+  if (target.llmKind === 'oss_openai_compat' && !target.llmBaseUrl && !target.gpuWorkerUrl) {
+    return { parsedJson: null, gpuSeconds: 0, modelUsed: model };
   }
 
-  if (target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) {
-    const llmRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
-      },
-      body: JSON.stringify({
-        prompt,
-        model,
-        responseFormat: 'json',
-        jobContext: {
-          stage,
-          taskLabel,
-          ...(sceneRange ? { sceneRange } : {}),
-          jobId,
-          brandId,
-        },
-      }),
-    });
-    if (!llmRes.ok) {
-      const errJson = await llmRes.json().catch(() => ({}));
-      throw new Error(errJson.detail || `O modelo ${model} falhou na etapa ${stage}.`);
-    }
-    const llmJson = await llmRes.json();
-    return {
-      parsedJson: (llmJson.parsedJson as Record<string, unknown>) || null,
-      gpuSeconds: Number(llmJson.gpuSeconds || 0),
-      modelUsed: model,
-    };
-  }
+  const res = await callUnifiedLlmJson({
+    target,
+    prompt,
+    modelOverride: model,
+    maxNewTokens: 1536,
+    jsonSchema,
+    schemaName: schemaName || stage,
+    jobContext: {
+      stage,
+      taskLabel,
+      ...(sceneRange ? { sceneRange } : {}),
+      jobId,
+      brandId,
+    },
+    telemetry: {
+      record: true,
+      feature: `microjob_${stage}`,
+      category: 'text',
+      workerStage: 'llm_enrichment',
+      triggeredBy,
+      inputSummary: `${taskLabel} (${jobId})`,
+    },
+  });
 
-  return { parsedJson: null, gpuSeconds: 0, modelUsed: model };
+  return {
+    parsedJson: res.parsedJson,
+    gpuSeconds: res.gpuSeconds,
+    modelUsed: res.modelUsed,
+  };
 }
 
 function splitNarrationIntoBeats(text: string, desiredCount = 4): string[] {
@@ -854,23 +888,31 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 },
                 { merge: true }
               );
+              const expPrompt = await buildStudioPromptForStep('narration_expand', {
+                uid,
+                brandId,
+                jobId,
+                title: String(jobData.title || jobId),
+                styleId: String(jobData.styleId || 'neon-line'),
+                instruction: [
+                  `Este vídeo foi solicitado com duração de ${targetVideoDurationSec} SEGUNDOS.`,
+                  `O texto atual tem apenas ${curWords} palavras (~${Math.round(curWords / 2.5)}s), muito abaixo dos ${targetVideoDurationSec}s pedidos.`,
+                  `Reescreva e EXPANDA para UM ÚNICO TEXTO CONTÍNUO EM PT-BR (sem títulos, sem marcações de cena) com NO MÍNIMO ${minTargetWords} e NO MÁXIMO ${maxTargetWords} PALAVRAS em ${targetParagraphs} parágrafos fluidos.`,
+                  `Texto atual: "${ttsText}"`,
+                  `Responda SOMENTE JSON válido: {"fullNarration":"<texto completo contínuo>"}`,
+                ].join('\n'),
+              });
               const expOut = await callMicrojobLlmJson({
                 target,
                 model: effectiveLlmModel,
-                prompt: [
-                  `Você é roteirista sênior de locução em PT-BR.`,
-                  `Este vídeo foi solicitado com duração de ${targetVideoDurationSec} SEGUNDOS.`,
-                  `O texto atual tem apenas ${curWords} palavras (~${Math.round(curWords / 2.5)}s), muito abaixo dos ${targetVideoDurationSec}s pedidos.`,
-                  `Reescreva e EXPANDA o texto abaixo para UM ÚNICO TEXTO CONTÍNUO DE NARRAÇÃO EM PT-BR (sem títulos, sem marcações de cena, sem asteriscos) com NO MÍNIMO ${minTargetWords} PALAVRAS e NO MÁXIMO ${maxTargetWords} PALAVRAS.`,
-                  `Desenvolva em ${targetParagraphs} parágrafos falados fluidos (~38 palavras cada): gancho, contexto/dor, explicação passo a passo com exemplos reais, benefícios práticos e chamada final.`,
-                  `Título do vídeo: "${String(jobData.title || '')}"`,
-                  `Texto atual: "${ttsText}"`,
-                  `Responda SOMENTE JSON válido: {"fullNarration":"<texto completo contínuo com ${minTargetWords} a ${maxTargetWords} palavras>"}`,
-                ].join('\n'),
+                prompt: expPrompt,
                 stage: 'step_2_tts_expand',
                 taskLabel: `MICROJOB · Expansão de Narração (${targetVideoDurationSec}s)`,
                 jobId,
                 brandId,
+                uid,
+                jsonSchema: NARRATION_EXPAND_JSON_SCHEMA,
+                schemaName: 'narration_expand',
               });
               const nextText = String(expOut.parsedJson?.fullNarration || '').trim();
               const nextWords = nextText.split(/\s+/).filter(Boolean).length;
@@ -1011,10 +1053,24 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           throw new Error(errJson.detail || 'O motor de voz open-source falhou ao gerar a narração. Tente novamente em instantes.');
         }
         const ttsJson = await ttsRes.json();
+        const ttsGpuSeconds = Number(ttsJson.gpuSeconds || 0);
         const uploadedAudioUrl = await uploadDataUrlToStorage(
           ttsJson.audioDataUrl,
           `users/${uid}/brands/${brandId}/jobs/${jobId}/narration_${Date.now()}.wav`
         );
+        void recordAiUsage({
+          provider: 'self_hosted_oss',
+          model: requestedVoiceLib || requestedVoiceRaw,
+          category: 'other',
+          feature: 'microjob_step_2_tts',
+          status: 'success',
+          latencyMs: Date.now() - t0,
+          tokens: {},
+          gpu: { gpuModel: 'nvidia-l4', gpuSeconds: ttsGpuSeconds, workerStage: 'tts_audio' },
+          inputSummary: ttsText.slice(0, 120),
+          outputSummary: `duration=${Number(ttsJson.durationSec || 0)}s`,
+          triggeredBy: uid,
+        });
         result = {
           ok: true,
           output: {
@@ -1210,16 +1266,23 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           await pushStep3Log(
             `[3/5] Subtrabalho Trilha Sonora: analisando ${compactBgmGuide.length} trilhas BGM com ${effectiveLlmModel}...`
           );
-          const bgmPromptText = [
-            `Você é o Diretor Musical do Video Turbo.`,
-            `Trabalho: "${String(jobData.title || jobId)}" · Duração da narração: ${narrationDurationSec}s.`,
-            userObservations ? `Instrução extra: ${userObservations}` : '',
-            `Narrativa: "${narrationText.slice(0, 600)}"`,
-            `GUIA COMPLETO DE TRILHAS SONORAS (BGM): ${JSON.stringify(compactBgmGuide)}`,
-            `Responda SOMENTE JSON válido: {"bgmAssetId":"<id real>","bgmMood":"<clima musical>"}`,
-          ]
-            .filter(Boolean)
-            .join('\n');
+          const bgmPromptText = await buildStudioPromptForStep('bgm_selection', {
+            uid,
+            brandId,
+            jobId,
+            title: String(jobData.title || jobId),
+            styleId: effectiveStyleId,
+            aspectRatio: effectiveAspectRatio,
+            instruction: [
+              `FOCO EXCLUSIVO: Seleção da Trilha Sonora (BGM) · Duração da narração: ${narrationDurationSec}s.`,
+              userObservations ? `Instrução extra: ${userObservations}` : '',
+              `Narrativa: "${narrationText.slice(0, 600)}"`,
+              `GUIA COMPLETO DE TRILHAS SONORAS (BGM): ${JSON.stringify(compactBgmGuide)}`,
+              `Responda SOMENTE JSON válido: {"bgmAssetId":"<id real>","bgmMood":"<clima musical>"}`,
+            ]
+              .filter(Boolean)
+              .join('\n'),
+          });
           if (!requestedBgmId && compactBgmGuide.length > 0) {
             try {
               const llmOut = await callMicrojobLlmJson({
@@ -1230,6 +1293,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 taskLabel: 'MICROJOB · Subtrabalho Trilha Sonora',
                 jobId,
                 brandId,
+                uid,
+                jsonSchema: MICROJOB_BGM_SELECTION_JSON_SCHEMA,
+                schemaName: 'microjob_bgm_selection',
               });
               llmParsed = llmOut.parsedJson;
               gpuSeconds = llmOut.gpuSeconds;
@@ -1310,24 +1376,31 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             : `[3/5] Enviando guia completo (${compactBgmGuide.length} trilhas + ${compactEffectsGuide.length} efeitos) para curadoria IA (${effectiveLlmModel}) · meta mínima: ${minScenes > 0 ? `${minScenes}+ cenas` : `${rawSceneDrafts.length} cenas`}.`
         );
 
-        const curationPrompt = [
-          `Você é o Diretor de Áudio & Montagem do Video Turbo.`,
-          `Trabalho: "${String(jobData.title || jobId)}" · Estilo Visual: "${effectiveStyleId}" · Duração mínima da narração: ${narrationDurationSec}s.`,
-          minScenes > 0 ? `Meta de cenas: MÍNIMO de ${minScenes} cenas (entregue ${minScenes} ou mais se necessário — nunca corte efeitos no meio).` : '',
-          userObservations ? `Instrução extra do usuário: ${userObservations}` : '',
-          `REGRA DE SOUND DESIGN: Os efeitos visuais da biblioteca JÁ possuem seus próprios efeitos sonoros (sfx) embutidos e sincronizados na timeline. Escolha efeitos visuais coerentes respeitando seus SFX nativos.`,
-          `REGRA DE VARIÁVEIS & LIMITE DE CARACTERES: Cada efeito em "vars" lista exatamente suas variáveis e limites min-max de caracteres (ex: headline(3-26c), subtitle(8-54c), badge(3-20c), items[4](3-18c), metric(1-10c), ctaLabel(4-22c)). Preencha "variablesOverride" respeitando RIGOROSAMENTE cada variável e limite de caracteres do efeito escolhido para nunca quebrar a interface.`,
-          `Cenas/Roteiro (${rawSceneDrafts.length} cenas): ${JSON.stringify(rawSceneDrafts.map((s, i) => ({ order: i + 1, spoken: s.spoken.slice(0, 140), headline: s.headline })))}`,
-          resolvedStep3Scope === 'both' ? `GUIA COMPLETO DE TRILHAS SONORAS (BGM): ${JSON.stringify(compactBgmGuide)}` : '',
-          `GUIA COMPLETO DE EFEITOS VISUAIS (+ VARIÁVEIS + SFX NATIVOS): ${JSON.stringify(compactEffectsGuide)}`,
-          `Responda SOMENTE com JSON válido no formato:`,
-          resolvedStep3Scope === 'both'
-            ? `{"bgmAssetId":"<id real da lista ou vazio>","bgmMood":"<clima musical>","scenes":[{"order":1,"act":"hook|tension|demo|proof|climax|cta","headline":"<curta>","caption":"<curta>","effectId":"<id real da lista>","variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]}}]}`
-            : `{"scenes":[{"order":1,"act":"hook|tension|demo|proof|climax|cta","headline":"<curta>","caption":"<curta>","effectId":"<id real da lista>","variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]}}]}`,
-          `Regra: nunca repita o mesmo effectId em cenas consecutivas.`,
-        ]
-          .filter(Boolean)
-          .join('\n');
+        const curationPrompt = await buildStudioPromptForStep('temporary_model_audio', {
+          uid,
+          brandId,
+          jobId,
+          title: String(jobData.title || jobId),
+          styleId: effectiveStyleId,
+          aspectRatio: effectiveAspectRatio,
+          instruction: [
+            `Duração mínima da narração: ${narrationDurationSec}s.`,
+            minScenes > 0 ? `Meta de cenas: MÍNIMO de ${minScenes} cenas (entregue ${minScenes} ou mais se necessário — nunca corte efeitos no meio).` : '',
+            userObservations ? `Instrução extra do usuário: ${userObservations}` : '',
+            `REGRA DE SOUND DESIGN: Os efeitos visuais da biblioteca JÁ possuem seus próprios efeitos sonoros (sfx) embutidos e sincronizados na timeline. Escolha efeitos visuais coerentes respeitando seus SFX nativos.`,
+            `REGRA DE VARIÁVEIS & LIMITE DE CARACTERES: Cada efeito em "vars" lista exatamente suas variáveis e limites min-max de caracteres. Preencha "variablesOverride" respeitando RIGOROSAMENTE cada variável e limite.`,
+            `Cenas/Roteiro (${rawSceneDrafts.length} cenas): ${JSON.stringify(rawSceneDrafts.map((s, i) => ({ order: i + 1, spoken: s.spoken.slice(0, 140), headline: s.headline })))}`,
+            resolvedStep3Scope === 'both' ? `GUIA COMPLETO DE TRILHAS SONORAS (BGM): ${JSON.stringify(compactBgmGuide)}` : '',
+            `GUIA COMPLETO DE EFEITOS VISUAIS (+ VARIÁVEIS + SFX NATIVOS): ${JSON.stringify(compactEffectsGuide)}`,
+            `Responda SOMENTE com JSON válido no formato:`,
+            resolvedStep3Scope === 'both'
+              ? `{"bgmAssetId":"<id real da lista ou vazio>","bgmMood":"<clima musical>","scenes":[{"order":1,"act":"hook|tension|demo|proof|climax|cta","headline":"<curta>","caption":"<curta>","effectId":"<id real da lista>","variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]}}]}`
+              : `{"scenes":[{"order":1,"act":"hook|tension|demo|proof|climax|cta","headline":"<curta>","caption":"<curta>","effectId":"<id real da lista>","variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]}}]}`,
+            `Regra: nunca repita o mesmo effectId em cenas consecutivas.`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        });
 
         try {
           const llmOut = await callMicrojobLlmJson({
@@ -1341,6 +1414,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 : 'MICROJOB · Trilha Sonora & Modelo Temporário',
             jobId,
             brandId,
+            uid,
           });
           llmParsed = llmOut.parsedJson;
           gpuSeconds = llmOut.gpuSeconds;
@@ -1581,7 +1655,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           ? (input.customAssets as Array<Record<string, unknown>>)
           : [];
         const MIN_GLOBAL_ASSETS = Math.max(5, Math.min(12, Number(input.minGlobalAssets || 5)));
-        const preferredAssetModel = String(input.preferredAssetModel || 'flux-1-schnell').trim();
+        const preferredAssetModel = String(input.preferredAssetModel || DEFAULT_OSS_IMAGE_MODEL).trim();
         const plannedAssets: Array<Record<string, unknown>> = [...providedAssets];
         let promptUsed = '';
         let modelUsed = target.llmModel;
@@ -1594,22 +1668,38 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           const aspectRatio = String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
           const neededCount = Math.max(MIN_GLOBAL_ASSETS, plannedAssets.length);
 
-          promptUsed = [
-            `Você é o Diretor de Arte & Ativos Globais do Video Turbo.`,
-            `Trabalho: "${jobTitle}" · Estilo Visual: "${styleId}" · Proporção: ${aspectRatio}.`,
-            step3TempModel?.scenes?.length
-              ? `Resumo do Modelo Temporário (${step3TempModel.scenes.length} cenas): ${step3TempModel.scenes
-                  .slice(0, 8)
-                  .map((s) => `${s.order}.${s.headline}`)
-                  .join(' | ')}`
-              : '',
-            `Planeje EXATAMENTE ${neededCount} ativos visuais GLOBAIS (reaproveitados em múltiplas cenas do vídeo — NÃO específicos de uma única cena).`,
-            `Inclua obrigatoriamente variedade entre: background/ambiente global (2D/3D), elemento de sobreposição contínua (overlay), personagem ou avatar âncora, objeto 2D/3D hero e textura/cenário temático.`,
-            `Responda SOMENTE com JSON válido no formato:`,
-            `{"assets":[{"label":"<nome curto em PT-BR>","kind":"image|environment|character|object|overlay","model":"flux-1-schnell","prompt":"<prompt visual detalhado em inglês coerente com o estilo ${styleId}>"}]}`,
-          ]
-            .filter(Boolean)
-            .join('\n');
+          const [catalogSnapshot, nobleOverride] = await Promise.all([
+            getLiveCloudCatalogSnapshot(),
+            getPromptTemplateOverride('noble_assets'),
+          ]);
+          const builtNoble = buildUniversalPrompt({
+            kind: 'noble_assets',
+            snapshot: catalogSnapshot,
+            override: nobleOverride,
+            params: {
+              uid,
+              brandId,
+              jobId,
+              title: jobTitle,
+              idea: jobTitle,
+              styleId,
+              aspectRatio: aspectRatio as '9:16' | '16:9' | '1:1',
+              deliveryMode: 'internal_api',
+              instruction: [
+                step3TempModel?.scenes?.length
+                  ? `Resumo do Modelo Temporário (${step3TempModel.scenes.length} cenas): ${step3TempModel.scenes
+                      .slice(0, 8)
+                      .map((s) => `${s.order}.${s.headline}`)
+                      .join(' | ')}`
+                  : '',
+                `Planeje EXATAMENTE ${neededCount} ativos visuais GLOBAIS reutilizáveis (ambiente, overlay, personagem, objeto 2D/3D e imagem temática) usando o modelo "${preferredAssetModel}".`,
+                `Retorne JSON contendo "assets": [{"label":"...","kind":"image|environment|character|object|overlay","model":"${preferredAssetModel}","prompt":"..."}].`,
+              ]
+                .filter(Boolean)
+                .join('\n'),
+            },
+          });
+          promptUsed = builtNoble.prompt;
 
           try {
             const llmOut = await callMicrojobLlmJson({
@@ -1620,6 +1710,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               taskLabel: 'MICROJOB · Planejamento de Ativos Globais (Min 5)',
               jobId,
               brandId,
+              uid,
+              jsonSchema: MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
+              schemaName: 'microjob_noble_assets',
             });
             modelUsed = llmOut.modelUsed;
             const rawList = Array.isArray(llmOut.parsedJson?.assets)
@@ -1672,7 +1765,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             plannedAssets.push({
               label: tpl.label,
               kind: tpl.kind,
-              model: 'flux-1-schnell',
+              model: preferredAssetModel,
               prompt: tpl.prompt,
               aspectRatio,
             });
@@ -1685,7 +1778,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           label: `Ativo Global ${idx + 1}: ${String(asset.label || asset.kind || 'Mídia IA')}`,
           parentTaskId: 'step_5_assets',
           dependsOn: ['step_5_assets'],
-          recommendedModel: String(asset.model || 'flux-1-schnell'),
+          recommendedModel: String(asset.model || preferredAssetModel),
           input: asset,
         }));
         result = {
@@ -1700,8 +1793,34 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
 
       case 'step_5_asset_item': {
         const assetKind = String(input.kind || 'image');
-        const assetPrompt = String(input.prompt || input.label || '').trim();
-        const assetModel = String(input.model || (assetKind === 'video' ? 'wan-2.2-5b' : 'sdxl-turbo'));
+        const rawAssetIdea = String(input.prompt || input.label || '').trim();
+        const assetModel = String(input.model || (assetKind === 'video' ? 'wan-2.2-5b' : DEFAULT_OSS_IMAGE_MODEL));
+        const styleId = String(jobData.styleId || 'neon-line');
+        const aspectRatio = String(input.aspectRatio || jobData.aspectRatio || '9:16');
+
+        // Camada de Prompt Pré-Moldado: injeta a ideia como variável junto com tema, estilo e paleta real da marca
+        let brandPrimary = '';
+        let brandAccent = '';
+        let brandName = brandId;
+        try {
+          const bSnap = await adminDb.collection('users').doc(uid).collection('brands').doc(brandId).get();
+          if (bSnap.exists) {
+            const bd = (bSnap.data() || {}) as Record<string, unknown>;
+            const pal = (bd.palette || bd.colors || {}) as Record<string, unknown>;
+            brandName = String(bd.name || brandId);
+            brandPrimary = String(bd.primaryColor || pal.primary || '');
+            brandAccent = String(bd.accentColor || bd.secondaryColor || pal.accent || pal.secondary || '');
+          }
+        } catch {
+          // ignore
+        }
+
+        const assetPrompt = [
+          `[BRAND VISUAL IDENTITY] Brand: "${brandName}" · Style: "${styleId}" · Aspect: ${aspectRatio}${brandPrimary ? ` · Primary Palette: ${brandPrimary}` : ''}${brandAccent ? ` · Accent Palette: ${brandAccent}` : ''}.`,
+          `[ASSET KIND] ${assetKind}${assetKind === 'character' || assetKind === 'object' ? ' (clean isolated subject, studio lighting, transparent-ready background)' : ''}.`,
+          `[CREATIVE IDEA] ${rawAssetIdea || 'Studio visual asset'}.`,
+          `[QUALITY] Ultra sharp, cohesive with brand palette, zero watermarks, zero distorted text.`,
+        ].join(' ');
         const specHash = crypto.createHash('sha1').update(`${assetKind}|${assetModel}|${assetPrompt}`).digest('hex');
 
         const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
@@ -1713,8 +1832,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             output: { cached: true, specHash, model: assetModel, mediaUrl: cached.mediaUrl || null },
             summaryLog: `Ativo reutilizado do cache em 0ms (${assetModel}).`,
             previewData: assetKind === 'video'
-              ? { videoUrl: cached.mediaUrl || null }
-              : { imageUrl: cached.mediaUrl || null },
+              ? { videoUrl: cached.mediaUrl || null, promptUsed: assetPrompt }
+              : { imageUrl: cached.mediaUrl || null, promptUsed: assetPrompt },
           };
           break;
         }
@@ -1753,12 +1872,27 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           throw new Error(errJson.detail || `Falha ao gerar ${assetKind} com ${assetModel}. Tente novamente.`);
         }
         const genJson = await genRes.json();
+        const assetGpuSeconds = Number(genJson.gpuSeconds || 0);
         const rawMediaUrl = genJson.videoDataUrl || genJson.imageDataUrl || null;
         const ext = assetKind === 'video' ? 'mp4' : 'png';
         const mediaUrl = await uploadDataUrlToStorage(
           rawMediaUrl,
           `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/${specHash.slice(0, 12)}.${ext}`
         );
+        void recordAiUsage({
+          provider: 'self_hosted_oss',
+          model: assetModel,
+          category: assetKind === 'video' ? 'video' : 'image',
+          feature: 'microjob_step_5_asset_item',
+          status: 'success',
+          latencyMs: Date.now() - t0,
+          tokens: {},
+          media: assetKind === 'video' ? { videoSeconds: Number(input.durationSec || 4) } : { imagesCount: 1 },
+          gpu: { gpuModel: 'nvidia-l4', gpuSeconds: assetGpuSeconds, workerStage: 'generating_assets' },
+          inputSummary: assetPrompt.slice(0, 120),
+          outputSummary: mediaUrl || 'generated',
+          triggeredBy: uid,
+        });
         if (mediaUrl) {
           await cacheRef.set({
             specHash,
@@ -1911,23 +2045,30 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         ).trim();
         const styleId = String(step3TempModel?.styleId || jobData.styleId || 'neon-line');
 
-        const enrichPrompt = [
-          `Você é o Diretor de Arte & Enriquecimento de Cena do Video Turbo (Etapa 6).`,
-          `Cena ${idx + 1} · Efeito: "${effectMeta?.name || effectId}" (${effectId}) · Estilo: "${styleId}".`,
-          `Texto narrado nesta cena: "${sceneNarration}"`,
-          `VARIÁVEIS OBRIGATÓRIAS DESTE EFEITO (respeite rigorosamente min-max caracteres): ${schemaSummary}`,
-          mediaSlots.length > 0
-            ? `SLOTS DE MÍDIA DESTE EFEITO: [${mediaSlots.join(', ')}]. Para cada slot, escolha uma URL da biblioteca disponível abaixo OU forneça um prompt curto em inglês para gerar uma imagem específica para esta cena.`
-            : '',
-          step5Assets.length > 0
-            ? `BIBLIOTECA DE ATIVOS DA MARCA / ETAPA 5 DISPONÍVEIS: ${JSON.stringify(step5Assets.slice(0, 12))}`
-            : '',
-          extraObs,
-          `Responda SOMENTE com JSON válido no formato:`,
-          `{"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
-        ]
-          .filter(Boolean)
-          .join('\n');
+        const enrichPrompt = await buildStudioPromptForStep('scene_enrichment', {
+          uid,
+          brandId,
+          jobId,
+          title: String(jobData.title || jobId),
+          styleId,
+          aspectRatio: (step3TempModel?.aspectRatio || '9:16') as '9:16' | '16:9' | '1:1',
+          instruction: [
+            `Cena ${idx + 1} · Efeito: "${effectMeta?.name || effectId}" (${effectId}) · Estilo: "${styleId}".`,
+            `Texto narrado nesta cena: "${sceneNarration}"`,
+            `VARIÁVEIS OBRIGATÓRIAS DESTE EFEITO (respeite rigorosamente min-max caracteres): ${schemaSummary}`,
+            mediaSlots.length > 0
+              ? `SLOTS DE MÍDIA DESTE EFEITO: [${mediaSlots.join(', ')}]. Para cada slot, escolha uma URL da biblioteca disponível abaixo OU forneça um prompt curto em inglês para gerar uma imagem específica para esta cena.`
+              : '',
+            step5Assets.length > 0
+              ? `BIBLIOTECA DE ATIVOS DA MARCA / ETAPA 5 DISPONÍVEIS: ${JSON.stringify(step5Assets.slice(0, 12))}`
+              : '',
+            extraObs,
+            `Responda SOMENTE com JSON válido no formato:`,
+            `{"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
+          ]
+            .filter(Boolean)
+            .join('\n'),
+        });
 
         let parsedJson: Record<string, unknown> | null = null;
         let modelUsed = effectiveLlmModel;
@@ -1944,6 +2085,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               sceneRange: `${idx + 1}`,
               jobId,
               brandId,
+              uid,
             });
             parsedJson = llmOut.parsedJson || null;
             modelUsed = llmOut.modelUsed;
@@ -1973,7 +2115,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           }
           if (binding?.source === 'generate' && typeof binding.prompt === 'string' && binding.prompt.trim() && target.gpuWorkerUrl) {
             const slotPrompt = binding.prompt.trim();
-            const specHash = crypto.createHash('sha1').update(`image|flux-1-schnell|${slotPrompt}`).digest('hex');
+            const slotImageModel = String(input.imageModel || DEFAULT_OSS_IMAGE_MODEL).trim();
+            const specHash = crypto.createHash('sha1').update(`image|${slotImageModel}|${slotPrompt}`).digest('hex');
             const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
             const cacheSnap = await cacheRef.get();
             if (cacheSnap.exists && typeof cacheSnap.data()?.mediaUrl === 'string') {
@@ -1981,6 +2124,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               continue;
             }
             try {
+              const slotGenStart = Date.now();
               const genRes = await fetch(`${target.gpuWorkerUrl}/image/generate`, {
                 method: 'POST',
                 headers: {
@@ -1989,20 +2133,35 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 },
                 body: JSON.stringify({
                   prompt: slotPrompt,
-                  model: 'flux-1-schnell',
+                  model: slotImageModel,
                   aspectRatio: String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16'),
                   jobContext: { stage: 'step_6_enrich_scene', taskLabel: `MICROJOB · Mídia Cena ${idx + 1}`, jobId, brandId },
                 }),
               });
               if (genRes.ok) {
                 const genJson = await genRes.json();
+                const slotGpuSeconds = Number(genJson.gpuSeconds || 0);
                 const mediaUrl = await uploadDataUrlToStorage(
                   genJson.imageDataUrl || null,
                   `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/s${idx + 1}_${slotName}_${specHash.slice(0, 8)}.png`
                 );
+                void recordAiUsage({
+                  provider: 'self_hosted_oss',
+                  model: slotImageModel,
+                  category: 'image',
+                  feature: 'microjob_step_6_slot_image',
+                  status: 'success',
+                  latencyMs: Date.now() - slotGenStart,
+                  tokens: {},
+                  media: { imagesCount: 1 },
+                  gpu: { gpuModel: 'nvidia-l4', gpuSeconds: slotGpuSeconds, workerStage: 'generating_assets' },
+                  inputSummary: slotPrompt.slice(0, 120),
+                  outputSummary: mediaUrl || 'generated',
+                  triggeredBy: uid,
+                });
                 if (mediaUrl) {
                   mediaOverrides[slotName] = mediaUrl;
-                  await cacheRef.set({ specHash, kind: 'image', model: 'flux-1-schnell', mediaUrl, createdAt: new Date().toISOString() }, { merge: true });
+                  await cacheRef.set({ specHash, kind: 'image', model: slotImageModel, mediaUrl, createdAt: new Date().toISOString() }, { merge: true });
                   await adminDb
                     .collection('users')
                     .doc(uid)
@@ -2018,7 +2177,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                         kind: 'image',
                         category: 'scene_media',
                         name: `Cena ${idx + 1} · ${slotName}`,
-                        model: 'flux-1-schnell',
+                        model: slotImageModel,
                         prompt: slotPrompt,
                         url: mediaUrl,
                         mediaUrl,
@@ -2136,15 +2295,25 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const extraObs = typeof input.userObservations === 'string' && input.userObservations.trim()
           ? ` Observações: ${input.userObservations.trim()}`
           : '';
+        let polishPromptUsed = '';
         if ((target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) || (target.llmKind === 'gemini' && target.apiKey)) {
+          polishPromptUsed = await buildStudioPromptForStep('polish_qa', {
+            uid,
+            brandId,
+            jobId,
+            title: String(jobData.title || jobId),
+            styleId: String(jobData.styleId || 'neon-line'),
+            instruction: `Aplique transições suaves, micro-interações e reforço de SFX para o trabalho ${jobId} em JSON.${extraObs}`,
+          });
           const llmOut = await callMicrojobLlmJson({
             target,
             model: effectiveLlmModel,
-            prompt: `Aplique transições suaves, micro-interações e reforço de SFX para o trabalho ${jobId} em JSON.${extraObs}`,
+            prompt: polishPromptUsed,
             stage: 'step_9_polish',
             taskLabel: 'MICROJOB · Polimento Final & QA',
             jobId,
             brandId,
+            uid,
           });
           polishJson = llmOut.parsedJson;
           usedModel = llmOut.modelUsed;
@@ -2153,7 +2322,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           ok: true,
           output: { transitionsApplied: true, sfxReinforced: true, llmModel: usedModel, polishJson },
           summaryLog: `Transições suaves, micro-interações e reforço de SFX aplicados (${usedModel}).`,
-          previewData: { llmModel: usedModel },
+          previewData: { llmModel: usedModel, ...(polishPromptUsed ? { promptUsed: polishPromptUsed } : {}) },
         };
         break;
       }

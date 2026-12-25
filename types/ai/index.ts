@@ -5,7 +5,7 @@ export type AiProviderProfile = 'gemini_platform' | 'gemini_byok' | 'self_hosted
 export interface AiGpuUsage {
   gpuModel: 'nvidia-l4' | 'nvidia-a100' | (string & {});
   gpuSeconds: number;
-  workerStage?: 'tts_audio' | 'generating_assets' | 'lipsync' | 'other';
+  workerStage?: 'tts_audio' | 'generating_assets' | 'lipsync' | 'llm_planning' | 'llm_enrichment' | 'other';
 }
 
 export type AiWorkTopic =

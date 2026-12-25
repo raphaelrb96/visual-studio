@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminDb, adminStorage } from '@/app/lib/firebase-admin';
+import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,35 +68,91 @@ export async function GET() {
       : 'GEMINI_API_KEY não detectada no env (verifique o Cofre de Integrações).',
   });
 
-  // 4. ai-gpu-worker (Cloud Run GPU L4)
-  const gpuUrl = (process.env.AI_GPU_WORKER_URL || '').replace(/\/$/, '');
-  if (gpuUrl) {
-    const gStart = Date.now();
+  // 4. ai-llm-worker (Cloud Run GPU L4 · vLLM)
+  const llmBaseUrl = (process.env.OSS_LLM_BASE_URL || '').replace(/\/$/, '');
+  if (llmBaseUrl) {
+    const llmOrigin = llmBaseUrl.replace(/\/v1$/, '');
+    const lStart = Date.now();
     try {
-      const r = await fetch(`${gpuUrl}/health`, { cache: 'no-store' });
+      const r = await fetch(`${llmOrigin}/health`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      });
       checks.push({
-        id: 'ai-gpu-worker',
-        name: 'ai-gpu-worker (NVIDIA L4 · Scale-to-Zero)',
+        id: 'ai-llm-worker',
+        name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
         status: r.ok ? 'operational' : 'degraded',
-        latencyMs: Date.now() - gStart,
-        detail: r.ok ? `Online em ${gpuUrl}` : `HTTP ${r.status} em ${gpuUrl}`,
+        latencyMs: Date.now() - lStart,
+        detail: r.ok ? `Online em ${llmOrigin}` : `HTTP ${r.status} em ${llmOrigin}`,
       });
     } catch (err) {
       checks.push({
-        id: 'ai-gpu-worker',
-        name: 'ai-gpu-worker (NVIDIA L4 · Scale-to-Zero)',
+        id: 'ai-llm-worker',
+        name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
         status: 'offline',
-        latencyMs: Date.now() - gStart,
-        detail: err instanceof Error ? err.message : 'Worker GPU inacessível',
+        latencyMs: Date.now() - lStart,
+        detail: err instanceof Error ? err.message : 'Worker LLM inacessível',
       });
     }
   } else {
     checks.push({
-      id: 'ai-gpu-worker',
-      name: 'ai-gpu-worker (NVIDIA L4 · Scale-to-Zero)',
+      id: 'ai-llm-worker',
+      name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
       status: 'degraded',
       latencyMs: 0,
-      detail: 'AI_GPU_WORKER_URL não configurada (aguardando deploy Cloud Run GPU).',
+      detail: 'OSS_LLM_BASE_URL não configurada (fallback ativo para ai-media-worker se disponível).',
+    });
+  }
+
+  // 5. ai-media-worker (Cloud Run GPU L4 · Imagem/Voz/Vídeo)
+  const mediaUrl = getMediaWorkerUrl();
+  if (mediaUrl) {
+    const gStart = Date.now();
+    try {
+      const r = await fetch(`${mediaUrl}/health`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      });
+      let detail = r.ok ? `Online em ${mediaUrl}` : `HTTP ${r.status} em ${mediaUrl}`;
+      if (r.ok) {
+        const healthJson = (await r.json().catch(() => null)) as {
+          worker?: string;
+          vram?: { estimatedLoadedGb?: number; vramBudgetGb?: number; cudaFreeGb?: number | null };
+        } | null;
+        if (healthJson) {
+          const workerLabel = healthJson.worker ? ` (${healthJson.worker})` : '';
+          const vramPart =
+            healthJson.vram &&
+            typeof healthJson.vram.estimatedLoadedGb === 'number' &&
+            typeof healthJson.vram.vramBudgetGb === 'number'
+              ? ` · VRAM ${healthJson.vram.estimatedLoadedGb}/${healthJson.vram.vramBudgetGb} GB`
+              : '';
+          detail = `Online em ${mediaUrl}${workerLabel}${vramPart}`;
+        }
+      }
+      checks.push({
+        id: 'ai-media-worker',
+        name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+        status: r.ok ? 'operational' : 'degraded',
+        latencyMs: Date.now() - gStart,
+        detail,
+      });
+    } catch (err) {
+      checks.push({
+        id: 'ai-media-worker',
+        name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+        status: 'offline',
+        latencyMs: Date.now() - gStart,
+        detail: err instanceof Error ? err.message : 'Worker de mídia GPU inacessível',
+      });
+    }
+  } else {
+    checks.push({
+      id: 'ai-media-worker',
+      name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+      status: 'degraded',
+      latencyMs: 0,
+      detail: 'AI_MEDIA_WORKER_URL / AI_GPU_WORKER_URL não configurada (aguardando deploy Cloud Run GPU).',
     });
   }
 

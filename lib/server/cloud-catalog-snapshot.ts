@@ -307,6 +307,32 @@ export function formatSnapshotAnimatedTexts(snapshot: LiveCloudCatalogSnapshot):
     .join('\n');
 }
 
+function isBgmAudioSummary(a: CloudAudioAssetSummary): boolean {
+  const raw = `${a.category} ${a.role} ${a.title} ${a.id}`.toLowerCase();
+  if (/narra|voice|voz|tts|speech|sfx|whoosh|click|pop|boom|hit|riser|swoosh|impact|ding|beep|stamp|swipe/.test(raw)) {
+    return false;
+  }
+  return /bgm|music|trilha|soundtrack|beat|lofi|ambient|cinematic|electronic|corporate|upbeat|piano|synth|track|loop|instrumental/.test(raw);
+}
+
+export function formatSnapshotAudioBgm(snapshot: LiveCloudCatalogSnapshot, limit = 50): string {
+  const list = snapshot.audioAssets.filter(isBgmAudioSummary).slice(0, limit);
+  if (list.length === 0) return '(Nenhuma trilha sonora BGM cadastrada na nuvem)';
+  return list
+    .map((a) => `- \`${a.id}\` [BGM${a.role ? `/${a.role}` : ''}] — ${a.title}`)
+    .join('\n');
+}
+
+export function formatSnapshotAudioSfxOnly(snapshot: LiveCloudCatalogSnapshot, limit = 60): string {
+  const list = snapshot.audioAssets
+    .filter((a) => !isBgmAudioSummary(a) && !/narra|voice|voz|tts|speech/i.test(`${a.category} ${a.role}`))
+    .slice(0, limit);
+  if (list.length === 0) return '(Nenhum efeito sonoro SFX cadastrado na nuvem)';
+  return list
+    .map((a) => `- \`${a.id}\` [SFX${a.role ? `/${a.role}` : ''}] — ${a.title}`)
+    .join('\n');
+}
+
 export function formatSnapshotAudioSfx(snapshot: LiveCloudCatalogSnapshot, limit = 60): string {
   return snapshot.audioAssets
     .slice(0, limit)

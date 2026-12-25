@@ -3,11 +3,31 @@ import os from 'os';
 import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
 import { EdgeTTS } from 'node-edge-tts';
+import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
 
 const SAMPLE_6S_TEXT =
   'Olá, esta é uma prévia real de seis segundos da voz escolhida para narrar o seu próximo vídeo com qualidade de estúdio';
+
+const MAX_PREVIEW_CACHE = 40;
+const previewCache = new Map<string, { engine: string; audioDataUrl: string; cachedAt: number }>();
+
+function getCachedPreview(key: string) {
+  const hit = previewCache.get(key);
+  if (!hit) return null;
+  previewCache.delete(key);
+  previewCache.set(key, hit);
+  return hit;
+}
+
+function setCachedPreview(key: string, engine: string, audioDataUrl: string) {
+  if (previewCache.size >= MAX_PREVIEW_CACHE) {
+    const oldestKey = previewCache.keys().next().value;
+    if (oldestKey !== undefined) previewCache.delete(oldestKey);
+  }
+  previewCache.set(key, { engine, audioDataUrl, cachedAt: Date.now() });
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,23 +39,46 @@ export async function POST(req: NextRequest) {
 
     const voiceLib = String(body.voiceLib || 'edge-tts').trim();
     const voice = String(body.voice || 'pt-BR-AntonioNeural').trim();
+    const refUrl = String(body.referenceAudioUrl || '').trim();
+    const cacheKey = `${voiceLib}|${voice}|${refUrl}`;
 
-    if (voiceLib === 'edge-tts' || voice.startsWith('pt-BR-')) {
-      const match = voice.match(/(pt-BR-[A-Za-z]+Neural)/);
-      const edgeVoice = match ? match[1] : 'pt-BR-AntonioNeural';
-      const tmpMp3 = path.join(os.tmpdir(), `vt_prev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
-      const tts = new EdgeTTS({ voice: edgeVoice, lang: 'pt-BR' });
-      await tts.ttsPromise(SAMPLE_6S_TEXT, tmpMp3);
-      const buf = fs.readFileSync(tmpMp3);
-      fs.unlink(tmpMp3, () => {});
+    const cached = getCachedPreview(cacheKey);
+    if (cached) {
       return NextResponse.json({
         ok: true,
-        engine: `edge-tts (${edgeVoice})`,
-        audioDataUrl: `data:audio/mpeg;base64,${buf.toString('base64')}`,
+        engine: cached.engine,
+        audioDataUrl: cached.audioDataUrl,
+        cached: true,
       });
     }
 
-    const gpuUrl = process.env.AI_GPU_WORKER_URL?.trim();
+    const useEdgeTts =
+      voiceLib === 'edge-tts' ||
+      voice.startsWith('pt-BR-') ||
+      (voiceLib !== 'xtts-v2' && !voice.startsWith('xtts-') && !refUrl);
+
+    if (useEdgeTts) {
+      const match = voice.match(/(pt-BR-[A-Za-z]+Neural)/);
+      const edgeVoice = match ? match[1] : 'pt-BR-AntonioNeural';
+      const tmpMp3 = path.join(os.tmpdir(), `vt_prev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
+      try {
+        const tts = new EdgeTTS({ voice: edgeVoice, lang: 'pt-BR' });
+        await tts.ttsPromise(SAMPLE_6S_TEXT, tmpMp3);
+        const buf = fs.readFileSync(tmpMp3);
+        const engine = `edge-tts (${edgeVoice})`;
+        const audioDataUrl = `data:audio/mpeg;base64,${buf.toString('base64')}`;
+        setCachedPreview(cacheKey, engine, audioDataUrl);
+        return NextResponse.json({
+          ok: true,
+          engine,
+          audioDataUrl,
+        });
+      } finally {
+        fs.unlink(tmpMp3, () => {});
+      }
+    }
+
+    const gpuUrl = getMediaWorkerUrl();
     const secret = process.env.WORKER_SHARED_SECRET?.trim();
     if (!gpuUrl) {
       return NextResponse.json(
@@ -53,7 +96,7 @@ export async function POST(req: NextRequest) {
       body: JSON.stringify({
         text: SAMPLE_6S_TEXT,
         voice: voiceLib === 'xtts-v2' ? voice : voiceLib,
-        referenceAudioUrl: body.referenceAudioUrl || undefined,
+        referenceAudioUrl: refUrl || undefined,
         jobContext: { stage: 'tts_preview_6s', taskLabel: 'PRÉVIA DE VOZ (6s)' },
       }),
       signal: AbortSignal.timeout(120000),
@@ -67,9 +110,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const engine = gpuJson.engine || 'xtts-v2';
+    setCachedPreview(cacheKey, engine, gpuJson.audioDataUrl);
     return NextResponse.json({
       ok: true,
-      engine: gpuJson.engine || 'xtts-v2',
+      engine,
       audioDataUrl: gpuJson.audioDataUrl,
     });
   } catch (err) {

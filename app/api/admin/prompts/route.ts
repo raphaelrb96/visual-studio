@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
 import {
   getAllPromptTemplateOverrides,
+  getGlobalSkillOverrides,
   getGlobalTopicOverrides,
+  getPlatformCustomTopics,
+  GLOBAL_SKILLS_DOC_ID,
   GLOBAL_TOPICS_DOC_ID,
   invalidatePromptTemplatesCache,
   PROMPT_TEMPLATES_COLLECTION,
@@ -14,17 +19,38 @@ import {
   getDefaultTopicTemplates,
   PROMPT_KIND_REGISTRY,
   STUDIO_SKILLS_CATALOG,
+  type GlobalSkillOverride,
+  type PlatformCustomTopic,
   type PromptTemplateOverride,
   type UniversalPromptKind,
 } from '@/lib/prompts/universal-prompt-engine';
 
 export const dynamic = 'force-dynamic';
 
+async function loadDefaultSkillContents(): Promise<Record<string, string>> {
+  try {
+    const raw = await fs.readFile(
+      path.join(process.cwd(), 'lib', 'prompts', 'skills-summary.json'),
+      'utf8'
+    );
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 export async function GET(request: Request) {
   try {
     await requireSuperAdmin(request);
     const overridesMap = await getAllPromptTemplateOverrides(true);
-    const globalTopicOverrides = await getGlobalTopicOverrides(false);
+    const [globalTopicOverrides, customTopics, globalSkillOverrides, defaultSkillContents] =
+      await Promise.all([
+        getGlobalTopicOverrides(false),
+        getPlatformCustomTopics(false),
+        getGlobalSkillOverrides(false),
+        loadDefaultSkillContents(),
+      ]);
+
     const items = Object.values(PROMPT_KIND_REGISTRY).map((meta) => {
       const specific = overridesMap.get(meta.kind) || null;
       return {
@@ -48,18 +74,57 @@ export async function GET(request: Request) {
       };
     });
 
+    // Mescla tópicos nativos + tópicos customizados salvos no banco
+    const mergedTopics = [
+      ...ALL_PROMPT_TOPICS.map((t) => ({
+        id: t.id,
+        label: t.label,
+        isCustom: false,
+      })),
+      ...customTopics.map((ct) => ({
+        id: ct.id,
+        label: ct.label,
+        section: ct.section || 'Sessão 6 · Tópicos Padronizados da Plataforma',
+        description: ct.description || '',
+        content: ct.content,
+        isCustom: true,
+        updatedAtIso: ct.updatedAtIso,
+      })),
+    ];
+
+    // Mescla skills nativas (PT-BR) + overrides salvos no banco + conteúdo padrão
+    const mergedSkills = STUDIO_SKILLS_CATALOG.map((sk) => {
+      const ov = globalSkillOverrides[sk.id] || null;
+      const defaultContent = defaultSkillContents[sk.id] || sk.desc;
+      return {
+        id: sk.id,
+        label: ov?.label?.trim() || sk.label,
+        style: ov?.style?.trim() || sk.style,
+        desc: ov?.desc?.trim() || sk.desc,
+        content: ov?.content?.trim() || defaultContent,
+        defaultLabel: sk.label,
+        defaultStyle: sk.style,
+        defaultDesc: sk.desc,
+        defaultContent,
+        isCustomized: Boolean(ov),
+        updatedAtIso: ov?.updatedAtIso,
+      };
+    });
+
     return NextResponse.json({
       ok: true,
-      topics: ALL_PROMPT_TOPICS,
-      skills: STUDIO_SKILLS_CATALOG,
+      topics: mergedTopics,
+      customTopics,
+      skills: mergedSkills,
       globalTopicOverrides,
+      globalSkillOverrides,
       prompts: items,
     });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    return NextResponse.json({ error: 'Failed to load prompt templates' }, { status: 500 });
+    return NextResponse.json({ error: 'Falha ao carregar templates de prompts' }, { status: 500 });
   }
 }
 
@@ -69,33 +134,130 @@ export async function PUT(request: Request) {
     const body = (await request.json()) as PromptTemplateOverride & {
       globalTopicId?: string;
       globalTopicContent?: string | null;
+      customTopic?: {
+        id: string;
+        label: string;
+        section?: string;
+        description?: string;
+        content: string;
+      };
+      deleteCustomTopicId?: string;
+      globalSkillId?: string;
+      globalSkillPayload?: {
+        label?: string;
+        style?: string;
+        desc?: string;
+        content?: string;
+        reset?: boolean;
+      };
     };
 
-    // Edição global de um tópico reutilizável (aplica a TODOS os prompts)
-    if (body.globalTopicId) {
+    // 1. Criar / Atualizar / Excluir Tópico Padronizado da Plataforma no Firestore
+    if (body.customTopic || body.deleteCustomTopicId || body.globalTopicId) {
       const globalRef = adminDb.collection(PROMPT_TEMPLATES_COLLECTION).doc(GLOBAL_TOPICS_DOC_ID);
       const prevSnap = await globalRef.get();
       const prevData = prevSnap.exists ? prevSnap.data() || {} : {};
-      const nextMap: Record<string, string> = {
+      const nextOverrides: Record<string, string> = {
         ...((prevData.topicOverrides as Record<string, string>) || {}),
       };
-      if (!body.globalTopicContent || !body.globalTopicContent.trim()) {
-        delete nextMap[body.globalTopicId];
-      } else {
-        nextMap[body.globalTopicId] = body.globalTopicContent.trim();
+      let nextCustomTopics: PlatformCustomTopic[] = Array.isArray(prevData.customTopics)
+        ? [...(prevData.customTopics as PlatformCustomTopic[])]
+        : [];
+
+      if (body.deleteCustomTopicId) {
+        nextCustomTopics = nextCustomTopics.filter((t) => t.id !== body.deleteCustomTopicId);
+        delete nextOverrides[body.deleteCustomTopicId];
+      } else if (body.customTopic) {
+        const cleanId = body.customTopic.id
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9_-]/g, '_');
+        if (!cleanId) {
+          return NextResponse.json({ error: 'ID de tópico inválido' }, { status: 400 });
+        }
+        const topicEntry: PlatformCustomTopic = {
+          id: cleanId,
+          label: body.customTopic.label.trim() || cleanId,
+          section:
+            body.customTopic.section?.trim() || 'Sessão 6 · Tópicos Padronizados da Plataforma',
+          description: body.customTopic.description?.trim() || '',
+          content: body.customTopic.content.trim(),
+          updatedAtIso: new Date().toISOString(),
+          updatedByAdminUid: session.uid,
+        };
+        const idx = nextCustomTopics.findIndex((t) => t.id === cleanId);
+        if (idx >= 0) nextCustomTopics[idx] = topicEntry;
+        else nextCustomTopics.push(topicEntry);
+        nextOverrides[cleanId] = topicEntry.content;
+      } else if (body.globalTopicId) {
+        if (!body.globalTopicContent || !body.globalTopicContent.trim()) {
+          delete nextOverrides[body.globalTopicId];
+        } else {
+          nextOverrides[body.globalTopicId] = body.globalTopicContent.trim();
+        }
+        // Se for um tópico customizado existente, atualiza o conteúdo dele também
+        const cIdx = nextCustomTopics.findIndex((t) => t.id === body.globalTopicId);
+        if (cIdx >= 0 && body.globalTopicContent?.trim()) {
+          nextCustomTopics[cIdx] = {
+            ...nextCustomTopics[cIdx],
+            content: body.globalTopicContent.trim(),
+            updatedAtIso: new Date().toISOString(),
+            updatedByAdminUid: session.uid,
+          };
+        }
       }
+
       await globalRef.set({
-        topicOverrides: nextMap,
+        topicOverrides: nextOverrides,
+        customTopics: nextCustomTopics,
         updatedByAdminUid: session.uid,
         updatedAtIso: new Date().toISOString(),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
       invalidatePromptTemplatesCache();
-      return NextResponse.json({ ok: true, globalTopicOverrides: nextMap });
+      return NextResponse.json({
+        ok: true,
+        globalTopicOverrides: nextOverrides,
+        customTopics: nextCustomTopics,
+      });
     }
 
+    // 2. Edição / Restauração de Skill Global no Firestore
+    if (body.globalSkillId && body.globalSkillPayload) {
+      const skillRef = adminDb.collection(PROMPT_TEMPLATES_COLLECTION).doc(GLOBAL_SKILLS_DOC_ID);
+      const prevSnap = await skillRef.get();
+      const prevData = prevSnap.exists ? prevSnap.data() || {} : {};
+      const nextSkills: Record<string, GlobalSkillOverride> = {
+        ...((prevData.skillOverrides as Record<string, GlobalSkillOverride>) || {}),
+      };
+
+      if (body.globalSkillPayload.reset) {
+        delete nextSkills[body.globalSkillId];
+      } else {
+        nextSkills[body.globalSkillId] = {
+          id: body.globalSkillId,
+          label: body.globalSkillPayload.label?.trim() || undefined,
+          style: body.globalSkillPayload.style?.trim() || undefined,
+          desc: body.globalSkillPayload.desc?.trim() || undefined,
+          content: body.globalSkillPayload.content?.trim() || undefined,
+          updatedAtIso: new Date().toISOString(),
+          updatedByAdminUid: session.uid,
+        };
+      }
+
+      await skillRef.set({
+        skillOverrides: nextSkills,
+        updatedByAdminUid: session.uid,
+        updatedAtIso: new Date().toISOString(),
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      invalidatePromptTemplatesCache();
+      return NextResponse.json({ ok: true, globalSkillOverrides: nextSkills });
+    }
+
+    // 3. Edição de um Prompt específico
     if (!body.kind || !PROMPT_KIND_REGISTRY[body.kind]) {
-      return NextResponse.json({ error: 'Invalid prompt kind' }, { status: 400 });
+      return NextResponse.json({ error: 'Tipo de prompt inválido' }, { status: 400 });
     }
 
     const ref = adminDb.collection(PROMPT_TEMPLATES_COLLECTION).doc(body.kind);
@@ -148,7 +310,7 @@ export async function PUT(request: Request) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    return NextResponse.json({ error: 'Failed to save prompt template' }, { status: 500 });
+    return NextResponse.json({ error: 'Falha ao salvar template de prompt' }, { status: 500 });
   }
 }
 
@@ -159,7 +321,7 @@ export async function DELETE(request: Request) {
     const kind = searchParams.get('kind') as UniversalPromptKind;
 
     if (!kind || !PROMPT_KIND_REGISTRY[kind]) {
-      return NextResponse.json({ error: 'Invalid prompt kind' }, { status: 400 });
+      return NextResponse.json({ error: 'Tipo de prompt inválido' }, { status: 400 });
     }
 
     const ref = adminDb.collection(PROMPT_TEMPLATES_COLLECTION).doc(kind);
@@ -189,6 +351,6 @@ export async function DELETE(request: Request) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    return NextResponse.json({ error: 'Failed to reset prompt template' }, { status: 500 });
+    return NextResponse.json({ error: 'Falha ao restaurar template de prompt' }, { status: 500 });
   }
 }

@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { saveGeneratedMediaToStorage } from '@/lib/server/storage-media-save';
+import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
   let ownerUid = 'unknown';
-  let model = 'z-image-turbo';
+  let model = process.env.V1_FAST_IMAGE_MODEL || 'sdxl-turbo';
   try {
     const auth = await requirePublicApiKey(request);
     ownerUid = auth.ownerUid;
@@ -22,12 +23,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Campo obrigatório: prompt.' }, { status: 400 });
     }
 
-    const gpuUrl = (process.env.AI_GPU_WORKER_URL || '').replace(/\/$/, '');
+    const gpuUrl = getMediaWorkerUrl();
     if (!gpuUrl) {
       return NextResponse.json({ error: 'Motor de imagem indisponível no momento.' }, { status: 503 });
     }
 
-    model = body.quality === 'hd' ? 'flux-1-dev' : 'z-image-turbo';
+    const fastImageModel = process.env.V1_FAST_IMAGE_MODEL || 'sdxl-turbo';
+    const hdImageModel = process.env.V1_HD_IMAGE_MODEL || 'sdxl-turbo';
+    model = body.quality === 'hd' ? hdImageModel : fastImageModel;
     const res = await fetch(`${gpuUrl}/image/generate`, {
       method: 'POST',
       headers: {

@@ -7,9 +7,22 @@ export interface ResolvedProviderTarget {
   apiKey?: string;
   llmBaseUrl?: string;
   llmModel: string;
+  hasDedicatedOssLlm?: boolean;
+  mediaWorkerUrl?: string;
   gpuWorkerUrl?: string;
   renderWorkerUrl?: string;
   workerSharedSecret?: string;
+}
+
+export function getMediaWorkerUrl(): string {
+  return (process.env.AI_MEDIA_WORKER_URL || process.env.AI_GPU_WORKER_URL || '').replace(/\/$/, '');
+}
+
+export function getOssLlmBaseUrl(): string {
+  const direct = (process.env.OSS_LLM_BASE_URL || '').replace(/\/$/, '');
+  if (direct) return direct;
+  const media = getMediaWorkerUrl();
+  return media ? `${media}/v1` : '';
 }
 
 export class ProviderRouterError extends Error {
@@ -36,7 +49,9 @@ export async function resolveAiProviderTarget(params: {
   allowOssFallback?: boolean;
 }): Promise<ResolvedProviderTarget> {
   const { profile, uid, isAdmin = false, allowOssFallback = false } = params;
-  const gpuWorkerUrl = (process.env.AI_GPU_WORKER_URL || '').replace(/\/$/, '');
+  const mediaWorkerUrl = getMediaWorkerUrl();
+  const gpuWorkerUrl = mediaWorkerUrl;
+  const ossLlmBaseUrl = getOssLlmBaseUrl();
   const renderWorkerUrl = (process.env.RENDER_WORKER_URL || '').replace(/\/$/, '');
   const workerSharedSecret = process.env.WORKER_SHARED_SECRET || '';
 
@@ -61,6 +76,7 @@ export async function resolveAiProviderTarget(params: {
       llmKind: 'gemini',
       apiKey: platformKey,
       llmModel: process.env.GEMINI_DEFAULT_MODEL || 'gemini-2.5-flash',
+      mediaWorkerUrl,
       gpuWorkerUrl,
       renderWorkerUrl,
       workerSharedSecret,
@@ -77,12 +93,14 @@ export async function resolveAiProviderTarget(params: {
     const userKey = secretSnap.exists ? String(secretSnap.data()?.geminiApiKey || '').trim() : '';
 
     if (!userKey) {
-      if (allowOssFallback && gpuWorkerUrl) {
+      if (allowOssFallback && (process.env.OSS_LLM_BASE_URL || mediaWorkerUrl)) {
         return {
           profile: 'self_hosted_oss',
           llmKind: 'oss_openai_compat',
-          llmBaseUrl: process.env.OSS_LLM_BASE_URL || `${gpuWorkerUrl}/v1`,
-          llmModel: process.env.OSS_LLM_MODEL || 'qwen3-coder',
+          llmBaseUrl: ossLlmBaseUrl,
+          llmModel: process.env.OSS_LLM_MODEL || 'qwen2.5-7b-instruct',
+          hasDedicatedOssLlm: Boolean(process.env.OSS_LLM_BASE_URL),
+          mediaWorkerUrl,
           gpuWorkerUrl,
           renderWorkerUrl,
           workerSharedSecret,
@@ -100,6 +118,7 @@ export async function resolveAiProviderTarget(params: {
       llmKind: 'gemini',
       apiKey: userKey,
       llmModel: process.env.GEMINI_DEFAULT_MODEL || 'gemini-2.5-flash',
+      mediaWorkerUrl,
       gpuWorkerUrl,
       renderWorkerUrl,
       workerSharedSecret,
@@ -110,8 +129,10 @@ export async function resolveAiProviderTarget(params: {
   return {
     profile: 'self_hosted_oss',
     llmKind: 'oss_openai_compat',
-    llmBaseUrl: process.env.OSS_LLM_BASE_URL || (gpuWorkerUrl ? `${gpuWorkerUrl}/v1` : ''),
-    llmModel: process.env.OSS_LLM_MODEL || 'qwen3-coder',
+    llmBaseUrl: ossLlmBaseUrl,
+    llmModel: process.env.OSS_LLM_MODEL || 'qwen2.5-7b-instruct',
+    hasDedicatedOssLlm: Boolean(process.env.OSS_LLM_BASE_URL),
+    mediaWorkerUrl,
     gpuWorkerUrl,
     renderWorkerUrl,
     workerSharedSecret,

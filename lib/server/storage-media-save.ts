@@ -4,7 +4,7 @@ export async function saveGeneratedMediaToStorage(params: {
   ownerUid: string;
   brandId?: string;
   folder: 'images' | 'audio' | 'lipsync' | 'faceswap' | 'videos';
-  extension: 'png' | 'mp3' | 'mp4';
+  extension: 'png' | 'mp3' | 'wav' | 'mp4';
   contentType: string;
   dataUrl: string;
 }): Promise<{ publicUrl: string; storagePath: string }> {

@@ -193,6 +193,10 @@ export interface PlannedJobRecord {
   production?: Partial<PlanningProductionSchema>;
   delivery?: Partial<PlanningDeliverySchema>;
   socialPublication?: SocialPublicationCopySchema;
+  durationSec?: number;
+  sceneDurationSec?: number;
+  aspectRatio?: string;
+  fps?: number;
   production_config?: PlanProductionConfig;
   preflight?: PlanPreflight;
   manifestAssets?: JobManifestAsset[];

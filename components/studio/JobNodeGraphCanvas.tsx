@@ -41,6 +41,10 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from '@/app/lib/firebase';
+import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
+import Select from '@/components/ui/Select';
 import { useAuth } from '@/app/lib/AuthContext';
 import {
   buildCanonicalAgentId,
@@ -390,12 +394,19 @@ export function JobNodeGraphCanvas({
   const [voiceSampleUrl, setVoiceSampleUrl] = useState<string | null>(null);
   const [referenceAudioUrl, setReferenceAudioUrl] = useState<string>('');
   const [showPromptModal, setShowPromptModal] = useState<boolean>(false);
+  const [liveStudioPrompts, setLiveStudioPrompts] = useState<
+    Array<{ kind: string; title: string; content: string }>
+  >([]);
 
   const [selectedBgmId, setSelectedBgmId] = useState<string>('automatico');
   const [selectedBgmVolume, setSelectedBgmVolume] = useState<number>(0.18);
   const [selectedMinScenes, setSelectedMinScenes] = useState<string>('automatico');
   const [selectedStyleOverride, setSelectedStyleOverride] = useState<string>('automatico');
   const [selectedAssetModel, setSelectedAssetModel] = useState<string>('flux-1-schnell');
+  const [imageProvider, setImageProvider] = useState<string>('self_hosted_oss');
+  const [selectedVideoAssetModel, setSelectedVideoAssetModel] = useState<string>('wan-2.2-5b');
+  const [videoProvider, setVideoProvider] = useState<string>('self_hosted_oss');
+  const [reuseBrandAssets, setReuseBrandAssets] = useState<boolean>(true);
   const [customAssetPrompt, setCustomAssetPrompt] = useState<string>('');
   const [minGlobalAssets, setMinGlobalAssets] = useState<number>(5);
   const [enrichMediaSource, setEnrichMediaSource] = useState<'auto' | 'library' | 'generate'>('auto');
@@ -752,6 +763,8 @@ export function JobNodeGraphCanvas({
         llmModel: selectedLlmModel,
         minGlobalAssets,
         preferredAssetModel: selectedAssetModel,
+        preferredVideoModel: selectedVideoAssetModel,
+        reuseBrandAssets,
         ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
       };
     }
@@ -976,10 +989,10 @@ export function JobNodeGraphCanvas({
     }
   }
 
-  const handleDeleteSubjob = (parentTaskId: string, subId: string, kind: 'branch' | 'node') => {
-    setGraph((prev) => ({
-      ...prev,
-      nodes: prev.nodes
+  const handleDeleteSubjob = async (parentTaskId: string, subId: string, kind: 'branch' | 'node') => {
+    const nextGraph: MicrojobGraphState = {
+      ...graph,
+      nodes: graph.nodes
         .filter((n) => !(kind === 'node' && n.taskId === subId))
         .map((n) => {
           if (n.taskId !== parentTaskId) return n;
@@ -992,11 +1005,22 @@ export function JobNodeGraphCanvas({
           }
           return n;
         }),
-    }));
+    };
+    setGraph(nextGraph);
     if (selectedSelectionId === subId) {
       setSelectedSelectionId(parentTaskId);
     }
-    setToastSuccess('Subtrabalho removido da visualização.');
+    try {
+      const targetUid = uid || user?.uid;
+      if (targetUid && brandId && jobId) {
+        await updateDoc(doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId), {
+          microjobGraph: nextGraph,
+        });
+      }
+      setToastSuccess('Subtrabalho excluído permanentemente.');
+    } catch {
+      setApiBannerError('Não foi possível salvar a exclusão no servidor.');
+    }
   };
 
   const providerLabel =
@@ -1104,6 +1128,113 @@ export function JobNodeGraphCanvas({
     selectedNode?.stepCode === 'step_3_temp_model'
       ? getStep3AgentRole(resolvedSelection.agentBranch)
       : null;
+
+  // Carrega ao vivo 1 ou 2 prompts oficiais do Prompt Studio conforme o nó/subtrabalho selecionado
+  useEffect(() => {
+    if (!selectedNode) {
+      setLiveStudioPrompts([]);
+      return;
+    }
+
+    const targets: Array<{ kind: string; title: string }> = [];
+    if (selectedNode.stepCode === 'step_3_temp_model') {
+      if (resolvedSelection.kind === 'agent' && selectedStep3Role === 'bgm') {
+        targets.push({
+          kind: 'bgm_selection',
+          title: 'Seleção de Trilha Sonora BGM (bgm_selection)',
+        });
+      } else if (resolvedSelection.kind === 'agent' && selectedStep3Role === 'temp_model') {
+        targets.push({
+          kind: 'temporary_model_audio',
+          title: 'Modelo Temporário · Efeitos & SFX (temporary_model_audio)',
+        });
+      } else {
+        // Nível de Trabalho (pai): exibe os 2 prompts dos dois subtrabalhos de IA
+        targets.push(
+          {
+            kind: 'bgm_selection',
+            title: 'Seleção de Trilha Sonora BGM (bgm_selection)',
+          },
+          {
+            kind: 'temporary_model_audio',
+            title: 'Modelo Temporário · Efeitos & SFX (temporary_model_audio)',
+          }
+        );
+      }
+    } else {
+      const singleMap: Record<string, { kind: string; title: string }> = {
+        step_2_tts: {
+          kind: 'narration_expand',
+          title: 'Expansão de Narração Contínua (narration_expand)',
+        },
+        step_5_assets: {
+          kind: 'noble_assets',
+          title: 'Geração de Ativos Nobres (noble_assets)',
+        },
+        step_5_asset_item: {
+          kind: 'noble_assets',
+          title: 'Ativo Global · Camada Marca & Estilo (noble_assets)',
+        },
+        step_6_enrich: {
+          kind: 'scene_enrichment',
+          title: 'Enriquecimento de Cenas (scene_enrichment)',
+        },
+        step_6_enrich_scene: {
+          kind: 'scene_enrichment',
+          title: 'Enriquecimento de Cenas (scene_enrichment)',
+        },
+        step_9_polish: {
+          kind: 'polish_qa',
+          title: 'Polish & QA Cinematográfico (polish_qa)',
+        },
+      };
+      const found = singleMap[selectedNode.stepCode];
+      if (found) targets.push(found);
+    }
+
+    if (targets.length === 0) {
+      setLiveStudioPrompts([]);
+      return;
+    }
+
+    let cancelled = false;
+    Promise.all(
+      targets.map((t) =>
+        fetch('/api/studio/prompts/build', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            kind: t.kind,
+            params: {
+              uid: uid || user?.uid,
+              brandId,
+              jobId,
+              title: jobTitle,
+              idea: jobTitle,
+              styleId: selectedStyleOverride === 'automatico' ? jobStyleId : selectedStyleOverride,
+              aspectRatio: jobAspectRatio,
+              deliveryMode: 'internal_api',
+            },
+          }),
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => ({
+            kind: t.kind,
+            title: t.title,
+            content: typeof data?.prompt === 'string' ? data.prompt : '',
+          }))
+          .catch(() => ({ kind: t.kind, title: t.title, content: '' }))
+      )
+    ).then((results) => {
+      if (!cancelled) {
+        setLiveStudioPrompts(results.filter((r) => r.content));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedNode?.stepCode, resolvedSelection.kind, selectedStep3Role, uid, user?.uid, brandId, jobId, jobTitle, jobStyleId, selectedStyleOverride, jobAspectRatio]);
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col lg:flex-row bg-[#050505] overflow-hidden">
@@ -1588,41 +1719,41 @@ export function JobNodeGraphCanvas({
                 </div>
               )}
 
-              {/* Prompt Exato expansível (nível trabalho / subtrabalho) */}
-              {Boolean(
-                (selectedNode.previewData as { promptUsed?: string } | undefined)?.promptUsed ||
-                  (selectedNode.output as { promptUsed?: string } | undefined)?.promptUsed
-              ) && (
-                <details className="rounded-xl bg-zinc-950 border border-violet-500/30 overflow-hidden">
-                  <summary className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-violet-300 cursor-pointer hover:text-violet-200 select-none flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Sparkles className="w-3 h-3 text-violet-400" />
-                      Prompt Exato (IA)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        const text = String(
-                          (selectedNode.previewData as { promptUsed?: string } | undefined)?.promptUsed ||
-                            (selectedNode.output as { promptUsed?: string } | undefined)?.promptUsed ||
-                            ''
-                        );
-                        if (text) navigator.clipboard?.writeText(text).catch(() => {});
-                      }}
-                      className="px-2 py-0.5 rounded bg-violet-500/20 hover:bg-violet-500/35 text-[9px] font-bold text-violet-200"
+              {/* Prompts Exatos expansíveis (1 por subtrabalho de IA no nível pai; 1 coerente no subtrabalho) */}
+              {liveStudioPrompts.length > 0 && (
+                <div className="space-y-2">
+                  {liveStudioPrompts.map((pItem) => (
+                    <details
+                      key={pItem.kind}
+                      className="rounded-xl bg-zinc-950 border border-violet-500/30 overflow-hidden"
                     >
-                      Copiar
-                    </button>
-                  </summary>
-                  <pre className="p-3 text-[10px] font-mono text-zinc-300 bg-black/50 border-t border-zinc-800/80 whitespace-pre-wrap max-h-60 overflow-y-auto leading-relaxed">
-                    {String(
-                      (selectedNode.previewData as { promptUsed?: string } | undefined)?.promptUsed ||
-                        (selectedNode.output as { promptUsed?: string } | undefined)?.promptUsed ||
-                        ''
-                    )}
-                  </pre>
-                </details>
+                      <summary className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-violet-300 cursor-pointer hover:text-violet-200 select-none flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Sparkles className="w-3 h-3 text-violet-400 shrink-0" />
+                            Prompt Exato (IA)
+                          </span>
+                          <span className="block text-[10px] font-medium normal-case tracking-normal text-zinc-400 truncate mt-0.5">
+                            Prompt Studio: <strong className="text-zinc-200">{pItem.title}</strong>
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            if (pItem.content) navigator.clipboard?.writeText(pItem.content).catch(() => {});
+                          }}
+                          className="px-2 py-0.5 rounded bg-violet-500/20 hover:bg-violet-500/35 text-[9px] font-bold text-violet-200 shrink-0"
+                        >
+                          Copiar
+                        </button>
+                      </summary>
+                      <div className="p-4 bg-[#070709] border-t border-zinc-800/80 max-h-80 overflow-y-auto">
+                        <RichMarkdownPrompt content={pItem.content} />
+                      </div>
+                    </details>
+                  ))}
+                </div>
               )}
 
               {/* ── ETAPA 2: GALERIA DE TODAS AS VARIAÇÕES DE NARRAÇÃO + ESCOLHA OFICIAL ── */}
@@ -2104,46 +2235,55 @@ export function JobNodeGraphCanvas({
                   </p>
                 ) : (
                   <div className="space-y-2.5">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                        Provedor IA
-                      </label>
-                      <select
-                        value={providerProfile}
-                        onChange={(e) => setProviderProfile(e.target.value as AiProviderProfile)}
-                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
-                      >
-                        <option value="self_hosted_oss">Motor Nuvem GPU</option>
-                        <option value="gemini_byok">Gemini (Sua Chave)</option>
-                        {isAdmin && <option value="gemini_platform">Gemini Plataforma (ADM)</option>}
-                      </select>
-                    </div>
+                    <div
+                      className={
+                        selectedNode.stepCode === 'step_5_assets'
+                          ? 'p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2'
+                          : 'space-y-2.5'
+                      }
+                    >
+                      {selectedNode.stepCode === 'step_5_assets' && (
+                        <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                          1. Planejamento (Motor & Modelo)
+                        </div>
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                            Motor
+                          </label>
+                          <Select
+                            size="sm"
+                            value={providerProfile}
+                            onChange={(val) => setProviderProfile(val as AiProviderProfile)}
+                            options={[
+                              { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                              { value: 'gemini_byok', label: 'Gemini (Chave)' },
+                              ...(isAdmin
+                                ? [{ value: 'gemini_platform', label: 'Gemini (ADM)' }]
+                                : []),
+                            ]}
+                          />
+                        </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
-                        <span>
-                          {selectedNode.stepCode === 'step_5_assets'
-                            ? 'IA Planejadora (LLM)'
-                            : 'Modelo LLM'}
-                        </span>
-                        {resolvedSelection.kind === 'agent' && (
-                          <span className="text-[9px] text-amber-400 font-semibold">
-                            Bloqueado no agente
-                          </span>
-                        )}
-                      </label>
-                      <select
-                        disabled={resolvedSelection.kind === 'agent'}
-                        value={effectiveLlmModel}
-                        onChange={(e) => setSelectedLlmModel(e.target.value)}
-                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400 disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {llmModelOptions.map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
+                            <span>Modelo</span>
+                            {resolvedSelection.kind === 'agent' && (
+                              <span className="text-[9px] text-amber-400 font-semibold">
+                                Fixo
+                              </span>
+                            )}
+                          </label>
+                          <Select
+                            size="sm"
+                            disabled={resolvedSelection.kind === 'agent'}
+                            value={effectiveLlmModel}
+                            onChange={(val) => setSelectedLlmModel(val)}
+                            options={llmModelOptions.map((m) => ({ value: m.id, label: m.label }))}
+                          />
+                        </div>
+                      </div>
                     </div>
 
                     {selectedNode.stepCode === 'step_3_temp_model' && (
@@ -2226,37 +2366,111 @@ export function JobNodeGraphCanvas({
                     )}
 
                     {selectedNode.stepCode === 'step_5_assets' && (
-                      <>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                            Mínimo de Ativos Globais
-                          </label>
-                          <select
-                            value={minGlobalAssets}
-                            onChange={(e) => setMinGlobalAssets(Number(e.target.value))}
-                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
-                          >
-                            <option value={5}>Mínimo 5 ativos (Padrão)</option>
-                            <option value={6}>Mínimo 6 ativos</option>
-                            <option value={8}>Mínimo 8 ativos</option>
-                            <option value={10}>Mínimo 10 ativos</option>
-                          </select>
+                      <div className="space-y-2.5 pt-1">
+                        {/* Container 2: Imagens */}
+                        <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                            2. Imagens (Motor & Modelo)
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Motor
+                              </span>
+                              <Select
+                                size="sm"
+                                value={imageProvider}
+                                onChange={setImageProvider}
+                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Modelo
+                              </span>
+                              <Select
+                                size="sm"
+                                value={selectedAssetModel}
+                                onChange={setSelectedAssetModel}
+                                options={[
+                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell' },
+                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev' },
+                                  { value: 'z-image-turbo', label: 'SDXL Turbo' },
+                                ]}
+                              />
+                            </div>
+                          </div>
                         </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                            Modelo de Imagem / Vídeo (GPU)
-                          </label>
-                          <select
-                            value={selectedAssetModel}
-                            onChange={(e) => setSelectedAssetModel(e.target.value)}
-                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
-                          >
-                            <option value="flux-1-schnell">FLUX.1 Schnell (GPU · Rápido)</option>
-                            <option value="flux-1-dev">FLUX.1 Dev (GPU · Alta Fidelidade)</option>
-                            <option value="sdxl-turbo">SDXL Turbo (GPU)</option>
-                          </select>
+
+                        {/* Container 3: Vídeos */}
+                        <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-violet-300">
+                            3. Vídeos (Motor & Modelo)
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Motor
+                              </span>
+                              <Select
+                                size="sm"
+                                value={videoProvider}
+                                onChange={setVideoProvider}
+                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Modelo
+                              </span>
+                              <Select
+                                size="sm"
+                                value={selectedVideoAssetModel}
+                                onChange={setSelectedVideoAssetModel}
+                                options={[
+                                  { value: 'wan-2.2-5b', label: 'Wan 2.1 (GPU)' },
+                                  { value: 'ltx-2.5', label: 'LTX-Video' },
+                                  { value: 'cogvideox-5b', label: 'CogVideoX' },
+                                ]}
+                              />
+                            </div>
+                          </div>
                         </div>
-                      </>
+
+                        {/* Container 4: Preferências */}
+                        <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                            4. Preferências
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Mínimo de Ativos Globais
+                            </label>
+                            <Select
+                              size="sm"
+                              value={String(minGlobalAssets)}
+                              onChange={(v) => setMinGlobalAssets(Number(v))}
+                              options={[
+                                { value: '5', label: 'Mínimo 5 ativos (Padrão)' },
+                                { value: '6', label: 'Mínimo 6 ativos' },
+                                { value: '8', label: 'Mínimo 8 ativos' },
+                                { value: '10', label: 'Mínimo 10 ativos' },
+                              ]}
+                            />
+                          </div>
+                          <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={reuseBrandAssets}
+                              onChange={(e) => setReuseBrandAssets(e.target.checked)}
+                              className="mt-0.5 accent-amber-400 rounded"
+                            />
+                            <span className="text-[11px] text-zinc-300 leading-snug">
+                              Reutilizar artefatos da biblioteca (imagens, vídeos, personagens e objetos)
+                            </span>
+                          </label>
+                        </div>
+                      </div>
                     )}
 
                     {(selectedNode.stepCode === 'step_6_enrich' ||

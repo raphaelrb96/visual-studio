@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+MODEL_SOURCE="${LLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}"
+if [ -n "${MODEL_LOCAL_PATH:-}" ] && [ -d "${MODEL_LOCAL_PATH}" ] && [ -f "${MODEL_LOCAL_PATH}/config.json" ]; then
+  MODEL_SOURCE="${MODEL_LOCAL_PATH}"
+  if [ "${PRELOAD_TO_TMPFS:-false}" = "true" ]; then
+    echo "[ai-llm-worker] Preloading local weights into /tmp/vllm-model..."
+    rm -rf /tmp/vllm-model
+    cp -r "${MODEL_LOCAL_PATH}" /tmp/vllm-model
+    MODEL_SOURCE="/tmp/vllm-model"
+  fi
+fi
+
+echo "[ai-llm-worker] Starting vLLM model=${MODEL_SOURCE} quant=${QUANTIZATION:-none} load_format=${LOAD_FORMAT:-auto} prefix_cache=${ENABLE_PREFIX_CACHING:-true} lora=${ENABLE_LORA:-false}"
+
+ARGS=(
+  --model "$MODEL_SOURCE"
+  --host "0.0.0.0"
+  --port "${PORT:-8080}"
+  --served-model-name "${SERVED_MODEL_NAME:-qwen2.5-7b-instruct}" "qwen3-coder" "qwen3-14b" "deepseek-v4"
+  --max-model-len "${MAX_MODEL_LEN:-8192}"
+  --gpu-memory-utilization "${GPU_MEMORY_UTILIZATION:-0.90}"
+  --max-num-seqs "${MAX_NUM_SEQS:-16}"
+  --guided-decoding-backend "${GUIDED_DECODING_BACKEND:-xgrammar}"
+  --dtype auto
+)
+
+if [ -n "${QUANTIZATION:-}" ] && [ "${QUANTIZATION}" != "none" ]; then
+  ARGS+=(--quantization "${QUANTIZATION}")
+fi
+
+if [ -n "${LOAD_FORMAT:-}" ] && [ "${LOAD_FORMAT}" != "auto" ]; then
+  ARGS+=(--load-format "${LOAD_FORMAT}")
+fi
+
+if [ "${ENABLE_PREFIX_CACHING:-true}" = "true" ]; then
+  ARGS+=(--enable-prefix-caching)
+fi
+
+if [ -n "${WORKER_SHARED_SECRET:-}" ]; then
+  ARGS+=(--api-key "${WORKER_SHARED_SECRET}")
+fi
+
+if [ "${ENABLE_LORA:-false}" = "true" ]; then
+  ARGS+=(--enable-lora --max-lora-rank "${MAX_LORA_RANK:-32}")
+  if [ -n "${LORA_MODULES:-}" ]; then
+    # shellcheck disable=SC2206
+    LORA_ARR=(${LORA_MODULES})
+    ARGS+=(--lora-modules "${LORA_ARR[@]}")
+  fi
+fi
+
+exec python3 -m vllm.entrypoints.openai.api_server "${ARGS[@]}"

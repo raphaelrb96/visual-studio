@@ -33,7 +33,9 @@ export type UniversalPromptKind =
   | 'noble_assets'
   | 'polish_qa'
   | 'queue_dispatch'
-  | 'brand_enrich';
+  | 'brand_enrich'
+  | 'narration_expand'
+  | 'bgm_selection';
 
 // ============================================================================
 // 1. ETAPA 1 — PLANEJAMENTO GERAL (`planning`)
@@ -325,7 +327,7 @@ export function buildPlanningGeneralSchemaJson(h: PlanningSchemaHintOverrides = 
 }
 
 // ============================================================================
-// 4. REGISTRO UNIFICADO DE SCHEMAS JSON PARA OS 16 PROMPTS
+// 4. REGISTRO UNIFICADO DE SCHEMAS JSON ENRIQUECIDOS PARA TODOS OS 19 PROMPTS
 // ============================================================================
 
 export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
@@ -335,21 +337,31 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
   "scenes": [
     {
       "order": 1,
-      "title": "Título curto da cena",
+      "title": "Título curto e descritivo da cena",
       "act": "hook | tension | demo | proof | climax | cta",
       "startSec": 0,
       "endSec": 5,
       "sceneSpeed": "normal | fast | slow",
-      "effectId": "id_ativo_do_catalogo_cloud",
-      "worldId": "id_ambiente_ativo_ou_opcional",
-      "characterIds": [],
-      "propIds": [],
-      "sfxRoles": ["whoosh", "pop"],
-      "cameraMove": "dolly-in | pan-right | ken-burns | static",
-      "transitionIn": "cross-zoom | whip-pan | fade-black | track-matte-zoom",
-      "spoken": "trecho exato falado nesta cena",
-      "onScreenText": "TEXTO CURTO NA TELA",
-      "visualIntent": "Descrição visual clara da cena"
+      "effectId": "id_ativo_do_catalogo_cloud_sem_repetir_consecutivo",
+      "worldId": "id_ambiente_ativo_ou_null",
+      "characterIds": ["id_personagem_ativo_ou_vazio"],
+      "propIds": ["id_objeto_2d_ativo_ou_vazio"],
+      "sfxRoles": ["whoosh", "pop", "impact"],
+      "cameraMove": "dolly-in | pan-right | pan-left | ken-burns | orbit-soft | static",
+      "transitionIn": "cross-zoom | whip-pan | whip-up | fade-black | track-matte-zoom | slide-left",
+      "transitionDurationSec": 0.45,
+      "spoken": "Trecho exato e natural falado nesta cena em PT-BR",
+      "onScreenText": "TEXTO CURTO DE ALTO IMPACTO (MÁX 5 PALAVRAS)",
+      "visualIntent": "Descrição cinematográfica clara do enquadramento, foco visual, ação e composição da cena",
+      "variablesOverride": {
+        "headline": "Manchete curta <= 28 caracteres",
+        "subtitle": "Subtítulo complementar <= 48 caracteres",
+        "badge": "Etiqueta curta <= 16 caracteres",
+        "items": ["Item 1", "Item 2", "Item 3"]
+      },
+      "slotAssignments": {
+        "hero": "brandRoute:<path> ou publicSearch:<query_especifica_em_ingles>"
+      }
     }
   ]
 }`,
@@ -358,21 +370,46 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
   "scenes_queue": [
     {
       "sceneIndex": 1,
-      "effectId": "id_valido",
+      "act": "hook | tension | demo | proof | climax | cta",
+      "effectId": "id_valido_do_catalogo",
+      "worldId": "id_ambiente_ou_null",
+      "characterIds": [],
+      "propIds": [],
+      "startSec": 0,
+      "endSec": 4.5,
       "durationSec": 4.5,
-      "spoken": "fala exata",
-      "variablesOverride": { "headline": "...", "subtitle": "..." },
+      "spoken": "Fala exata sincronizada com o áudio TTS",
+      "onScreenText": "TEXTO CURTO NA TELA",
+      "transitionIn": "whip-up | cross-zoom | cut",
+      "transitionDurationSec": 0.45,
+      "variablesOverride": { "headline": "...", "subtitle": "...", "items": [] },
       "slotAssignments": { "hero": "brandRoute:... ou publicSearch:..." },
-      "sfxCues": [{ "sfxAssetId": "id_sfx", "offsetSec": 0.2, "vol": 0.9 }]
+      "sfxCues": [{ "sfxAssetId": "id_sfx", "role": "whoosh | pop | impact", "offsetSec": 0.2, "vol": 0.9 }]
     }
   ],
-  "renderChecklist": { "narrationFirst": true, "aspectRatio": "9:16" }
+  "renderChecklist": {
+    "narrationFirst": true,
+    "aspectRatio": "9:16 | 16:9 | 1:1",
+    "targetLufs": -14,
+    "brandPaletteLocked": true,
+    "zeroConsecutiveEffectRepeat": true
+  }
 }`,
 
   scene_enrichment: `{
   "soundtrackRoute": "global/audio/bgm/...",
-  "temporaryModel": { "styleId": "id_unico", "totalDurationSec": 45 },
-  "generatedCustomAssets": [],
+  "temporaryModel": {
+    "name": "Modelo Efêmero Gerado em Runtime",
+    "styleId": "id_unico_do_estilo",
+    "totalDurationSec": 45
+  },
+  "generatedCustomAssets": [
+    {
+      "type": "world | object | image",
+      "id": "custom_asset_01",
+      "prompt": "Prompt descritivo de geração com plano de chão limpo"
+    }
+  ],
   "scenes": [
     {
       "sceneIndex": 1,
@@ -380,29 +417,69 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
       "worldId": "id_ambiente_opcional",
       "characterIds": [],
       "propIds": [],
-      "variablesOverride": { "headline": "<=28c", "subtitle": "<=48c", "items": ["..."] },
-      "slotAssignments": { "hero": "brandRoute:... ou publicSearch:..." },
-      "extendedItems": [],
-      "animatedTextLayers": [],
+      "variablesOverride": {
+        "headline": "Manchete <= 28 caracteres",
+        "subtitle": "Subtítulo <= 48 caracteres",
+        "badge": "Selo <= 16 caracteres",
+        "items": ["Item 1", "Item 2", "Item 3"]
+      },
+      "slotAssignments": {
+        "hero": "brandRoute:... ou publicSearch:<query_especifica_em_ingles>",
+        "bg": "publicSearch:<query_cenario_em_ingles>"
+      },
+      "extendedItems": ["Item 4", "Item 5"],
+      "animatedTextLayers": [
+        {
+          "text": "FRASE DE IMPACTO",
+          "themeId": "hormozi-pop | vox-editorial | neon-outline",
+          "position": "top | center | bottom",
+          "startOffsetSec": 0.2
+        }
+      ],
       "proceduralAction": "talk-gesture | walk-cycle | wave-hand | point-to-target | idle-breathe"
     }
   ],
   "polishManifest": {
     "transitions": [{ "fromScene": 1, "toScene": 2, "transitionId": "whip-up", "durationSec": 0.45 }],
-    "microFxCues": [{ "atSec": 1.2, "kind": "zoom-punch", "intensity": 0.7 }],
-    "extraSfxCues": [{ "atSec": 1.2, "sfxRole": "impact", "vol": 0.36 }]
+    "microFxCues": [{ "atSec": 1.2, "kind": "zoom-punch | flash-soft | shake-micro", "intensity": 0.7 }],
+    "extraSfxCues": [{ "atSec": 1.2, "sfxRole": "impact | pop | whoosh", "vol": 0.36 }]
   }
 }`,
 
   queue_dispatch: `{
-  "queueStatus": "dispatched",
-  "nextJobId": "...",
-  "renderedOutputs": []
+  "queueStatus": "dispatched | idle | waiting_approval",
+  "currentJobId": "id_do_trabalho_atual",
+  "nextJobId": "id_do_proximo_trabalho_ou_null",
+  "executionMode": "turbo | manual",
+  "renderedOutputs": [
+    {
+      "jobId": "id_do_trabalho",
+      "outputUrl": "https://...",
+      "thumbnailUrl": "https://...",
+      "durationSec": 30
+    }
+  ]
 }`,
+
+  bgm_selection: `{
+  "bgmAssetId": "<id real da trilha sonora da biblioteca>",
+  "bgmMood": "<clima musical escolhido em PT-BR>",
+  "volume": 0.18,
+  "duckingDb": -12,
+  "rationale": "Motivo curto explicando por que esta trilha combina com o ritmo e a emoção da narrativa"
+}`,
+
+  narration_expand: `{
+  "fullNarration": "Texto completo contínuo em PT-BR natural, rítmico e sem clichês de IA, dimensionado exatamente para a duração alvo (~2,5 palavras/segundo).",
+  "estimatedWordCount": 75,
+  "estimatedDurationSec": 30,
+  "toneApplied": "Confiante, direto e natural"
+}`,
+
   brand_enrich: `{
-  "segment": "string",
-  "tagline": "string",
-  "ttsPronunciation": "string",
+  "segment": "Segmento principal de atuação da marca",
+  "tagline": "Frase de posicionamento curta e memorável",
+  "ttsPronunciation": "Pronúncia fonética exata para leitura em voz neural PT-BR",
   "defaultVoice": "pt-BR-AntonioNeural | pt-BR-ThalitaMultilingualNeural | pt-BR-FranciscaNeural",
   "defaultFormat": "1080x1920 (9:16)",
   "defaultFps": 30,
@@ -410,84 +487,507 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
   "primaryColor": "#hex",
   "secondaryColor": "#hex",
   "colors": {
-    "brand": [{"hex": "#hex", "label": "string"}],
-    "semantic": [{"hex": "#hex", "label": "string"}],
-    "surfaces": [{"hex": "#hex", "label": "string"}]
+    "brand": [{ "hex": "#hex", "label": "Primária / Destaque" }],
+    "semantic": [{ "hex": "#hex", "label": "Sucesso / Alerta" }],
+    "surfaces": [{ "hex": "#hex", "label": "Fundo / Card" }]
   },
-  "typography": { "display": "string", "editorial": "string", "body": "string", "mono": "string" },
-  "videoPrefs": { "pacing": "string", "approvedStyle": "string", "subtitles": "string", "bgm": "string", "sfx": "string", "forbidden": "string" },
-  "communication": { "tone": "string", "channels": "string", "defaultCta": "string", "audience": "string" },
-  "brandDossier": { "summary": "string", "targetAudience": "string", "toneOfVoice": "string", "keyDifferentials": "string", "visualGuidelines": "string", "ctaDefault": "string" }
+  "typography": { "display": "Fonte de títulos", "editorial": "Fonte editorial", "body": "Fonte de corpo", "mono": "Fonte técnica" },
+  "videoPrefs": { "pacing": "Dinâmico", "approvedStyle": "id_estilo", "subtitles": "hormozi-pop", "bgm": "Estilo de trilha", "sfx": "SFX nativo sincronizado", "forbidden": "O que evitar" },
+  "communication": { "tone": "Tom de voz", "channels": "Reels, TikTok, Shorts", "defaultCta": "CTA padrão", "audience": "Público-alvo" },
+  "brandDossier": { "summary": "Resumo estratégico", "targetAudience": "Perfil do cliente ideal", "toneOfVoice": "Personalidade verbal", "keyDifferentials": "Diferenciais competitivos", "visualGuidelines": "Regras visuais da marca", "ctaDefault": "Chamada para ação oficial" }
 }`,
 
   effect_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["campo1"],
-  "proposedPatch": { "durationSec": 4.5, "htmlTemplate": "...", "cssTemplate": "...", "gsapTimeline": "...", "audio": { "sfxCues": [] } }
+  "summary": "Resumo objetivo das melhorias aplicadas ao efeito em PT-BR",
+  "changedFields": ["durationSec", "htmlTemplate", "cssTemplate", "gsapTimeline", "audio"],
+  "proposedPatch": {
+    "name": "Nome legível do efeito em PT-BR",
+    "category": "Tipografia | Dados | Na tela | Listas | 3D & Ecossistema | Câmera | Colagem | CTA",
+    "durationSec": 4.5,
+    "whenToUse": "Quando usar este efeito na narrativa",
+    "variablesSchema": {
+      "headline": { "label": "Manchete", "maxChars": 28, "default": "TÍTULO FORTE" },
+      "subtitle": { "label": "Subtítulo", "maxChars": 48, "default": "Complemento direto" }
+    },
+    "mediaSlots": ["hero"],
+    "htmlTemplate": "<div class=\\"fx-root\\">...</div>",
+    "cssTemplate": ".fx-root { /* usar exclusivamente tokens var(--st-*) */ }",
+    "gsapTimeline": "tl.from('.fx-card', { y: 24, opacity: 0, duration: 0.45, ease: 'power2.out' }, 0.1);",
+    "audio": {
+      "sfxCues": [
+        { "sfxAssetId": "id_sfx_valido", "role": "whoosh | pop | impact", "offsetSec": 0.1, "vol": 0.85 }
+      ]
+    }
+  }
 }`,
 
   model_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["scenes"],
-  "proposedPatch": { "tagline": "...", "defaultStyleId": "...", "scenes": [] }
+  "summary": "Resumo objetivo das alterações no modelo de vídeo em PT-BR",
+  "changedFields": ["tagline", "defaultStyleId", "scenes"],
+  "proposedPatch": {
+    "name": "Nome do Modelo de Vídeo",
+    "tagline": "Proposta narrativa e ritmo do modelo",
+    "pacingLabel": "Dinâmico · 4.5s/cena",
+    "defaultStyleId": "id_estilo_valido",
+    "narrativeFormat": "viral-short | explainer | documentary | cartoon-story",
+    "previewTopic": "Geração de Vídeos com IA",
+    "totalDurationSec": 30,
+    "scenes": [
+      {
+        "order": 1,
+        "title": "Abertura / Gancho",
+        "act": "hook | tension | demo | proof | climax | cta",
+        "startSec": 0,
+        "durationSec": 5,
+        "effectId": "id_efeito_ativo",
+        "worldId": "id_ambiente_opcional",
+        "characterIds": [],
+        "propIds": [],
+        "spoken": "Fala de exemplo em PT-BR para a prévia",
+        "variablesOverride": { "headline": "TÍTULO CURTO", "subtitle": "Subtítulo" },
+        "sfxCues": [{ "sfxAssetId": "id_sfx", "offsetSec": 0.15, "vol": 0.85 }]
+      }
+    ]
+  }
 }`,
 
   world_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["renderPipeline", "groundPlane"],
-  "proposedPatch": { "groundPlane": { "groundY": 78 }, "renderPipeline": {}, "aiPrompt": "..." }
+  "summary": "Resumo das melhorias no ambiente 2D/2.5D em PT-BR",
+  "changedFields": ["groundPlane", "lighting", "renderPipeline", "aiPrompt"],
+  "proposedPatch": {
+    "name": "Nome do Ambiente 2D/2.5D",
+    "description": "Descrição atmosférica e finalidade narrativa do cenário",
+    "category": "studio | urban | nature | office | abstract | editorial",
+    "groundPlane": {
+      "groundY": 78,
+      "horizonY": 52,
+      "perspectiveScale": 1.0
+    },
+    "lighting": {
+      "keyColor": "#FFF3D6",
+      "shadowColor": "#5B5173",
+      "ambientIntensity": 0.72,
+      "mood": "warm-studio | cinematic-night | crisp-daylight | editorial-soft"
+    },
+    "renderPipeline": {
+      "modelLayer": "Cenário principal 2.5D com profundidade óptica",
+      "parallaxLayers": 3,
+      "depthOfFieldBlurPx": 2.5,
+      "grainOpacity": 0.08,
+      "vignetteStrength": 0.25,
+      "brandAccentSurfaces": ["led-strip", "background-screen"]
+    },
+    "aiPrompt": "Prompt detalhado de cenário 2.5D com chão limpo calibrado para ancoragem de personagem",
+    "sfxAmbientId": "id_audio_ambiente_ou_null"
+  }
 }`,
 
   character_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["traits", "expression"],
-  "proposedPatch": { "expression": "happy", "traits": { "headScale": 1.0, "outlineWeight": 1.0 } }
+  "summary": "Resumo das alterações no personagem 2D em PT-BR",
+  "changedFields": ["expression", "defaultAction", "traits", "dualColorLock"],
+  "proposedPatch": {
+    "name": "Nome do Personagem 2D",
+    "archetype": "narrator | executive | creator | educator | mascot",
+    "expression": "happy | confident | focused | surprised | neutral",
+    "defaultAction": "talk-gesture | wave-hand | point-to-target | idle-breathe",
+    "transparentBackground": true,
+    "traits": {
+      "headScale": 1.0,
+      "outlineWeight": 1.0,
+      "inkColor": "#241726",
+      "skinTone": "#E8B89A",
+      "hairColor": "#2A1F1D",
+      "outfitPrimary": "brand.primary",
+      "outfitAccent": "brand.accent"
+    },
+    "dualColorLock": {
+      "preserveNaturalColors": ["skin", "hair", "eyes", "mouth"],
+      "inheritBrandColors": ["outfit", "badge", "accessories"]
+    },
+    "visemeProfile": "pt-br-6-visemes",
+    "sfxVoiceTag": "neutral | warm | energetic"
+  }
 }`,
 
   object_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["motionPreset", "propConfig"],
-  "proposedPatch": { "motionPreset": "float", "propConfig": { "strokeScale": 1.0, "motionSpeed": 1.0 } }
+  "summary": "Resumo das alterações no objeto 2D em PT-BR",
+  "changedFields": ["motionPreset", "propConfig", "dualColorSlots"],
+  "proposedPatch": {
+    "name": "Nome do Objeto 2D",
+    "kind": "tech | finance | media | editorial | icon | badge",
+    "category": "Dispositivos | Dados | Estúdio | Negócios | Social",
+    "motionPreset": "float | pop-bounce | tilt-3d | pulse-glow | slide-in",
+    "transparentBackground": true,
+    "propConfig": {
+      "strokeScale": 1.0,
+      "motionSpeed": 1.0,
+      "anchorX": 0.5,
+      "anchorY": 0.5,
+      "defaultScale": 1.0,
+      "inkColor": "#241726"
+    },
+    "dualColorSlots": {
+      "preserveNaturalMaterials": ["metal", "wood", "glass", "paper"],
+      "inheritBrandPalette": ["screen", "buttons", "highlight-strip"]
+    },
+    "svgMarkup": "<svg viewBox=\\"0 0 240 240\\">...</svg>",
+    "sfxRole": "pop | click | whoosh | confirm"
+  }
 }`,
 
   style_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["tokens", "surfaceFx"],
-  "proposedPatch": { "tokens": {}, "surfaceFx": {}, "cssSkinOverride": "" }
+  "summary": "Resumo das alterações no tema e estilo visual em PT-BR",
+  "changedFields": ["tokens", "surfaceFx", "aiDirectives", "cssSkinOverride"],
+  "proposedPatch": {
+    "name": "Nome do Tema & Estilo",
+    "family": "editorial | tech | cartoon | luxury | collage | kinetic",
+    "whenToUse": "Quando aplicar este design system",
+    "tokens": {
+      "primary": "#D4AF37",
+      "secondary": "#18181B",
+      "accent": "#F59E0B",
+      "surfaceBg": "#09090B",
+      "textPrimary": "#FAFAFA",
+      "borderColor": "#27272A",
+      "fontDisplay": "Space Grotesk",
+      "fontBody": "Inter"
+    },
+    "surfaceFx": {
+      "material": "glass | paper | matte | neon | ink-cel",
+      "motionFeel": "snappy | elastic | editorial-smooth | stepped-12fps",
+      "grainOpacity": 0.06,
+      "outlineWidth": 2
+    },
+    "aiDirectives": {
+      "imagePromptPrefix": "Prefixo estético obrigatório para geração de imagens IA",
+      "forbiddenPatterns": ["Cores neon aleatórias fora da paleta"]
+    },
+    "cssSkinOverride": ""
+  }
 }`,
 
   animated_text_create_edit: `{
-  "summary": "Resumo curto em PT-BR",
-  "changedFields": ["layer"],
-  "proposedPatch": { "layer": { "themeId": "hormozi-pop", "text": "..." } }
+  "summary": "Resumo das alterações no texto animado / legenda em PT-BR",
+  "changedFields": ["layer", "sfxRole"],
+  "proposedPatch": {
+    "name": "Nome do Preset de Texto Animado",
+    "layer": {
+      "text": "TEXTO DE IMPACTO",
+      "themeId": "hormozi-pop | vox-editorial | neon-outline | glass-minimal | kinetic-stamp | mono-terminal | cinema-subtitle | comic-burst | editorial-serif | minimal-bar",
+      "position": "top | center | bottom",
+      "fontSize": 48,
+      "maxCharsPerLine": 22,
+      "entranceAnim": "pop-scale | slide-up | typewriter | slam-blur",
+      "exitAnim": "fade-out | slide-down | pop-out",
+      "highlightColor": "brand.primary",
+      "syncWithTts": true
+    },
+    "sfxRole": "pop | click | impact"
+  }
 }`,
 
   temporary_model_audio: `{
-  "temporaryModel": { "name": "...", "scenes": [] },
-  "bgmTrack": { "assetId": "...", "volume": 0.18 },
-  "sfxCues": []
+  "temporaryModel": {
+    "name": "Modelo Temporário Sincronizado",
+    "styleId": "id_estilo_unico",
+    "totalDurationSec": 30,
+    "scenes": [
+      {
+        "order": 1,
+        "act": "hook | tension | demo | proof | climax | cta",
+        "startSec": 0,
+        "durationSec": 5,
+        "effectId": "id_efeito_valido",
+        "spoken": "Trecho exato da narração",
+        "sfxRoles": ["whoosh", "pop"]
+      }
+    ]
+  },
+  "bgmTrack": {
+    "assetId": "id_trilha_nuvem",
+    "mood": "Clima musical",
+    "volume": 0.18,
+    "duckingDb": -12
+  },
+  "sfxCues": [
+    { "atSec": 0.04, "sfxAssetId": "id_sfx", "role": "whoosh", "vol": 0.85 }
+  ]
 }`,
 
   noble_assets: `{
   "generatedAssets": [
-    { "type": "world | character | object", "id": "...", "payload": {} }
+    {
+      "type": "world | character | object",
+      "id": "id_unico_do_ativo",
+      "name": "Nome descritivo em PT-BR",
+      "usedInScenes": [1, 3],
+      "aiPrompt": "Prompt técnico detalhado respeitando o estilo visual e paleta da marca",
+      "payload": {
+        "transparentBackground": true,
+        "groundY": 78,
+        "dualColorLocked": true
+      }
+    }
   ]
 }`,
 
   polish_qa: `{
   "qaPassed": true,
-  "issuesFound": [],
-  "polishedScenesPatch": []
+  "overallScore": 95,
+  "issuesFound": [
+    {
+      "sceneOrder": 2,
+      "severity": "high | medium | low",
+      "category": "pacing | contrast | repetition | audio_sync | framing",
+      "description": "Descrição clara do problema detectado",
+      "fixApplied": "Correção aplicada no patch"
+    }
+  ],
+  "polishedScenesPatch": [
+    {
+      "sceneOrder": 2,
+      "effectId": "novo_effect_id_se_necessario",
+      "transitionIn": "whip-up",
+      "transitionDurationSec": 0.45,
+      "sfxCues": [{ "atSec": 0.1, "sfxRole": "pop", "vol": 0.85 }]
+    }
+  ]
 }`,
 
   reference_extract_8in1: `{
-  "style": {},
-  "effects": [],
-  "sfx": [],
-  "animatedTexts": [],
-  "worlds": [],
-  "objects": [],
-  "characters": [],
-  "videoModel": { "previewTopic": "Geração de Vídeos com IA", "scenes": [] }
+  "style": { "id": "style_extracted", "name": "Nome do Estilo", "tokens": {}, "surfaceFx": {} },
+  "effects": [
+    { "id": "fx_extracted_01", "name": "Nome do Efeito", "durationSec": 4.5, "htmlTemplate": "...", "cssTemplate": "...", "gsapTimeline": "...", "audio": { "sfxCues": [] } }
+  ],
+  "sfx": [
+    { "id": "sfx_01", "role": "whoosh | pop | impact", "description": "Descrição do som extraído" }
+  ],
+  "animatedTexts": [
+    { "id": "txt_01", "themeId": "hormozi-pop", "text": "EXEMPLO" }
+  ],
+  "worlds": [
+    { "id": "world_01", "name": "Ambiente Extraído", "groundPlane": { "groundY": 78 }, "renderPipeline": {} }
+  ],
+  "objects": [
+    { "id": "obj_01", "name": "Objeto 2D Extraído", "motionPreset": "float", "transparentBackground": true }
+  ],
+  "characters": [
+    { "id": "char_01", "name": "Personagem 2D Extraído", "archetype": "creator", "transparentBackground": true }
+  ],
+  "videoModel": {
+    "id": "model_extracted",
+    "name": "Modelo Extraído",
+    "previewTopic": "Geração de Vídeos com IA",
+    "defaultStyleId": "style_extracted",
+    "scenes": []
+  }
 }`,
 };
+
+// ============================================================================
+// 5. METADADOS DOS TÓPICOS DEDICADOS DE SCHEMA JSON + VARIÁVEIS {{SCHEMA_*}}
+// ============================================================================
+
+export interface PromptSchemaTopicMeta {
+  kind: UniversalPromptKind;
+  topicId: string;
+  varName: string;
+  label: string;
+  desc: string;
+  commands: string;
+}
+
+export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchemaTopicMeta> = {
+  planning: {
+    kind: 'planning',
+    topicId: 'schema_planning',
+    varName: '{{SCHEMA_PLANNING}}',
+    label: 'Schema JSON · Planejamento Geral (Etapa 1)',
+    desc: 'Injeta a tipagem oficial completa do objeto de Planejamento Geral (briefing, formato, visual, narração, áudio, estratégia, copy social com 3 variações e entrega).',
+    commands:
+      '- Retorne **APENAS JSON válido** sem markdown extra ou comentários.\n- **PROIBIDO** incluir o array `"scenes"` nesta etapa.\n- Preencha **100% dos blocos** (`briefing`, `format`, `visual`, `narration`, `audio`, `strategy`, `socialPublication`, `production`, `delivery`).\n- Em `socialPublication`, gere obrigatoriamente **3 sugestões de título**, **3 descrições curtas** e **3 descrições longas** em PT-BR humano.',
+  },
+  planning_scenes_batch: {
+    kind: 'planning_scenes_batch',
+    topicId: 'schema_planning_scenes',
+    varName: '{{SCHEMA_PLANNING_SCENES}}',
+    label: 'Schema JSON · Lote de Cenas (Etapa 2)',
+    desc: 'Injeta a tipagem oficial do array de cenas planejadas (`scenes[]`) com efeito, mundo, personagens, objetos, transições, câmera, falas e slots.',
+    commands:
+      '- Retorne **APENAS JSON válido** contendo o objeto raiz `{ "scenes": [...] }`.\n- Garanta **100% de cobertura de `effectId` ativos** do catálogo sem repetir o mesmo efeito em cenas consecutivas.\n- Mantenha `startSec` e `endSec` contínuos respeitando a cadência fixa e preencha `variablesOverride` + `slotAssignments` coerentes com a fala.',
+  },
+  worker_job: {
+    kind: 'worker_job',
+    topicId: 'schema_worker_job',
+    varName: '{{SCHEMA_WORKER_JOB}}',
+    label: 'Schema JSON · Trabalho de Render (Worker)',
+    desc: 'Injeta a tipagem oficial da fila de execução de cenas (`scenes_queue[]`) e `renderChecklist` para o motor local/cloud.',
+    commands:
+      '- Retorne **APENAS JSON válido** com `scenes_queue[]` e `renderChecklist`.\n- Todos os `effectId` e `sfxAssetId` devem existir no catálogo ativo da nuvem e obedecer à Lei Narrativa-Primeiro.',
+  },
+  scene_enrichment: {
+    kind: 'scene_enrichment',
+    topicId: 'schema_scene_enrichment',
+    varName: '{{SCHEMA_SCENE_ENRICHMENT}}',
+    label: 'Schema JSON · Enriquecimento de Cenas',
+    desc: 'Injeta a tipagem oficial de enriquecimento de micro-lotes de cenas (variáveis, slots, textos animados, ações e `polishManifest`).',
+    commands:
+      '- Retorne **APENAS JSON válido** preenchendo `variablesOverride`, `slotAssignments`, `animatedTextLayers` e `polishManifest`.\n- Respeite rigorosamente os limites de caracteres (`headline <= 28c`, `subtitle <= 48c`) e use queries específicas em inglês para `publicSearch:`.',
+  },
+  queue_dispatch: {
+    kind: 'queue_dispatch',
+    topicId: 'schema_queue_dispatch',
+    varName: '{{SCHEMA_QUEUE_DISPATCH}}',
+    label: 'Schema JSON · Despacho de Fila',
+    desc: 'Injeta a tipagem oficial de resposta do despacho sequencial de trabalhos na fila.',
+    commands:
+      '- Retorne **APENAS JSON válido** informando `queueStatus`, `currentJobId`, `nextJobId` e `renderedOutputs[]`.',
+  },
+  effect_create_edit: {
+    kind: 'effect_create_edit',
+    topicId: 'schema_effect',
+    varName: '{{SCHEMA_EFFECT}}',
+    label: 'Schema JSON · Efeito Visual (360×640)',
+    desc: 'Injeta a tipagem oficial de criação/edição de Efeito Visual (HTML, CSS com tokens `--st-*`, GSAP timeline, slots e SFX cues).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- No `cssTemplate`, utilize **exclusivamente tokens `var(--st-*)`** sem cores hardcoded e preserve os `[data-media-slot]` reais.',
+  },
+  model_create_edit: {
+    kind: 'model_create_edit',
+    topicId: 'schema_model',
+    varName: '{{SCHEMA_MODEL}}',
+    label: 'Schema JSON · Modelo de Vídeo',
+    desc: 'Injeta a tipagem oficial de criação/edição de Modelo de Vídeo composto (metadados + array `scenes[]` completo).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Defina sempre `previewTopic: "Geração de Vídeos com IA"` e garanta cenas contínuas sem repetir `effectId` consecutivo.',
+  },
+  world_create_edit: {
+    kind: 'world_create_edit',
+    topicId: 'schema_world',
+    varName: '{{SCHEMA_WORLD}}',
+    label: 'Schema JSON · Ambiente 2D/2.5D',
+    desc: 'Injeta a tipagem oficial de criação/edição de Ambiente 2D/2.5D (`groundPlane`, `lighting`, Pipeline de 8 Camadas e `aiPrompt`).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Calibre sempre `groundPlane.groundY` (plano de chão limpo para ancoragem de avatar) e mantenha luz quente + sombra azul-violeta (`#5B5173`).',
+  },
+  character_create_edit: {
+    kind: 'character_create_edit',
+    topicId: 'schema_character',
+    varName: '{{SCHEMA_CHARACTER}}',
+    label: 'Schema JSON · Personagem 2D',
+    desc: 'Injeta a tipagem oficial de criação/edição de Personagem 2D (rig, expressão, ação, traits, visemas PT-BR e `dualColorLock`).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Exija `transparentBackground: true`, contornos em tinta ameixa (`#241726`) e preservação de pele/cabelo naturais com roupa adaptada à paleta da marca.',
+  },
+  object_create_edit: {
+    kind: 'object_create_edit',
+    topicId: 'schema_object',
+    varName: '{{SCHEMA_OBJECT}}',
+    label: 'Schema JSON · Objeto 2D (Prop)',
+    desc: 'Injeta a tipagem oficial de criação/edição de Objeto 2D (`motionPreset`, `propConfig`, `dualColorSlots`, SVG e `sfxRole`).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Garanta `transparentBackground: true` (sem fundo/retângulo próprio) e mapeie quais partes herdam a paleta da marca em `dualColorSlots`.',
+  },
+  style_create_edit: {
+    kind: 'style_create_edit',
+    topicId: 'schema_style',
+    varName: '{{SCHEMA_STYLE}}',
+    label: 'Schema JSON · Tema & Estilo Visual',
+    desc: 'Injeta a tipagem oficial de criação/edição de Tema & Estilo (`tokens`, `surfaceFx`, `aiDirectives` e `cssSkinOverride`).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Mantenha contraste AA+ entre `surfaceBg` e `textPrimary` e nunca deforme proporções dos efeitos base.',
+  },
+  animated_text_create_edit: {
+    kind: 'animated_text_create_edit',
+    topicId: 'schema_animated_text',
+    varName: '{{SCHEMA_ANIMATED_TEXT}}',
+    label: 'Schema JSON · Texto Animado & Legenda',
+    desc: 'Injeta a tipagem oficial de criação/edição de Texto Animado (tema de legenda, animações de entrada/saída, posição e sincronia TTS).',
+    commands:
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Utilize exclusivamente um dos 10 `themeId` oficiais e mantenha `syncWithTts: true` quando aplicável.',
+  },
+  temporary_model_audio: {
+    kind: 'temporary_model_audio',
+    topicId: 'schema_temporary_model_audio',
+    varName: '{{SCHEMA_TEMPORARY_MODEL_AUDIO}}',
+    label: 'Schema JSON · Modelo Temporário & Áudio',
+    desc: 'Injeta a tipagem oficial do Modelo Temporário enriquecido + seleção de BGM e `sfxCues[]` base.',
+    commands:
+      '- Retorne **APENAS JSON válido** com `temporaryModel`, `bgmTrack` (com volume e ducking) e `sfxCues[]` sincronizados.',
+  },
+  noble_assets: {
+    kind: 'noble_assets',
+    topicId: 'schema_noble_assets',
+    varName: '{{SCHEMA_NOBLE_ASSETS}}',
+    label: 'Schema JSON · Ativos Nobres Sob Demanda',
+    desc: 'Injeta a tipagem oficial de geração sob demanda de ambientes 2.5D, personagens e objetos inéditos.',
+    commands:
+      '- Retorne **APENAS JSON válido** com `generatedAssets[]`, indicando em `usedInScenes` exatamente onde cada ativo entra e garantindo prompts fiéis ao estilo da marca.',
+  },
+  polish_qa: {
+    kind: 'polish_qa',
+    topicId: 'schema_polish_qa',
+    varName: '{{SCHEMA_POLISH_QA}}',
+    label: 'Schema JSON · Polimento & QA Final',
+    desc: 'Injeta a tipagem oficial do relatório de auditoria visual (`qaPassed`, `issuesFound[]`) e patches de correção (`polishedScenesPatch[]`).',
+    commands:
+      '- Retorne **APENAS JSON válido** avaliando ritmo, contraste, anti-repetição de efeitos e sincronia sonora, propondo correções objetivas em `polishedScenesPatch[]`.',
+  },
+  reference_extract_8in1: {
+    kind: 'reference_extract_8in1',
+    topicId: 'schema_reference_8in1',
+    varName: '{{SCHEMA_REFERENCE_8IN1}}',
+    label: 'Schema JSON · Extrator 8-em-1 de Referência',
+    desc: 'Injeta a tipagem oficial dos 8 ativos desacoplados extraídos de um vídeo de referência.',
+    commands:
+      '- Retorne **APENAS JSON válido** preenchendo os 8 ativos desacoplados (`style`, `effects`, `sfx`, `animatedTexts`, `worlds`, `objects`, `characters`, `videoModel`).\n- Em `videoModel`, mantenha sempre `previewTopic: "Geração de Vídeos com IA"`.',
+  },
+  brand_enrich: {
+    kind: 'brand_enrich',
+    topicId: 'schema_brand_enrich',
+    varName: '{{SCHEMA_BRAND_ENRICH}}',
+    label: 'Schema JSON · Enriquecimento de Marca',
+    desc: 'Injeta a tipagem oficial completa do Brand Kit (paleta, tipografia, voz, preferências de vídeo e `brandDossier`).',
+    commands:
+      '- Retorne **APENAS JSON válido** preenchendo 100% da paleta em hexadecimal válido (`#RRGGBB`), pronúncia TTS e `brandDossier` completo em PT-BR.',
+  },
+  narration_expand: {
+    kind: 'narration_expand',
+    topicId: 'schema_narration_expand',
+    varName: '{{SCHEMA_NARRATION_EXPAND}}',
+    label: 'Schema JSON · Expansão de Narração PT-BR',
+    desc: 'Injeta a tipagem oficial do retorno de expansão de narração contínua (`fullNarration`, contagem de palavras e duração estimada).',
+    commands:
+      '- Retorne **APENAS JSON válido** contendo `fullNarration` em texto contínuo PT-BR natural (~2,5 palavras/segundo), sem clichês de IA e sem marcações de cena.',
+  },
+  bgm_selection: {
+    kind: 'bgm_selection',
+    topicId: 'schema_bgm_selection',
+    varName: '{{SCHEMA_BGM_SELECTION}}',
+    label: 'Schema JSON · Seleção de Trilha Sonora (BGM)',
+    desc: 'Injeta a tipagem oficial de seleção de trilha sonora (`bgmAssetId`, `bgmMood`, `volume`, `duckingDb` e justificativa).',
+    commands:
+      '- Retorne **APENAS JSON válido** escolhendo **obrigatoriamente** um `bgmAssetId` existente na lista fornecida no prompt.',
+  },
+};
+
+export const SCHEMA_VAR_TO_KIND: Record<string, UniversalPromptKind> = Object.values(
+  PROMPT_SCHEMA_TOPICS_META
+).reduce(
+  (acc, item) => {
+    acc[item.varName] = item.kind;
+    return acc;
+  },
+  {} as Record<string, UniversalPromptKind>
+);
+
+export const SCHEMA_TOPIC_ID_TO_KIND: Record<string, UniversalPromptKind> = Object.values(
+  PROMPT_SCHEMA_TOPICS_META
+).reduce(
+  (acc, item) => {
+    acc[item.topicId] = item.kind;
+    return acc;
+  },
+  {} as Record<string, UniversalPromptKind>
+);
+
