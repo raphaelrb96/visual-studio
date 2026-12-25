@@ -747,16 +747,27 @@ export function buildNeuralGenealogyGraph(params: {
       },
     });
 
-    // Galhos de Agentes irradiando para fora ao longo do setor radial da Etapa
+    // Galhos de Agentes irradiando para fora em múltiplos anéis dentro do setor angular da Etapa (ZERO colisão!)
     if (col.agentSlots.length > 0) {
-      const agentStep = AGENT_CARD_W + 72;
-      const baseAgentX = cosA * R_AGENT;
-      const baseAgentY = sinA * R_AGENT;
+      const sectorAngle = (Math.PI * 2) / Math.max(1, columns.length);
+      const agentStep = AGENT_CARD_W + 44;
+      const ringStep = 250;
+      const maxColsInSector = Math.max(
+        1,
+        Math.min(3, Math.floor((R_AGENT * sectorAngle * 0.86) / agentStep))
+      );
 
       col.agentSlots.forEach((slot, slotIdx) => {
-        const tangOffset = (slotIdx - (col.agentSlots.length - 1) / 2) * agentStep;
-        const slotCenterX = baseAgentX + perpX * tangOffset;
-        const slotCenterY = baseAgentY + perpY * tangOffset;
+        const ringIdx = Math.floor(slotIdx / maxColsInSector);
+        const colInRing = slotIdx % maxColsInSector;
+        const itemsInThisRing = Math.min(
+          maxColsInSector,
+          col.agentSlots.length - ringIdx * maxColsInSector
+        );
+        const currentR = R_AGENT + ringIdx * ringStep;
+        const tangOffset = (colInRing - (itemsInThisRing - 1) / 2) * agentStep;
+        const slotCenterX = cosA * currentR + perpX * tangOffset;
+        const slotCenterY = sinA * currentR + perpY * tangOffset;
         const agentCardX = Math.round(slotCenterX - AGENT_CARD_W / 2);
         const agentCardY = Math.round(slotCenterY - 90);
         const isAgentSelected = selectedSelectionId === slot.id;
@@ -803,11 +814,13 @@ export function buildNeuralGenealogyGraph(params: {
           },
         });
 
-        // Artefatos Digitais irradiando para fora a partir do seu Agente
+        // Artefatos Digitais irradiando para fora a partir do seu Agente (sem invadir o setor vizinho)
         if (slot.artifacts.length > 0) {
-          const artStep = ARTIFACT_W + 48;
-          const baseArtX = cosA * R_ARTIFACT + perpX * tangOffset;
-          const baseArtY = sinA * R_ARTIFACT + perpY * tangOffset;
+          const artStep = ARTIFACT_W + 36;
+          const totalRings = Math.ceil(col.agentSlots.length / maxColsInSector);
+          const artBaseR = R_AGENT + totalRings * ringStep + 180 + ringIdx * 190;
+          const baseArtX = cosA * artBaseR + perpX * tangOffset;
+          const baseArtY = sinA * artBaseR + perpY * tangOffset;
 
           slot.artifacts.forEach((art, artIdx) => {
             const artTangOffset = (artIdx - (slot.artifacts.length - 1) / 2) * artStep;
