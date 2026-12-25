@@ -1,0 +1,1483 @@
+{
+  "auditedAt": "2026-12-25T05:53:35.844Z",
+  "totalEffects": 64,
+  "effectsWithFixedColorsCleaned": 9,
+  "effects": [
+    {
+      "id": "orbit",
+      "name": "/orbit — Órbita 3D com Foto Central",
+      "category": "3D & Ecossistema",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-11c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 11
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "spotlight",
+      "name": "/spotlight — Holofote sobre Foto & Palavra",
+      "category": "Tipografia & Destaque",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-18c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 18
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "backdrop-word",
+      "name": "/backdrop-word — Palavra Gigante Atrás da Foto",
+      "category": "Atrás de você",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-59c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 59
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "lineup",
+      "name": "/lineup — Fila de 3 Fotos em Perspectiva",
+      "category": "Movimento",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-26c), media:[bg,card-1,hero,card-3]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "hero",
+        "card-3"
+      ]
+    },
+    {
+      "id": "led-sign",
+      "name": "/led-sign — Letreiro Neon + Foto Noturna",
+      "category": "Na tela",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "huge-strike",
+      "name": "/huge-strike — Riscar Erro + Novo Caminho",
+      "category": "Visual",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "locked-on",
+      "name": "/locked-on — Mira Travada na Foto",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-20c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 20
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "rabbit-hole",
+      "name": "/rabbit-hole — Túnel 3D até a Foto",
+      "category": "Movimento",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "phone-fan",
+      "name": "/phone-fan — Leque 3D de 3 Telas Reais",
+      "category": "3D & UI",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-23c), media:[bg,card-1,card-3,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 23
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "card-3",
+        "hero"
+      ]
+    },
+    {
+      "id": "swipe",
+      "name": "/swipe — Carrossel de Fotos Deslizante",
+      "category": "Transição",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-45c), media:[bg,card-1,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 45
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "hero"
+      ]
+    },
+    {
+      "id": "tap",
+      "name": "/tap — Card Visual + Clique CTA",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), ctaLabel(4-22c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "ctaLabel",
+          "label": "Texto do Botão CTA",
+          "minChars": 4,
+          "maxChars": 22
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "comment-box",
+      "name": "/comment-box — Pergunta Social + Foto Resposta",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-14c), subtitle(8-62c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 14
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 62
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "glass-widgets",
+      "name": "/glass-widgets — Widgets Vidro + Foto",
+      "category": "3D & UI",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "todo",
+      "name": "/todo — Checklist Progressivo + Miniatura",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "split-headline",
+      "name": "/split-headline — Foto Split + Título Partido",
+      "category": "Tipografia & Destaque",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "reject-stamp",
+      "name": "/reject-stamp — Foto + Carimbo de Alerta",
+      "category": "Visual",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "tape-label",
+      "name": "/tape-label — Faixa Diagonal sobre Foto",
+      "category": "Visual",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-25c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 25
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "moody",
+      "name": "/moody — Cinema Editorial Full-Bleed",
+      "category": "Iluminação & Clima",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-66c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 66
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "cover-star",
+      "name": "/cover-star — Capa Pôster com Foto (Frame 0)",
+      "category": "Tipografia & Destaque",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-27c), badge(3-19c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 27
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 19
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "place-in-grid",
+      "name": "/place-in-grid — Grade Bento 2×2 Fotográfica",
+      "category": "3D & UI",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-19c), media:[bg,card-1,card-2,card-3,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 19
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "card-2",
+        "card-3",
+        "hero"
+      ]
+    },
+    {
+      "id": "growth-chart-confetti",
+      "name": "Gráfico Crescente + Foto + Confetes",
+      "category": "Dados & Métricas",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "live-notification-stack",
+      "name": "Pilha de Notificações + Wallpaper Real",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "chat-bubble-dialogue",
+      "name": "Conversa Chat / DM com Foto Anexada",
+      "category": "Na tela",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), badge(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "map-route-pin",
+      "name": "Mapa + Rota Traçada (A → B) + Foto Destino",
+      "category": "Movimento",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-16c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 16
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "search-bar-typing",
+      "name": "Barra de Busca + Resultados em Foto",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero,card-2]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero",
+        "card-2"
+      ]
+    },
+    {
+      "id": "metric-ring-burst",
+      "name": "Anel de Progresso Circular + Foto",
+      "category": "Dados & Métricas",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-44c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 44
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "countdown-urgency",
+      "name": "Contador de Urgência + Foto Oferta",
+      "category": "Dados & Métricas",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-22c), ctaLabel(4-22c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 22
+        },
+        {
+          "key": "ctaLabel",
+          "label": "Texto do Botão CTA",
+          "minChars": 4,
+          "maxChars": 22
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "kinetic-hook-text",
+      "name": "Gancho Tipográfico Cinético",
+      "category": "Texto Animado",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-13c), subtitle(8-60c), media:[bg]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 13
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 60
+        }
+      ],
+      "mediaSlots": [
+        "bg"
+      ]
+    },
+    {
+      "id": "code-typewriter-card",
+      "name": "Bloco de Código Animado",
+      "category": "Texto Animado",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg"
+      ]
+    },
+    {
+      "id": "topic-cascade-list",
+      "name": "Lista de Tópicos em Cascata",
+      "category": "Texto Animado",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg"
+      ]
+    },
+    {
+      "id": "stage-2d-character-story",
+      "name": "Palco 2D · Personagem & História",
+      "category": "Mundos & Personagens",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg"
+      ]
+    },
+    {
+      "id": "stage-3d-world-camera",
+      "name": "Palco 3D · Mundo & Câmera Virtual",
+      "category": "Mundos & Personagens",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-27c), badge(3-23c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 27
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 23
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "forensic-circle-loupe",
+      "name": "/forensic-circle-loupe — Congela, Circula & Lupa 2x",
+      "category": "Investigação & Dados",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-56c), items[2](3-18c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 56
+        },
+        {
+          "key": "items",
+          "label": "Itens / Etiquetas",
+          "count": 2,
+          "minChars": 3,
+          "maxChars": 18
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "three-col-sync-clock",
+      "name": "/three-col-sync-clock — Grade Sincronizada com Cronômetro",
+      "category": "Investigação & Dados",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "doc-red-highlight-wipe",
+      "name": "/doc-red-highlight-wipe — Recorte de Documento Grifado",
+      "category": "Editorial & Prova",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-72c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 72
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "keynote-bento-snap",
+      "name": "/keynote-bento-snap — Caos de Cards → Grade Bento",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-28c), badge(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 28
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "exploded-teardown-layers",
+      "name": "/exploded-teardown-layers — Camadas Explodidas com Cotas",
+      "category": "Diagramas & Tech",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "assembly-pipeline-flow",
+      "name": "/assembly-pipeline-flow — Esteira de Processo em 4 Estações",
+      "category": "Diagramas & Tech",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-27c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 27
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "whiteboard-stroke-draw",
+      "name": "/whiteboard-stroke-draw — Traço Vivo em Quadro Branco",
+      "category": "Explicador & Aula",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "spreadsheet-formula-race",
+      "name": "/spreadsheet-formula-race — Planilha Viva & Fórmula",
+      "category": "Dados & Finanças",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "radar-sweep-telemetry",
+      "name": "/radar-sweep-telemetry — Radar & Trava de Alvo HUD",
+      "category": "HUD & Telemetria",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "xray-scan-curtain",
+      "name": "/xray-scan-curtain — Cortina Raio-X / Scanner Técnico",
+      "category": "Comparação & Tech",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), badge(3-22c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 22
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "text-flash-manifesto",
+      "name": "/text-flash-manifesto — Cartelas Relâmpago de Impacto",
+      "category": "Tipografia & Destaque",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "transit-route-network",
+      "name": "/transit-route-network — Linha de Metrô & Conexões",
+      "category": "Diagramas & Tech",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-26c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "dataviz-axis-break",
+      "name": "/dataviz-axis-break — Gráfico que Rompe a Moldura",
+      "category": "Dados & Gráficos",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-20c), metric(1-10c), metricLabel(3-18c)",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 20
+        },
+        {
+          "key": "metric",
+          "label": "Métrica / Número",
+          "minChars": 1,
+          "maxChars": 10
+        },
+        {
+          "key": "metricLabel",
+          "label": "Rótulo da Métrica",
+          "minChars": 3,
+          "maxChars": 18
+        }
+      ],
+      "mediaSlots": []
+    },
+    {
+      "id": "manga-panel-burst",
+      "name": "/manga-panel-burst — Quadros Diagonais & Quebra de Borda",
+      "category": "Dinâmico & Viral",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "daily-30min-routine-dial",
+      "name": "Relógio de Rotina 30 Min + Foto",
+      "category": "Dados & Gráficos",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-01-orbit",
+      "name": "01 · Orbit Arc Photo Cards (IG)",
+      "category": "3D & Ecossistema",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,card-1,card-2,card-3]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "card-2",
+        "card-3"
+      ]
+    },
+    {
+      "id": "ig-02-ui-world",
+      "name": "02 · UI World Prompt & Media Clips (IG)",
+      "category": "Na tela",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), badge(3-20c), media:[bg,card-1,hero,card-3]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 20
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "hero",
+        "card-3"
+      ]
+    },
+    {
+      "id": "ig-03-frame-break",
+      "name": "03 · Frame Break 3D Photo (IG)",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,sticker,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "sticker",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-04-digital-zoom",
+      "name": "04 · Digital Zoom Photo Punch (IG)",
+      "category": "Movimento de Câmera",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-05-phone-mockup",
+      "name": "05 · Phone Feed + Notification (IG)",
+      "category": "Na tela",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-06-checklist",
+      "name": "06 · Animated Checklist + Photo (IG)",
+      "category": "Listas & Passos",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-07-headline-wall",
+      "name": "07 · Editorial Photo + Headline Slam (IG)",
+      "category": "Tipografia & Destaque",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-19c), badge(3-23c), items[2](3-19c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 19
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 23
+        },
+        {
+          "key": "items",
+          "label": "Itens / Etiquetas",
+          "count": 2,
+          "minChars": 3,
+          "maxChars": 19
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-08-zoom-through-cut",
+      "name": "08 · Zoom-Through Photo Portal (IG)",
+      "category": "Transições",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-18c), items[2](3-15c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 18
+        },
+        {
+          "key": "items",
+          "label": "Itens / Etiquetas",
+          "count": 2,
+          "minChars": 3,
+          "maxChars": 15
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-09-chart-grow",
+      "name": "09 · Chart Grow + Visual Context (IG)",
+      "category": "Dados & Gráficos",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-11c), metric(1-10c), metricLabel(3-18c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 11
+        },
+        {
+          "key": "metric",
+          "label": "Métrica / Número",
+          "minChars": 1,
+          "maxChars": 10
+        },
+        {
+          "key": "metricLabel",
+          "label": "Rótulo da Métrica",
+          "minChars": 3,
+          "maxChars": 18
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-10-pull-back-reveal",
+      "name": "10 · Pull-Back Photo Bento Reveal (IG)",
+      "category": "Movimento de Câmera",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,card-1,card-2,card-3,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "card-2",
+        "card-3",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-11-paper-cut",
+      "name": "11 · Paper Cut Polaroid Collage (IG)",
+      "category": "Textura & Colagem",
+      "hadFixedColors": true,
+      "variableSummary": "headline(3-26c), subtitle(8-57c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 57
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-12-doodle-boil",
+      "name": "12 · Sketch Highlight + Photo (IG)",
+      "category": "Textura & Colagem",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-13-glass-type",
+      "name": "13 · Glassmorphism Over Photo (IG)",
+      "category": "Tipografia & Destaque",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-24c), badge(3-18c), subtitle(8-72c), media:[hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 24
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 18
+        },
+        {
+          "key": "subtitle",
+          "label": "Subtítulo / Descrição",
+          "minChars": 8,
+          "maxChars": 72
+        }
+      ],
+      "mediaSlots": [
+        "hero"
+      ]
+    },
+    {
+      "id": "ig-14-number-cards-flip",
+      "name": "14 · 3 Photo Cards Flip CTA (IG)",
+      "category": "CTA & Retenção",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), ctaLabel(4-22c), media:[bg,card-1,card-2,card-3]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "ctaLabel",
+          "label": "Texto do Botão CTA",
+          "minChars": 4,
+          "maxChars": 22
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "card-1",
+        "card-2",
+        "card-3"
+      ]
+    },
+    {
+      "id": "ig-15-follow-cta-pill",
+      "name": "15 · Profile Banner + Follow CTA (IG)",
+      "category": "CTA & Retenção",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), ctaLabel(4-22c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "ctaLabel",
+          "label": "Texto do Botão CTA",
+          "minChars": 4,
+          "maxChars": 22
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "pix-split-flow-pipeline",
+      "name": "Pipeline Split Automático + Visual",
+      "category": "Dados & Gráficos",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    },
+    {
+      "id": "six-channel-radar-hub",
+      "name": "Radar Hub 6 Canais + Foto Central",
+      "category": "3D & Ecossistema",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-12c), media:[bg,hero]",
+      "slots": [
+        {
+          "key": "headline",
+          "label": "Título Principal",
+          "minChars": 3,
+          "maxChars": 26
+        },
+        {
+          "key": "badge",
+          "label": "Etiqueta / Kicker",
+          "minChars": 3,
+          "maxChars": 12
+        }
+      ],
+      "mediaSlots": [
+        "bg",
+        "hero"
+      ]
+    }
+  ]
+}

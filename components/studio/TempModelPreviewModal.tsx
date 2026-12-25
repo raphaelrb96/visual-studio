@@ -7,8 +7,10 @@ import {
   ExternalLink,
   Layers,
   Loader2,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   Music,
   Pause,
   Play,
@@ -17,6 +19,9 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/app/lib/firebase';
+import { useAuth } from '@/app/lib/AuthContext';
 import StudioFullscreenPreviewModal, {
   type StudioPreviewAspectRatio,
 } from '@/components/studio/StudioFullscreenPreviewModal';
@@ -27,6 +32,9 @@ import PreviewSuperTimeline, {
 } from '@/components/studio/timeline/PreviewSuperTimeline';
 import { injectSceneCopyIntoEffectHtml } from '@/lib/studio-2d/inject-effect-copy';
 import { extractPtBrVisemes, type SyncedWordTiming } from '@/lib/tts-viseme-sync';
+import { CAPTION_THEMES, type CaptionThemeId } from '@/lib/animated-text';
+import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
+import { resolveBrandPalette, type UserBrandKit } from '@/lib/brands-db';
 import type { GlobalAudioAssetInfo, VideoEffectItem } from '@/components/effects/EffectPreviewModal';
 import type { VisualStyleRecord } from '@/lib/visual-styles';
 import {
@@ -62,6 +70,10 @@ export function TempModelPreviewModal({
   brandId,
   editorHref,
 }: TempModelPreviewModalProps) {
+  const { user } = useAuth();
+  const { brands, activeBrand } = useActiveBrand();
+  const [fetchedBrandDoc, setFetchedBrandDoc] = useState<UserBrandKit | null>(null);
+  const [stageFullscreen, setStageFullscreen] = useState(false);
   const [effects, setEffects] = useState<VideoEffectItem[]>([]);
   const [styles, setStyles] = useState<VisualStyleRecord[]>([]);
   const [globalAudioById, setGlobalAudioById] = useState<Record<string, GlobalAudioAssetInfo>>({});
@@ -79,6 +91,9 @@ export function TempModelPreviewModal({
   const [playKey, setPlayKey] = useState(0);
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const [stageReady, setStageReady] = useState(false);
+  const [hasInitialStageLoaded, setHasInitialStageLoaded] = useState(false);
+  const [realNarrationDurationSec, setRealNarrationDurationSec] = useState<number | null>(null);
+  const [captionThemeId, setCaptionThemeId] = useState<CaptionThemeId>('hormozi-pop');
 
   const stageRef = useRef<EffectStageFrameHandle | null>(null);
   const voiceAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -92,8 +107,59 @@ export function TempModelPreviewModal({
     setBgmVolume(tempModel.bgm?.volume ?? 0.18);
     setCurrentTimeSec(0);
     setIsPlaying(false);
+    setHasInitialStageLoaded(false);
     setPlayKey((k) => k + 1);
   }, [open, tempModel]);
+
+  useEffect(() => {
+    if (!open) {
+      setStageFullscreen(false);
+      return;
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && stageFullscreen) {
+        e.stopPropagation();
+        setStageFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, stageFullscreen]);
+
+  // Carrega o documento exato da marca do trabalho (caso não esteja na lista local do contexto)
+  useEffect(() => {
+    if (!open || !brandId || !user?.uid) {
+      setFetchedBrandDoc(null);
+      return;
+    }
+    const existing = brands.find((b) => b.id === brandId);
+    if (existing) {
+      setFetchedBrandDoc(existing);
+      return;
+    }
+    let cancelled = false;
+    getDoc(doc(db, 'users', user.uid, 'brands', brandId))
+      .then((snap: { exists: () => boolean; data: () => Record<string, unknown> }) => {
+        if (cancelled || !snap.exists()) return;
+        setFetchedBrandDoc({ id: brandId, ...(snap.data() || {}) } as UserBrandKit);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, brandId, user?.uid, brands]);
+
+  // Usa resolveBrandPalette oficial (ignora toggle brandThemeEnabled para sempre aplicar a paleta real da marca na prévia e na legenda)
+  const activeBrandPalette = useMemo(() => {
+    const targetBrand = brands.find((b) => b.id === brandId) || fetchedBrandDoc || activeBrand;
+    if (!targetBrand) return null;
+    const p = resolveBrandPalette(targetBrand);
+    return {
+      primary: p.primary,
+      accent: p.accent,
+      secondary: p.secondary,
+    };
+  }, [brands, brandId, fetchedBrandDoc, activeBrand]);
 
   useEffect(() => {
     if (!open) return;
@@ -217,7 +283,7 @@ export function TempModelPreviewModal({
     stageRef.current?.seek(activeSceneInfo.localTimeSec);
   }, [stageReady, activeSceneInfo.index, activeSceneInfo.localTimeSec]);
 
-  // Sincroniza relógio 60fps
+  // Sincroniza relógio 60fps (Narrativa-Primeiro: enquanto a narração toca, voice.currentTime comanda o relógio sem jamais voltar atrás)
   useEffect(() => {
     if (!open || !isPlaying || loadingCatalog) {
       lastFrameTsRef.current = null;
@@ -225,12 +291,29 @@ export function TempModelPreviewModal({
     }
     let rafId = 0;
     const tick = (now: number) => {
-      if (lastFrameTsRef.current !== null) {
+      const voice = voiceAudioRef.current;
+      const voiceIsMaster =
+        Boolean(voice) &&
+        !voice!.paused &&
+        !voice!.ended &&
+        Number.isFinite(voice!.duration) &&
+        voice!.currentTime < voice!.duration - 0.04;
+
+      if (voiceIsMaster && voice) {
+        setCurrentTimeSec(Math.min(totalDurationSec, voice.currentTime));
+      } else if (lastFrameTsRef.current !== null) {
         const dt = Math.min(0.1, (now - lastFrameTsRef.current) / 1000);
         setCurrentTimeSec((prev) => {
           const next = prev + dt;
           if (next >= totalDurationSec) {
             firedSfxKeysRef.current.clear();
+            if (voice && Number.isFinite(voice.duration)) {
+              try {
+                voice.currentTime = 0;
+              } catch {
+                // ignore
+              }
+            }
             return 0;
           }
           return next;
@@ -287,9 +370,8 @@ export function TempModelPreviewModal({
       voice.muted = muteVoice;
       voice.volume = 0.95;
       if (isPlaying && !loadingCatalog) {
-        if (Math.abs(voice.currentTime - currentTimeSec) > 0.45 && Number.isFinite(voice.duration) && currentTimeSec < voice.duration) {
-          voice.currentTime = currentTimeSec;
-        }
+        // Nunca faz seek forçado durante o play (evita duplicidade/repetição de palavras);
+        // seek na narração ocorre SOMENTE em handleSeek/handleRestart.
         if (voice.paused && (!Number.isFinite(voice.duration) || currentTimeSec < voice.duration - 0.1)) {
           voice.play().catch(() => {});
         }
@@ -359,9 +441,13 @@ export function TempModelPreviewModal({
       .map((t, idx) => ({ ...t, order: idx }));
     const clips: StudioTimelineClip[] = base.clips.filter((c) => c.trackId !== 'trk_voice');
 
-    // Última camada 1: Narração Principal contínua (1 único elemento de ponta a ponta)
+    // Última camada 1: Narração Principal contínua com duração REAL do áudio (nunca esticada!)
     if (tempModel.narrationAudioUrl) {
       const voiceTrackId = 'trk_voice_continuous';
+      const voiceDurSec =
+        realNarrationDurationSec && realNarrationDurationSec > 0.2
+          ? Math.min(totalDurationSec, Number(realNarrationDurationSec.toFixed(2)))
+          : totalDurationSec;
       tracks.push({
         id: voiceTrackId,
         code: `A${tracks.filter((t) => t.kind === 'audio').length + 1}`,
@@ -376,9 +462,9 @@ export function TempModelPreviewModal({
         id: 'tm-voice-main',
         trackId: voiceTrackId,
         kind: 'audio',
-        label: 'Narração Principal (Etapa 2)',
+        label: `Narração Principal (${voiceDurSec.toFixed(1)}s)`,
         startSec: 0,
-        durationSec: totalDurationSec,
+        durationSec: voiceDurSec,
         mediaUrl: tempModel.narrationAudioUrl,
         audioUrl: tempModel.narrationAudioUrl,
         sfxRole: 'narration-pt-br',
@@ -417,7 +503,7 @@ export function TempModelPreviewModal({
       });
     }
 
-    return enforceNonOverlappingTimeline({
+    const packed = enforceNonOverlappingTimeline({
       ...base,
       id: tempModel.id || base.id,
       title: tempModel.name || base.title,
@@ -427,7 +513,18 @@ export function TempModelPreviewModal({
       tracks,
       clips,
     });
-  }, [tempModel, videoModelRecord, effectById, globalAudioById, globalAudioByRole, aspectRatio, totalDurationSec, muteVoice, muteBgm, bgmVolume]);
+
+    // Elimina 100% das camadas vazias (mantém apenas trilhas com pelo menos 1 clipe real)
+    const usedTrackIds = new Set(packed.clips.map((c) => c.trackId));
+    const nonEmptyTracks = packed.tracks
+      .filter((t) => usedTrackIds.has(t.id))
+      .map((t, idx) => ({ ...t, order: idx }));
+
+    return {
+      ...packed,
+      tracks: nonEmptyTracks,
+    };
+  }, [tempModel, videoModelRecord, effectById, globalAudioById, globalAudioByRole, aspectRatio, totalDurationSec, realNarrationDurationSec, muteVoice, muteBgm, bgmVolume]);
 
   if (!open || !tempModel) return null;
 
@@ -438,7 +535,17 @@ export function TempModelPreviewModal({
   return (
     <>
       {tempModel.narrationAudioUrl && (
-        <audio ref={voiceAudioRef} src={tempModel.narrationAudioUrl} preload="auto" />
+        <audio
+          ref={voiceAudioRef}
+          src={tempModel.narrationAudioUrl}
+          preload="auto"
+          onLoadedMetadata={(e) => {
+            const dur = e.currentTarget.duration;
+            if (Number.isFinite(dur) && dur > 0.2) {
+              setRealNarrationDurationSec(dur);
+            }
+          }}
+        />
       )}
       {tempModel.bgm?.url && (
         <audio ref={bgmAudioRef} src={tempModel.bgm.url} preload="auto" loop />
@@ -461,7 +568,7 @@ export function TempModelPreviewModal({
           editorHref ? (
             <Link
               href={editorHref}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-zinc-950 text-xs font-bold transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-[#F5B800]/50 text-[#F5B800] text-xs font-bold transition"
             >
               <ExternalLink className="w-3.5 h-3.5" />
               Abrir no Editor NLE
@@ -469,11 +576,12 @@ export function TempModelPreviewModal({
           ) : null
         }
         stageTopBar={
-          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900/90 border border-zinc-800 text-xs">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#0b0b0f]/95 border border-zinc-800 text-xs shadow-lg">
             <button
               type="button"
+              disabled={loadingCatalog}
               onClick={() => setIsPlaying((p) => !p)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold text-[11px]"
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 font-black text-[11px] transition"
             >
               {isPlaying ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
               {isPlaying ? 'Pausar' : 'Reproduzir'}
@@ -481,15 +589,15 @@ export function TempModelPreviewModal({
             <button
               type="button"
               onClick={handleRestart}
-              className="p-1.5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-300"
+              className="p-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300"
               title="Reiniciar prévia"
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
-            <span className="font-mono text-[11px] text-amber-300 px-1">
+            <span className="font-mono text-[11px] text-[#F5B800] px-1">
               {currentTimeSec.toFixed(1)}s / {totalDurationSec.toFixed(1)}s
             </span>
-            <div className="h-3.5 w-px bg-zinc-700" />
+            <div className="h-3.5 w-px bg-zinc-800" />
             <button
               type="button"
               onClick={() => setMuteVoice((m) => !m)}
@@ -516,20 +624,29 @@ export function TempModelPreviewModal({
               {muteBgm ? <VolumeX className="w-3 h-3" /> : <Volume2 className="w-3 h-3" />}
               BGM
             </button>
+            <div className="h-3.5 w-px bg-zinc-800" />
+            <button
+              type="button"
+              onClick={() => setStageFullscreen((f) => !f)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-bold transition ${
+                stageFullscreen
+                  ? 'bg-[#F5B800] border-[#F5B800] text-zinc-950'
+                  : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700 text-zinc-200 hover:text-[#F5B800]'
+              }`}
+              title={stageFullscreen ? 'Restaurar timeline e painel lateral' : 'Recolher timeline para expandir a prévia'}
+            >
+              {stageFullscreen ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+              {stageFullscreen ? 'Sair Tela Cheia' : 'Tela Cheia'}
+            </button>
           </div>
         }
         stageBottomBar={undefined}
         renderStage={(metrics) => (
           <div
             style={{ width: metrics.width, height: metrics.height }}
-            className="relative rounded-2xl overflow-hidden border border-zinc-800 bg-black shadow-2xl"
+            className="relative rounded-2xl overflow-hidden border border-zinc-800 bg-[#050507] shadow-2xl"
           >
-            {loadingCatalog ? (
-              <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-zinc-400 text-xs">
-                <Loader2 className="w-5 h-5 animate-spin text-amber-400" />
-                <span>Carregando efeitos e estilo da nuvem...</span>
-              </div>
-            ) : activeSceneInfo.scene ? (
+            {activeSceneInfo.scene && !loadingCatalog && (
               <SceneMasterCompositor
                 ref={stageRef}
                 scene={activeSceneInfo.scene}
@@ -540,6 +657,9 @@ export function TempModelPreviewModal({
                   activeSceneInfo.scene
                 )}
                 activeStyle={activeStyle}
+                brandPalette={activeBrandPalette}
+                mediaOverrides={tempModel.scenes[activeSceneInfo.index]?.mediaOverrides || null}
+                captionThemeId={captionThemeId}
                 aspectRatio={aspectRatio}
                 wordTimings={activeSceneInfo.scene.narrationWords}
                 mode="controlled"
@@ -548,6 +668,7 @@ export function TempModelPreviewModal({
                 showAutoCaption
                 onReady={() => {
                   setStageReady(true);
+                  setHasInitialStageLoaded(true);
                   stageRef.current?.seek(activeSceneInfo.localTimeSec);
                 }}
                 onTriggerSfx={(sfxAssetId) => {
@@ -563,7 +684,26 @@ export function TempModelPreviewModal({
                   }
                 }}
               />
-            ) : (
+            )}
+
+            {/* Splash Premium Obsidian & Gold somente no carregamento inicial (nunca na troca de cena) */}
+            {(loadingCatalog || !hasInitialStageLoaded) && (
+              <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#07070a]/96 backdrop-blur-md px-6 text-center">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-[#F5B800]/40 flex items-center justify-center mb-3 shadow-[0_0_30px_rgba(245,184,0,0.2)]">
+                  <Loader2 className="w-6 h-6 animate-spin text-[#F5B800]" />
+                </div>
+                <div className="text-xs font-black tracking-wide text-white uppercase">
+                  Preparando Palco da Prévia
+                </div>
+                <p className="text-[11px] text-zinc-400 mt-1 max-w-[220px] leading-relaxed">
+                  {loadingCatalog
+                    ? 'Sincronizando efeitos, paleta da marca e sons da nuvem...'
+                    : 'Renderizando cena e animações em alta definição...'}
+                </p>
+              </div>
+            )}
+
+            {!loadingCatalog && !activeSceneInfo.scene && (
               <div className="w-full h-full flex items-center justify-center text-xs text-zinc-500">
                 Nenhuma cena encontrada no modelo temporário.
               </div>
@@ -571,7 +711,26 @@ export function TempModelPreviewModal({
           </div>
         )}
         inspector={
+          stageFullscreen ? undefined : (
           <div className="p-4 space-y-4">
+            {/* Estilo da Legenda */}
+            <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1.5">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                Tema da Legenda
+              </label>
+              <select
+                value={captionThemeId}
+                onChange={(e) => setCaptionThemeId(e.target.value as CaptionThemeId)}
+                className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+              >
+                {Object.values(CAPTION_THEMES).map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Trilha Sonora (BGM) */}
             <div className="p-3.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
@@ -666,8 +825,10 @@ export function TempModelPreviewModal({
               </div>
             </div>
           </div>
+          )
         }
         timeline={
+          stageFullscreen ? undefined : (
           <PreviewSuperTimeline
             project={timelineProject}
             currentTimeSec={currentTimeSec}
@@ -679,6 +840,7 @@ export function TempModelPreviewModal({
             onTogglePlay={() => setIsPlaying((p) => !p)}
             onSelectClip={setSelectedClipId}
           />
+          )
         }
       />
     </>

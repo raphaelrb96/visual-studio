@@ -171,6 +171,18 @@ export async function POST(req: NextRequest) {
 
     const executeGeneration = async (emit?: (msg: string) => void) => {
     const generationLogs: Array<{ atIso: string; elapsedSec: number; message: string }> = [];
+    const logColName = body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans';
+    const livePlanDocRef =
+      body.planId && body.uid && body.brandId
+        ? adminDb
+            .collection('users')
+            .doc(String(body.uid))
+            .collection('brands')
+            .doc(String(body.brandId))
+            .collection(logColName)
+            .doc(String(body.planId))
+        : null;
+
     const logStep = (msg: string) => {
       generationLogs.push({
         atIso: new Date().toISOString(),
@@ -178,6 +190,18 @@ export async function POST(req: NextRequest) {
         message: msg,
       });
       emit?.(msg);
+      if (livePlanDocRef) {
+        void livePlanDocRef
+          .set(
+            {
+              generationStatus: 'generating',
+              generationLogs: [...generationLogs],
+              updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+            },
+            { merge: true }
+          )
+          .catch(() => {});
+      }
     };
     logStep('Conectando ao motor de IA e carregando catálogo vivo da plataforma...');
 
@@ -189,6 +213,8 @@ export async function POST(req: NextRequest) {
     });
 
     const targetDurationSec = Math.max(5, Number(body.durationSec || 30));
+    const minNarrationWords = Math.max(12, Math.round(targetDurationSec * 2.3));
+    const maxNarrationWords = Math.max(20, Math.round(targetDurationSec * 2.7));
     const targetSceneSec = Math.max(1, Number(body.sceneDurationSec || 5));
     const minSceneCount = Math.max(1, Math.min(90, Math.round(targetDurationSec / targetSceneSec)));
     const normalizedAspect: '9:16' | '16:9' | '1:1' =
@@ -242,7 +268,8 @@ export async function POST(req: NextRequest) {
             body.objective ? `Objetivo principal: ${body.objective}.` : '',
             body.narrationTone ? `Tom da narrativa desejado: ${body.narrationTone}.` : '',
             body.bgmType ? `Tipo de trilha sonora desejado: ${body.bgmType}.` : '',
-            `NÃO gere array "scenes" nesta etapa. Preencha 100% dos campos globais: title, styleId (PROIBIDO cinematic-3d por padrão salvo pedido explícito), narrativeFormat, captionThemeId, typography, fullNarration (texto contínuo PT-BR de ~${Math.round(targetDurationSec * 2.5)} palavras para ${targetDurationSec}s), briefing, format, narration, audio, strategy (com storyboardStrategy) e brandAssets.`,
+            `REGRA DE NARRAÇÃO CONTÍNUA SEM CORTES: "fullNarration" será gravada em 1 único bloco contínuo de áudio do início ao fim. Escreva EXATAMENTE entre ${minNarrationWords} e ${maxNarrationWords} palavras em PT-BR (~2.5 palavras/seg) para preencher integralmente os ${targetDurationSec}s do vídeo sem deixar silêncio sobrando.`,
+            `NÃO gere array "scenes" nesta etapa. Preencha 100% dos campos globais: title, styleId (PROIBIDO cinematic-3d por padrão salvo pedido explícito), narrativeFormat, captionThemeId, typography, fullNarration (${minNarrationWords}-${maxNarrationWords} palavras contínuas PT-BR para ${targetDurationSec}s), briefing, format, narration, audio, strategy (com storyboardStrategy) e brandAssets.`,
           ]
             .filter(Boolean)
             .join('\n'),
@@ -252,10 +279,11 @@ export async function POST(req: NextRequest) {
 
       const stage1Prompt =
         target.llmKind === 'oss_openai_compat'
-          ? `Você é o Diretor Criativo do Visual Studio (Etapa 1: Planejamento Geral · SEM CENAS).
+          ? `Você é o Diretor Criativo do Video Turbo (Etapa 1: Planejamento Geral · SEM CENAS).
 Ideia do usuário: "${idea}".
 ${body.objective ? `Objetivo: ${body.objective}.` : ''}
-Duração mínima: ${targetDurationSec}s (mínimo ${minSceneCount} cenas de ${targetSceneSec}s; se a fala exigir mais tempo, cenas extras serão adicionadas no final mantendo ${targetSceneSec}s fixos) · Proporção: ${normalizedAspect}.
+Duração alvo: ${targetDurationSec}s (mínimo ${minSceneCount} cenas) · Proporção: ${normalizedAspect}.
+OBRIGATÓRIO PARA NARRAÇÃO CONTÍNUA: O campo "fullNarration" será gravado como UM ÚNICO ÁUDIO CONTÍNUO SEM CORTES do início ao fim do vídeo. Escreva "fullNarration" em PT-BR fluido com ENTRE ${minNarrationWords} E ${maxNarrationWords} PALAVRAS (~2.5 palavras/segundo) para bater próximo de ${targetDurationSec}s reais. NUNCA escreva frases curtas ou picotadas.
 Estilos disponíveis: ${snapshot.styles.slice(0, 18).map((s) => s.id).join(', ')}.
 ${body.styleId && body.styleId !== 'automatico' ? `Estilo preferido pelo usuário: ${body.styleId}.` : 'PROIBIDO escolher cinematic-3d por padrão — escolha um estilo criativo coerente.'}
 
@@ -263,12 +291,12 @@ NÃO gere "scenes" nesta etapa. Retorne APENAS JSON válido (sem markdown, sem c
 ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
           : `${stage1Built.prompt}\n\n${body.promptText ? `### CONTEXTO ADICIONAL DO USUÁRIO\n${body.promptText}` : ''}`;
 
-      logStep(`Etapa 1/2 · Gerando Planejamento Geral (briefing, narrativa e estilo) com ${body.llmModel || target.llmModel}...`);
+      logStep(`Etapa 1/2 · Gerando Planejamento Geral (briefing, narrativa contínua de ~${minNarrationWords}-${maxNarrationWords} palavras e estilo) com ${body.llmModel || target.llmModel}...`);
       const stage1Call = await callLlmJson({
         prompt: stage1Prompt,
         target,
         modelOverride: body.llmModel,
-        maxNewTokens: 1400,
+        maxNewTokens: Math.max(1600, Math.round(maxNarrationWords * 5)),
         attachments: body.attachments,
         jobContext: {
           stage: 'stage_1_general',
@@ -292,7 +320,52 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       if (!generalPlan || Object.keys(generalPlan).length === 0) {
         throw new Error('A Etapa 1 (Planejamento Geral) não retornou JSON válido. Tente novamente.');
       }
-      logStep(`Etapa 1 concluída! Título: "${String(generalPlan.title || body.title || 'Planejamento')}".`);
+
+      // Garante que a narração contínua tenha palavras suficientes para preencher a duração alvo do vídeo (até 2 passadas)
+      let currentNarration = String(generalPlan.fullNarration || '').trim();
+      let currentWordCount = currentNarration.split(/\s+/).filter(Boolean).length;
+      const requiredMinWords = Math.round(minNarrationWords * 0.85);
+      const targetParagraphs = Math.max(3, Math.round(targetDurationSec / 15));
+
+      for (let pass = 1; pass <= 2 && targetDurationSec >= 15 && currentWordCount < requiredMinWords; pass++) {
+        try {
+          logStep(
+            `Narração curta (${currentWordCount}/${minNarrationWords} palavras para ${targetDurationSec}s). Passada ${pass}/2: expandindo em ${targetParagraphs} parágrafos contínuos...`
+          );
+          const expandCall = await callLlmJson({
+            prompt: [
+              `Você é roteirista sênior de vídeos em PT-BR.`,
+              `O vídeo precisa durar ${targetDurationSec} SEGUNDOS de narração contínua sem cortes.`,
+              `O rascunho atual tem APENAS ${currentWordCount} palavras (~${Math.round(currentWordCount / 2.5)}s), o que é MUITO CURTO.`,
+              `Reescreva e EXPANDA a narração abaixo para UM ÚNICO TEXTO CONTÍNUO DE LOCUÇÃO EM PT-BR com NO MÍNIMO ${minNarrationWords} PALAVRAS e NO MÁXIMO ${maxNarrationWords} PALAVRAS.`,
+              `Estruture fluidamente em ${targetParagraphs} parágrafos falados (~38 palavras por parágrafo, unidos sem títulos e sem marcações de cena): gancho forte, problema real do público, virada/solução com detalhes práticos, exemplos concretos passo a passo, prova de resultado e chamada final.`,
+              `Ideia do vídeo: "${idea}"`,
+              `Rascunho atual: "${currentNarration}"`,
+              `Responda SOMENTE JSON válido: {"fullNarration":"<texto completo contínuo com ${minNarrationWords} a ${maxNarrationWords} palavras>"}`,
+            ].join('\n'),
+            target,
+            modelOverride: body.llmModel,
+            maxNewTokens: Math.max(1200, Math.round(maxNarrationWords * 5)),
+            jobContext: {
+              stage: 'stage_1_narration_expand',
+              taskLabel: `ETAPA 1 · Expansão de Narração Contínua (${pass}/2)`,
+              planId: body.planId || undefined,
+              brandId,
+            },
+          });
+          const expandedParsed = safeParseJsonObject(expandCall.rawText);
+          const expandedText = String(expandedParsed?.fullNarration || '').trim();
+          const expandedCount = expandedText.split(/\s+/).filter(Boolean).length;
+          if (expandedCount > currentWordCount) {
+            currentNarration = expandedText;
+            currentWordCount = expandedCount;
+            generalPlan.fullNarration = expandedText;
+          }
+        } catch {
+          break;
+        }
+      }
+      logStep(`Etapa 1 concluída! Título: "${String(generalPlan.title || body.title || 'Planejamento')}" · Narração: ${currentWordCount} palavras (~${Math.round(currentWordCount / 2.5)}s).`);
     }
 
     const lockedTitle = String(generalPlan.title || body.title || idea.slice(0, 60) || 'Planejamento IA').trim();

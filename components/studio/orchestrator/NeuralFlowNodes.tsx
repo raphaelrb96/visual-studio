@@ -290,278 +290,200 @@ export function CoreOrchestratorNode({ data }: NodeProps<Node<CoreNodeData>>) {
   const isError = data.state === 'error';
   const ringStroke = isError ? '#f43f5e' : isDone ? '#10b981' : '#F5B800';
 
+  const octSize = 540;
+  // 8 pontos exatos no centro de cada um dos 8 lados do octógono regular
+  const OCTAGON_PORTS: Array<{
+    id: string;
+    position: Position;
+    left: string;
+    top: string;
+  }> = [
+    { id: 'oct-0', position: Position.Top, left: '50%', top: '0%' },
+    { id: 'oct-1', position: Position.Right, left: '85.35%', top: '14.65%' },
+    { id: 'oct-2', position: Position.Right, left: '100%', top: '50%' },
+    { id: 'oct-3', position: Position.Bottom, left: '85.35%', top: '85.35%' },
+    { id: 'oct-4', position: Position.Bottom, left: '50%', top: '100%' },
+    { id: 'oct-5', position: Position.Bottom, left: '14.65%', top: '85.35%' },
+    { id: 'oct-6', position: Position.Left, left: '0%', top: '50%' },
+    { id: 'oct-7', position: Position.Left, left: '14.65%', top: '14.65%' },
+  ];
+
   return (
     <div
-      style={{ width: data.fixedWidth }}
-      className="relative min-h-[465px] flex flex-col justify-between rounded-3xl border-2 border-[#F5B800]/65 bg-gradient-to-b from-[#141008]/96 via-[#0a0a0d]/98 to-[#070709]/98 shadow-[0_0_90px_rgba(245,184,0,0.16)] backdrop-blur-xl select-none"
+      style={{ width: octSize, height: octSize }}
+      className="relative flex items-center justify-center select-none"
     >
       {/* Aura Radial Neural */}
       <div
-        className={`pointer-events-none absolute -inset-4 rounded-[36px] blur-3xl -z-10 ${
-          isRunning ? 'opacity-40 animate-pulse' : 'opacity-20'
+        className={`pointer-events-none absolute -inset-6 rounded-full blur-3xl -z-10 ${
+          isRunning ? 'opacity-45 animate-pulse' : 'opacity-20'
         }`}
         style={{
           background: isError
-            ? 'radial-gradient(ellipse at center, rgba(244,63,94,0.35), transparent 70%)'
+            ? 'radial-gradient(circle at center, rgba(244,63,94,0.38), transparent 70%)'
             : isDone
-              ? 'radial-gradient(ellipse at center, rgba(16,185,129,0.35), transparent 70%)'
-              : 'radial-gradient(ellipse at center, rgba(245,184,0,0.35), transparent 70%)',
+              ? 'radial-gradient(circle at center, rgba(16,185,129,0.38), transparent 70%)'
+              : 'radial-gradient(circle at center, rgba(245,184,0,0.38), transparent 70%)',
         }}
       />
 
-      {/* ── CABEÇALHO READ-ONLY ── */}
-      <div className="px-8 py-5 border-b border-amber-500/20 flex items-center justify-between gap-6 bg-gradient-to-r from-amber-500/10 via-transparent to-amber-500/5 rounded-t-3xl">
-        <div className="flex items-center gap-5 min-w-0">
-          <div className="relative w-20 h-20 flex items-center justify-center shrink-0">
-            <svg viewBox="0 0 100 100" className="w-full h-full overflow-visible">
-              <circle
-                cx="50"
-                cy="50"
-                r="45"
-                fill="none"
-                stroke={ringStroke}
-                strokeOpacity="0.28"
-                strokeWidth="1.2"
-                strokeDasharray="5 5"
-                className="origin-center animate-[spin_24s_linear_infinite]"
-              />
-              {/* Octógono Orbital do Córtex */}
-              <polygon
-                points="32,10 68,10 90,32 90,68 68,90 32,90 10,68 10,32"
-                fill="rgba(12,12,15,0.95)"
-                stroke={ringStroke}
-                strokeWidth="3"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <Sparkles className={`w-5 h-5 text-amber-300 ${isRunning ? 'animate-spin' : ''}`} />
-              <span className="text-[11px] font-black font-mono text-white mt-0.5">{pct}%</span>
-            </div>
-          </div>
+      {/* Moldura SVG do Octógono Regular (8 lados simétricos com borda dourada) */}
+      <svg
+        viewBox="0 0 100 100"
+        className="pointer-events-none absolute inset-0 w-full h-full drop-shadow-[0_0_45px_rgba(245,184,0,0.22)]"
+      >
+        <defs>
+          <linearGradient id="vt-orch-oct-bg" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stopColor="#141008" stopOpacity="0.98" />
+            <stop offset="55%" stopColor="#0a0a0d" stopOpacity="0.99" />
+            <stop offset="100%" stopColor="#070709" stopOpacity="0.99" />
+          </linearGradient>
+        </defs>
+        <polygon
+          points="29.3,0.8 70.7,0.8 99.2,29.3 99.2,70.7 70.7,99.2 29.3,99.2 0.8,70.7 0.8,29.3"
+          fill="url(#vt-orch-oct-bg)"
+          stroke={ringStroke}
+          strokeOpacity="0.72"
+          strokeWidth="1.2"
+        />
+        <polygon
+          points="31,3.5 69,3.5 96.5,31 96.5,69 69,96.5 31,96.5 3.5,69 3.5,31"
+          fill="none"
+          stroke={ringStroke}
+          strokeOpacity="0.18"
+          strokeWidth="0.5"
+          strokeDasharray="2 2"
+        />
+      </svg>
 
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-[10px] font-black uppercase tracking-[0.18em] text-amber-300">
-                Núcleo Orquestrador Central
-              </span>
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
-                  isError
-                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-300'
-                    : isDone
-                      ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
-                      : isRunning
-                        ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 animate-pulse'
-                        : 'bg-zinc-900 border-zinc-700 text-zinc-300'
-                }`}
-              >
-                {isRunning
-                  ? 'Em Processamento'
-                  : isDone
-                    ? 'Produção Finalizada'
-                    : isError
-                      ? 'Erro Detectado'
-                      : 'Pronto'}
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-zinc-300">
-                {data.providerLabel} · {data.aspectRatio} · {data.styleId}
-              </span>
-            </div>
+      {/* Conteúdo Centralizado dentro do Octógono */}
+      <div className="relative z-10 w-[370px] flex flex-col items-center text-center gap-3 px-2">
+        <div className="flex items-center justify-center gap-2 flex-wrap">
+          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-[9px] font-black uppercase tracking-[0.18em] text-amber-300">
+            Núcleo Orquestrador
+          </span>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+              isError
+                ? 'bg-rose-500/20 border-rose-500/40 text-rose-300'
+                : isDone
+                  ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300'
+                  : isRunning
+                    ? 'bg-amber-500/20 border-amber-400/50 text-amber-200 animate-pulse'
+                    : 'bg-zinc-900 border-zinc-700 text-zinc-300'
+            }`}
+          >
+            {isRunning ? 'Em Processamento' : isDone ? 'Concluído' : isError ? 'Erro' : `${pct}%`}
+          </span>
+        </div>
 
-            <h2 className="text-2xl font-black text-white tracking-tight truncate mt-1">
-              {data.jobTitle}
-            </h2>
-            <div className="flex items-center gap-3 mt-1 text-xs font-mono text-zinc-400">
-              <span>Marca: <strong className="text-zinc-200">{data.brandId}</strong></span>
-              <span>·</span>
-              <span>ID: <strong className="text-zinc-300">{data.jobId}</strong></span>
-              <span>·</span>
-              <span>Foco: <strong className="text-amber-300">{data.activeLabel}</strong></span>
-            </div>
+        <div className="space-y-1">
+          <h2 className="text-base font-black text-white leading-tight line-clamp-2">
+            {data.jobTitle}
+          </h2>
+          <div className="text-[10px] font-mono text-zinc-400">
+            {data.styleId} · {data.aspectRatio} · {data.providerLabel}
           </div>
         </div>
 
-        {/* Switch Modo Automático / Manual + Cronômetros Reais */}
-        <div className="flex items-center gap-3 shrink-0">
-          {/* Switch Automático ⇄ Manual */}
-          <div className="nodrag nopan px-3.5 py-2.5 rounded-2xl bg-zinc-950/90 border border-zinc-800 flex flex-col items-end gap-1.5">
-            <span className="text-[9.5px] font-bold uppercase tracking-wider text-zinc-400">
-              Modo de Execução
-            </span>
-            <button
-              type="button"
-              onClick={() =>
-                data.onToggleExecutionMode(data.executionMode === 'auto' ? 'manual' : 'auto')
-              }
-              className="inline-flex items-center gap-2 cursor-pointer"
-              title="No modo Automático os checkpoints são ocultados; no Manual eles ficam visíveis"
-            >
-              <span
-                className={`text-[11px] font-bold transition ${
-                  data.executionMode === 'auto' ? 'text-amber-300' : 'text-zinc-500'
-                }`}
-              >
-                Automático
-              </span>
-              <div
-                className={`w-10 h-5 rounded-full p-0.5 transition-colors flex items-center ${
-                  data.executionMode === 'manual' ? 'bg-amber-500 justify-end' : 'bg-zinc-700 justify-start'
-                }`}
-              >
-                <div className="w-4 h-4 rounded-full bg-white shadow" />
-              </div>
-              <span
-                className={`text-[11px] font-bold transition ${
-                  data.executionMode === 'manual' ? 'text-amber-300' : 'text-zinc-500'
-                }`}
-              >
-                Manual
-              </span>
-            </button>
-          </div>
+        {/* Switch Automático / Manual */}
+        <div className="nodrag nopan inline-flex items-center gap-1 p-1 rounded-xl bg-zinc-950/90 border border-zinc-800">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              data.onToggleExecutionMode('auto');
+            }}
+            className={`px-3 py-1 rounded-lg text-[10px] font-bold transition ${
+              data.executionMode === 'auto'
+                ? 'bg-amber-500 text-zinc-950'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            Automático
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              data.onToggleExecutionMode('manual');
+            }}
+            className={`px-3 py-1 rounded-lg text-[10px] font-bold transition ${
+              data.executionMode === 'manual'
+                ? 'bg-amber-500 text-zinc-950'
+                : 'text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            Manual
+          </button>
+        </div>
 
-          <div className="px-4 py-2.5 rounded-2xl bg-zinc-950/90 border border-amber-500/35 text-right">
-            <div className="flex items-center justify-end gap-1.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
-              <Timer className="w-3.5 h-3.5" />
-              Tempo desde Criação
+        {/* Métricas Compactas (4 KPIs) */}
+        <div className="grid grid-cols-4 gap-1.5 w-full">
+          <div className="px-2 py-1.5 rounded-xl bg-zinc-950/85 border border-zinc-800">
+            <div className="text-[8px] uppercase text-zinc-500 font-bold">Etapas</div>
+            <div className="text-xs font-black font-mono text-white">
+              {data.completedSteps}/{data.totalSteps}
             </div>
-            <div className="text-2xl font-black font-mono text-white tracking-wider mt-0.5">
+          </div>
+          <div className="px-2 py-1.5 rounded-xl bg-zinc-950/85 border border-zinc-800">
+            <div className="text-[8px] uppercase text-zinc-500 font-bold">Agentes</div>
+            <div className="text-xs font-black font-mono text-violet-300">{data.totalAgents}</div>
+          </div>
+          <div className="px-2 py-1.5 rounded-xl bg-zinc-950/85 border border-zinc-800">
+            <div className="text-[8px] uppercase text-zinc-500 font-bold">Artefatos</div>
+            <div className="text-xs font-black font-mono text-emerald-300">{data.totalArtifacts}</div>
+          </div>
+          <div className="px-2 py-1.5 rounded-xl bg-zinc-950/85 border border-zinc-800">
+            <div className="text-[8px] uppercase text-zinc-500 font-bold">Tempo</div>
+            <div className="text-[11px] font-black font-mono text-amber-300">
               {formatClockHMS(elapsedMs)}
             </div>
-            <div className="text-[10px] font-mono text-zinc-500">
-              {formatCreatedTimestamp(data.createdAtMs)}
-            </div>
           </div>
+        </div>
 
-          <div className="px-4 py-2.5 rounded-2xl bg-zinc-950/90 border border-zinc-800 text-right">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">
-              Tempo Executado
-            </div>
-            <div className="text-2xl font-black font-mono text-emerald-300 mt-0.5">
-              {formatExecMs(data.totalExecutionMs)}
-            </div>
-            <div className="text-[10px] font-mono text-zinc-500">Soma das execuções</div>
+        {/* Escolhas Oficiais */}
+        <div className="w-full space-y-1 text-[10px] text-left">
+          <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-zinc-950/85 border border-zinc-800">
+            <span className="text-zinc-500">Narração:</span>
+            <span className="font-bold text-emerald-300 truncate max-w-[200px]">
+              {data.officialNarrationLabel || 'Pendente'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-zinc-950/85 border border-zinc-800">
+            <span className="text-zinc-500">Trilha BGM:</span>
+            <span className="font-bold text-amber-300 truncate max-w-[200px]">
+              {data.officialBgmLabel || 'Pendente'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-zinc-950/85 border border-zinc-800">
+            <span className="text-zinc-500">Modelo Temp.:</span>
+            <span className="font-bold text-violet-300 truncate max-w-[200px]">
+              {data.officialTempModelLabel || 'Pendente'}
+            </span>
           </div>
         </div>
       </div>
 
-      {/* ── TELEMETRIA READ-ONLY EM 4 COLUNAS ── */}
-      <div className="p-6 grid grid-cols-4 gap-4">
-        {/* Bloco 1: Contadores */}
-        <div className="p-4 rounded-2xl bg-zinc-950/85 border border-zinc-800/90 space-y-3">
-          <div className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5" />
-            Estrutura do Grafo
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            <div className="p-2 rounded-xl bg-zinc-900/90 border border-zinc-800 text-center">
-              <div className="text-lg font-black font-mono text-white">
-                {data.completedSteps}/{data.totalSteps}
-              </div>
-              <div className="text-[9px] font-bold uppercase text-zinc-500">Etapas</div>
-            </div>
-            <div className="p-2 rounded-xl bg-zinc-900/90 border border-zinc-800 text-center">
-              <div className="text-lg font-black font-mono text-violet-300">{data.totalAgents}</div>
-              <div className="text-[9px] font-bold uppercase text-zinc-500">Agentes</div>
-            </div>
-            <div className="p-2 rounded-xl bg-zinc-900/90 border border-zinc-800 text-center">
-              <div className="text-lg font-black font-mono text-amber-300">{data.totalArtifacts}</div>
-              <div className="text-[9px] font-bold uppercase text-zinc-500">Artefatos</div>
-            </div>
-          </div>
-          <div className="w-full h-2 rounded-full bg-zinc-900 border border-zinc-800 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-amber-500 via-amber-300 to-emerald-400 transition-all duration-500"
-              style={{ width: `${Math.max(4, pct)}%` }}
-            />
-          </div>
-        </div>
-
-        {/* Bloco 2: Escolhas Oficiais */}
-        <div className="p-4 rounded-2xl bg-zinc-950/85 border border-zinc-800/90 space-y-2">
-          <div className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-            <Crown className="w-3.5 h-3.5" />
-            Escolhas Oficiais
-          </div>
-          <div className="space-y-1.5 text-[11px]">
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
-              <span className="text-zinc-500">Narração:</span>
-              <span className="font-bold text-emerald-300 truncate max-w-[165px]">
-                {data.officialNarrationLabel || 'Pendente'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
-              <span className="text-zinc-500">Trilha BGM:</span>
-              <span className="font-bold text-amber-300 truncate max-w-[165px]">
-                {data.officialBgmLabel || 'Pendente'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
-              <span className="text-zinc-500">Modelo Temp.:</span>
-              <span className="font-bold text-violet-300 truncate max-w-[165px]">
-                {data.officialTempModelLabel || 'Pendente'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bloco 3: Ambiente & Parâmetros do Projeto */}
-        <div className="p-4 rounded-2xl bg-zinc-950/85 border border-zinc-800/90 space-y-2">
-          <div className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-            <Cpu className="w-3.5 h-3.5" />
-            Ambiente & Parâmetros
-          </div>
-          <div className="space-y-1.5 text-[11px]">
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
-              <span className="text-zinc-500">Provedor:</span>
-              <span className="font-bold text-zinc-200 truncate">{data.providerLabel}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
-              <span className="text-zinc-500">Estilo Visual:</span>
-              <span className="font-bold text-amber-300 truncate">{data.styleId}</span>
-            </div>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
-              <span className="text-zinc-500">Formato:</span>
-              <span className="font-mono font-bold text-emerald-300">{data.aspectRatio} · Cloud-First</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Bloco 4: Roteiro Central */}
-        <div className="p-4 rounded-2xl bg-zinc-950/85 border border-zinc-800/90 flex flex-col justify-between space-y-2">
-          <div className="text-[11px] font-black uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-            <Mic className="w-3.5 h-3.5" />
-            Diretriz / Roteiro
-          </div>
-          <p className="text-xs text-zinc-300 leading-relaxed line-clamp-4">
-            {data.narrationBrief ||
-              'Orquestração centralizada distribuindo as 11 etapas e ramificações de agentes a partir do núcleo emissor inferior.'}
-          </p>
-        </div>
-      </div>
-
-      {/* ── PORTAS SINÁPTICAS AGRUPADAS NO CENTRO E COLADAS NA BORDA INFERIOR ── */}
-      {Array.from({ length: data.portCount }, (_, idx) => {
-        const denom = Math.max(1, data.portCount - 1);
-        const leftPct = 32 + (idx / denom) * 36;
-        return (
-          <Handle
-            key={idx}
-            id={`core-out-${idx}`}
-            type="source"
-            position={Position.Bottom}
-            style={{
-              left: `${leftPct}%`,
-              bottom: -6,
-              background: '#F5B800',
-              border: '2px solid #050505',
-              width: 10,
-              height: 10,
-              boxShadow: '0 0 10px rgba(245,184,0,0.9)',
-            }}
-          />
-        );
-      })}
+      {/* ── PORTAS SINÁPTICAS NO CENTRO ATRÁS DO NÚCLEO OCTOGONAL ── */}
+      {OCTAGON_PORTS.map((port) => (
+        <Handle
+          key={port.id}
+          id={port.id}
+          type="source"
+          position={port.position}
+          style={{
+            left: '50%',
+            top: '50%',
+            transform: 'translate(-50%, -50%)',
+            opacity: 0,
+            pointerEvents: 'none',
+            zIndex: -1,
+            width: 8,
+            height: 8,
+          }}
+        />
+      ))}
     </div>
   );
 }
@@ -600,10 +522,14 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
         type="target"
         position={Position.Top}
         style={{
-          background: isSelected ? '#F5B800' : node.status === 'done' ? '#10b981' : '#52525b',
-          border: '2px solid #050505',
-          width: 9,
-          height: 9,
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          zIndex: -1,
+          width: 8,
+          height: 8,
         }}
       />
 
@@ -710,8 +636,12 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
         type="source"
         position={Position.Bottom}
         style={{
-          background: isSelected ? '#F5B800' : node.status === 'done' ? '#10b981' : '#52525b',
-          border: '2px solid #050505',
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          zIndex: -1,
           width: 8,
           height: 8,
         }}
@@ -743,8 +673,12 @@ export function NeuralAgentBranchNode({ data }: NodeProps<Node<AgentBranchNodeDa
         type="target"
         position={Position.Top}
         style={{
-          background: isSelected ? '#F5B800' : hasOfficialArtifact ? '#10b981' : '#71717a',
-          border: '2px solid #050505',
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          zIndex: -1,
           width: 8,
           height: 8,
         }}
@@ -802,10 +736,14 @@ export function NeuralAgentBranchNode({ data }: NodeProps<Node<AgentBranchNodeDa
         type="source"
         position={Position.Bottom}
         style={{
-          background: isSelected ? '#F5B800' : hasOfficialArtifact ? '#10b981' : '#71717a',
-          border: '2px solid #050505',
-          width: 7,
-          height: 7,
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          zIndex: -1,
+          width: 8,
+          height: 8,
         }}
       />
     </div>
@@ -840,9 +778,12 @@ export function DigitalArtifactOctagonNode({ data }: NodeProps<Node<ArtifactOcta
         type="target"
         position={Position.Top}
         style={{
-          top: 5,
-          background: isOfficial ? '#10b981' : isSelectedInInspector ? '#F5B800' : '#818cf8',
-          border: '2px solid #050505',
+          left: '50%',
+          top: '50%',
+          transform: 'translate(-50%, -50%)',
+          opacity: 0,
+          pointerEvents: 'none',
+          zIndex: -1,
           width: 8,
           height: 8,
         }}
@@ -943,34 +884,9 @@ function buildZeroCrossingPath(params: {
   siblingCount: number;
   variant: 'core' | 'agent' | 'artifact';
 }): string {
-  const { sx, sy, tx, ty, siblingIndex, siblingCount, variant } = params;
-  const dx = tx - sx;
-  const dy = ty - sy;
-
-  // Se quase vertical, desce reto sem curvas desnecessárias
-  if (Math.abs(dx) < 6 || dy <= 16) {
-    return `M ${sx} ${sy} L ${tx} ${ty}`;
-  }
-
-  // Rank simétrico a partir das extremidades (0 = mais externo -> vira primeiro/mais alto)
-  // Espaçamento mínimo garantido de 24px (> 20px) entre TODAS as trilhas!
-  const rankFromOuter = Math.min(siblingIndex, Math.max(0, siblingCount - 1 - siblingIndex));
-  const laneStep = 24;
-  const baseDrop = variant === 'core' ? 32 : 28;
-  const rawRailY = sy + baseDrop + rankFromOuter * laneStep;
-  const railY = Math.min(ty - 24, Math.max(sy + 20, rawRailY));
-
-  const dirX = dx > 0 ? 1 : -1;
-  const r = Math.min(12, Math.abs(dx) / 2, Math.max(4, railY - sy - 2), Math.max(4, ty - railY - 2));
-
-  return [
-    `M ${sx} ${sy}`,
-    `L ${sx} ${railY - r}`,
-    `Q ${sx} ${railY} ${sx + dirX * r} ${railY}`,
-    `L ${tx - dirX * r} ${railY}`,
-    `Q ${tx} ${railY} ${tx} ${railY + r}`,
-    `L ${tx} ${ty}`,
-  ].join(' ');
+  const { sx, sy, tx, ty } = params;
+  // Todas as conexões radiais são sempre linhas retas puras (zero curvas)
+  return `M ${sx} ${sy} L ${tx} ${ty}`;
 }
 
 /**
@@ -1012,7 +928,7 @@ export function NeuralSynapseEdge({
             ? '#38bdf8'
             : '#3f3f46';
 
-  const strokeWidth = variant === 'core' ? 2.1 : status === 'official' ? 2.2 : 1.6;
+  const strokeWidth = variant === 'core' || status === 'official' || status === 'done' || status === 'running' ? 2.1 : 1.7;
   const opacity = status === 'pending' ? 0.45 : 0.92;
 
   return (

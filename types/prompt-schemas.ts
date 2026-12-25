@@ -32,7 +32,8 @@ export type UniversalPromptKind =
   | 'temporary_model_audio'
   | 'noble_assets'
   | 'polish_qa'
-  | 'queue_dispatch';
+  | 'queue_dispatch'
+  | 'brand_enrich';
 
 // ============================================================================
 // 1. ETAPA 1 — PLANEJAMENTO GERAL (`planning`)
@@ -397,6 +398,26 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
   "queueStatus": "dispatched",
   "nextJobId": "...",
   "renderedOutputs": []
+}`,
+  brand_enrich: `{
+  "segment": "string",
+  "tagline": "string",
+  "ttsPronunciation": "string",
+  "defaultVoice": "pt-BR-AntonioNeural | pt-BR-ThalitaMultilingualNeural | pt-BR-FranciscaNeural",
+  "defaultFormat": "1080x1920 (9:16)",
+  "defaultFps": 30,
+  "accentColor": "#hex",
+  "primaryColor": "#hex",
+  "secondaryColor": "#hex",
+  "colors": {
+    "brand": [{"hex": "#hex", "label": "string"}],
+    "semantic": [{"hex": "#hex", "label": "string"}],
+    "surfaces": [{"hex": "#hex", "label": "string"}]
+  },
+  "typography": { "display": "string", "editorial": "string", "body": "string", "mono": "string" },
+  "videoPrefs": { "pacing": "string", "approvedStyle": "string", "subtitles": "string", "bgm": "string", "sfx": "string", "forbidden": "string" },
+  "communication": { "tone": "string", "channels": "string", "defaultCta": "string", "audience": "string" },
+  "brandDossier": { "summary": "string", "targetAudience": "string", "toneOfVoice": "string", "keyDifferentials": "string", "visualGuidelines": "string", "ctaDefault": "string" }
 }`,
 
   effect_create_edit: `{

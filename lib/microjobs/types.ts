@@ -185,6 +185,14 @@ export interface TempModelSceneSummary {
   worldId?: string;
   /** Variáveis granuladas preenchidas pela IA respeitando min/max caracteres do efeito */
   variablesOverride?: Record<string, string | string[]>;
+  /** Mídias preenchidas na Etapa 6 por [data-media-slot] (ex.: { hero: "https://...", bg: "https://..." }) */
+  mediaOverrides?: Record<string, string>;
+  /** Ajustes de cor e contraste da cena definidos na Etapa 6 */
+  colorContrast?: {
+    contrastBoost?: number;
+    brightness?: number;
+    overlayOpacity?: number;
+  };
   fallbackSfxCues?: Array<{
     offsetSec: number;
     sfxRole: string;

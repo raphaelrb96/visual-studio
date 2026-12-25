@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 
 import type { AiProviderProfile } from '@/types/ai';
+import { buildUnifiedPlanGeneratePayload } from '@/lib/studio/plan-generation-client';
 
 export type AiAssistantTaskType =
   | 'planning'
@@ -425,34 +426,29 @@ export function NewPlanAiDrawer({
     }, 3200);
 
     try {
-      let officialPromptText = `Crie um planejamento completo de vídeo em PT-BR baseado na ideia: "${idea}".`;
-      try {
-        const buildRes = await fetch('/api/studio/prompts/build', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            kind: 'planning',
-            uid,
-            brandId,
-            title: idea.slice(0, 60),
-            idea,
-            durationSec: Number(durationSec) || 30,
-            minScenes: resolvedMinScenes,
-            aspectRatio,
-            objective: objective === 'automatico' ? undefined : objective,
-            styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
-            modelId: videoModelId === 'automatico' ? undefined : videoModelId,
-            narrationTone: narrationTone === 'automatico' ? undefined : narrationTone,
-            bgmType: bgmType === 'automatico' ? undefined : bgmType,
-          }),
-        });
-        const buildData = await buildRes.json().catch(() => ({}));
-        if (buildRes.ok && typeof buildData?.prompt === 'string' && buildData.prompt.trim()) {
-          officialPromptText = buildData.prompt.trim();
+      // Detecta duração explícita na ideia do usuário (ex.: "90 segundos", "3 minutos", "300s") se o seletor estiver no padrão 30s
+      const detectDurationFromText = (text: string, fallbackSec: number): number => {
+        const minMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(?:minuto|minutos|min)\b/i);
+        if (minMatch) {
+          const mins = parseFloat(minMatch[1].replace(',', '.'));
+          if (mins >= 0.25 && mins <= 15) return Math.round(mins * 60);
         }
-      } catch {
-        // mantém prompt base
-      }
+        const secMatch = text.match(/\b(\d{2,3})\s*(?:segundo|segundos|seg|s)\b/i);
+        if (secMatch) {
+          const secs = parseInt(secMatch[1], 10);
+          if (secs >= 10 && secs <= 900) return secs;
+        }
+        return fallbackSec;
+      };
+
+      const selectedDurNum = Number(durationSec) || 30;
+      const effectiveDurationSec =
+        selectedDurNum === 30 ? detectDurationFromText(idea, selectedDurNum) : selectedDurNum;
+      const minWordsTarget = Math.max(15, Math.round(effectiveDurationSec * 2.3));
+      const maxWordsTarget = Math.max(25, Math.round(effectiveDurationSec * 2.7));
+
+      // Não duplicar o Prompt Universal aqui — /api/studio/plans/generate já monta o Stage 1 oficial com contagem exata de palavras
+      const conciseUserContext = `${prefsPromptBlock}\n- Duração alvo obrigatória: ${effectiveDurationSec}s (${minWordsTarget} a ${maxWordsTarget} palavras contínuas em fullNarration)\n\n### IDEIA E OBSERVAÇÕES DO USUÁRIO\n${idea}`;
 
       if (totalTests > 1 || massMode) {
         const queueRes = await fetch('/api/studio/plans/queue', {
@@ -469,9 +465,10 @@ export function NewPlanAiDrawer({
             topics: parsedTopics.length > 0 ? parsedTopics : undefined,
             pillars: testPillars,
             basePayload: {
-              promptText: `${officialPromptText}${prefsPromptBlock}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
+              promptText: conciseUserContext,
               objective: objective === 'automatico' ? undefined : objective,
-              durationSec: Number(durationSec) || 30,
+              durationSec: effectiveDurationSec,
+              sceneDurationSec: 5,
               minScenes: resolvedMinScenes,
               aspectRatio,
               styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
@@ -518,28 +515,31 @@ export function NewPlanAiDrawer({
       const res = await fetch('/api/studio/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uid,
-          brandId,
-          promptText: `${officialPromptText}${prefsPromptBlock}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${idea}`,
-          title: idea.slice(0, 60),
-          idea,
-          objective: objective === 'automatico' ? undefined : objective,
-          durationSec: Number(durationSec) || 30,
-          minScenes: resolvedMinScenes,
-          aspectRatio,
-          styleId: visualStyleId === 'automatico' ? undefined : visualStyleId,
-          modelId: videoModelId === 'automatico' ? undefined : videoModelId,
-          narrationTone: narrationTone === 'automatico' ? undefined : narrationTone,
-          bgmType: bgmType === 'automatico' ? undefined : bgmType,
-          includeBgm: bgmType !== 'Sem Trilha (Apenas Voz + SFX)',
-          fps: 30,
-          providerProfile,
-          llmModel,
-          isAdmin,
-          streamProgress: true,
-          testConfig: totalTests > 1 ? { count: totalTests, pillars: testPillars } : undefined,
-        }),
+        body: JSON.stringify(
+          buildUnifiedPlanGeneratePayload({
+            uid,
+            brandId,
+            promptText: conciseUserContext,
+            title: idea.slice(0, 60),
+            idea,
+            objective,
+            durationSec: effectiveDurationSec,
+            sceneDurationSec: 5,
+            minScenes: resolvedMinScenes,
+            aspectRatio,
+            styleId: visualStyleId,
+            modelId: videoModelId,
+            narrationTone,
+            bgmType,
+            includeBgm: bgmType !== 'Sem Trilha (Apenas Voz + SFX)',
+            fps: 30,
+            providerProfile,
+            llmModel,
+            isAdmin,
+            streamProgress: true,
+            testConfig: totalTests > 1 ? { count: totalTests, pillars: testPillars } : undefined,
+          })
+        ),
       });
       clearTimeout(t1);
 
@@ -786,6 +786,9 @@ export function NewPlanAiDrawer({
                       { value: '45', label: 'Mínimo 45s · Médio' },
                       { value: '60', label: 'Mínimo 60s · Completo' },
                       { value: '90', label: 'Mínimo 90s · Longo / VSL' },
+                      { value: '120', label: 'Mínimo 120s · 2 minutos' },
+                      { value: '180', label: 'Mínimo 180s · 3 minutos' },
+                      { value: '300', label: 'Mínimo 300s · 5 minutos' },
                     ]}
                   />
                   <Select

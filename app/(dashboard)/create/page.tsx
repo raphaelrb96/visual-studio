@@ -2,7 +2,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '@/app/lib/firebase';
 import { buildPlanningGeneralSchemaJson } from '@/types/prompt-schemas';
+import { buildUnifiedPlanGeneratePayload } from '@/lib/studio/plan-generation-client';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
@@ -338,6 +341,7 @@ export default function VideoPlanningPage() {
   const [executingJob, setExecutingJob] = useState(false);
   const [generatingWithAi, setGeneratingWithAi] = useState(false);
   const [creatingVideo, setCreatingVideo] = useState(false);
+  const [streamingPlanId, setStreamingPlanId] = useState<string | null>(null);
   const [processLogs, setProcessLogs] = useState<Array<{ id: string; time: string; level: 'info' | 'success' | 'error'; message: string }>>([]);
 
   const pushProcessLog = (level: 'info' | 'success' | 'error', message: string) => {
@@ -352,6 +356,31 @@ export default function VideoPlanningPage() {
     ]);
   };
   const isProcessing = generatingWithAi || creatingVideo;
+
+  useEffect(() => {
+    const targetPlanId = streamingPlanId || activePlanId;
+    const targetBrand = selectedBrandId || urlBrand || loadedPlan?.brandId;
+    if (!isProcessing || !user?.uid || !targetBrand || !targetPlanId) return;
+    const colName = loadedPlan?.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans';
+    const planDocRef = doc(db, 'users', user.uid, 'brands', targetBrand, colName, targetPlanId);
+    const unsub = onSnapshot(planDocRef, (snap: { exists: () => boolean; data: () => unknown }) => {
+      if (!snap.exists()) return;
+      const data = snap.data() as {
+        generationLogs?: Array<{ atIso?: string; elapsedSec?: number; message?: string }>;
+      };
+      if (Array.isArray(data.generationLogs) && data.generationLogs.length > 0) {
+        setProcessLogs(
+          data.generationLogs.map((entry, idx) => ({
+            id: `fslog_${idx}`,
+            time: entry.atIso ? new Date(entry.atIso).toLocaleTimeString() : `${entry.elapsedSec ?? 0}s`,
+            level: (entry.message || '').toLowerCase().includes('concluíd') ? 'success' : 'info',
+            message: `${entry.message || ''}${entry.elapsedSec !== undefined ? ` (${entry.elapsedSec}s)` : ''}`,
+          }))
+        );
+      }
+    });
+    return () => unsub();
+  }, [isProcessing, streamingPlanId, activePlanId, selectedBrandId, urlBrand, loadedPlan?.brandId, loadedPlan?.sourceCollection, user?.uid]);
 
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   useEffect(() => {
@@ -1090,6 +1119,7 @@ export default function VideoPlanningPage() {
     pushProcessLog('info', 'Etapa 1 · Salvando rascunho do planejamento na nuvem...');
     try {
       const savedPlanId = await handleSaveDraft();
+      if (savedPlanId) setStreamingPlanId(savedPlanId);
       pushProcessLog('success', 'Etapa 1 · Rascunho salvo. Iniciando geração com IA...');
       const title =
         brandOrTopic.trim() || autoSummary.trim().slice(0, 60) || loadedPlan?.title || 'Novo Planejamento';
@@ -1106,33 +1136,35 @@ export default function VideoPlanningPage() {
       const res = await fetch('/api/studio/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uid: user.uid,
-          brandId: targetBrand,
-          planId: savedPlanId || activePlanId || undefined,
-          sourceCollection: loadedPlan?.sourceCollection,
-          promptText: opts?.userObservations
-            ? `${generatedPrompt}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${opts.userObservations}`
-            : generatedPrompt,
-          providerProfile: opts?.providerProfile || 'self_hosted_oss',
-          llmModel: opts?.llmModel,
-          onlyScenes: Boolean(opts?.onlyScenes),
-          fullNarration: mainMessage || loadedPlan?.fullNarration || '',
-          storyboardStrategy: strategy.pillar || '',
-          title,
-          idea: [idea, mainMessage, objective ? `Objetivo: ${objective}` : '', ctaText ? `CTA: ${ctaText}` : '']
-            .filter(Boolean)
-            .join('\n'),
-          styleId: selectedStyleId,
-          modelId: selectedModelId || undefined,
-          selectedEffectIds,
-          durationSec,
-          sceneDurationSec,
-          aspectRatio,
-          fps: parseInt(fps, 10) || 30,
-          includeBgm,
-          attachments: selectedAttachments,
-        }),
+        body: JSON.stringify(
+          buildUnifiedPlanGeneratePayload({
+            uid: user.uid,
+            brandId: targetBrand,
+            planId: savedPlanId || activePlanId || undefined,
+            sourceCollection: loadedPlan?.sourceCollection,
+            promptText: opts?.userObservations
+              ? `${generatedPrompt}\n\n### OBSERVAÇÕES PRINCIPAIS DO USUÁRIO\n${opts.userObservations}`
+              : generatedPrompt,
+            providerProfile: opts?.providerProfile || 'self_hosted_oss',
+            llmModel: opts?.llmModel,
+            onlyScenes: Boolean(opts?.onlyScenes),
+            fullNarration: mainMessage || loadedPlan?.fullNarration || '',
+            storyboardStrategy: strategy.pillar || '',
+            title,
+            idea: [idea, mainMessage, objective ? `Objetivo: ${objective}` : '', ctaText ? `CTA: ${ctaText}` : '']
+              .filter(Boolean)
+              .join('\n'),
+            styleId: selectedStyleId,
+            modelId: selectedModelId || undefined,
+            selectedEffectIds,
+            durationSec,
+            sceneDurationSec,
+            aspectRatio,
+            fps: parseInt(fps, 10) || 30,
+            includeBgm,
+            attachments: selectedAttachments,
+          })
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1215,6 +1247,7 @@ export default function VideoPlanningPage() {
       alert('Erro ao conectar com a API Gemini.');
     } finally {
       setGeneratingWithAi(false);
+      setStreamingPlanId(null);
     }
   };
 

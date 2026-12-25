@@ -38,6 +38,7 @@ def get_image_pipeline(model_id: str):
             hf_repo,
             torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
             variant="fp16" if ("sdxl-turbo" in hf_repo and torch.cuda.is_available()) else None,
+            low_cpu_mem_usage=False,
             cache_dir=HF_HOME,
         )
         pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")

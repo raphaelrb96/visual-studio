@@ -352,7 +352,7 @@ export default function AnimatedTextRuntime({
       }
     : {
         ...theme.activeWordStyle,
-        ...(brandPalette?.primary
+        ...(brandPalette?.primary || activeStyle?.tokens.primary
           ? {
               background: resolvedPrimary,
               color: contrastOnHex(resolvedPrimary),

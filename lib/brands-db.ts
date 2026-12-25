@@ -47,6 +47,15 @@ export interface ResolvedFavoriteAudio {
   recommendedVolume: number;
 }
 
+export interface BrandDossier {
+  summary?: string;
+  targetAudience?: string;
+  toneOfVoice?: string;
+  keyDifferentials?: string;
+  visualGuidelines?: string;
+  ctaDefault?: string;
+}
+
 export interface UserBrandKit extends Partial<BrandKit> {
   id: string;
   brandKey?: string;
@@ -67,6 +76,7 @@ export interface UserBrandKit extends Partial<BrandKit> {
   defaultFormat?: string;
   defaultFps?: number;
   ttsPronunciation?: string;
+  brandDossier?: BrandDossier;
   favoriteAudioIds?: string[];
   favoriteAssets?: BrandFavoriteAsset[];
   essentialAssets?: BrandFavoriteAsset[];
@@ -337,4 +347,29 @@ export async function updateUserBrand(
 
 export async function deleteUserBrand(uid: string, brandId: string): Promise<void> {
   await deleteDoc(doc(db, 'users', uid, 'brands', brandId));
+}
+
+export function buildBrandMiniDossier(brand: UserBrandKit): string {
+  const d = brand.brandDossier || {};
+  const lines: string[] = [
+    `[MINI DOSSIÊ DA MARCA: ${brand.name}]`,
+    `• Segmento: ${brand.segment || 'Geral'}`,
+    `• Tagline: ${brand.tagline || 'Não informada'}`,
+    `• Pronúncia TTS: ${brand.ttsPronunciation || brand.name}`,
+    `• Voz padrão: ${brand.defaultVoice || 'pt-BR-AntonioNeural'} | Formato: ${brand.defaultFormat || '9:16'}`,
+    `• Paleta principal: ${brand.primaryColor || brand.accentColor || '#d4af37'} / Secundária: ${brand.secondaryColor || '#27272a'}`,
+  ];
+  if (d.summary) lines.push(`• Resumo executivo: ${d.summary}`);
+  if (d.targetAudience) lines.push(`• Público-alvo: ${d.targetAudience}`);
+  if (d.toneOfVoice || brand.communication?.tone) {
+    lines.push(`• Tom de voz: ${d.toneOfVoice || brand.communication?.tone}`);
+  }
+  if (d.keyDifferentials) lines.push(`• Diferenciais: ${d.keyDifferentials}`);
+  if (d.visualGuidelines || brand.videoPrefs?.approvedStyle) {
+    lines.push(`• Diretrizes visuais: ${d.visualGuidelines || brand.videoPrefs?.approvedStyle}`);
+  }
+  if (d.ctaDefault || brand.communication?.defaultCta) {
+    lines.push(`• CTA padrão: ${d.ctaDefault || brand.communication?.defaultCta}`);
+  }
+  return lines.join('\n');
 }

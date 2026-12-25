@@ -655,16 +655,17 @@ export function buildNeuralGenealogyGraph(params: {
   const rfNodes: Node[] = [];
   const rfEdges: Edge<NeuralEdgeData>[] = [];
 
-  // ── NÍVEL 0: NÚCLEO ORQUESTRADOR (Largura Fixa + Núcleo Emissor Único no Centro Inferior) ──
+  // ── NÍVEL 0: NÚCLEO ORQUESTRADOR OCTOGONAL NO CENTRO EXATO (0, 0) ──
+  const OCT_SIZE = 540;
   rfNodes.push({
     id: 'core_orchestrator',
     type: 'coreOrchestrator',
-    position: { x: coreX, y: Y_CORE },
+    position: { x: -OCT_SIZE / 2, y: -OCT_SIZE / 2 },
     draggable: true,
     data: {
       ...coreMeta,
-      fixedWidth: CORE_FIXED_W,
-      portCount: columns.length,
+      fixedWidth: OCT_SIZE,
+      portCount: 8,
       totalSteps: columns.length,
       completedSteps,
       totalAgents: totalAgentsGlobal,
@@ -678,14 +679,28 @@ export function buildNeuralGenealogyGraph(params: {
     } satisfies CoreNodeData,
   });
 
-  // ── NÍVEIS 1, 2 e 3: ETAPAS (2 NÍVEIS LIMPOS) → AGENTES → ARTEFATOS ──
+  // ── NÍVEIS 1, 2 e 3: LAYOUT GALÁXIA RADIAL 360° AO REDOR DO NÚCLEO OCTOGONAL ──
+  const STAGE_MIN_ARC_GAP = 140;
+  const R_STAGE = Math.max(
+    820,
+    Math.ceil((columns.length * (STAGE_CARD_W + STAGE_MIN_ARC_GAP)) / (2 * Math.PI))
+  );
+  const R_AGENT = R_STAGE + 480;
+  const R_ARTIFACT = R_AGENT + 380;
+
   columns.forEach((col, colIdx) => {
     const meta = STEP_EXECUTION_META[col.node.stepCode];
-    const stageX = Math.round(col.centerX - STAGE_CARD_W / 2);
-    const tierOffset = (colIdx % 2) * 75;
-    const stageY = Y_STAGE_BASE + tierOffset;
-    const agentY = stageY + Y_AGENT_OFFSET;
-    const artifactY = stageY + Y_ARTIFACT_OFFSET;
+    const angle = -Math.PI / 2 + (colIdx / Math.max(1, columns.length)) * Math.PI * 2;
+    const cosA = Math.cos(angle);
+    const sinA = Math.sin(angle);
+    // Vetor tangencial perpendicular ao raio para espalhar agentes/artefatos sem sobreposição
+    const perpX = -sinA;
+    const perpY = cosA;
+
+    const stageCenterX = cosA * R_STAGE;
+    const stageCenterY = sinA * R_STAGE;
+    const stageX = Math.round(stageCenterX - STAGE_CARD_W / 2);
+    const stageY = Math.round(stageCenterY - 105);
     const isStageSelected = selectedSelectionId === col.taskId;
 
     rfNodes.push({
@@ -709,12 +724,15 @@ export function buildNeuralGenealogyGraph(params: {
       } satisfies SubcoreNodeData,
     });
 
-    // Cada etapa conecta-se à sua própria porta distinta no Núcleo Orquestrador com trilha dedicada
+    // Conecta à porta mais próxima dos 8 lados do Octógono Central (oct-0..oct-7)
+    const normalizedAngle = ((angle + Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+    const octPortIdx = Math.round(normalizedAngle / (Math.PI / 4)) % 8;
+    const mappedOctPort = `oct-${octPortIdx}`;
     const stageEdgeStatus = resolveEdgeStatus(col.node.status, isStageSelected, false);
     rfEdges.push({
       id: `e-core-${col.taskId}`,
       source: 'core_orchestrator',
-      sourceHandle: `core-out-${colIdx}`,
+      sourceHandle: mappedOctPort,
       target: col.taskId,
       type: 'neuralSynapse',
       data: {
@@ -729,23 +747,25 @@ export function buildNeuralGenealogyGraph(params: {
       },
     });
 
-    // Galhos de Agentes lado a lado abaixo da Etapa
+    // Galhos de Agentes irradiando para fora ao longo do setor radial da Etapa
     if (col.agentSlots.length > 0) {
-      const slotsTotalW =
-        col.agentSlots.reduce((acc, s) => acc + s.width, 0) +
-        (col.agentSlots.length - 1) * AGENT_GAP;
-      let agentCursorX = col.centerX - slotsTotalW / 2;
+      const agentStep = AGENT_CARD_W + 72;
+      const baseAgentX = cosA * R_AGENT;
+      const baseAgentY = sinA * R_AGENT;
 
       col.agentSlots.forEach((slot, slotIdx) => {
-        const slotCenterX = agentCursorX + slot.width / 2;
+        const tangOffset = (slotIdx - (col.agentSlots.length - 1) / 2) * agentStep;
+        const slotCenterX = baseAgentX + perpX * tangOffset;
+        const slotCenterY = baseAgentY + perpY * tangOffset;
         const agentCardX = Math.round(slotCenterX - AGENT_CARD_W / 2);
+        const agentCardY = Math.round(slotCenterY - 90);
         const isAgentSelected = selectedSelectionId === slot.id;
         const hasOfficialChild = slot.artifacts.some((a) => a.isSelected);
 
         rfNodes.push({
           id: slot.id,
           type: 'neuralAgentBranch',
-          position: { x: agentCardX, y: agentY },
+          position: { x: agentCardX, y: agentCardY },
           draggable: true,
           data: {
             agent: slot.branch,
@@ -776,25 +796,28 @@ export function buildNeuralGenealogyGraph(params: {
             animatedPulse:
               agentEdgeStatus === 'running' ||
               agentEdgeStatus === 'active_focus' ||
+              agentEdgeStatus === 'done' ||
               hasOfficialChild,
             siblingIndex: slotIdx,
             siblingCount: col.agentSlots.length,
           },
         });
 
-        // Artefatos Digitais lado a lado abaixo do seu Agente
+        // Artefatos Digitais irradiando para fora a partir do seu Agente
         if (slot.artifacts.length > 0) {
-          const artsTotalW =
-            slot.artifacts.length * ARTIFACT_W +
-            (slot.artifacts.length - 1) * ARTIFACT_GAP;
-          let artCursorX = slotCenterX - artsTotalW / 2;
+          const artStep = ARTIFACT_W + 48;
+          const baseArtX = cosA * R_ARTIFACT + perpX * tangOffset;
+          const baseArtY = sinA * R_ARTIFACT + perpY * tangOffset;
 
           slot.artifacts.forEach((art, artIdx) => {
+            const artTangOffset = (artIdx - (slot.artifacts.length - 1) / 2) * artStep;
+            const artX = Math.round(baseArtX + perpX * artTangOffset - ARTIFACT_W / 2);
+            const artY = Math.round(baseArtY + perpY * artTangOffset - 75);
             const isArtSelected = selectedSelectionId === art.artifactId;
             rfNodes.push({
               id: art.artifactId,
               type: 'digitalArtifactOctagon',
-              position: { x: Math.round(artCursorX), y: artifactY },
+              position: { x: artX, y: artY },
               draggable: true,
               data: {
                 artifact: art,
@@ -817,12 +840,8 @@ export function buildNeuralGenealogyGraph(params: {
                 siblingCount: slot.artifacts.length,
               },
             });
-
-            artCursorX += ARTIFACT_W + ARTIFACT_GAP;
           });
         }
-
-        agentCursorX += slot.width + AGENT_GAP;
       });
     }
   });

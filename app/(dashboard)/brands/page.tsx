@@ -51,6 +51,8 @@ export default function BrandsPage() {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [extractedPalette, setExtractedPalette] = useState<string[]>([]);
   const [logoUploadError, setLogoUploadError] = useState('');
+  const [enrichingBrand, setEnrichingBrand] = useState(false);
+  const [aiSchemaDraft, setAiSchemaDraft] = useState<Partial<UserBrandKit> | null>(null);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -139,6 +141,36 @@ export default function BrandsPage() {
     }
   };
 
+  const handleEnrichNewBrandWithAi = async () => {
+    if (!newName.trim()) return;
+    setEnrichingBrand(true);
+    try {
+      const res = await fetch('/api/studio/brands/enrich', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: newName.trim(),
+          segment: newSegment.trim(),
+          tagline: newTagline.trim(),
+          website: newWebsite.trim(),
+          accentColor: newAccentColor,
+          extractedColors: extractedPalette,
+        }),
+      });
+      const data = await res.json();
+      if (data?.schema) {
+        const s = data.schema;
+        setAiSchemaDraft(s);
+        if (s.segment) setNewSegment(s.segment);
+        if (s.tagline) setNewTagline(s.tagline);
+        if (s.accentColor) setNewAccentColor(s.accentColor);
+        if (s.defaultVoice) setNewVoice(s.defaultVoice);
+      }
+    } finally {
+      setEnrichingBrand(false);
+    }
+  };
+
   const handleCreateBrand = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user?.uid || !newName.trim()) return;
@@ -149,13 +181,14 @@ export default function BrandsPage() {
       .replace(/[^a-z0-9]+/g, '-');
 
     const id = await createUserBrand(user.uid, {
+      ...(aiSchemaDraft || {}),
       name: newName.trim(),
       logoUrl: newLogoUrl.trim() || undefined,
       dirPath: `brands/${slug}`,
       accentColor: newAccentColor,
-      tagline: newTagline.trim() || 'Brand Kit configurado no VideoTurbo.',
-      segment: newSegment.trim() || 'Geral',
-      ttsPronunciation: newName.trim(),
+      tagline: newTagline.trim() || aiSchemaDraft?.tagline || 'Brand Kit configurado no VideoTurbo.',
+      segment: newSegment.trim() || aiSchemaDraft?.segment || 'Geral',
+      ttsPronunciation: aiSchemaDraft?.ttsPronunciation || newName.trim(),
       website: newWebsite.trim() || undefined,
       defaultVoice: newVoice,
       defaultFormat: '1080x1920 (9:16)',
@@ -195,6 +228,14 @@ export default function BrandsPage() {
         channels: 'Reels, TikTok, Shorts',
         defaultCta: 'Saiba mais no link da bio',
       },
+      brandDossier: {
+        summary: `${newName.trim()} atua no segmento ${newSegment.trim() || 'Geral'} com foco em comunicação clara e conversão.`,
+        targetAudience: 'Público digital interessado em soluções práticas e diretas',
+        toneOfVoice: 'Direto, claro e persuasivo',
+        keyDifferentials: newTagline.trim() || `Identidade visual consistente em ${newAccentColor}`,
+        visualGuidelines: 'Kinetic Typography + B-Roll com alto contraste',
+        ctaDefault: 'Saiba mais no link da bio',
+      },
     });
 
     setSelectedId(id);
@@ -203,6 +244,7 @@ export default function BrandsPage() {
     setNewSegment('');
     setNewTagline('');
     setNewWebsite('');
+    setAiSchemaDraft(null);
     setIsCreating(false);
   };
 
@@ -314,20 +356,42 @@ export default function BrandsPage() {
             />
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setIsCreating(false)}
-              className="px-4 py-2 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-300"
+              onClick={handleEnrichNewBrandWithAi}
+              disabled={enrichingBrand || !newName.trim()}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/40 text-xs font-bold text-gold-400 disabled:opacity-40"
             >
-              Cancelar
+              {enrichingBrand ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {enrichingBrand
+                  ? 'Preenchendo Schema com IA...'
+                  : aiSchemaDraft
+                    ? 'Schema Preenchido pela IA ✓'
+                    : 'Preencher Schema com IA'}
+              </span>
             </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-gold-500 text-zinc-950 text-xs font-bold hover:bg-gold-400"
-            >
-              Salvar Marca no DB
-            </button>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setIsCreating(false)}
+                className="px-4 py-2 rounded-xl bg-zinc-800 text-xs font-bold text-zinc-300"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-gold-500 text-zinc-950 text-xs font-bold hover:bg-gold-400"
+              >
+                Salvar Marca no DB
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -693,6 +757,82 @@ export default function BrandsPage() {
                       </>
                     );
                   })()}
+                </div>
+              </div>
+
+              {/* Dossiê da Marca (Auto-enriquecido para Planejamentos) */}
+              <div className="p-6 rounded-2xl bg-[#0a0a0a] border border-zinc-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-gold-400" />
+                      Mini-Dossiê da Marca (Enviado nos Planejamentos)
+                    </h3>
+                    <p className="text-xs text-zinc-400 mt-0.5">
+                      Estrutura automática salva no documento da marca e enviada em cada solicitação de planejamento.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={enrichingBrand}
+                    onClick={async () => {
+                      if (!user?.uid || !brand) return;
+                      setEnrichingBrand(true);
+                      try {
+                        const res = await fetch('/api/studio/brands/enrich', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({
+                            name: brand.name,
+                            segment: brand.segment,
+                            tagline: brand.tagline,
+                            website: brand.website,
+                            accentColor: brand.primaryColor || brand.accentColor,
+                            extractedColors: extractedPalette,
+                          }),
+                        });
+                        const data = await res.json();
+                        if (data?.schema) {
+                          await updateUserBrand(user.uid, brand.id, data.schema);
+                        }
+                      } finally {
+                        setEnrichingBrand(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-extrabold hover:brightness-110 transition-all disabled:opacity-50"
+                  >
+                    {enrichingBrand ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>{enrichingBrand ? 'Enriquecendo...' : 'Enriquecer Schema com IA'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                  <div className="p-3 rounded-xl bg-[#050505] border border-zinc-800/80">
+                    <span className="text-[10px] font-bold uppercase text-zinc-500 block mb-1">Resumo</span>
+                    <p className="text-zinc-200 leading-relaxed">
+                      {brand.brandDossier?.summary || `${brand.name} (${brand.segment || 'Geral'})`}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#050505] border border-zinc-800/80">
+                    <span className="text-[10px] font-bold uppercase text-zinc-500 block mb-1">Público &amp; Tom</span>
+                    <p className="text-zinc-200 leading-relaxed">
+                      {brand.brandDossier?.targetAudience || brand.communication?.audience || 'Público digital'} •{' '}
+                      {brand.brandDossier?.toneOfVoice || brand.communication?.tone || 'Direto'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#050505] border border-zinc-800/80">
+                    <span className="text-[10px] font-bold uppercase text-zinc-500 block mb-1">Diretriz &amp; CTA</span>
+                    <p className="text-zinc-200 leading-relaxed">
+                      {brand.brandDossier?.visualGuidelines || brand.videoPrefs?.approvedStyle || 'Padrão da marca'} •{' '}
+                      <span className="text-gold-400">
+                        {brand.brandDossier?.ctaDefault || brand.communication?.defaultCta || 'Saiba mais'}
+                      </span>
+                    </p>
+                  </div>
                 </div>
               </div>
             </div>

@@ -391,6 +391,14 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     ],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.reference_extract_8in1,
   },
+  brand_enrich: {
+    kind: 'brand_enrich',
+    label: 'Enriquecimento de Marca (Brand Kit + Dossiê)',
+    description: 'Preenche automaticamente todo o schema da marca (paleta, tipografia, voz, preferências de vídeo e mini-dossiê) a partir de logo e informações básicas.',
+    defaultSkills: ['humanizer-copy', 'studio-assets-craftsman'],
+    defaultTopics: ['brand_identity', 'response_schema'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.brand_enrich,
+  },
 };
 
 export function estimateTokens(text: string): number {

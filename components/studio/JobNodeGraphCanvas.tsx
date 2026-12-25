@@ -32,6 +32,7 @@ import {
   Network,
   Pause,
   Play,
+  RotateCcw,
   SlidersHorizontal,
   Sparkles,
   Square,
@@ -364,6 +365,8 @@ export function JobNodeGraphCanvas({
   });
 
   const [isAutoRunning, setIsAutoRunning] = useState<boolean>(false);
+  const [isPausePending, setIsPausePending] = useState<boolean>(false);
+  const pauseRequestedRef = useRef<boolean>(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [busyStartedAtMs, setBusyStartedAtMs] = useState<number>(0);
   const [busyElapsedSec, setBusyElapsedSec] = useState<number>(0);
@@ -394,6 +397,9 @@ export function JobNodeGraphCanvas({
   const [selectedStyleOverride, setSelectedStyleOverride] = useState<string>('automatico');
   const [selectedAssetModel, setSelectedAssetModel] = useState<string>('flux-1-schnell');
   const [customAssetPrompt, setCustomAssetPrompt] = useState<string>('');
+  const [minGlobalAssets, setMinGlobalAssets] = useState<number>(5);
+  const [enrichMediaSource, setEnrichMediaSource] = useState<'auto' | 'library' | 'generate'>('auto');
+  const [enrichContrastPreset, setEnrichContrastPreset] = useState<'auto' | 'viral' | 'editorial'>('auto');
   const [userObservations, setUserObservations] = useState<string>('');
 
   // Mix Audio (Narração Oficial + Trilha BGM)
@@ -741,6 +747,22 @@ export function JobNodeGraphCanvas({
         ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
       };
     }
+    if (node.stepCode === 'step_5_assets') {
+      return {
+        llmModel: selectedLlmModel,
+        minGlobalAssets,
+        preferredAssetModel: selectedAssetModel,
+        ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
+      };
+    }
+    if (node.stepCode === 'step_6_enrich' || node.stepCode === 'step_6_enrich_scene') {
+      return {
+        llmModel: selectedLlmModel,
+        mediaSourceMode: enrichMediaSource,
+        contrastPreset: enrichContrastPreset,
+        ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
+      };
+    }
     if (node.stepCode === 'step_5_asset_item') {
       return {
         model: selectedAssetModel,
@@ -912,18 +934,27 @@ export function JobNodeGraphCanvas({
     }
   }
 
-  async function runNextPendingChain() {
+  async function runNextPendingChain(initialGraph?: MicrojobGraphState) {
+    pauseRequestedRef.current = false;
+    setIsPausePending(false);
     setIsAutoRunning(true);
     try {
-      let currentGraph = graph;
-      for (let guard = 0; guard < 80; guard++) {
+      let currentGraph = initialGraph || graph;
+      const executedInThisRun = new Set<string>();
+      for (let guard = 0; guard < 40; guard++) {
+        if (pauseRequestedRef.current) {
+          setToastSuccess('Fluxo pausado antes da próxima etapa.');
+          break;
+        }
         const stuckOrFailedNode = currentGraph.nodes.find(
-          (n) => n.status === 'error' || n.status === 'running'
+          (n) =>
+            (n.status === 'error' || n.status === 'running') &&
+            !executedInThisRun.has(n.taskId)
         );
         const nextNode =
           stuckOrFailedNode ||
           currentGraph.nodes.find((n) => {
-            if (n.status !== 'pending') return false;
+            if (n.status !== 'pending' || executedInThisRun.has(n.taskId)) return false;
             const deps = n.dependsOn || [];
             return deps.every((depId) => {
               const dep = currentGraph.nodes.find((d) => d.taskId === depId);
@@ -931,6 +962,7 @@ export function JobNodeGraphCanvas({
             });
           });
         if (!nextNode) break;
+        executedInThisRun.add(nextNode.taskId);
         setSelectedSelectionId(nextNode.taskId);
         const data = await runSingleNode(nextNode, buildNodeExecutionInput(nextNode));
         if (!data?.ok || !data?.graph) break;
@@ -938,9 +970,34 @@ export function JobNodeGraphCanvas({
         if (data.result?.requiresUserApproval) break;
       }
     } finally {
+      pauseRequestedRef.current = false;
+      setIsPausePending(false);
       setIsAutoRunning(false);
     }
   }
+
+  const handleDeleteSubjob = (parentTaskId: string, subId: string, kind: 'branch' | 'node') => {
+    setGraph((prev) => ({
+      ...prev,
+      nodes: prev.nodes
+        .filter((n) => !(kind === 'node' && n.taskId === subId))
+        .map((n) => {
+          if (n.taskId !== parentTaskId) return n;
+          if (kind === 'branch') {
+            return {
+              ...n,
+              agentBranches: (n.agentBranches || []).filter((b) => b.agentId !== subId),
+              artifacts: (n.artifacts || []).filter((a) => a.agentId !== subId),
+            };
+          }
+          return n;
+        }),
+    }));
+    if (selectedSelectionId === subId) {
+      setSelectedSelectionId(parentTaskId);
+    }
+    setToastSuccess('Subtrabalho removido da visualização.');
+  };
 
   const providerLabel =
     providerProfile === 'gemini_platform'
@@ -1027,6 +1084,17 @@ export function JobNodeGraphCanvas({
     }
   }, [resolvedSelection, selectedNode?.stepCode, selectedVoice]);
 
+  const handleRedoFirstStages = async () => {
+    if (busyTaskId) return;
+    const stepOrder = ['step_1_init', 'step_2_tts', 'step_3_temp_model'] as const;
+    for (const sc of stepOrder) {
+      const targetNode = graph.nodes.find((n) => n.stepCode === sc);
+      if (!targetNode) continue;
+      const ok = await runSingleNode(targetNode, buildNodeExecutionInput(targetNode));
+      if (!ok) break;
+    }
+  };
+
   const voiceChoices = effectiveVoiceLib === 'xtts-v2' ? XTTS_VOICES : EDGE_TTS_VOICES;
   const selectedStepMeta = selectedNode ? STEP_EXECUTION_META[selectedNode.stepCode] : null;
   const step3LivePhaseIndex = Math.min(3, Math.floor(busyElapsedSec / 2.2));
@@ -1087,13 +1155,28 @@ export function JobNodeGraphCanvas({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-2">
+            {isAutoRunning && (
+              <button
+                type="button"
+                disabled={isPausePending}
+                onClick={() => {
+                  pauseRequestedRef.current = true;
+                  setIsPausePending(true);
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/50 text-amber-300 text-xs font-bold transition disabled:opacity-60"
+                title="Finaliza a etapa atual e pausa antes de iniciar a próxima"
+              >
+                <Pause className="w-3.5 h-3.5" />
+                {isPausePending ? 'Pausando após etapa...' : 'Pausar Fluxo'}
+              </button>
+            )}
             <button
               type="button"
               disabled={isAutoRunning || Boolean(busyTaskId)}
-              onClick={runNextPendingChain}
+              onClick={() => runNextPendingChain()}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_20px_rgba(245,184,0,0.28)] transition"
             >
-              {isAutoRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              {isAutoRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
               {isAutoRunning ? 'Produzindo...' : 'Iniciar / Retomar Fluxo'}
             </button>
           </div>
@@ -1472,6 +1555,32 @@ export function JobNodeGraphCanvas({
                 </div>
               )}
 
+              {/* Prévia Visual Direta no Card do Subtrabalho (Etapa 5) */}
+              {selectedNode.stepCode === 'step_5_asset_item' &&
+                Boolean(
+                  (selectedNode.previewData as { imageUrl?: string; videoUrl?: string } | undefined)?.imageUrl ||
+                    (selectedNode.previewData as { imageUrl?: string; videoUrl?: string } | undefined)?.videoUrl
+                ) && (
+                  <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1.5">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                      Prévia do Ativo Gerado
+                    </div>
+                    {(selectedNode.previewData as { videoUrl?: string } | undefined)?.videoUrl ? (
+                      <video
+                        controls
+                        src={String((selectedNode.previewData as { videoUrl?: string }).videoUrl)}
+                        className="w-full max-h-44 rounded-lg bg-black object-contain"
+                      />
+                    ) : (
+                      <img
+                        src={String((selectedNode.previewData as { imageUrl?: string }).imageUrl)}
+                        alt={selectedNode.label}
+                        className="w-full max-h-44 rounded-lg bg-black object-contain"
+                      />
+                    )}
+                  </div>
+                )}
+
               {/* Log resumido (compacto para priorizar a primeira dobra) */}
               {selectedNode.summaryLog && (
                 <div className="px-2.5 py-2 rounded-lg bg-zinc-950/70 border border-zinc-800/70 text-[11px] text-zinc-400 leading-snug">
@@ -1584,9 +1693,79 @@ export function JobNodeGraphCanvas({
                 </div>
               )}
 
+              {/* ── CHECKPOINT 1 (ETAPA 4): VISÃO DIRETA & ENXUTA (PRÉVIA SONORA + RASCUNHO VISUAL) ── */}
+              {selectedNode.stepCode === 'step_4_checkpoint_1' && (
+                <div className="p-4 rounded-xl bg-[#0c0c10] border border-amber-500/35 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-black text-amber-300 inline-flex items-center gap-1.5">
+                      <Headphones className="w-4 h-4" />
+                      Prévia Sonora & Rascunho Visual
+                    </span>
+                    {officialTempModelArtifact?.tempModel && (
+                      <span className="text-[10px] font-mono text-zinc-400">
+                        {officialTempModelArtifact.tempModel.totalDurationSec}s
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5 text-[11px]">
+                    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800">
+                      <span className="text-zinc-500">Narração (Etapa 2):</span>
+                      <span className="font-bold text-emerald-300 truncate max-w-[180px]">
+                        {officialNarrationArtifact
+                          ? `${officialNarrationArtifact.label} · ${officialNarrationArtifact.durationSec}s`
+                          : 'Pendente'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800">
+                      <span className="text-zinc-500">Trilha Sonora (BGM):</span>
+                      <span className="font-bold text-amber-300 truncate max-w-[180px]">
+                        {officialBgmArtifact?.bgmName || 'Pendente'}
+                      </span>
+                    </div>
+                  </div>
+
+                  {activeBgmUrlForMix && narrationAudioUrlForMix && (
+                    <button
+                      type="button"
+                      onClick={togglePlayMix}
+                      className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-bold border transition ${
+                        isPlayingMix
+                          ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                          : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/80 text-zinc-200'
+                      }`}
+                    >
+                      {isPlayingMix ? (
+                        <>
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                          Parar Mix (Narração + Trilha)
+                        </>
+                      ) : (
+                        <>
+                          <Headphones className="w-3.5 h-3.5 text-amber-400" />
+                          Ouvir Mix (Narração + Trilha)
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {officialTempModelArtifact?.tempModel && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewingTempModel(officialTempModelArtifact.tempModel || null)
+                      }
+                      className="w-full inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/40 text-amber-300 text-xs font-bold transition"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      Visualizar Prévia do Modelo Temporário
+                    </button>
+                  )}
+                </div>
+              )}
+
               {/* ── ETAPA 3: TRANSPARÊNCIA TOTAL (NARRAÇÃO BASE + PROGRESSO AO VIVO + BGM + PRÉVIA) ── */}
-              {(selectedNode.stepCode === 'step_3_temp_model' ||
-                selectedNode.stepCode === 'step_4_checkpoint_1') && (
+              {selectedNode.stepCode === 'step_3_temp_model' && (
                 <>
                   {/* Banner da Narração Base Oficial da Etapa 2 */}
                   <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/35 flex items-center justify-between gap-2">
@@ -1753,6 +1932,8 @@ export function JobNodeGraphCanvas({
               {/* ═══════════════════════════════════════════════════════════════
                   PARÂMETROS DESTE TRABALHO (Livre na Etapa; Engessado no Agente!)
                  ═══════════════════════════════════════════════════════════════ */}
+              {selectedNode.stepCode !== 'step_4_checkpoint_1' && (
+              <>
               {resolvedSelection.kind === 'agent' && (
                 <div className="px-3 py-2 rounded-xl bg-zinc-950 border border-amber-500/25 flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-zinc-300 inline-flex items-center gap-1.5">
@@ -1940,7 +2121,11 @@ export function JobNodeGraphCanvas({
 
                     <div className="space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 flex items-center justify-between">
-                        <span>Modelo LLM</span>
+                        <span>
+                          {selectedNode.stepCode === 'step_5_assets'
+                            ? 'IA Planejadora (LLM)'
+                            : 'Modelo LLM'}
+                        </span>
                         {resolvedSelection.kind === 'agent' && (
                           <span className="text-[9px] text-amber-400 font-semibold">
                             Bloqueado no agente
@@ -2040,6 +2225,78 @@ export function JobNodeGraphCanvas({
                       </>
                     )}
 
+                    {selectedNode.stepCode === 'step_5_assets' && (
+                      <>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Mínimo de Ativos Globais
+                          </label>
+                          <select
+                            value={minGlobalAssets}
+                            onChange={(e) => setMinGlobalAssets(Number(e.target.value))}
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value={5}>Mínimo 5 ativos (Padrão)</option>
+                            <option value={6}>Mínimo 6 ativos</option>
+                            <option value={8}>Mínimo 8 ativos</option>
+                            <option value={10}>Mínimo 10 ativos</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Modelo de Imagem / Vídeo (GPU)
+                          </label>
+                          <select
+                            value={selectedAssetModel}
+                            onChange={(e) => setSelectedAssetModel(e.target.value)}
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="flux-1-schnell">FLUX.1 Schnell (GPU · Rápido)</option>
+                            <option value="flux-1-dev">FLUX.1 Dev (GPU · Alta Fidelidade)</option>
+                            <option value="sdxl-turbo">SDXL Turbo (GPU)</option>
+                          </select>
+                        </div>
+                      </>
+                    )}
+
+                    {(selectedNode.stepCode === 'step_6_enrich' ||
+                      selectedNode.stepCode === 'step_6_enrich_scene') && (
+                      <>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Fonte de Mídia dos Slots
+                          </label>
+                          <select
+                            value={enrichMediaSource}
+                            onChange={(e) =>
+                              setEnrichMediaSource(e.target.value as 'auto' | 'library' | 'generate')
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="auto">Automático (Biblioteca + GPU)</option>
+                            <option value="library">Priorizar Biblioteca da Marca</option>
+                            <option value="generate">Gerar Imagens Inéditas em GPU</option>
+                          </select>
+                        </div>
+                        <div className="space-y-1">
+                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Cor & Contraste da Cena
+                          </label>
+                          <select
+                            value={enrichContrastPreset}
+                            onChange={(e) =>
+                              setEnrichContrastPreset(e.target.value as 'auto' | 'viral' | 'editorial')
+                            }
+                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
+                          >
+                            <option value="auto">Equilibrado (Padrão)</option>
+                            <option value="viral">Alto Contraste (Viral)</option>
+                            <option value="editorial">Suave (Editorial)</option>
+                          </select>
+                        </div>
+                      </>
+                    )}
+
                     <div className="space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                         Instrução Extra (opcional)
@@ -2055,6 +2312,55 @@ export function JobNodeGraphCanvas({
                   </div>
                 )}
               </div>
+              </>
+              )}
+
+              {/* Gerenciar Subtrabalhos (lista para inspecionar e excluir subtrabalhos excessivos/errados) */}
+              {resolvedSelection.kind === 'stage' && (() => {
+                const branches = selectedNode.agentBranches || [];
+                const childNodes = graph.nodes.filter((n) => n.parentTaskId === selectedNode.taskId);
+                const totalSubs = branches.length + childNodes.length;
+                if (totalSubs === 0) return null;
+                return (
+                  <details className="rounded-xl bg-zinc-950 border border-zinc-800/90 overflow-hidden">
+                    <summary className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-zinc-300 cursor-pointer hover:text-amber-300 select-none flex items-center justify-between">
+                      <span>Gerenciar Subtrabalhos ({totalSubs})</span>
+                    </summary>
+                    <div className="p-2.5 border-t border-zinc-800/80 space-y-1.5 max-h-48 overflow-y-auto">
+                      {branches.map((br) => (
+                        <div
+                          key={br.agentId}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px]"
+                        >
+                          <span className="text-zinc-200 truncate">{br.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubjob(selectedNode.taskId, br.agentId, 'branch')}
+                            className="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold shrink-0"
+                          >
+                            Excluir
+                          </button>
+                        </div>
+                      ))}
+                      {childNodes.map((cn) => (
+                        <div
+                          key={cn.taskId}
+                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px]"
+                        >
+                          <span className="text-zinc-200 truncate">{cn.label}</span>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSubjob(selectedNode.taskId, cn.taskId, 'node')}
+                            className="px-2 py-0.5 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[10px] font-bold shrink-0"
+                          >
+                            Excluir
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                );
+              })()}
 
               {isAdmin && selectedNode.output && (
                 <details className="rounded-xl bg-zinc-950 border border-zinc-800/80 overflow-hidden">
@@ -2073,51 +2379,71 @@ export function JobNodeGraphCanvas({
         {/* Rodapé Fixo com CTA Principal "Executar esse trabalho" (oculto quando um Artefato estiver selecionado) */}
         {selectedNode && resolvedSelection.kind !== 'artifact' && (
           <div className="p-4 border-t border-zinc-800/90 bg-[#070709] shrink-0 space-y-2">
-            {SCALABLE_SUBCORE_IDS.has(selectedNode.taskId) && (
-              <button
-                type="button"
-                disabled={addingSubtaskFor === selectedNode.taskId}
-                onClick={() => handleAddSubtask(selectedNode.taskId)}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/40 text-violet-200 text-xs font-bold transition disabled:opacity-50"
-              >
-                {addingSubtaskFor === selectedNode.taskId ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <GitBranch className="w-3.5 h-3.5" />
+            {selectedNode.stepCode === 'step_4_checkpoint_1' ? (
+              <>
+                <button
+                  type="button"
+                  disabled={Boolean(busyTaskId)}
+                  onClick={async () => {
+                    const data = await runSingleNode(selectedNode, { approved: true });
+                    if (data?.graph) {
+                      await runNextPendingChain(data.graph);
+                    }
+                  }}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_24px_rgba(245,184,0,0.28)] transition"
+                >
+                  <CheckCircle2 className="w-4 h-4" />
+                  Aprovar Checkpoint
+                </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busyTaskId)}
+                  onClick={handleRedoFirstStages}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 disabled:opacity-50 text-zinc-200 text-xs font-bold transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                  Refazer Primeiras Etapas
+                </button>
+              </>
+            ) : (
+              <>
+                {selectedNode.status === 'waiting_approval' && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busyTaskId)}
+                    onClick={async () => {
+                    const data = await runSingleNode(selectedNode, { approved: true });
+                    if (data?.graph) {
+                      await runNextPendingChain(data.graph);
+                    }
+                  }}
+                    className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black transition"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Aprovar Checkpoint
+                  </button>
                 )}
-                + Adicionar Agente Subtrabalho
-              </button>
+                <button
+                  type="button"
+                  disabled={Boolean(busyTaskId)}
+                  onClick={() => runSingleNode(selectedNode, buildNodeExecutionInput(selectedNode))}
+                  className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_24px_rgba(245,184,0,0.25)] transition"
+                >
+                  {busyTaskId === selectedNode.taskId ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      Executando ({busyElapsedSec.toFixed(1)}s)...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      Executar esse trabalho
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </>
             )}
-            {selectedNode.status === 'waiting_approval' && (
-              <button
-                type="button"
-                disabled={Boolean(busyTaskId)}
-                onClick={() => runSingleNode(selectedNode, { approved: true })}
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 text-xs font-black transition"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                Aprovar Checkpoint
-              </button>
-            )}
-            <button
-              type="button"
-              disabled={Boolean(busyTaskId)}
-              onClick={() => runSingleNode(selectedNode, buildNodeExecutionInput(selectedNode))}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_24px_rgba(245,184,0,0.25)] transition"
-            >
-              {busyTaskId === selectedNode.taskId ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Executando ({busyElapsedSec.toFixed(1)}s)...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4" />
-                  Executar esse trabalho
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
           </div>
         )}
       </aside>

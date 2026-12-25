@@ -1,6 +1,10 @@
 'use client';
 
 import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import {
+  sanitizeEffectCssToBrandTokens,
+  sanitizeEffectHtmlToBrandTokens,
+} from '@/lib/studio-2d/brand-color-sanitizer';
 
 export interface EffectStageFrameHandle {
   seek: (timeSec: number) => void;
@@ -381,7 +385,7 @@ html,body{margin:0;padding:0;width:100%;height:100%;background:#09090B;color:var
 .fx-bar{background:linear-gradient(180deg,var(--st-accent),var(--st-primary));}
 .fx-mask-line{overflow:hidden;display:inline-block;vertical-align:bottom;}
 .fx-focal-glow{position:absolute;inset:-18%;background:radial-gradient(circle at 50% 48%, ${hexToRgba(primaryHex, 0.22, 'rgba(255,255,255,0.12)')} 0%, transparent 62%);pointer-events:none;z-index:1;mix-blend-mode:screen;}
-${cssTemplate || ''}
+${sanitizeEffectCssToBrandTokens(cssTemplate)}
 </style>
 <style id="fx-style-skin">
 ${styleSkinCss}
@@ -404,7 +408,7 @@ ${styleFontLink}
     <filter id="fx-blur-r" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceGraphic" stdDeviation="4.5"/></filter>
   </defs>
 </svg>
-<div id="fx-viewport"><div id="fx-root" data-responsive-stage="v11.8" data-aspect="${aspectRatio}">${safeHtml}</div></div>
+<div id="fx-viewport"><div id="fx-root" data-responsive-stage="v11.8" data-aspect="${aspectRatio}">${sanitizeEffectHtmlToBrandTokens(safeHtml)}</div></div>
 <script>
 (function(){
   var root = document.getElementById('fx-root');

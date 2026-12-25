@@ -117,10 +117,18 @@ export function injectSceneCopyIntoEffectHtml(
 
   // 3. Substitui métrica numérica principal se fornecida
   if (rawMetric) {
+    const safeMetric = escapeHtml(truncateClean(rawMetric, 12));
+    const beforeMetric = html;
     html = html.replace(
       /(<(?:div|span|strong|b)[^>]*>)(100%|\+312%|R\$\s*2\.480,00|00\s*:\s*05\s*:\s*00)(<\/(?:div|span|strong|b)>)/i,
-      `$1${escapeHtml(rawMetric)}$3`
+      `$1${safeMetric}$3`
     );
+    if (html === beforeMetric) {
+      html = html.replace(
+        /(<(?:div|span|strong|b)[^>]*class="[^"]*(?:metric|kpi|counter|stat-num|ring-val|b44-val|pct|score)[^"]*"[^>]*>)([^<]{1,20})(<\/(?:div|span|strong|b)>)/i,
+        `$1${safeMetric}$3`
+      );
+    }
   }
   if (rawMetricLabel) {
     html = html.replace(
@@ -157,11 +165,15 @@ export function injectSceneCopyIntoEffectHtml(
       html = html.replace(/(<h2[^>]*>)[\s\S]*?(<\/h2>)/i, `$1${safeH}$2`);
       replacedHeadline = true;
     }
-    if (!replacedHeadline && /class="[^"]*fx-title[^"]*"/i.test(html)) {
+    if (!replacedHeadline && /class="[^"]*(?:fx-title|headline|hero-title|main-title|big-word|backdrop-word|led-text|card-title)[^"]*"/i.test(html)) {
       html = html.replace(
-        /(<(?:div|span|h3|strong)[^>]*class="[^"]*fx-title[^"]*"[^>]*>)([^<]{2,64})(<\/(?:div|span|h3|strong)>)/i,
+        /(<(?:div|span|h3|strong)[^>]*class="[^"]*(?:fx-title|headline|hero-title|main-title|big-word|backdrop-word|led-text|card-title)[^"]*"[^>]*>)([^<]{2,64})(<\/(?:div|span|h3|strong)>)/i,
         `$1${safeH}$3`
       );
+      replacedHeadline = true;
+    }
+    if (!replacedHeadline && /<h3[\s>]/i.test(html)) {
+      html = html.replace(/(<h3[^>]*>)([^<]{2,64})(<\/h3>)/i, `$1${safeH}$3`);
       replacedHeadline = true;
     }
     if (!replacedHeadline) {
@@ -183,22 +195,44 @@ export function injectSceneCopyIntoEffectHtml(
       `$1${safeSub}$3`
     );
     if (rawSubtitle) {
+      const beforeSub = html;
       html = html.replace(
         /(<p[^>]*>)([^<]{4,110})(<\/p>)/i,
         `$1${safeSub}$3`
       );
+      if (html === beforeSub) {
+        html = html.replace(
+          /(<(?:div|span|small)[^>]*class="[^"]*(?:subtitle|sub-title|desc|description|caption|body-copy|b33-bot)[^"]*"[^>]*>)([^<]{4,110})(<\/(?:div|span|small)>)/i,
+          `$1${safeSub}$3`
+        );
+      }
     }
   }
 
   // 6. Substitui itens estruturados quando fornecidos em variablesOverride
   const items = Array.isArray(vars.items) ? vars.items.map((x) => String(x || '').trim()).filter(Boolean) : [];
   if (items.length > 0) {
+    const beforeItems = html;
     // Pipeline / Checklist / Layers / Bento titles
     html = replaceNthTagText(
       html,
       /(<(?:strong|span|b)[^>]*>)(Ideia & Prompt|Narração Cloud|Motion & SFX|MP4 -14 LUFS|Roteiro estruturado|Imagens reais em cena|Render em 1 clique|Render 1080p pronto|Legendas & Tipografia|Personagens & Objetos|Efeitos & Transições|Ambiente 8 Camadas|ROTEIRO|VOZ PT-BR|MOTION 2D|RENDER|ROTEIRO IA|MÍDIA REAL|VOZ NEURAL|RENDER MP4)(<\/(?:strong|span|b)>)/gi,
       items
     );
+    if (html === beforeItems) {
+      html = replaceNthTagText(
+        html,
+        /(<li[^>]*>)([^<]{2,60})(<\/li>)/gi,
+        items
+      );
+    }
+    if (html === beforeItems) {
+      html = replaceNthTagText(
+        html,
+        /(<(?:span|div)[^>]*class="[^"]*(?:tag|chip|step-item|check-item|list-item|card-label|pill-item)[^"]*"[^>]*>)([^<]{2,48})(<\/(?:span|div)>)/gi,
+        items
+      );
+    }
   }
 
   const subItems = Array.isArray(vars.subItems) ? vars.subItems.map((x) => String(x || '').trim()).filter(Boolean) : [];

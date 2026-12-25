@@ -769,8 +769,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       case 'step_2_tts': {
         let resolvedScenes = scenes;
         let planFullNarration = '';
-        const linkedPlanId = String(jobData.planId || input.planId || '').trim();
-        if (linkedPlanId && (resolvedScenes.length === 0 || !jobData.fullNarration)) {
+        let planTargetDurationSec = 0;
+        const linkedPlanId = String(jobData.planId || jobData.plannedJobId || input.planId || '').trim();
+        if (linkedPlanId) {
           for (const col of ['plans', 'scheduled_jobs'] as const) {
             const pSnap = await adminDb
               .collection('users')
@@ -783,12 +784,16 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             if (pSnap.exists) {
               const pData = pSnap.data() as Record<string, unknown>;
               planFullNarration = String(pData.fullNarration || '').trim();
+              const prodCfg = (pData.production_config || {}) as Record<string, unknown>;
+              planTargetDurationSec = Number(
+                prodCfg.min_duration_sec || prodCfg.duration_sec || pData.durationSec || 0
+              );
               const pScenes = Array.isArray(pData.beats) && pData.beats.length > 0
                 ? (pData.beats as Array<Record<string, unknown>>)
                 : Array.isArray(pData.scenes)
                   ? (pData.scenes as Array<Record<string, unknown>>)
                   : [];
-              if (pScenes.length > 0) resolvedScenes = pScenes;
+              if (pScenes.length > 0 && resolvedScenes.length === 0) resolvedScenes = pScenes;
               break;
             }
           }
@@ -798,20 +803,95 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           .map((s) => String(s.spoken || s.narrationText || '').trim())
           .filter(Boolean)
           .join(' ');
-        const ttsText = String(
-          input.text ||
-            scenesNarration ||
-            planFullNarration ||
-            jobData.fullNarration ||
-            jobData.narrationText ||
+        const jobFullNarration = String(jobData.fullNarration || jobData.narrationText || '').trim();
+        // Escolhe a narração mais completa disponível (nunca deixa trechos curtos vencerem a fullNarration)
+        const bestCandidateNarration = [planFullNarration, jobFullNarration, scenesNarration]
+          .filter(Boolean)
+          .sort((a, b) => b.split(/\s+/).length - a.split(/\s+/).length)[0] || '';
+
+        const hasExplicitUserText = typeof input.text === 'string' && input.text.trim().length > 0;
+        let ttsText = String(
+          (hasExplicitUserText ? input.text : '') ||
+            bestCandidateNarration ||
             jobData.mainMessage ||
             jobData.title ||
             ''
         )
           .trim()
-          .slice(0, 4000);
+          .slice(0, 8000);
         if (!ttsText) {
           throw new Error('Texto de narração vazio. Preencha a mensagem principal ou o roteiro das cenas no planejamento.');
+        }
+
+        // Rede de segurança: se o planejamento pediu ex. 60s/90s mas o roteiro veio muito curto (ex. 30 palavras = 12s),
+        // expande automaticamente em tempo de execução para atingir a duração alvo em áudio contínuo sem cortes!
+        const jobProdCfg = (jobData.production_config || {}) as Record<string, unknown>;
+        const targetVideoDurationSec = Math.max(
+          0,
+          Number(
+            input.durationSec ||
+              jobData.durationSec ||
+              jobProdCfg.min_duration_sec ||
+              jobProdCfg.duration_sec ||
+              planTargetDurationSec ||
+              0
+          )
+        );
+        if (!hasExplicitUserText && targetVideoDurationSec >= 15) {
+          const minTargetWords = Math.round(targetVideoDurationSec * 2.3);
+          const maxTargetWords = Math.round(targetVideoDurationSec * 2.7);
+          const thresholdWords = Math.round(targetVideoDurationSec * 1.85);
+          let curWords = ttsText.split(/\s+/).filter(Boolean).length;
+          const targetParagraphs = Math.max(3, Math.round(targetVideoDurationSec / 15));
+
+          for (let pass = 1; pass <= 2 && curWords < thresholdWords; pass++) {
+            try {
+              await jobRef.set(
+                {
+                  logs: admin.firestore.FieldValue.arrayUnion(
+                    `[Etapa 2 · Auto-Expansão ${pass}/2] Roteiro veio curto (${curWords} palavras para vídeo de ${targetVideoDurationSec}s). Expandindo narração contínua para ${minTargetWords}–${maxTargetWords} palavras...`
+                  ),
+                },
+                { merge: true }
+              );
+              const expOut = await callMicrojobLlmJson({
+                target,
+                model: effectiveLlmModel,
+                prompt: [
+                  `Você é roteirista sênior de locução em PT-BR.`,
+                  `Este vídeo foi solicitado com duração de ${targetVideoDurationSec} SEGUNDOS.`,
+                  `O texto atual tem apenas ${curWords} palavras (~${Math.round(curWords / 2.5)}s), muito abaixo dos ${targetVideoDurationSec}s pedidos.`,
+                  `Reescreva e EXPANDA o texto abaixo para UM ÚNICO TEXTO CONTÍNUO DE NARRAÇÃO EM PT-BR (sem títulos, sem marcações de cena, sem asteriscos) com NO MÍNIMO ${minTargetWords} PALAVRAS e NO MÁXIMO ${maxTargetWords} PALAVRAS.`,
+                  `Desenvolva em ${targetParagraphs} parágrafos falados fluidos (~38 palavras cada): gancho, contexto/dor, explicação passo a passo com exemplos reais, benefícios práticos e chamada final.`,
+                  `Título do vídeo: "${String(jobData.title || '')}"`,
+                  `Texto atual: "${ttsText}"`,
+                  `Responda SOMENTE JSON válido: {"fullNarration":"<texto completo contínuo com ${minTargetWords} a ${maxTargetWords} palavras>"}`,
+                ].join('\n'),
+                stage: 'step_2_tts_expand',
+                taskLabel: `MICROJOB · Expansão de Narração (${targetVideoDurationSec}s)`,
+                jobId,
+                brandId,
+              });
+              const nextText = String(expOut.parsedJson?.fullNarration || '').trim();
+              const nextWords = nextText.split(/\s+/).filter(Boolean).length;
+              if (nextWords > curWords) {
+                ttsText = nextText.slice(0, 8000);
+                curWords = nextWords;
+              }
+            } catch (expErr) {
+              console.warn('[step_2_tts] Aviso ao auto-expandir narração curta:', expErr);
+              break;
+            }
+          }
+
+          // Salva o texto expandido e a duração alvo no job para manter a Etapa 3 e a prévia sincronizadas
+          await jobRef.set(
+            {
+              fullNarration: ttsText,
+              durationSec: targetVideoDurationSec,
+            },
+            { merge: true }
+          );
         }
         const requestedVoiceLib = String(input.voiceLib || '').trim();
         const requestedVoiceRaw = String(input.voice || jobData.voice || 'pt-BR-AntonioNeural').trim();
@@ -1500,7 +1580,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const providedAssets = Array.isArray(input.customAssets)
           ? (input.customAssets as Array<Record<string, unknown>>)
           : [];
-        const MIN_GLOBAL_ASSETS = 5;
+        const MIN_GLOBAL_ASSETS = Math.max(5, Math.min(12, Number(input.minGlobalAssets || 5)));
+        const preferredAssetModel = String(input.preferredAssetModel || 'flux-1-schnell').trim();
         const plannedAssets: Array<Record<string, unknown>> = [...providedAssets];
         let promptUsed = '';
         let modelUsed = target.llmModel;
@@ -1548,7 +1629,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               plannedAssets.push({
                 label: String(item.label || `Ativo Global ${plannedAssets.length + 1}`),
                 kind: String(item.kind || 'image'),
-                model: String(item.model || 'flux-1-schnell'),
+                model: String(item.model || preferredAssetModel),
                 prompt: String(item.prompt || `${jobTitle}, ${styleId} cinematic visual`),
                 aspectRatio,
               });
@@ -1661,6 +1742,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                   prompt: assetPrompt || 'Studio visual asset',
                   model: assetModel,
                   aspectRatio: String(input.aspectRatio || '9:16'),
+                  transparentBackground: assetKind === 'character' || assetKind === 'object',
+                  removeBackground: assetKind === 'character' || assetKind === 'object',
                   jobContext: { stage: 'step_5_noble_asset', taskLabel: 'MICROJOB · Imagem Generativa', jobId, brandId },
                 }
           ),
@@ -1726,26 +1809,38 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_6_enrich': {
-        const count = Math.max(1, scenes.length || Number(input.sceneCount || 1));
+        const step3Node = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
+        const step3TempModel = step3Node?.previewData?.tempModel as TempModelArtifact | undefined;
+        const sourceScenes =
+          step3TempModel?.scenes && step3TempModel.scenes.length > 0
+            ? step3TempModel.scenes
+            : scenes;
+        const count = Math.max(1, sourceScenes.length || Number(input.sceneCount || 1));
         const spawnTasks = Array.from({ length: count }, (_, idx) => {
-          const scene = scenes[idx] || {};
-          const engineMode = (scene.engineMode as SceneEngineMode) || '2d-vector';
+          const sc = (sourceScenes[idx] || {}) as Record<string, unknown>;
+          const engineMode = (sc.engineMode as SceneEngineMode) || '2d-vector';
+          const effectLabel = String(sc.effectName || sc.effectId || engineMode);
           return {
             taskId: `step_6_enrich_scene:${idx + 1}`,
             stepCode: 'step_6_enrich_scene' as MicrojobStepCode,
-            label: `Cena ${idx + 1}/${count} (${engineMode})`,
+            label: `Cena ${idx + 1}/${count} · ${effectLabel}`,
             parentTaskId: 'step_6_enrich',
             dependsOn: ['step_6_enrich'],
             engineMode,
             recommendedModel: target.llmModel,
             sceneIndex: idx,
-            input: { sceneIndex: idx, engineMode },
+            input: {
+              sceneIndex: idx,
+              engineMode,
+              effectId: sc.effectId,
+              effectName: sc.effectName,
+            },
           };
         });
         result = {
           ok: true,
           output: { spawnedScenes: spawnTasks.length },
-          summaryLog: `Enriquecimento ramificado em ${spawnTasks.length} subnodes independentes (1 por cena).`,
+          summaryLog: `Enriquecimento ramificado em ${spawnTasks.length} cenas (variáveis do efeito, mídias da biblioteca/GPU, cor e contraste).`,
           spawnTasks,
         };
         break;
@@ -1757,32 +1852,241 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const extraObs = typeof input.userObservations === 'string' && input.userObservations.trim()
           ? ` Observações: ${input.userObservations.trim()}`
           : '';
-        let enrichedData: Record<string, unknown> = { sceneIndex: idx, enriched: true, engineMode, llmModel: effectiveLlmModel };
+
+        // 1. Carrega a cena real do Modelo Temporário (Etapa 3) e o schema exato de variáveis do efeito
+        const step3Node = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
+        const step3TempModel = step3Node?.previewData?.tempModel as TempModelArtifact | undefined;
+        const targetScene = step3TempModel?.scenes?.[idx];
+        const effectId = String(input.effectId || targetScene?.effectId || 'spotlight');
+        const effectsCatalog = await loadCloudEffectsCatalog();
+        const effectMeta = effectsCatalog.find((e) => e.id === effectId) || null;
+        const variableSchema = effectMeta?.variableSchema || null;
+        const schemaSummary = variableSchema
+          ? formatEffectSchemaForPrompt(variableSchema)
+          : 'headline(3-28c), subtitle(8-64c)';
+        const mediaSlots = variableSchema?.mediaSlots || [];
+
+        // 2. Coleta ativos globais gerados na Etapa 5 + biblioteca reutilizável da marca
+        const step5Assets: Array<{ id: string; kind: string; label: string; url: string }> = [];
+        for (const n of graph.nodes) {
+          if (n.stepCode === 'step_5_asset_item' && n.status === 'done') {
+            const url = String(n.previewData?.imageUrl || n.previewData?.videoUrl || n.output?.mediaUrl || '').trim();
+            if (url) {
+              step5Assets.push({
+                id: n.taskId,
+                kind: String(n.input?.kind || 'image'),
+                label: n.label,
+                url,
+              });
+            }
+          }
+        }
+        try {
+          const brandAssetsSnap = await adminDb
+            .collection('users')
+            .doc(uid)
+            .collection('brands')
+            .doc(brandId)
+            .collection('assets')
+            .limit(24)
+            .get();
+          for (const d of brandAssetsSnap.docs) {
+            const data = (d.data() || {}) as Record<string, unknown>;
+            const url = String(data.mediaUrl || data.url || '').trim();
+            if (url && !step5Assets.some((a) => a.url === url)) {
+              step5Assets.push({
+                id: d.id,
+                kind: String(data.kind || data.category || 'image'),
+                label: String(data.name || d.id),
+                url,
+              });
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        const sceneNarration = String(
+          targetScene?.narrationText || (scenes[idx]?.spoken as string) || jobData.title || ''
+        ).trim();
+        const styleId = String(step3TempModel?.styleId || jobData.styleId || 'neon-line');
+
+        const enrichPrompt = [
+          `Você é o Diretor de Arte & Enriquecimento de Cena do Video Turbo (Etapa 6).`,
+          `Cena ${idx + 1} · Efeito: "${effectMeta?.name || effectId}" (${effectId}) · Estilo: "${styleId}".`,
+          `Texto narrado nesta cena: "${sceneNarration}"`,
+          `VARIÁVEIS OBRIGATÓRIAS DESTE EFEITO (respeite rigorosamente min-max caracteres): ${schemaSummary}`,
+          mediaSlots.length > 0
+            ? `SLOTS DE MÍDIA DESTE EFEITO: [${mediaSlots.join(', ')}]. Para cada slot, escolha uma URL da biblioteca disponível abaixo OU forneça um prompt curto em inglês para gerar uma imagem específica para esta cena.`
+            : '',
+          step5Assets.length > 0
+            ? `BIBLIOTECA DE ATIVOS DA MARCA / ETAPA 5 DISPONÍVEIS: ${JSON.stringify(step5Assets.slice(0, 12))}`
+            : '',
+          extraObs,
+          `Responda SOMENTE com JSON válido no formato:`,
+          `{"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        let parsedJson: Record<string, unknown> | null = null;
+        let modelUsed = effectiveLlmModel;
+        let gpuSeconds = 0;
 
         if ((target.llmKind === 'oss_openai_compat' && target.gpuWorkerUrl) || (target.llmKind === 'gemini' && target.apiKey)) {
-          const llmOut = await callMicrojobLlmJson({
-            target,
-            model: effectiveLlmModel,
-            prompt: `Enriqueça a cena ${idx + 1} (motor ${engineMode}) com textos curtos, slots visuais Three.js/GSAP e sfxCues relativos (0 <= offsetSec <= sceneDur - 0.15) em JSON.${extraObs}`,
-            stage: 'step_6_enrich_scene',
-            taskLabel: 'MICROJOB · Enriquecimento de Cena',
-            sceneRange: `${idx + 1}`,
-            jobId,
-            brandId,
-          });
-          enrichedData = {
-            ...enrichedData,
-            llmModel: llmOut.modelUsed,
-            parsedJson: llmOut.parsedJson || null,
-            gpuSeconds: llmOut.gpuSeconds,
+          try {
+            const llmOut = await callMicrojobLlmJson({
+              target,
+              model: effectiveLlmModel,
+              prompt: enrichPrompt,
+              stage: 'step_6_enrich_scene',
+              taskLabel: `MICROJOB · Enriquecimento Cena ${idx + 1}`,
+              sceneRange: `${idx + 1}`,
+              jobId,
+              brandId,
+            });
+            parsedJson = llmOut.parsedJson || null;
+            modelUsed = llmOut.modelUsed;
+            gpuSeconds = llmOut.gpuSeconds;
+          } catch (llmErr) {
+            console.warn(`[step_6_enrich_scene:${idx + 1}] Fallback determinístico:`, llmErr);
+          }
+        }
+
+        // 3. Aplica clamping determinístico nas variáveis (garante zero quebra de layout)
+        const variablesOverride = clampEffectVariables(
+          (parsedJson?.variablesOverride as Record<string, unknown>) || {
+            headline: targetScene?.headline || `Cena ${idx + 1}`,
+            subtitle: targetScene?.caption || sceneNarration.slice(0, 64),
+          },
+          variableSchema
+        );
+
+        // 4. Resolve mediaOverrides para cada [data-media-slot] (biblioteca/Etapa 5 ou geração GPU com cache + salvamento na marca)
+        const mediaOverrides: Record<string, string> = {};
+        const rawBindings = (parsedJson?.mediaBindings || {}) as Record<string, Record<string, unknown>>;
+        for (const slotName of mediaSlots) {
+          const binding = rawBindings[slotName];
+          if (binding?.source === 'library' && typeof binding.assetUrl === 'string' && binding.assetUrl.startsWith('http')) {
+            mediaOverrides[slotName] = binding.assetUrl;
+            continue;
+          }
+          if (binding?.source === 'generate' && typeof binding.prompt === 'string' && binding.prompt.trim() && target.gpuWorkerUrl) {
+            const slotPrompt = binding.prompt.trim();
+            const specHash = crypto.createHash('sha1').update(`image|flux-1-schnell|${slotPrompt}`).digest('hex');
+            const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
+            const cacheSnap = await cacheRef.get();
+            if (cacheSnap.exists && typeof cacheSnap.data()?.mediaUrl === 'string') {
+              mediaOverrides[slotName] = String(cacheSnap.data()?.mediaUrl);
+              continue;
+            }
+            try {
+              const genRes = await fetch(`${target.gpuWorkerUrl}/image/generate`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
+                },
+                body: JSON.stringify({
+                  prompt: slotPrompt,
+                  model: 'flux-1-schnell',
+                  aspectRatio: String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16'),
+                  jobContext: { stage: 'step_6_enrich_scene', taskLabel: `MICROJOB · Mídia Cena ${idx + 1}`, jobId, brandId },
+                }),
+              });
+              if (genRes.ok) {
+                const genJson = await genRes.json();
+                const mediaUrl = await uploadDataUrlToStorage(
+                  genJson.imageDataUrl || null,
+                  `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/s${idx + 1}_${slotName}_${specHash.slice(0, 8)}.png`
+                );
+                if (mediaUrl) {
+                  mediaOverrides[slotName] = mediaUrl;
+                  await cacheRef.set({ specHash, kind: 'image', model: 'flux-1-schnell', mediaUrl, createdAt: new Date().toISOString() }, { merge: true });
+                  await adminDb
+                    .collection('users')
+                    .doc(uid)
+                    .collection('brands')
+                    .doc(brandId)
+                    .collection('assets')
+                    .doc(`asset_${specHash.slice(0, 16)}`)
+                    .set(
+                      {
+                        id: `asset_${specHash.slice(0, 16)}`,
+                        scope: 'user_brand',
+                        reusable: true,
+                        kind: 'image',
+                        category: 'scene_media',
+                        name: `Cena ${idx + 1} · ${slotName}`,
+                        model: 'flux-1-schnell',
+                        prompt: slotPrompt,
+                        url: mediaUrl,
+                        mediaUrl,
+                        createdByJobId: jobId,
+                        updatedAt: new Date().toISOString(),
+                      },
+                      { merge: true }
+                    );
+                }
+              }
+            } catch {
+              // fallback para ativo da Etapa 5 abaixo
+            }
+          }
+          if (!mediaOverrides[slotName] && step5Assets.length > 0) {
+            mediaOverrides[slotName] = step5Assets[idx % step5Assets.length].url;
+          }
+        }
+
+        const rawContrast = (parsedJson?.colorContrast || {}) as Record<string, unknown>;
+        const colorContrast = {
+          contrastBoost: Number(rawContrast.contrastBoost || 1.06),
+          brightness: Number(rawContrast.brightness || 1.02),
+          overlayOpacity: Number(rawContrast.overlayOpacity ?? 0.35),
+        };
+
+        // 5. Injeta o enriquecimento diretamente na cena do Modelo Temporário oficial (Etapa 3)
+        if (step3TempModel && step3TempModel.scenes[idx]) {
+          step3TempModel.scenes[idx] = {
+            ...step3TempModel.scenes[idx],
+            headline: typeof variablesOverride.headline === 'string' ? variablesOverride.headline : step3TempModel.scenes[idx].headline,
+            variablesOverride: {
+              ...(step3TempModel.scenes[idx].variablesOverride || {}),
+              ...variablesOverride,
+            },
+            mediaOverrides: {
+              ...(step3TempModel.scenes[idx].mediaOverrides || {}),
+              ...mediaOverrides,
+            },
+            colorContrast,
           };
         }
+
+        const enrichedData: Record<string, unknown> = {
+          sceneIndex: idx,
+          effectId,
+          enriched: true,
+          engineMode,
+          llmModel: modelUsed,
+          gpuSeconds,
+          variablesOverride,
+          mediaOverrides,
+          colorContrast,
+          appliedGlobalAssets: Array.isArray(parsedJson?.appliedGlobalAssets) ? parsedJson.appliedGlobalAssets : [],
+        };
 
         result = {
           ok: true,
           output: enrichedData,
-          summaryLog: `Cena ${idx + 1} enriquecida (${engineMode} · ${String(enrichedData.llmModel)} · textos, slots visuais e SFX).`,
-          previewData: { sceneIndex: idx, engineMode, llmModel: enrichedData.llmModel },
+          summaryLog: `Cena ${idx + 1} enriquecida (${effectMeta?.name || effectId} · ${Object.keys(variablesOverride).length} variáveis · ${Object.keys(mediaOverrides).length} mídias · contraste aplicado).`,
+          previewData: {
+            sceneIndex: idx,
+            engineMode,
+            llmModel: modelUsed,
+            promptUsed: enrichPrompt,
+            variablesOverride,
+            mediaOverrides,
+          },
         };
         break;
       }

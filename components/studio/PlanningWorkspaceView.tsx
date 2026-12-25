@@ -52,6 +52,7 @@ import SceneEffectOptionsCard, {
 } from '@/components/studio/SceneEffectOptionsCard';
 import Select from '@/components/ui/Select';
 import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
+import { buildUnifiedPlanGeneratePayload } from '@/lib/studio/plan-generation-client';
 import type { AdminJobItem } from '@/app/api/admin/jobs/route';
 
 const STATUS_META: Record<PlannedJobStatus, { label: string; badgeClass: string }> = {
@@ -547,18 +548,24 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
       const res = await fetch('/api/studio/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uid: user.uid,
-          brandId: item.brandId,
-          planId: item.id,
-          sourceCollection: item.sourceCollection,
-          promptText,
-          title: item.title,
-          idea: item.idea,
-          styleId: item.styleId,
-          modelId: item.modelId,
-          selectedEffectIds: item.selectedEffectIds,
-        }),
+        body: JSON.stringify(
+          buildUnifiedPlanGeneratePayload({
+            uid: user.uid,
+            brandId: item.brandId,
+            planId: item.id,
+            sourceCollection: item.sourceCollection,
+            promptText,
+            title: item.title,
+            idea: item.idea,
+            styleId: item.styleId,
+            modelId: item.modelId,
+            selectedEffectIds: item.selectedEffectIds,
+            durationSec: item.durationSec,
+            sceneDurationSec: item.sceneDurationSec,
+            aspectRatio: item.aspectRatio,
+            fps: item.fps,
+          })
+        ),
       });
       const data = await res.json();
       if (!res.ok) {
