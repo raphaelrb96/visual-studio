@@ -24,6 +24,21 @@ import {
   type PromptTemplateOverride,
   type UniversalPromptKind,
 } from '@/lib/prompts/universal-prompt-engine';
+import {
+  formatSnapshotAnimatedTexts,
+  formatSnapshotAudioBgm,
+  formatSnapshotAudioSfx,
+  formatSnapshotAudioSfxOnly,
+  formatSnapshotCharacters,
+  formatSnapshotEffects,
+  formatSnapshotModels,
+  formatSnapshotObjects,
+  formatSnapshotStyles,
+  formatSnapshotWorlds,
+  getLiveCloudCatalogSnapshot,
+} from '@/lib/server/cloud-catalog-snapshot';
+import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
+import { PROMPT_RESPONSE_SCHEMAS, PROMPT_SCHEMA_TOPICS_META } from '@/types/prompt-schemas';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,13 +58,58 @@ export async function GET(request: Request) {
   try {
     await requireSuperAdmin(request);
     const overridesMap = await getAllPromptTemplateOverrides(true);
-    const [globalTopicOverrides, customTopics, globalSkillOverrides, defaultSkillContents] =
+    const [globalTopicOverrides, customTopics, globalSkillOverrides, defaultSkillContents, snapshot] =
       await Promise.all([
         getGlobalTopicOverrides(false),
         getPlatformCustomTopics(false),
         getGlobalSkillOverrides(false),
         loadDefaultSkillContents(),
+        getLiveCloudCatalogSnapshot({ forceRefresh: false }),
       ]);
+
+    // Conteúdo real vivo de todas as variáveis da plataforma (Cloud + Schemas JSON)
+    const resolvedVariables: Record<string, string> = {
+      '{{CLOUD_MODELS}}':
+        snapshot.models.length > 0 ? formatSnapshotModels(snapshot) : '(nenhum modelo ativo no Firestore)',
+      '{{CLOUD_EFFECTS}}':
+        snapshot.effects.length > 0 ? formatSnapshotEffects(snapshot) : '(nenhum efeito ativo no Firestore)',
+      '{{CLOUD_STYLES}}':
+        snapshot.styles.length > 0 ? formatSnapshotStyles(snapshot) : '(nenhum estilo ativo no Firestore)',
+      '{{CLOUD_WORLDS}}':
+        snapshot.worlds.length > 0 ? formatSnapshotWorlds(snapshot) : '(nenhum ambiente ativo no Firestore)',
+      '{{CLOUD_CHARACTERS}}':
+        snapshot.characters.length > 0
+          ? formatSnapshotCharacters(snapshot)
+          : '(nenhum personagem ativo no Firestore)',
+      '{{CLOUD_OBJECTS}}':
+        snapshot.objects.length > 0 ? formatSnapshotObjects(snapshot) : '(nenhum objeto ativo no Firestore)',
+      '{{CLOUD_TEXTS}}':
+        snapshot.animatedTexts.length > 0
+          ? formatSnapshotAnimatedTexts(snapshot)
+          : '(nenhum texto animado ativo no Firestore)',
+      '{{CLOUD_TRANSITIONS}}': formatMotionCraftPromptBlock(),
+      '{{CLOUD_AUDIO}}':
+        snapshot.audioAssets.length > 0
+          ? formatSnapshotAudioSfx(snapshot, 40)
+          : '(nenhum áudio ativo no Storage)',
+      '{{CLOUD_AUDIO_BGM}}': formatSnapshotAudioBgm(snapshot, 50),
+      '{{CLOUD_AUDIO_SFX}}': formatSnapshotAudioSfxOnly(snapshot, 60),
+      '{{CLOUD_REFERENCE}}':
+        '(Preenchido em tempo de execução com a análise técnica do vídeo/imagem de referência enviado pelo usuário)',
+      '{{CLOUD_BRAND_MEDIA}}':
+        '(Preenchido em tempo de execução com as rotas privadas da marca ativa: users/{uid}/brands/{brandId}/assets)',
+      '{{PLANNING_DOCUMENT}}':
+        '(Preenchido em tempo de execução com o documento JSON completo do planejamento aprovado da Etapa 1)',
+      '{{PLANNED_SCENES}}':
+        '(Preenchido em tempo de execução com o array JSON completo das cenas planejadas da Etapa 2)',
+      ...Object.values(PROMPT_SCHEMA_TOPICS_META).reduce(
+        (acc, s) => {
+          acc[s.varName] = PROMPT_RESPONSE_SCHEMAS[s.kind];
+          return acc;
+        },
+        {} as Record<string, string>
+      ),
+    };
 
     const items = Object.values(PROMPT_KIND_REGISTRY).map((meta) => {
       const specific = overridesMap.get(meta.kind) || null;
@@ -118,6 +178,7 @@ export async function GET(request: Request) {
       skills: mergedSkills,
       globalTopicOverrides,
       globalSkillOverrides,
+      resolvedVariables,
       prompts: items,
     });
   } catch (err) {

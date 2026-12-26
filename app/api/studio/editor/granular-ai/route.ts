@@ -3,6 +3,8 @@ import { adminDb } from '@/app/lib/firebase-admin';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { resolveAiProviderTarget } from '@/lib/server/ai-provider-router';
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
+import { clampVariationsWords } from '@/lib/server/orchestration-utils';
+import { verifyStudioRequestAuth } from '@/lib/server/verify-auth';
 import { GRANULAR_REWRITE_JSON_SCHEMA } from '@/lib/prompts/schemas/planning-schemas';
 import type { AiProvider, AiProviderProfile } from '@/types/ai';
 
@@ -24,6 +26,14 @@ interface GranularClipPatch {
  */
 export async function POST(req: Request) {
   try {
+    const authCtx = await verifyStudioRequestAuth(req);
+    if (!authCtx.authenticated || !authCtx.uid) {
+      return NextResponse.json(
+        { error: 'Não autenticado. Envie sessão válida ou Bearer token.' },
+        { status: 401 }
+      );
+    }
+
     const body = (await req.json().catch(() => ({}))) as {
       uid?: string;
       brandId?: string;
@@ -33,18 +43,17 @@ export async function POST(req: Request) {
       prompt?: string;
       currentVariables?: Record<string, unknown>;
       providerProfile?: AiProviderProfile;
-      isAdmin?: boolean;
     };
 
+    const isAdmin = Boolean(authCtx.isAdmin);
+    const uid = isAdmin && body.uid ? String(body.uid).trim() : authCtx.uid;
     const {
-      uid = 'system',
       brandId = 'default',
       clipId,
       actionId,
       prompt,
       currentVariables = {},
       providerProfile,
-      isAdmin = false,
     } = body;
     if (!clipId || !actionId) {
       return NextResponse.json(
@@ -80,7 +89,7 @@ export async function POST(req: Request) {
           const target = await resolveAiProviderTarget({
             profile: preferredProfile,
             uid,
-            isAdmin: Boolean(isAdmin || preferredProfile === 'gemini_platform'),
+            isAdmin,
             allowOssFallback: true,
           });
           const llmRes = await callUnifiedLlmJson({
@@ -93,7 +102,10 @@ export async function POST(req: Request) {
           });
           const rawVariations = llmRes.parsedJson?.variations;
           if (Array.isArray(rawVariations) && rawVariations.length > 0) {
-            suggestions = rawVariations.map((v) => String(v).trim()).filter(Boolean);
+            suggestions = clampVariationsWords(
+              rawVariations.map((v) => String(v).trim()).filter(Boolean),
+              8
+            );
             usedProvider = target.llmKind === 'oss_openai_compat' ? 'self_hosted_oss' : 'gemini';
             usedModel = llmRes.modelUsed;
             usedTokens = {

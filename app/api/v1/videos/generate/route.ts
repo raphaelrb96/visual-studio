@@ -5,14 +5,19 @@ import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import {
   debitCreditsForJob,
   InsufficientCreditsError,
+  refundCreditsForJob,
 } from '@/lib/billing/credits-engine';
+import { executeMicrojobStep } from '@/lib/server/microjobs/orchestrator';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   const startedAt = Date.now();
+  let ownerUid = 'unknown';
+  let debitedJobToken: string | null = null;
   try {
-    const auth = await requirePublicApiKey(request);
+    const auth = await requirePublicApiKey(request, { requiredScope: 'videos:write' });
+    ownerUid = auth.ownerUid;
     const body = (await request.json()) as {
       title?: string;
       idea?: string;
@@ -32,14 +37,17 @@ export async function POST(request: Request) {
     const brandId = body.brandId?.trim() || 'default';
     const jobToken = `vt_api_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 
-    // Reserva atômica de crédito antes de enfileirar na API v1
-    await debitCreditsForJob({
-      uid: auth.ownerUid,
-      jobId: jobToken,
-      cost: 1,
-      actor: { id: auth.ownerUid, type: 'api', label: 'public_api_v1' },
-      reason: `Reserva atômica via API v1 — ${body.title.trim()}`,
-    });
+    // Reserva atômica de crédito antes de enfileirar na API v1 (isenta chamadas internas)
+    if (auth.tier !== 'internal') {
+      await debitCreditsForJob({
+        uid: auth.ownerUid,
+        jobId: jobToken,
+        cost: 1,
+        actor: { id: auth.ownerUid, type: 'api', label: 'public_api_v1' },
+        reason: `Reserva atômica via API v1 — ${body.title.trim()}`,
+      });
+      debitedJobToken = jobToken;
+    }
 
     const jobRef = await adminDb
       .collection('users')
@@ -78,6 +86,37 @@ export async function POST(request: Request) {
       triggeredBy: auth.ownerUid,
     });
 
+    const activeDebitToken = debitedJobToken;
+    debitedJobToken = null; // transferido para o ciclo do job em background
+    void executeMicrojobStep({
+      uid: auth.ownerUid,
+      brandId,
+      jobId: jobRef.id,
+      stepCode: 'step_1_init',
+      taskId: 'step_1_init',
+      input: { executionMode: 'turbo' },
+      providerProfile: 'self_hosted_oss',
+      isAdmin: auth.tier === 'internal',
+    }).catch(async (dispatchErr) => {
+      await jobRef
+        .set(
+          {
+            status: 'failed',
+            currentStep: `Falha ao iniciar orquestrador: ${dispatchErr instanceof Error ? dispatchErr.message : 'erro'}`,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          },
+          { merge: true }
+        )
+        .catch(() => {});
+      if (activeDebitToken) {
+        await refundCreditsForJob({
+          uid: auth.ownerUid,
+          jobId: activeDebitToken,
+          reason: 'Estorno automático — falha ao iniciar job via API v1',
+        }).catch(() => {});
+      }
+    });
+
     return NextResponse.json(
       {
         ok: true,
@@ -88,6 +127,13 @@ export async function POST(request: Request) {
       { status: 202 }
     );
   } catch (err) {
+    if (debitedJobToken) {
+      await refundCreditsForJob({
+        uid: ownerUid,
+        jobId: debitedJobToken,
+        reason: 'Estorno automático — falha antes de enfileirar job via API v1',
+      }).catch(() => {});
+    }
     if (err instanceof InsufficientCreditsError) {
       return NextResponse.json(
         { error: err.message, code: 'INSUFFICIENT_CREDITS', available: err.available },

@@ -200,7 +200,7 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
               }`}
             >
               <Box className="w-3.5 h-3.5" />
-              Microcidade 3D (Escala)
+              Fábrica 3D (Escala)
             </button>
           </div>
 

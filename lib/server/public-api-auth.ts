@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
-import { adminDb } from '@/app/lib/firebase-admin';
+import admin, { adminDb } from '@/app/lib/firebase-admin';
+import { constantTimeSecretMatch } from '@/lib/server/url-safety';
 
 export interface ApiKeyContext {
   keyId: string;
@@ -23,9 +24,20 @@ export function hashApiKey(rawKey: string): string {
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const apiKeyRateWindow = new Map<string, number[]>();
+const lastUsedTouchCache = new Map<string, number>();
 
 export function resetApiKeyRateLimits(): void {
   apiKeyRateWindow.clear();
+  lastUsedTouchCache.clear();
+}
+
+export function hasRequiredApiScope(scopes: string[], requiredScope?: string): boolean {
+  if (!requiredScope) return true;
+  if (scopes.includes('*')) return true;
+  if (scopes.includes(requiredScope)) return true;
+  const ns = requiredScope.split(':')[0];
+  if (ns && scopes.includes(`${ns}:*`)) return true;
+  return false;
 }
 
 export function checkApiKeyRateLimit(
@@ -61,11 +73,55 @@ export function checkApiKeyRateLimit(
   };
 }
 
+async function checkDistributedRateLimitBestEffort(
+  keyId: string,
+  limit: number
+): Promise<{ enforced: boolean; allowed: boolean; resetInSec: number }> {
+  try {
+    if (typeof adminDb?.collection !== 'function' || typeof adminDb?.runTransaction !== 'function') {
+      return { enforced: false, allowed: true, resetInSec: 60 };
+    }
+    const minuteBucket = Math.floor(Date.now() / RATE_LIMIT_WINDOW_MS);
+    const docId = `${keyId}_${minuteBucket}`;
+    const ref = adminDb.collection('api_key_rate_limits').doc(docId);
+    if (typeof ref?.get !== 'function') {
+      return { enforced: false, allowed: true, resetInSec: 60 };
+    }
+    let allowed = true;
+    await adminDb.runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const count = snap.exists ? Number(snap.data()?.count || 0) : 0;
+      if (count >= limit) {
+        allowed = false;
+        return;
+      }
+      tx.set(
+        ref,
+        {
+          keyId,
+          minuteBucket,
+          count: count + 1,
+          expiresAt: new Date((minuteBucket + 2) * RATE_LIMIT_WINDOW_MS).toISOString(),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+        },
+        { merge: true }
+      );
+    });
+    const resetInSec = Math.max(1, Math.ceil(((minuteBucket + 1) * RATE_LIMIT_WINDOW_MS - Date.now()) / 1000));
+    return { enforced: true, allowed, resetInSec };
+  } catch {
+    return { enforced: false, allowed: true, resetInSec: 60 };
+  }
+}
+
 /**
  * Valida chaves de API externas/internas via `Authorization: Bearer vt_live_...` ou `x-api-key`.
  * Suporta também `x-worker-secret` para chamadas internas de serviço-a-serviço.
  */
-export async function requirePublicApiKey(request: Request): Promise<ApiKeyContext> {
+export async function requirePublicApiKey(
+  request: Request,
+  options?: { requiredScope?: string }
+): Promise<ApiKeyContext> {
   const authHeader = request.headers.get('authorization') || '';
   const bearer = authHeader.toLowerCase().startsWith('bearer ')
     ? authHeader.slice(7).trim()
@@ -76,7 +132,7 @@ export async function requirePublicApiKey(request: Request): Promise<ApiKeyConte
   if (
     process.env.WORKER_SHARED_SECRET &&
     workerSecret &&
-    workerSecret === process.env.WORKER_SHARED_SECRET
+    constantTimeSecretMatch(workerSecret, process.env.WORKER_SHARED_SECRET)
   ) {
     return {
       keyId: 'internal_worker',
@@ -108,6 +164,15 @@ export async function requirePublicApiKey(request: Request): Promise<ApiKeyConte
   const doc = snap.docs[0];
   const data = doc.data() || {};
   const tier = (data.tier as ApiKeyContext['tier']) || 'pro';
+  const scopes = Array.isArray(data.scopes) ? (data.scopes as string[]) : ['*'];
+
+  if (options?.requiredScope && !hasRequiredApiScope(scopes, options.requiredScope)) {
+    throw new PublicApiAuthError(
+      `Escopo insuficiente na API Key: requer '${options.requiredScope}'.`,
+      403
+    );
+  }
+
   const customRpm =
     typeof data.rateLimitPerMinute === 'number' ? data.rateLimitPerMinute : undefined;
   const rl = checkApiKeyRateLimit(doc.id, tier, customRpm);
@@ -118,10 +183,27 @@ export async function requirePublicApiKey(request: Request): Promise<ApiKeyConte
     );
   }
 
+  const distRl = await checkDistributedRateLimitBestEffort(doc.id, rl.limit);
+  if (distRl.enforced && !distRl.allowed) {
+    throw new PublicApiAuthError(
+      `Limite de requisições excedido (${rl.limit}/min). Tente novamente em ${distRl.resetInSec}s.`,
+      429
+    );
+  }
+
+  const nowMs = Date.now();
+  const lastTouch = lastUsedTouchCache.get(doc.id) || 0;
+  if (nowMs - lastTouch > 60_000 && doc.ref && typeof doc.ref.update === 'function') {
+    lastUsedTouchCache.set(doc.id, nowMs);
+    void doc.ref
+      .update({ lastUsedAtIso: new Date(nowMs).toISOString() })
+      .catch(() => {});
+  }
+
   return {
     keyId: doc.id,
     ownerUid: String(data.ownerUid || ''),
     tier,
-    scopes: Array.isArray(data.scopes) ? (data.scopes as string[]) : ['*'],
+    scopes,
   };
 }

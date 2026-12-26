@@ -1,4 +1,5 @@
 import { adminDb } from '@/app/lib/firebase-admin';
+import { resolveVaultSecret } from '@/lib/admin/integrations-vault';
 import type { AiProviderProfile } from '@/types/ai';
 
 export interface ResolvedProviderTarget {
@@ -63,7 +64,16 @@ export async function resolveAiProviderTarget(params: {
         403
       );
     }
-    const platformKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
+    let platformKey = '';
+    try {
+      const resolved = await resolveVaultSecret('gemini', 'GEMINI_API_KEY');
+      platformKey = resolved.secret || '';
+    } catch {
+      platformKey = '';
+    }
+    if (!platformKey) {
+      platformKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || process.env.GOOGLE_API_KEY || '';
+    }
     if (!platformKey) {
       throw new ProviderRouterError(
         'GEMINI_API_KEY da plataforma não configurada no servidor.',

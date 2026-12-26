@@ -42,6 +42,7 @@ if ($Only -eq "all" -or $Only -eq "render") {
     "--region", $Region,
     "--cpu", "4",
     "--memory", "4Gi",
+    "--no-cpu-throttling",
     "--concurrency", "4",
     "--timeout", "600",
     "--min-instances", "0",
@@ -124,9 +125,12 @@ if ($Only -eq "all" -or $Only -eq "media") {
   Write-Host "3/3 Deploying ai-media-worker (NVIDIA L4 24GB · Imagem/Voz/Vídeo · Concurrency 2)..." -ForegroundColor Cyan
   $mediaEnvVars = @(
     "HF_HOME=/models-cache",
+    "TORCH_HOME=/models-cache",
     "TTS_HOME=/models-cache/tts",
+    "COQUI_TTS_HOME=/models-cache/tts",
     "VRAM_BUDGET_GB=21.5",
     "ALLOW_UNAPPROVED_MODEL_DOWNLOADS=false",
+    "STRICT_MODEL_ALLOWLIST=false",
     "APPROVED_IMAGE_REPOS=stabilityai/sdxl-turbo"
   )
   if (-not [string]::IsNullOrWhiteSpace($HfToken)) {

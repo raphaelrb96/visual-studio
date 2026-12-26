@@ -1,20 +1,45 @@
 import base64
+import concurrent.futures
 import gc
 import hashlib
+import hmac
 import io
+import ipaddress
 import json
 import os
 import shlex
 import shutil
+import socket
 import subprocess
 import tempfile
 import threading
 import time
+import urllib.parse
 import urllib.request
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Request
 from pydantic import BaseModel
 
+_SERVICE_START_TIME = time.time()
+_ACTIVE_REQUESTS = 0
+_ACTIVE_REQUESTS_LOCK = threading.Lock()
+_LAST_COLD_START_TIMINGS: dict = {}
+_NVIDIA_SMI_CACHE: dict = {"ts": 0.0, "data": {}}
+
 app = FastAPI(title="VideoTurbo AI Media Worker (NVIDIA L4 · Image + Voice Clone + Video)")
+
+
+@app.middleware("http")
+async def track_active_requests(request: Request, call_next):
+    global _ACTIVE_REQUESTS
+    if request.url.path in ("/health", "/models"):
+        return await call_next(request)
+    with _ACTIVE_REQUESTS_LOCK:
+        _ACTIVE_REQUESTS += 1
+    try:
+        return await call_next(request)
+    finally:
+        with _ACTIVE_REQUESTS_LOCK:
+            _ACTIVE_REQUESTS = max(0, _ACTIVE_REQUESTS - 1)
 SHARED_SECRET = os.getenv("WORKER_SHARED_SECRET", "")
 HF_HOME = os.getenv("HF_HOME", "/models-cache")
 VRAM_BUDGET_GB = float(os.getenv("VRAM_BUDGET_GB", "21.5"))
@@ -69,9 +94,10 @@ def _set_cached_speaker_latents(ref_key: str, latents: tuple) -> None:
 
 
 def upload_bytes_to_signed_url(signed_url: str, data: bytes, content_type: str) -> None:
+    safe_url = assert_safe_public_url(signed_url, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     try:
         req = urllib.request.Request(
-            signed_url,
+            safe_url,
             data=data,
             method="PUT",
             headers={"Content-Type": content_type},
@@ -209,11 +235,12 @@ def resolve_local_or_hf(local_subdir: str, hf_repo: str) -> tuple[str, bool]:
 
 def stage_gcs_model_to_tmp(gcs_dir: str, local_subdir: str) -> str:
     tmp_dir = os.path.join("/tmp/local-models", local_subdir)
-    marker = os.path.join(tmp_dir, "model_index.json")
+    marker = os.path.join(tmp_dir, ".staged_ok")
     if os.path.isfile(marker):
         return tmp_dir
     t_stage = time.time()
     os.makedirs(tmp_dir, exist_ok=True)
+    copy_jobs: list[tuple[str, str]] = []
     for root, dirs, files in os.walk(gcs_dir):
         dirs[:] = [d for d in dirs if d != ".cache"]
         rel = os.path.relpath(root, gcs_dir)
@@ -223,9 +250,67 @@ def stage_gcs_model_to_tmp(gcs_dir: str, local_subdir: str) -> str:
             src_f = os.path.join(root, fname)
             dst_f = os.path.join(dst_root, fname)
             if not os.path.isfile(dst_f):
-                shutil.copyfile(src_f, dst_f)
-    print(json.dumps({"event": "image_stage_tmp", "subdir": local_subdir, "elapsedSec": round(time.time() - t_stage, 2)}), flush=True)
+                copy_jobs.append((src_f, dst_f))
+
+    def _copy_atomic(pair: tuple[str, str]) -> None:
+        src_f, dst_f = pair
+        tmp_f = f"{dst_f}.tmp"
+        try:
+            with open(src_f, "rb") as fin, open(tmp_f, "wb") as fout:
+                while True:
+                    buf = fin.read(8 * 1024 * 1024)
+                    if not buf:
+                        break
+                    fout.write(buf)
+            os.replace(tmp_f, dst_f)
+        except Exception:
+            if os.path.exists(tmp_f):
+                try:
+                    os.remove(tmp_f)
+                except OSError:
+                    pass
+            raise
+
+    if copy_jobs:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(_copy_atomic, copy_jobs))
+
+    with open(marker, "w", encoding="utf-8") as mf:
+        mf.write(str(time.time()))
+
+    stage_sec = round(time.time() - t_stage, 2)
+    _LAST_COLD_START_TIMINGS["stageTmpSec"] = stage_sec
+    _LAST_COLD_START_TIMINGS["stagedSubdir"] = local_subdir
+    _LAST_COLD_START_TIMINGS["stagedFiles"] = len(copy_jobs)
+    print(json.dumps({"event": "image_stage_tmp", "subdir": local_subdir, "files": len(copy_jobs), "elapsedSec": stage_sec}), flush=True)
     return tmp_dir
+
+
+def assert_safe_public_url(raw_url: str, field_name: str = "url", allow_local_env: str = "") -> str:
+    clean = str(raw_url or "").strip()
+    parsed = urllib.parse.urlparse(clean)
+    host = (parsed.hostname or "").lower()
+    allow_local = bool(allow_local_env and os.getenv(allow_local_env, "false").lower() in ("1", "true", "yes"))
+    is_local_host = host in ("localhost", "127.0.0.1")
+    if parsed.scheme != "https" and not (allow_local and parsed.scheme == "http" and is_local_host):
+        raise HTTPException(status_code=400, detail=f"URL inválida ou protocolo não permitido em {field_name} (use HTTPS).")
+    if parsed.username or parsed.password:
+        raise HTTPException(status_code=400, detail=f"Credenciais embutidas não permitidas em {field_name}.")
+    if not allow_local:
+        if host in ("localhost", "localhost.localdomain", "metadata.google.internal", "metadata", "169.254.169.254") or host.endswith((".local", ".internal", ".localhost")):
+            raise HTTPException(status_code=400, detail=f"Host interno bloqueado em {field_name}.")
+        try:
+            infos = socket.getaddrinfo(host, None)
+        except Exception:
+            raise HTTPException(status_code=400, detail=f"Host inacessível em {field_name}: {host}")
+        if not infos:
+            raise HTTPException(status_code=400, detail=f"Host sem DNS em {field_name}: {host}")
+        for info in infos:
+            ip_str = info[4][0].split("%")[0]
+            ip_obj = ipaddress.ip_address(ip_str)
+            if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_multicast or ip_obj.is_reserved or ip_obj.is_unspecified:
+                raise HTTPException(status_code=400, detail=f"IP privado/reservado bloqueado em {field_name}.")
+    return clean
 
 
 def get_image_pipeline(model_id: str):
@@ -276,10 +361,16 @@ def get_image_pipeline(model_id: str):
             cache_dir=HF_HOME,
             local_files_only=is_local,
         )
-        print(json.dumps({"event": "image_from_pretrained", "model": model_id, "isLocal": is_local, "elapsedSec": round(time.time() - t_load_start, 2)}), flush=True)
+        from_pretrained_sec = round(time.time() - t_load_start, 2)
+        _LAST_COLD_START_TIMINGS["fromPretrainedSec"] = from_pretrained_sec
+        print(json.dumps({"event": "image_from_pretrained", "model": model_id, "isLocal": is_local, "elapsedSec": from_pretrained_sec}), flush=True)
         t_cuda_start = time.time()
         pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
-        print(json.dumps({"event": "image_to_cuda", "model": model_id, "elapsedSec": round(time.time() - t_cuda_start, 2)}), flush=True)
+        to_cuda_sec = round(time.time() - t_cuda_start, 2)
+        _LAST_COLD_START_TIMINGS["toCudaSec"] = to_cuda_sec
+        _LAST_COLD_START_TIMINGS["model"] = model_id
+        _LAST_COLD_START_TIMINGS["recordedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        print(json.dumps({"event": "image_to_cuda", "model": model_id, "elapsedSec": to_cuda_sec}), flush=True)
         try:
             if hasattr(pipe, "enable_vae_slicing"):
                 pipe.enable_vae_slicing()
@@ -304,9 +395,10 @@ def get_tts_pipeline(_voice_id: str = "xtts-v2"):
         os.environ["COQUI_TOS_AGREED"] = "1"
         tts_local_dir = os.path.join(HF_HOME, "tts", "xtts-v2")
         if os.path.isdir(tts_local_dir) and os.path.isfile(os.path.join(tts_local_dir, "config.json")):
+            staged_tts = stage_gcs_model_to_tmp(tts_local_dir, "tts/xtts-v2")
             tts = TTS(
-                model_path=tts_local_dir,
-                config_path=os.path.join(tts_local_dir, "config.json"),
+                model_path=staged_tts,
+                config_path=os.path.join(staged_tts, "config.json"),
             )
         else:
             tts = TTS(model_name)
@@ -428,7 +520,11 @@ def log_gpu_event(
 
 
 def check_auth(x_worker_secret: str | None):
-    if SHARED_SECRET and x_worker_secret != SHARED_SECRET:
+    if not SHARED_SECRET:
+        if os.getenv("ALLOW_INSECURE_DEV_AUTH", "false").lower() in ("1", "true", "yes"):
+            return
+        raise HTTPException(status_code=503, detail="WORKER_SHARED_SECRET not configured")
+    if not hmac.compare_digest(x_worker_secret or "", SHARED_SECRET):
         raise HTTPException(status_code=401, detail="Unauthorized")
 
 
@@ -445,7 +541,7 @@ class ImageRequest(BaseModel):
     prompt: str
     model: str = "sdxl-turbo"
     aspectRatio: str = "9:16"
-    outputFormat: str = "png"
+    outputFormat: str = "webp"
     uploadSignedUrl: str | None = None
     uploadContentType: str | None = None
     jobContext: dict | None = None
@@ -479,6 +575,98 @@ class FaceSwapRequest(BaseModel):
     jobContext: dict | None = None
 
 
+def _collect_runtime_telemetry() -> dict:
+    rss_mb = None
+    try:
+        with open("/proc/self/status", "r", encoding="utf-8") as f:
+            for line in f:
+                if line.startswith("VmRSS:"):
+                    rss_kb = int(line.split()[1])
+                    rss_mb = round(rss_kb / 1024.0, 1)
+                    break
+    except Exception:
+        pass
+
+    host_ram_total_gb = None
+    host_ram_used_gb = None
+    try:
+        meminfo: dict[str, int] = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) >= 2:
+                    meminfo[parts[0].rstrip(":")] = int(parts[1])
+        total_kb = meminfo.get("MemTotal", 0)
+        avail_kb = meminfo.get("MemAvailable", meminfo.get("MemFree", 0))
+        if total_kb > 0:
+            host_ram_total_gb = round(total_kb / 1024.0 / 1024.0, 2)
+            host_ram_used_gb = round((total_kb - avail_kb) / 1024.0 / 1024.0, 2)
+    except Exception:
+        pass
+
+    tmpfs_used_gb = None
+    tmpfs_free_gb = None
+    try:
+        du = shutil.disk_usage("/tmp")
+        tmpfs_used_gb = round(du.used / (1024 ** 3), 2)
+        tmpfs_free_gb = round(du.free / (1024 ** 3), 2)
+    except Exception:
+        pass
+
+    cpu_load_1m = None
+    try:
+        cpu_load_1m = round(os.getloadavg()[0], 2)
+    except Exception:
+        pass
+
+    cuda_allocated_gb = None
+    cuda_reserved_gb = None
+    try:
+        import torch
+        if torch.cuda.is_available():
+            cuda_allocated_gb = round(torch.cuda.memory_allocated() / (1024 ** 3), 2)
+            cuda_reserved_gb = round(torch.cuda.memory_reserved() / (1024 ** 3), 2)
+    except Exception:
+        pass
+
+    now_ts = time.time()
+    if now_ts - float(_NVIDIA_SMI_CACHE.get("ts", 0.0)) > 3.0:
+        smi_data: dict = {}
+        try:
+            proc = subprocess.run(
+                ["nvidia-smi", "--query-gpu=utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+            if proc.returncode == 0 and proc.stdout.strip():
+                vals = [v.strip() for v in proc.stdout.strip().splitlines()[0].split(",")]
+                if len(vals) >= 2:
+                    smi_data = {"gpuUtilPct": float(vals[0]), "gpuTempC": float(vals[1])}
+        except Exception:
+            pass
+        _NVIDIA_SMI_CACHE["ts"] = now_ts
+        _NVIDIA_SMI_CACHE["data"] = smi_data
+
+    return {
+        "service": os.getenv("K_SERVICE", "ai-media-worker"),
+        "revision": os.getenv("K_REVISION", "local"),
+        "uptimeSec": round(now_ts - _SERVICE_START_TIME, 1),
+        "activeRequests": _ACTIVE_REQUESTS,
+        "processRssMb": rss_mb,
+        "hostRamUsedGb": host_ram_used_gb,
+        "hostRamTotalGb": host_ram_total_gb,
+        "tmpfsUsedGb": tmpfs_used_gb,
+        "tmpfsFreeGb": tmpfs_free_gb,
+        "cpuLoad1m": cpu_load_1m,
+        "cudaAllocatedGb": cuda_allocated_gb,
+        "cudaReservedGb": cuda_reserved_gb,
+        "xttsLatentsCachedCount": len(_XTTS_SPEAKER_LATENTS_CACHE),
+        "lastColdStartTimings": _LAST_COLD_START_TIMINGS or None,
+        **(_NVIDIA_SMI_CACHE.get("data") or {}),
+    }
+
+
 @app.get("/health")
 def health():
     return {
@@ -492,6 +680,7 @@ def health():
         "vram": vram_manager.snapshot(),
         "allowUnapprovedDownloads": ALLOW_UNAPPROVED_MODEL_DOWNLOADS,
         "approvedImageRepos": sorted(APPROVED_IMAGE_REPOS),
+        "telemetry": _collect_runtime_telemetry(),
     }
 
 
@@ -534,6 +723,11 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
     cleaned_text = clean_pt_text_for_tts(req.text)
     if not cleaned_text:
         raise HTTPException(status_code=400, detail="Texto da narração vazio.")
+    ref_url = (req.referenceAudioUrl or "").strip()
+    if ref_url:
+        assert_safe_public_url(ref_url, "referenceAudioUrl")
+    if req.uploadSignedUrl:
+        assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("tts", req.voice, "coqui-xtts-v2", "started", {"textLength": len(cleaned_text), "hasReferenceAudio": bool(req.referenceAudioUrl)}, req.jobContext)
     import torch
@@ -552,7 +746,6 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
     latent_cache_hit = False
     with tempfile.TemporaryDirectory() as tmpdir:
         out_wav = os.path.join(tmpdir, "out.wav")
-        ref_url = (req.referenceAudioUrl or "").strip()
         ref_key = hashlib.sha1(ref_url.encode("utf-8")).hexdigest() if ref_url else ""
         cached_latents = _get_cached_speaker_latents(ref_key) if ref_key else None
 
@@ -571,8 +764,9 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
                             gpt_cond_latent, speaker_embedding = cached_latents
                             latent_cache_hit = True
                         else:
+                            safe_ref_url = assert_safe_public_url(ref_url, "referenceAudioUrl")
                             ref_wav = os.path.join(tmpdir, "ref.wav")
-                            urllib.request.urlretrieve(ref_url, ref_wav)
+                            urllib.request.urlretrieve(safe_ref_url, ref_wav)
                             gpt_cond_latent, speaker_embedding = xtts_model.get_conditioning_latents(audio_path=[ref_wav])
                             _set_cached_speaker_latents(ref_key, (gpt_cond_latent, speaker_embedding))
                         out = xtts_model.inference(
@@ -583,8 +777,9 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
                         )
                         sf.write(out_wav, out["wav"], 24000)
                     else:
+                        safe_ref_url = assert_safe_public_url(ref_url, "referenceAudioUrl")
                         ref_wav = os.path.join(tmpdir, "ref.wav")
-                        urllib.request.urlretrieve(ref_url, ref_wav)
+                        urllib.request.urlretrieve(safe_ref_url, ref_wav)
                         tts.tts_to_file(text=cleaned_text, speaker_wav=ref_wav, language="pt", split_sentences=True, file_path=out_wav)
                 else:
                     tts.tts_to_file(text=cleaned_text, speaker=speaker_name, language="pt", split_sentences=True, file_path=out_wav)
@@ -641,6 +836,8 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
 @app.post("/image/generate")
 def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
+    if req.uploadSignedUrl:
+        assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("image", req.model, "diffusers", "started", {"aspectRatio": req.aspectRatio}, req.jobContext)
     import torch
@@ -655,7 +852,7 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
             else:
                 image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
 
-    fmt = (req.outputFormat or "png").strip().lower()
+    fmt = (req.outputFormat or "webp").strip().lower()
     buf = io.BytesIO()
     if fmt == "webp":
         image.save(buf, format="WEBP", quality=90, method=4)
@@ -706,6 +903,8 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
 @app.post("/video/generate")
 def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
+    if req.uploadSignedUrl:
+        assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("video", req.model, "diffusers-video", "started", {"durationSec": req.durationSec}, req.jobContext)
     import torch
@@ -762,14 +961,18 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
 @app.post("/lipsync/latentsync")
 def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
+    if req.uploadSignedUrl:
+        assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("lipsync", req.model, "latentsync-cli", "started")
+    safe_video_url = assert_safe_public_url(req.videoUrl, "videoUrl")
+    safe_audio_url = assert_safe_public_url(req.audioUrl, "audioUrl")
     with tempfile.TemporaryDirectory() as tmpdir:
         in_video = os.path.join(tmpdir, "in.mp4")
         in_audio = os.path.join(tmpdir, "in.wav")
         out_video = os.path.join(tmpdir, "out.mp4")
-        urllib.request.urlretrieve(req.videoUrl, in_video)
-        urllib.request.urlretrieve(req.audioUrl, in_audio)
+        urllib.request.urlretrieve(safe_video_url, in_video)
+        urllib.request.urlretrieve(safe_audio_url, in_audio)
         with _GPU_LOCK:
             vram_manager.evict_all()
             run_external_media_cmd(
@@ -806,14 +1009,18 @@ def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=No
 @app.post("/faceswap/video")
 def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(default=None)):
     check_auth(x_worker_secret)
+    if req.uploadSignedUrl:
+        assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("faceswap", req.model, "facefusion-cli", "started", {"enhanceFace": req.enhanceFace})
+    safe_face_url = assert_safe_public_url(req.sourceFaceUrl, "sourceFaceUrl")
+    safe_target_url = assert_safe_public_url(req.targetVideoUrl, "targetVideoUrl")
     with tempfile.TemporaryDirectory() as tmpdir:
         src_face = os.path.join(tmpdir, "face.png")
         tgt_video = os.path.join(tmpdir, "target.mp4")
         out_video = os.path.join(tmpdir, "out.mp4")
-        urllib.request.urlretrieve(req.sourceFaceUrl, src_face)
-        urllib.request.urlretrieve(req.targetVideoUrl, tgt_video)
+        urllib.request.urlretrieve(safe_face_url, src_face)
+        urllib.request.urlretrieve(safe_target_url, tgt_video)
         with _GPU_LOCK:
             vram_manager.evict_all()
             run_external_media_cmd(

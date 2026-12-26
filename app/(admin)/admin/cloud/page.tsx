@@ -48,10 +48,10 @@ export default function AdminCloudDiagnosticsPage() {
   const [data, setData] = useState<DiagnosticsPayload | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = async (passive = false) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/cloud-diagnostics', { cache: 'no-store' });
+      const res = await fetch(`/api/admin/cloud-diagnostics${passive ? '?passive=1' : ''}`, { cache: 'no-store' });
       if (res.ok) setData(await res.json());
     } finally {
       setLoading(false);
@@ -59,7 +59,7 @@ export default function AdminCloudDiagnosticsPage() {
   };
 
   useEffect(() => {
-    void load();
+    void load(true);
   }, []);
 
   const summary = data?.summary;
@@ -84,7 +84,7 @@ export default function AdminCloudDiagnosticsPage() {
 
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => void load(false)}
           disabled={loading}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-black bg-gold-500 hover:bg-gold-400 text-black transition disabled:opacity-60"
         >
@@ -147,7 +147,7 @@ export default function AdminCloudDiagnosticsPage() {
           </div>
           <h2 className="text-sm font-black text-white mt-3">Workers CPU & GPU L4</h2>
           <p className="text-xs text-zinc-400 mt-1">
-            Status detalhado de render-worker e ai-gpu-worker, latência e endpoints.
+            Status detalhado de render-worker, ai-llm-worker e ai-media-worker (NVIDIA L4).
           </p>
         </Link>
 

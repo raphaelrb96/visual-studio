@@ -211,6 +211,25 @@ async function main() {
             }
           },
         },
+        '@/app/lib/firebase-admin': {
+          adminDb: {
+            collection: () => ({
+              doc: () => ({
+                get: async () => ({ exists: false }),
+                set: async () => {},
+              }),
+            }),
+          },
+        },
+        '@/lib/admin/feature-flags-server': {
+          getPlatformFeatureFlags: async () => ({ enableDirectSignedMediaUpload: false }),
+        },
+        '@/lib/billing/credits-engine': {
+          InsufficientCreditsError: class InsufficientCreditsError extends Error {},
+          estimateMediaCreditCost: () => 0.5,
+          debitCreditsForJob: async () => ({ deduplicated: false, recurringDebited: 0.5, oneOffDebited: 0, balanceAfter: 9.5 }),
+          refundCreditsForJob: async () => ({ refunded: true, deduplicated: false, amount: 0.5 }),
+        },
         '@/lib/server/public-api-auth': {
           PublicApiAuthError: class extends Error {},
           requirePublicApiKey: async () => ({ keyId: 'k1', ownerUid: 'user_test', tier: 'pro', scopes: ['*'] }),

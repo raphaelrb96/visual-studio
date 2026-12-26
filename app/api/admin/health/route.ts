@@ -1,10 +1,24 @@
 import { NextResponse } from 'next/server';
 import { adminDb, adminStorage } from '@/app/lib/firebase-admin';
+import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
+import { resolveVaultSecret } from '@/lib/admin/integrations-vault';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  try {
+    await requireAdmin(request, ['superadmin', 'ops']);
+  } catch (err) {
+    if (err instanceof AdminAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const reqUrl = new URL(request.url);
+  const passive = reqUrl.searchParams.get('passive') === '1' || reqUrl.searchParams.get('passive') === 'true';
+
   const checks: Array<{
     id: string;
     name: string;
@@ -56,21 +70,40 @@ export async function GET() {
     });
   }
 
-  // 3. Gemini API Key check
-  const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
+  // 3. Gemini API Key check (Cofre ADM + env)
+  let hasGeminiKey = Boolean(
+    process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || process.env.GOOGLE_API_KEY
+  );
+  if (!hasGeminiKey) {
+    try {
+      const vault = await resolveVaultSecret('gemini', 'GEMINI_API_KEY');
+      hasGeminiKey = Boolean(vault.secret);
+    } catch {
+      hasGeminiKey = false;
+    }
+  }
   checks.push({
     id: 'gemini',
     name: 'Gemini API',
     status: hasGeminiKey ? 'operational' : 'degraded',
     latencyMs: 1,
     detail: hasGeminiKey
-      ? 'Chave de API configurada no ambiente.'
-      : 'GEMINI_API_KEY não detectada no env (verifique o Cofre de Integrações).',
+      ? 'Chave de API configurada no Cofre ADM / ambiente.'
+      : 'GEMINI_API_KEY não detectada no env nem no Cofre de Integrações.',
   });
 
   // 4. ai-llm-worker (Cloud Run GPU L4 · vLLM)
   const llmBaseUrl = (process.env.OSS_LLM_BASE_URL || '').replace(/\/$/, '');
-  if (llmBaseUrl) {
+  if (llmBaseUrl && passive) {
+    const llmOrigin = llmBaseUrl.replace(/\/v1$/, '');
+    checks.push({
+      id: 'ai-llm-worker',
+      name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
+      status: 'operational',
+      latencyMs: 0,
+      detail: `Modo passivo ($0 GPU) em ${llmOrigin} — clique em "Executar Diagnóstico" para sondar workers GPU`,
+    });
+  } else if (llmBaseUrl) {
     const llmOrigin = llmBaseUrl.replace(/\/v1$/, '');
     const lStart = Date.now();
     try {
@@ -106,7 +139,15 @@ export async function GET() {
 
   // 5. ai-media-worker (Cloud Run GPU L4 · Imagem/Voz/Vídeo)
   const mediaUrl = getMediaWorkerUrl();
-  if (mediaUrl) {
+  if (mediaUrl && passive) {
+    checks.push({
+      id: 'ai-media-worker',
+      name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+      status: 'operational',
+      latencyMs: 0,
+      detail: `Modo passivo ($0 GPU) em ${mediaUrl} — clique em "Executar Diagnóstico" para sondar workers GPU`,
+    });
+  } else if (mediaUrl) {
     const gStart = Date.now();
     try {
       const r = await fetch(`${mediaUrl}/health`, {
@@ -161,7 +202,10 @@ export async function GET() {
   if (renderUrl) {
     const rStart = Date.now();
     try {
-      const r = await fetch(`${renderUrl}/health`, { cache: 'no-store' });
+      const r = await fetch(`${renderUrl}/health`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(8000),
+      });
       checks.push({
         id: 'render-worker',
         name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',

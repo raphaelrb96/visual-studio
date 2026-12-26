@@ -1095,33 +1095,44 @@ async function main() {
     assert.ok(formattedModels.includes(BUILTIN_VIDEO_MODELS[0].id));
   });
 
-  check('v12.2 Motor Universal de Prompts: 11 tipos + 15 tópicos + Override Manual ADM + Schema JSON obrigatório', () => {
+  check('v12.2 Motor Universal de Prompts: 19 tipos + 15 tópicos + Override Manual ADM + Schema JSON obrigatório', () => {
     const {
       PROMPT_KIND_REGISTRY,
       ALL_PROMPT_TOPICS,
       buildUniversalPrompt,
     } = loadTs('lib/prompts/universal-prompt-engine.ts');
 
-    assert.strictEqual(Object.keys(PROMPT_KIND_REGISTRY).length, 11, 'Deve haver 11 tipos de prompt universais');
-    assert.strictEqual(ALL_PROMPT_TOPICS.length, 15, 'Deve haver 15 tópicos modulares');
+    assert.strictEqual(Object.keys(PROMPT_KIND_REGISTRY).length, 19, 'Deve haver 19 tipos de prompt universais');
+    assert.strictEqual(ALL_PROMPT_TOPICS.length, 37, 'Deve haver 37 tópicos modulares');
 
-    const built = buildUniversalPrompt({
+    const snapMock = {
+      fetchedAtIso: new Date().toISOString(),
+      models: BUILTIN_VIDEO_MODELS.slice(0, 2),
+      effects: [{ id: 'fx-cloud-1', category: 'motion', durationSec: 4, whenToUse: 'Hook forte' }],
+      styles: BUILTIN_VISUAL_STYLES.slice(0, 2),
+      animatedTexts: BUILTIN_ANIMATED_TEXT_PRESETS.slice(0, 2),
+      worlds: BUILTIN_PROCEDURAL_WORLDS.slice(0, 2),
+      objects: BUILTIN_PROCEDURAL_OBJECTS.slice(0, 2),
+      characters: BUILTIN_PROCEDURAL_CHARACTERS.slice(0, 2),
+      audioAssets: [{ id: 'sfx-whoosh-cloud', title: 'Whoosh Cloud', category: 'sfx', role: 'transition', storagePath: 'global/sfx.ogg', isActive: true }],
+      globalSettings: {},
+    };
+    const builtPlan = buildUniversalPrompt({
       kind: 'planning',
       params: { brandName: 'VideoTurbo', title: 'Teste Cloud', idea: 'Vídeo curto viral', durationSec: 30 },
-      snapshot: {
-        fetchedAtIso: new Date().toISOString(),
-        models: BUILTIN_VIDEO_MODELS.slice(0, 2),
-        effects: [{ id: 'fx-cloud-1', category: 'motion', durationSec: 4, whenToUse: 'Hook forte' }],
-        styles: BUILTIN_VISUAL_STYLES.slice(0, 2),
-        animatedTexts: BUILTIN_ANIMATED_TEXT_PRESETS.slice(0, 2),
-        worlds: BUILTIN_PROCEDURAL_WORLDS.slice(0, 2),
-        objects: BUILTIN_PROCEDURAL_OBJECTS.slice(0, 2),
-        characters: BUILTIN_PROCEDURAL_CHARACTERS.slice(0, 2),
-        audioAssets: [{ id: 'sfx-whoosh-cloud', title: 'Whoosh Cloud', category: 'sfx', role: 'transition', storagePath: 'global/sfx.ogg', isActive: true }],
-        globalSettings: {},
-      },
+      snapshot: snapMock,
       override: {
         kind: 'planning',
+        extraInstructions: 'REGRA_CUSTOM_ADM_GLOBAL_123',
+        negativeRules: 'PROIBICAO_ADM_456',
+      },
+    });
+    const built = buildUniversalPrompt({
+      kind: 'planning_scenes_batch',
+      params: { brandName: 'VideoTurbo', title: 'Teste Cloud', idea: 'Vídeo curto viral', durationSec: 30 },
+      snapshot: snapMock,
+      override: {
+        kind: 'planning_scenes_batch',
         extraInstructions: 'REGRA_CUSTOM_ADM_GLOBAL_123',
         negativeRules: 'PROIBICAO_ADM_456',
       },
@@ -1131,7 +1142,7 @@ async function main() {
     assert.ok(built.prompt.includes('sfx-whoosh-cloud'), 'Prompt deve incluir SFX vivos do Snapshot Cloud');
     assert.ok(built.prompt.includes('REGRA_CUSTOM_ADM_GLOBAL_123'), 'Prompt deve injetar diretrizes manuais do ADM');
     assert.ok(built.prompt.includes('PROIBICAO_ADM_456'), 'Prompt deve injetar regras negativas do ADM');
-    assert.ok(built.prompt.includes('SCHEMA JSON ESTRITO DE RETORNO'), 'Prompt deve exigir Schema JSON de retorno');
+    assert.ok(builtPlan.prompt.includes('fullNarration') && built.prompt.includes('effectId'), 'Prompt deve exigir Schema JSON de retorno');
     assert.ok(built.estimatedTokens > 100);
   });
 

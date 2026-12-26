@@ -12,6 +12,7 @@ import {
 } from '@/lib/prompts/schemas/planning-schemas';
 import { callUnifiedLlmJson, safeParseJsonObject } from '@/lib/server/oss-llm-client';
 import {
+  clampHeadlineText,
   enforceNoConsecutiveEffectRepeats,
   pruneSnapshotForPrompt,
   runWithConcurrency,
@@ -21,6 +22,7 @@ import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
 import type { AiProviderProfile } from '@/types/ai';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number): string[] {
   const clean = String(fullNarration || '').replace(/\s+/g, ' ').trim();
@@ -564,12 +566,14 @@ ${spec.batchSlicesBlock}
       const startSec = Number((idx * targetSceneSec).toFixed(2));
       const endSec = Number(((idx + 1) * targetSceneSec).toFixed(2));
       const lockedSlice = narrationSlices[idx] || String(scene.spoken || '').trim();
+      const rawOnScreen = String(scene.onScreenText || '').trim();
       return {
         ...scene,
         order: idx + 1,
         startSec,
         endSec,
         spoken: lockedSlice,
+        ...(rawOnScreen ? { onScreenText: clampHeadlineText(rawOnScreen, 28) } : {}),
       };
     });
     const actualDurationSec =
@@ -718,10 +722,18 @@ ${spec.batchSlicesBlock}
         total: totalInputTokens + totalOutputTokens,
       },
       ...(target.llmKind === 'oss_openai_compat' && roundedGpuSeconds > 0
-        ? { gpu: { gpuModel: 'nvidia-l4', gpuSeconds: roundedGpuSeconds, workerStage: 'llm_planning' } }
+        ? {
+            gpu: {
+              gpuModel: 'nvidia-l4',
+              gpuSeconds: roundedGpuSeconds,
+              concurrencyFactor: batchConcurrency,
+              workerStage: 'llm_planning',
+              workerService: 'ai-llm-worker',
+            },
+          }
         : {}),
       inputSummary: `Plano 2-etapas (${expectedSceneCount} cenas · ${targetDurationSec}s): ${lockedTitle}`,
-      outputSummary: `${normalizedScenes.length}/${expectedSceneCount} cenas geradas · estilo ${lockedStyleId}`,
+      outputSummary: `${normalizedScenes.length}/${expectedSceneCount} cenas geradas · estilo ${lockedStyleId}${savedId ? ` planId=${savedId}` : ''}`,
       triggeredBy: uid,
     });
 
@@ -740,6 +752,20 @@ ${spec.batchSlicesBlock}
         qualitySignal: 'gemini_distillation',
         qualityScore: 0.85,
         schemaVersion: '5.4.0',
+        metadata: { sceneCount: normalizedScenes.length, durationSec: actualDurationSec },
+      }).catch(() => {});
+
+      void recordTrainingSample({
+        taskKind: 'planning_scenes_batch',
+        systemPrompt: stage2StaticSystemPrompt.slice(0, 8000),
+        userPrompt: `Título: ${lockedTitle} | Estilo: ${lockedStyleId} | Cenas: ${normalizedScenes.length}`,
+        outputJson: {
+          scenes: normalizedScenes.slice(0, 8),
+        },
+        sourceModel: stage1CallModel,
+        qualitySignal: 'gemini_distillation',
+        qualityScore: 0.85,
+        schemaVersion: '13.0',
         metadata: { sceneCount: normalizedScenes.length, durationSec: actualDurationSec },
       }).catch(() => {});
     }
@@ -773,6 +799,13 @@ ${spec.batchSlicesBlock}
           const send = (obj: Record<string, unknown>) => {
             controller.enqueue(encoder.encode(`${JSON.stringify(obj)}\n`));
           };
+          const heartbeatTimer = setInterval(() => {
+            try {
+              send({ type: 'heartbeat', ts: Date.now() });
+            } catch {
+              // ignore if stream already closed
+            }
+          }, 15_000);
           try {
             const finalResult = await executeGeneration((text) => send({ type: 'progress', text }));
             send({ type: 'done', ...finalResult });
@@ -780,6 +813,7 @@ ${spec.batchSlicesBlock}
             const msg = err instanceof Error ? err.message : 'Erro interno ao gerar planejamento.';
             send({ type: 'error', error: msg });
           } finally {
+            clearInterval(heartbeatTimer);
             controller.close();
           }
         },

@@ -249,6 +249,7 @@ export default function AdminPromptStudioPage() {
   const [topics, setTopics] = useState<TopicEntry[]>([]);
   const [skillsCatalog, setSkillsCatalog] = useState<SkillEntry[]>([]);
   const [globalTopicOverrides, setGlobalTopicOverrides] = useState<Record<string, string>>({});
+  const [resolvedVariables, setResolvedVariables] = useState<Record<string, string>>({});
   const [selectedKind, setSelectedKind] = useState<UniversalPromptKind>('planning');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -320,6 +321,7 @@ export default function AdminPromptStudioPage() {
         setTopics(json.topics || []);
         setSkillsCatalog(json.skills || []);
         setGlobalTopicOverrides(json.globalTopicOverrides || {});
+        setResolvedVariables(json.resolvedVariables || {});
       }
     } finally {
       if (!silent) setLoading(false);
@@ -361,6 +363,18 @@ export default function AdminPromptStudioPage() {
     setEnabledSkills(getEffectiveSkillsForPrompt(currentPrompt));
     setTopicOverrides(currentPrompt.override?.topicOverrides || {});
   }, [currentPrompt]);
+
+  const resolveVariableContent = (varName: string): string => {
+    if (resolvedVariables[varName]) return resolvedVariables[varName];
+    const schemaKind = SCHEMA_VAR_TO_KIND[varName];
+    if (schemaKind && PROMPT_RESPONSE_SCHEMAS[schemaKind]) {
+      return PROMPT_RESPONSE_SCHEMAS[schemaKind];
+    }
+    const varMeta = PLATFORM_VARIABLES.find((v) => v.varName === varName);
+    return varMeta
+      ? `${varMeta.label}\n${varMeta.desc}`
+      : '(Variável dinâmica preenchida em tempo de execução)';
+  };
 
   // Conteúdo efetivo de cada tópico (global salvo no banco > conteúdo custom > padrão do motor)
   const getTopicEffectiveContent = (topicId: string, promptRef?: PromptEntry | null): string => {
@@ -1915,11 +1929,7 @@ export default function AdminPromptStudioPage() {
                     const activeVar = varsInDraft.includes(selectedInspectVar)
                       ? selectedInspectVar
                       : varsInDraft[0];
-                    const schemaKind = SCHEMA_VAR_TO_KIND[activeVar];
-                    const varMeta = PLATFORM_VARIABLES.find((v) => v.varName === activeVar);
-                    const resolvedPreview = schemaKind
-                      ? PROMPT_RESPONSE_SCHEMAS[schemaKind]
-                      : `// Variável dinâmica preenchida em tempo real pelo banco/nuvem:\n// ${varMeta?.label || activeVar}\n// ${varMeta?.desc || 'Dados injetados automaticamente na compilação do prompt.'}`;
+                    const resolvedPreview = resolveVariableContent(activeVar);
 
                     return (
                       <div className="rounded-xl bg-zinc-950 border border-emerald-500/25 overflow-hidden">
@@ -2111,10 +2121,9 @@ export default function AdminPromptStudioPage() {
               (() => {
                 const topicObj = topics.find((t) => t.id === editingTopicId) || topics[0];
                 const rawTopic = topicObj ? getTopicEffectiveContent(topicObj.id) : '';
-                const resolvedTopic = rawTopic.replace(/\{\{SCHEMA_[A-Z0-9_]+\}\}/g, (m) => {
-                  const sk = SCHEMA_VAR_TO_KIND[m];
-                  return sk ? PROMPT_RESPONSE_SCHEMAS[sk] : m;
-                });
+                const resolvedTopic = rawTopic.replace(/\{\{[A-Z0-9_]+\}\}/g, (m) =>
+                  resolveVariableContent(m)
+                );
                 return (
                   <div className="space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-amber-500/35">
@@ -2222,10 +2231,7 @@ export default function AdminPromptStudioPage() {
                 const varMeta =
                   PLATFORM_VARIABLES.find((v) => v.varName === selectedVarName) ||
                   PLATFORM_VARIABLES[0];
-                const schemaKind = SCHEMA_VAR_TO_KIND[varMeta.varName];
-                const varContent = schemaKind
-                  ? PROMPT_RESPONSE_SCHEMAS[schemaKind]
-                  : `// Variável dinâmica injetada em tempo real pelo Firestore / Runtime:\n// ${varMeta.label}\n// ${varMeta.desc}`;
+                const varContent = resolveVariableContent(varMeta.varName);
                 const usage = variableUsageMap[varMeta.varName] || { topics: [], prompts: [] };
 
                 return (

@@ -355,6 +355,21 @@ async function main() {
           requirePublicApiKey: async () => ({ keyId: 'k1', ownerUid: 'u1', tier: 'pro', scopes: ['*'] }),
         },
         '@/lib/ai-telemetry/logger': { recordAiUsage: async () => {} },
+        '@/lib/admin/feature-flags-server': {
+          getPlatformFeatureFlags: async () => ({
+            enableDirectSignedMediaUpload: false,
+            enableHeavyFluxImageGpu: false,
+          }),
+        },
+        '@/lib/billing/gpu-budget': {
+          checkGpuBudgetAlert: async () => ({ blockHeavyGpu: false, level: 'normal' }),
+        },
+        '@/lib/billing/credits-engine': {
+          InsufficientCreditsError: class InsufficientCreditsError extends Error {},
+          estimateMediaCreditCost: () => 0.2,
+          debitCreditsForJob: async () => ({ deduplicated: false, recurringDebited: 0.2, oneOffDebited: 0, balanceAfter: 9.8 }),
+          refundCreditsForJob: async () => ({ refunded: true, deduplicated: false, amount: 0.2 }),
+        },
         '@/lib/server/storage-media-save': {
           saveGeneratedMediaToStorage: async () => ({
             publicUrl: 'https://storage.example/img.png',

@@ -84,12 +84,25 @@ async function main() {
   });
 
   // 2.2 — Validação de todos os JSON Schemas
-  await runCheck('2.2 Todos os schemas em planning-schemas.ts são Draft-07 válidos e sem $ref', async () => {
+  await runCheck('2.2 Todos os schemas em planning-schemas.ts são Draft-07 válidos, sem $ref e sem type[] (xgrammar)', async () => {
+    const assertNoArrayType = (node, pathLabel) => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach((item, idx) => assertNoArrayType(item, `${pathLabel}[${idx}]`));
+        return;
+      }
+      assert.ok(!Array.isArray(node.type), `${pathLabel}: xgrammar não aceita type como array (use anyOf)`);
+      for (const [k, v] of Object.entries(node)) {
+        assertNoArrayType(v, `${pathLabel}.${k}`);
+      }
+    };
+
     const entries = Object.entries(schemas.GUIDED_JSON_SCHEMAS);
     assert.ok(entries.length >= 7, 'Esperados ao menos 7 schemas');
     for (const [name, schema] of entries) {
       const serialized = JSON.stringify(schema);
       assert.ok(!serialized.includes('$ref'), `${name} não deve usar $ref`);
+      assertNoArrayType(schema, name);
       assert.strictEqual(schema.type, 'object', `${name} deve ter type: object`);
       assert.ok(Array.isArray(schema.required), `${name} deve definir required[]`);
       for (const reqKey of schema.required) {

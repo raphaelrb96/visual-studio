@@ -261,7 +261,19 @@ async function main() {
         },
         '@/lib/ai-telemetry/logger': { recordAiUsage: async () => {} },
         '@/lib/admin/feature-flags-server': {
-          getPlatformFeatureFlags: async () => ({ enableDirectSignedMediaUpload: true }),
+          getPlatformFeatureFlags: async () => ({
+            enableDirectSignedMediaUpload: true,
+            enableHeavyFluxImageGpu: false,
+          }),
+        },
+        '@/lib/billing/gpu-budget': {
+          checkGpuBudgetAlert: async () => ({ blockHeavyGpu: false, level: 'normal' }),
+        },
+        '@/lib/billing/credits-engine': {
+          InsufficientCreditsError: class InsufficientCreditsError extends Error {},
+          estimateMediaCreditCost: () => 0.2,
+          debitCreditsForJob: async () => ({ deduplicated: false, recurringDebited: 0.2, oneOffDebited: 0, balanceAfter: 9.8 }),
+          refundCreditsForJob: async () => ({ refunded: true, deduplicated: false, amount: 0.2 }),
         },
         '@/lib/server/storage-media-save': {
           createSignedMediaUploadTarget: async ({ extension }) => ({

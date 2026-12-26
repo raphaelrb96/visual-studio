@@ -1828,6 +1828,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           model: assetModel,
           aspectRatio,
           prompt: assetPrompt,
+          ownerScope: `${uid}:${brandId || 'default'}`,
+          outputFormat: assetKind === 'video' ? 'mp4' : 'webp',
         });
 
         const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
@@ -2144,6 +2146,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               model: slotImageModel,
               aspectRatio: slotAspectRatio,
               prompt: slotPrompt,
+              ownerScope: `${uid}:${brandId || 'default'}`,
+              outputFormat: 'webp',
             });
             const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
             const cacheSnap = await cacheRef.get();

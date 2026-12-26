@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
+import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
+import { resolveVaultSecret } from '@/lib/admin/integrations-vault';
+import { getMediaWorkerUrl, getOssLlmBaseUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,31 +20,57 @@ async function probeHttpHealth(
   url: string | undefined,
   id: string,
   name: string,
-  standbyIfUnset = false
+  opts?: { standbyIfUnset?: boolean; passive?: boolean }
 ): Promise<ServiceProbe> {
   if (!url) {
     return {
       id,
       name,
       category: 'worker',
-      status: standbyIfUnset ? 'standby' : 'offline',
+      status: opts?.standbyIfUnset ? 'standby' : 'offline',
       latencyMs: 0,
       detail: 'Variável de ambiente não configurada.',
     };
   }
   const cleanUrl = url.replace(/\/$/, '');
+  if (opts?.passive) {
+    return {
+      id,
+      name,
+      category: 'worker',
+      status: 'standby',
+      latencyMs: 0,
+      endpoint: cleanUrl,
+      detail: 'Modo passivo (Scale-to-Zero protegido · R$ 0,00) — clique em "Atualizar Diagnóstico" para sondar',
+    };
+  }
+
   const t0 = Date.now();
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(`${cleanUrl}/health`, {
       cache: 'no-store',
-      signal: controller.signal,
+      signal: AbortSignal.timeout(5000),
     });
-    clearTimeout(timer);
     const latencyMs = Date.now() - t0;
     if (res.ok) {
-      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      const json = (await res.json().catch(() => ({}))) as {
+        modelsCacheMounted?: boolean;
+        rssMb?: number;
+        vram?: { cudaFreeGb?: number | null; cudaTotalGb?: number | null };
+        telemetry?: { revision?: string; gpuTempC?: number | null };
+      };
+      const parts: string[] = ['Online'];
+      if (json.telemetry?.revision) parts.push(`rev ${json.telemetry.revision}`);
+      if (json.modelsCacheMounted) parts.push('GCS FUSE montado');
+      if (typeof json.vram?.cudaFreeGb === 'number' && typeof json.vram?.cudaTotalGb === 'number') {
+        parts.push(`VRAM livre ${json.vram.cudaFreeGb}/${json.vram.cudaTotalGb} GB`);
+      }
+      if (typeof json.telemetry?.gpuTempC === 'number') {
+        parts.push(`${json.telemetry.gpuTempC}°C`);
+      }
+      if (typeof json.rssMb === 'number') {
+        parts.push(`RAM ${json.rssMb} MB`);
+      }
       return {
         id,
         name,
@@ -49,9 +78,7 @@ async function probeHttpHealth(
         status: 'operational',
         latencyMs,
         endpoint: cleanUrl,
-        detail: json.modelsCacheMounted
-          ? 'Online · GCS FUSE /models-cache montado · Scale-to-Zero ativo'
-          : 'Online · Pronto para receber tarefas',
+        detail: parts.join(' · '),
       };
     }
     return {
@@ -72,14 +99,26 @@ async function probeHttpHealth(
       latencyMs: Date.now() - t0,
       endpoint: cleanUrl,
       detail:
-        err instanceof Error && err.name === 'AbortError'
+        err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')
           ? 'Em Scale-to-Zero (hibernando · custo R$ 0,00)'
           : 'Indisponível ou em cold-start',
     };
   }
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  try {
+    await requireAdmin(request, ['superadmin', 'ops']);
+  } catch (err) {
+    if (err instanceof AdminAuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const reqUrl = new URL(request.url);
+  const passive = reqUrl.searchParams.get('passive') === '1' || reqUrl.searchParams.get('passive') === 'true';
+
   const checkedAt = new Date().toISOString();
   const services: ServiceProbe[] = [];
 
@@ -106,35 +145,49 @@ export async function GET() {
     });
   }
 
-  // 2. Cloud Run Workers (CPU + GPU L4)
-  const [renderProbe, gpuProbe] = await Promise.all([
-    probeHttpHealth(process.env.RENDER_WORKER_URL, 'render-worker', 'Render Worker (CPU · Playwright/FFmpeg)'),
-    probeHttpHealth(process.env.AI_GPU_WORKER_URL, 'ai-gpu-worker', 'AI GPU Worker (NVIDIA L4 24GB)', true),
+  // 2. Cloud Run Workers (CPU + LLM vLLM L4 + Media L4)
+  const llmOrigin = getOssLlmBaseUrl().replace(/\/v1$/, '') || undefined;
+  const mediaOrigin = getMediaWorkerUrl() || undefined;
+  const [renderProbe, llmProbe, mediaProbe] = await Promise.all([
+    probeHttpHealth(process.env.RENDER_WORKER_URL, 'render-worker', 'Render Worker (CPU · Playwright/FFmpeg)', { passive }),
+    probeHttpHealth(llmOrigin, 'ai-llm-worker', 'AI LLM Worker (vLLM · NVIDIA L4 24GB)', { standbyIfUnset: true, passive }),
+    probeHttpHealth(mediaOrigin, 'ai-media-worker', 'AI Media Worker (NVIDIA L4 24GB · Imagem/Voz)', { standbyIfUnset: true, passive }),
   ]);
-  services.push(renderProbe, gpuProbe);
+  services.push(renderProbe, llmProbe, mediaProbe);
 
-  // 3. Gemini Platform API Key & Worker Secret
+  // 3. Gemini Platform API Key (Cofre ADM + env)
+  let hasGeminiKey = Boolean(
+    process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || process.env.GOOGLE_API_KEY
+  );
+  if (!hasGeminiKey) {
+    try {
+      const vault = await resolveVaultSecret('gemini', 'GEMINI_API_KEY');
+      hasGeminiKey = Boolean(vault.secret);
+    } catch {
+      hasGeminiKey = false;
+    }
+  }
   services.push({
     id: 'gemini-platform',
     name: 'Gemini API (Plataforma ADM)',
     category: 'ai',
-    status: process.env.GEMINI_API_KEY ? 'operational' : 'degraded',
+    status: hasGeminiKey ? 'operational' : 'degraded',
     latencyMs: 0,
-    detail: process.env.GEMINI_API_KEY
-      ? 'Chave configurada no servidor (uso exclusivo ADM)'
-      : 'GEMINI_API_KEY ausente nas variáveis de ambiente',
+    detail: hasGeminiKey
+      ? 'Chave configurada no Cofre ADM / servidor (uso exclusivo ADM)'
+      : 'GEMINI_API_KEY ausente nas variáveis de ambiente e Cofre ADM',
   });
 
   services.push({
     id: 'gcs-models-cache',
     name: 'GCS Models Cache (gs://videoturbobr-ai-models)',
     category: 'storage',
-    status: process.env.AI_GPU_WORKER_URL ? 'operational' : 'standby',
+    status: mediaOrigin || llmOrigin ? 'operational' : 'standby',
     latencyMs: 0,
     detail: 'Bucket dedicado para pesos open-source montado em /models-cache',
   });
 
-  // 4. Telemetria de Custos & Erros das últimas 24h (aiUsageLogs)
+  // 4. Telemetria de Custos & Erros das últimas 24h (aiUsageLogs.timestampIso + costBrl)
   let requests24h = 0;
   let errors24h = 0;
   let totalCostBrl24h = 0;
@@ -145,7 +198,7 @@ export async function GET() {
     const sinceIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const logsSnap = await adminDb
       .collection('aiUsageLogs')
-      .where('createdAt', '>=', sinceIso)
+      .where('timestampIso', '>=', sinceIso)
       .limit(500)
       .get();
 
@@ -153,7 +206,7 @@ export async function GET() {
       const d = docSnap.data() as Record<string, unknown>;
       requests24h++;
       if (d.status === 'error') errors24h++;
-      const costBrl = Number(d.estimatedCostBrl || 0);
+      const costBrl = Number(d.costBrl ?? d.estimatedCostBrl ?? 0);
       const gpuObj = (d.gpu || {}) as Record<string, unknown>;
       const gpuSec = Number(gpuObj.gpuSeconds || 0);
       totalCostBrl24h += costBrl;
@@ -176,6 +229,7 @@ export async function GET() {
 
   return NextResponse.json({
     ok: true,
+    passive,
     checkedAt,
     summary: {
       healthScorePct,

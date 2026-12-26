@@ -108,34 +108,23 @@ function extractRichPlanningLines(snapshot: SingleJobCitySnapshot): {
 }
 
 /**
- * Posições horizontais dentro de cada BAIRRO INDUSTRIAL (Térreo / Andar 0 — ZERO empilhamento em trabalho único!)
- * Cada prédio industrial (12.6m × 9.4m) fica separado em seu lote com ruas/corredores de serviço entre eles.
+ * Posições horizontais ESTRITAMENTE EM LINHA RETA (um container ao lado do outro, NUNCA em quadrado 2×2!)
+ * Permite visualizar todos os containers lado a lado e escalar em linha limpa.
  */
 function placeBuildingsHorizontallyInDistrict(
   towerId: DepartmentTowerId,
   specs: ContainerSlotSpec[]
 ): PlacedContainerSlot[] {
   const [cx, , cz] = TOWER_DEFINITIONS[towerId].position;
-  const gapX = CONTAINER_W + 3.2; // 15.8m entre centros -> 3.2m de rua interna entre galpões
-  const gapZ = CONTAINER_D + 4.0; // 13.4m entre fileiras
-  // Todos os 4 bairros orientam suas fachadas de vidro levemente para a câmera/avenida sul (+Z)
-  // permitindo enxergar placas, robôs e telas dos 4 bairros ao mesmo tempo na visão geral!
-  const facingYaw = cx < 0 ? 0.16 : -0.16;
-
+  const gapX = CONTAINER_W + 2.5; // 19.0m entre centros (2.5m de corredor lateral entre containers)
   const count = specs.length;
-  const cols = count <= 2 ? count : 2;
-  const rows = Math.ceil(count / cols);
 
   return specs.map((spec, idx) => {
-    const col = idx % cols;
-    const row = Math.floor(idx / cols);
-    const x = cx + (col - (cols - 1) / 2) * gapX;
-    const z = cz + (row - (rows - 1) / 2) * gapZ;
-
+    const x = cx + (idx - (count - 1) / 2) * gapX;
     return {
       spec,
-      position: [x, 0.25, z], // TÉRREO (Andar 0) — ZERO empilhamento no trabalho individual!
-      rotationY: facingYaw,
+      position: [x, 0.25, cz], // Sempre em 1 única fila horizontal (rows = 1)!
+      rotationY: 0,
       floorIndex: 0,
       columnIndex: idx,
       useDetailedLod: true,
@@ -430,9 +419,9 @@ export function buildBatchScaleCityLayout(
   return districtOrder.map((towerId) => {
     const def = TOWER_DEFINITIONS[towerId];
     const [cx, , cz] = def.position;
-    const facingYaw = cx < 0 ? 0.18 : -0.18;
     const items = buckets[towerId];
     const maxFloorsPerStack = 8;
+    const totalCols = Math.max(1, Math.ceil(items.length / maxFloorsPerStack));
     const isPlanningDistrict = towerId === 'architecture_planning';
 
     const placed: PlacedContainerSlot[] = items.map((item, idx) => {
@@ -441,8 +430,9 @@ export function buildBatchScaleCityLayout(
       const nodeStatus = mapBatchStatusToNodeStatus(item.status);
       const isSelected = snapshot.selectedItemId === item.id;
 
-      const offsetX = (col % 2 === 0 ? -1 : 1) * (col === 0 ? 0 : (CONTAINER_W + 3.0) * 0.5);
-      const offsetZ = Math.floor(col / 2) * (CONTAINER_D + 3.6) * (cz < 0 ? -1 : 1);
+      // Colunas alinhadas em fila horizontal reta (lado a lado, nunca 2×2!)
+      const offsetX = (col - (totalCols - 1) / 2) * (CONTAINER_W + 2.5);
+      const offsetZ = 0;
 
       const useDetailed =
         isSelected ||
@@ -520,7 +510,7 @@ export function buildBatchScaleCityLayout(
       return {
         spec,
         position: [cx + offsetX, 0.25 + floor * CONTAINER_STACK_STEP_Y, cz + offsetZ],
-        rotationY: facingYaw,
+        rotationY: 0,
         floorIndex: floor,
         columnIndex: col,
         useDetailedLod: useDetailed,

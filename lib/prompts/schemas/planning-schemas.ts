@@ -5,13 +5,42 @@
 
 export type JsonSchemaObject = Record<string, unknown>;
 
+export const CLOUD_ORCHESTRATOR_BLUEPRINT_JSON_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    bgmRoute: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    captionThemeId: { type: 'string' },
+    narrativeFormat: { type: 'string' },
+    fullNarration: { type: 'string' },
+    scenes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          sceneIndex: { type: 'integer' },
+          act: { type: 'string', enum: ['hook', 'tension', 'demo', 'proof', 'climax', 'cta'] },
+          effectId: { type: 'string' },
+          worldId: { type: 'string' },
+          cameraMove: { type: 'string' },
+          transitionIn: { type: 'string' },
+          transitionDurationSec: { type: 'number' },
+          transitionAccentWord: { type: 'string' },
+          spoken: { type: 'string' },
+        },
+        required: ['act', 'effectId', 'spoken'],
+      },
+    },
+  },
+  required: ['fullNarration', 'scenes'],
+};
+
 export const STAGE1_GENERAL_PLAN_JSON_SCHEMA: JsonSchemaObject = {
   type: 'object',
   properties: {
     title: { type: 'string' },
     idea: { type: 'string' },
     styleId: { type: 'string' },
-    modelId: { type: ['string', 'null'] },
+    modelId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
     narrativeFormat: { type: 'string' },
     captionThemeId: { type: 'string' },
     typography: { type: 'string' },
@@ -134,6 +163,7 @@ export const MICROJOB_NOBLE_ASSETS_JSON_SCHEMA: JsonSchemaObject = {
 
 export const GUIDED_JSON_SCHEMAS = {
   planning_general: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+  cloud_orchestrator_blueprint: CLOUD_ORCHESTRATOR_BLUEPRINT_JSON_SCHEMA,
   narration_expand: NARRATION_EXPAND_JSON_SCHEMA,
   planning_scenes_batch: STAGE2_SCENES_BATCH_JSON_SCHEMA,
   stage4_enrichment: STAGE4_ENRICHMENT_JSON_SCHEMA,

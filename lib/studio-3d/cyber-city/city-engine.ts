@@ -44,6 +44,13 @@ import {
   type ModularContainerHandle,
 } from './modular-container';
 import {
+  buildOrbitalSpaceEnvironment,
+  type SpaceEnvironmentHandle,
+} from './space-environment';
+import {
+  SharedOfficePropsPool,
+} from './office-props';
+import {
   buildBatchScaleCityLayout,
   buildSingleJobCityLayout,
   type DistrictPlacementSummary,
@@ -126,6 +133,8 @@ export class CyberCityEngine {
   private readonly robotPool: SharedRobotGeometryPool;
   private readonly artifactPool: SharedArtifactGeometryPool;
   private readonly containerPool: SharedContainerGeometryPool;
+  private readonly officePropsPool: SharedOfficePropsPool;
+  private readonly spaceEnv: SpaceEnvironmentHandle;
 
   // Entidade Singleton ÚNICA: Robô Orquestrador Tony Stark (~2.4m) na Praça Central
   private readonly orchestratorRobot: SupremeOrchestratorHandle;
@@ -189,7 +198,11 @@ export class CyberCityEngine {
   private readonly boundOnPointerMove: (e: PointerEvent) => void;
   private readonly boundOnPointerUp: (e: PointerEvent) => void;
   private readonly boundOnContextMenu: (e: MouseEvent) => void;
+  private readonly boundOnWheel: (e: WheelEvent) => void;
   private readonly boundOnPointerLeave: () => void;
+
+  // Anéis concêntricos de levitação girando sob o Robô Orquestrador na Central de Controle
+  private readonly coreLevitationRings: THREE.Mesh[] = [];
 
   constructor(
     hostEl: HTMLElement,
@@ -204,14 +217,14 @@ export class CyberCityEngine {
     const width = Math.max(320, hostEl.clientWidth || 960);
     const height = Math.max(240, hostEl.clientHeight || 640);
 
-    // ── 1. ATMOSFERA NOTURNA INDUSTRIAL REALISTA (Sem excesso de névoa ou neon estourado) ──
+    // ── 1. AMBIENTE IMERSIVO DE JOGO FUTURISTA (Paredes de vidro em 3 lados + profundidade suave) ──
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x090d14);
-    this.scene.fog = new THREE.FogExp2(0x090d14, 0.0046);
+    this.scene.background = new THREE.Color(0x050814);
+    this.scene.fog = new THREE.FogExp2(0x050814, 0.0022);
 
-    // ── 2. CÂMERA ARQUITETÔNICA REALISTA (FOV 38°) ──
-    this.camera = new THREE.PerspectiveCamera(38, width / height, 0.4, 420);
-    this.camera.position.set(0, 52, 86);
+    // ── 2. CÂMERA IMERSIVA DENTRO DO COMPLEXO (Visual de Jogo, enquadra os 4 setores em linha reta) ──
+    this.camera = new THREE.PerspectiveCamera(45, width / height, 0.5, 650);
+    this.camera.position.set(0, 38, 108);
 
     // ── 3. WEBGL RENDERER CALIBRADO (ACES Filmic, exposição neutra 1.0) ──
     this.renderer = new THREE.WebGLRenderer({
@@ -233,6 +246,7 @@ export class CyberCityEngine {
     this.renderer.domElement.style.width = '100%';
     this.renderer.domElement.style.height = '100%';
     this.renderer.domElement.style.cursor = 'grab';
+    this.renderer.domElement.style.touchAction = 'none';
 
     // ── 4. IBL INICIAL (Substituído automaticamente pelo HDRI noturno real assim que carrega) ──
     this.pmremGenerator = new THREE.PMREMGenerator(this.renderer);
@@ -277,17 +291,27 @@ export class CyberCityEngine {
     const outputPass = new OutputPass();
     this.composer.addPass(outputPass);
 
-    // ── 6. ORBIT CONTROLS ──
+    // ── 6. ORBIT CONTROLS (Arrastar esquerdo = gira no eixo | Scroll = zoom suave | Direito = pan) ──
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.065;
-    this.controls.target.set(0, 4.5, 0);
-    this.controls.maxPolarAngle = Math.PI / 2.06;
-    this.controls.minPolarAngle = 0.14;
-    this.controls.minDistance = 4.5;
-    this.controls.maxDistance = 185;
+    this.controls.enableRotate = true;
+    this.controls.enableZoom = true;
+    this.controls.enablePan = true;
+    this.controls.zoomSpeed = 1.35;
+    this.controls.rotateSpeed = 0.85;
     this.controls.panSpeed = 0.9;
-    this.controls.rotateSpeed = 0.72;
+    this.controls.zoomToCursor = true;
+    this.controls.mouseButtons = {
+      LEFT: THREE.MOUSE.ROTATE,
+      MIDDLE: THREE.MOUSE.DOLLY,
+      RIGHT: THREE.MOUSE.PAN,
+    };
+    this.controls.target.set(0, 4.0, -6.0);
+    this.controls.maxPolarAngle = Math.PI / 2.04;
+    this.controls.minPolarAngle = 0.14;
+    this.controls.minDistance = 5.5;
+    this.controls.maxDistance = 260;
     this.controls.addEventListener('start', () => {
       this.camTransition.active = false;
     });
@@ -299,14 +323,17 @@ export class CyberCityEngine {
     this.robotPool = new SharedRobotGeometryPool();
     this.artifactPool = new SharedArtifactGeometryPool();
     this.containerPool = new SharedContainerGeometryPool();
+    this.officePropsPool = new SharedOfficePropsPool();
 
-    // ── 8. ILUMINAÇÃO INDUSTRIAL NOTURNA EQUILIBRADA ──
+    // ── 8. ILUMINAÇÃO ESPACIAL ACOLHEDORA (Estilo CentraMind: roxo/azul suave + luz quente das mesas) ──
     this.buildLighting();
 
-    // ── 9. PLANTA URBANA: AVENIDAS DE ASFALTO + 4 BAIRROS + PRAÇA DO ORQUESTRADOR ──
-    this.buildIndustrialCityGroundAndAvenues();
-    this.buildDistantIndustrialSkyline();
-    const plaza = this.buildOrchestratorCentralPlaza();
+    // ── 9. COMPLEXO FUTURISTA COM 3 PAREDES DE VIDRO + CÁPSULA DE VIDRO CENTRAL ──
+    const DECK_W = 226;
+    const DECK_D = 126;
+    this.spaceEnv = buildOrbitalSpaceEnvironment(this.scene, this.pbr, DECK_W, DECK_D);
+    this.buildOrbitalOfficeDeck(DECK_W, DECK_D);
+    const plaza = this.buildControlCoreHub();
     this.orchestratorRobot = plaza.robot;
     this.plazaRingMat = plaza.ringMat;
 
@@ -322,12 +349,17 @@ export class CyberCityEngine {
     this.boundOnPointerMove = this.handlePointerMove.bind(this);
     this.boundOnPointerUp = this.handlePointerUp.bind(this);
     this.boundOnContextMenu = this.handleContextMenu.bind(this);
+    this.boundOnWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      this.camTransition.active = false;
+    };
     this.boundOnPointerLeave = () => this.callbacks.onHover?.(null);
 
     this.renderer.domElement.addEventListener('pointerdown', this.boundOnPointerDown);
     this.renderer.domElement.addEventListener('pointermove', this.boundOnPointerMove);
     window.addEventListener('pointerup', this.boundOnPointerUp);
     this.renderer.domElement.addEventListener('contextmenu', this.boundOnContextMenu);
+    this.renderer.domElement.addEventListener('wheel', this.boundOnWheel, { passive: false });
     this.renderer.domElement.addEventListener('pointerleave', this.boundOnPointerLeave);
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
@@ -376,107 +408,8 @@ export class CyberCityEngine {
     }
   }
 
-  private populateBlenderIndustrialProps(bundle: CyberCityAssetBundle): void {
-    // 1. Reator Industrial Blender (`PrimaryIonDrive.glb`) atrás do Orquestrador na Praça Central
-    if (bundle.ionDrive) {
-      const ion = bundle.ionDrive.scene.clone(true);
-      ion.scale.setScalar(1.35);
-      ion.position.set(0, 2.5, -5.2);
-      // Suaviza materiais emissivos internos do PrimaryIonDrive para não ofuscar
-      ion.traverse((c) => {
-        if ((c as THREE.Mesh).isMesh) {
-          const m = (c as THREE.Mesh).material;
-          if (m && 'emissiveIntensity' in m) {
-            (m as THREE.MeshStandardMaterial).emissiveIntensity = Math.min(
-              1.0,
-              (m as THREE.MeshStandardMaterial).emissiveIntensity || 0.7
-            );
-          }
-        }
-      });
-      this.propsRoot.add(ion);
-      if (bundle.ionDrive.animations.length > 0) {
-        this.ionDriveMixer = new THREE.AnimationMixer(ion);
-        this.ionDriveMixer.clipAction(bundle.ionDrive.animations[0]).play();
-      }
-    }
-
-    // 2. Postes Industriais Reais (`street_lamp_01`) ao longo das avenidas entre os bairros
-    if (bundle.streetLamp) {
-      const lampPlacements: Array<[number, number, number]> = [
-        [-11, -18, Math.PI / 2],
-        [11, -18, -Math.PI / 2],
-        [-11, 18, Math.PI / 2],
-        [11, 18, -Math.PI / 2],
-        [-11, -42, Math.PI / 2],
-        [11, -42, -Math.PI / 2],
-        [-11, 42, Math.PI / 2],
-        [11, 42, -Math.PI / 2],
-        [-22, -9.5, 0],
-        [22, -9.5, 0],
-        [-22, 9.5, Math.PI],
-        [22, 9.5, Math.PI],
-      ];
-      for (const [lx, lz, rot] of lampPlacements) {
-        const lamp = bundle.streetLamp.scene.clone(true);
-        lamp.scale.setScalar(1.45);
-        lamp.position.set(lx, 0, lz);
-        lamp.rotation.y = rot;
-        this.propsRoot.add(lamp);
-      }
-    }
-
-    // 3. Barreiras de Concreto Reais (`concrete_road_barrier`) emoldurando a Praça e os Bairros
-    if (bundle.roadBarrier) {
-      const barrierPlacements: Array<[number, number, number]> = [
-        [-9.2, -9.2, Math.PI / 4],
-        [9.2, -9.2, -Math.PI / 4],
-        [-9.2, 9.2, -Math.PI / 4],
-        [9.2, 9.2, Math.PI / 4],
-        [-15, -14, 0],
-        [15, -14, 0],
-        [-15, 14, 0],
-        [15, 14, 0],
-      ];
-      for (const [bx, bz, rot] of barrierPlacements) {
-        const b = bundle.roadBarrier.scene.clone(true);
-        b.scale.setScalar(1.2);
-        b.position.set(bx, 0, bz);
-        b.rotation.y = rot;
-        this.propsRoot.add(b);
-      }
-    }
-
-    // 4. Geradores Industriais, Tubulações & Torres de Refletores em cada um dos 4 Bairros
-    const districtIds: DepartmentTowerId[] = [
-      'architecture_planning',
-      'audio_soundtrack',
-      'scenes_vfx',
-      'inspection_finish',
-    ];
-    for (const id of districtIds) {
-      const def = TOWER_DEFINITIONS[id];
-      const [cx, , cz] = def.position;
-      const [lw, ld] = def.lotSize;
-      const sx = cx < 0 ? -1 : 1;
-      const sz = cz < 0 ? -1 : 1;
-
-      if (bundle.generator) {
-        const gen = bundle.generator.scene.clone(true);
-        gen.scale.setScalar(2.1);
-        gen.position.set(cx + sx * (lw / 2 - 2.6), 0.22, cz - sz * (ld / 2 - 3.0));
-        gen.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
-        this.propsRoot.add(gen);
-      }
-
-      if (bundle.industrialPipes) {
-        const pipes = bundle.industrialPipes.scene.clone(true);
-        pipes.scale.setScalar(2.3);
-        pipes.position.set(cx + sx * (lw / 2 - 2.2), 0.22, cz + sz * (ld / 2 - 4.0));
-        pipes.rotation.y = sz > 0 ? Math.PI : 0;
-        this.propsRoot.add(pipes);
-      }
-    }
+  private populateBlenderIndustrialProps(_bundle: CyberCityAssetBundle): void {
+    // Sem tesseract flutuante — apenas robôs mecânicos reais RobotExpressive.glb e containers de vidro!
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -497,114 +430,68 @@ export class CyberCityEngine {
   }
 
   private buildLighting(): void {
-    // Clima noturno industrial cinematográfico (alto contraste, zero ofuscamento!)
-    const hemi = new THREE.HemisphereLight(0x7aa2d4, 0x0b0f17, 0.48);
+    // Iluminação Orbital Acolhedora (Azul-Violeta espacial suave + Luz Quente de Estúdio)
+    const hemi = new THREE.HemisphereLight(0xa5b4fc, 0x16192c, 0.85);
     this.scene.add(hemi);
 
-    // Luz principal calibrada para não estourar placas ou telhados
-    const keyLight = new THREE.DirectionalLight(0xe6eefc, 0.92);
-    keyLight.position.set(48, 76, 46);
+    const keyLight = new THREE.DirectionalLight(0xf1f5ff, 1.05);
+    keyLight.position.set(52, 86, 62);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.camera.left = -78;
-    keyLight.shadow.camera.right = 78;
-    keyLight.shadow.camera.top = 72;
-    keyLight.shadow.camera.bottom = -72;
+    keyLight.shadow.camera.left = -105;
+    keyLight.shadow.camera.right = 105;
+    keyLight.shadow.camera.top = 95;
+    keyLight.shadow.camera.bottom = -95;
     keyLight.shadow.camera.near = 10;
-    keyLight.shadow.camera.far = 210;
+    keyLight.shadow.camera.far = 250;
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.04;
     this.scene.add(keyLight);
 
-    // Contra-luz âmbar industrial discreta
-    const rimLight = new THREE.DirectionalLight(0xf6be6e, 0.42);
-    rimLight.position.set(-54, 34, -44);
-    this.scene.add(rimLight);
+    // Contra-luz azul-ciano vinda do Planeta Terra na janela norte
+    const earthRimLight = new THREE.DirectionalLight(0x60a5fa, 0.65);
+    earthRimLight.position.set(0, 32, -90);
+    this.scene.add(earthRimLight);
 
-    // Spot focado na frente do Orquestrador Tony Stark (realça Clearcoat Obsidian & Gold + Reator Arc!)
-    const heroSpot = new THREE.SpotLight(0xfff4df, 14, 18, Math.PI / 4.5, 0.65, 1.5);
-    heroSpot.position.set(2.4, 5.5, 5.2);
-    heroSpot.target.position.set(0, 1.7, 0);
+    // Spot quente no Núcleo Central "Sovereign"
+    const heroSpot = new THREE.SpotLight(0xfff1d6, 20, 34, Math.PI / 3.5, 0.65, 1.3);
+    heroSpot.position.set(0, 16, 10);
+    heroSpot.target.position.set(0, 3.2, 0);
     this.scene.add(heroSpot, heroSpot.target);
   }
 
   /**
-   * Terreno Industrial: Asfalto fotográfico (asphalt_04) + Faixas de Avenida + Drenos
+   * Piso Técnico Imersivo de Jogo Futurista (Grade tática sutil, sem plantas, abajures ou lounge)
    */
-  private buildIndustrialCityGroundAndAvenues(): void {
-    const roadPlane = new THREE.Mesh(
-      this.trackGeo(new THREE.PlaneGeometry(180, 160)),
-      this.pbr.asphaltRoadMat
-    );
-    roadPlane.rotation.x = -Math.PI / 2;
-    roadPlane.receiveShadow = true;
-    this.scene.add(roadPlane);
-
-    // Faixas rodoviárias tracejadas discretas nas 2 avenidas principais (N-S e L-O)
-    const dashMat = this.trackMat(
+  private buildOrbitalOfficeDeck(deckW: number, deckD: number): void {
+    const deckMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x94793c,
-        roughness: 0.85,
-        metalness: 0.05,
-      })
-    );
-    const dashGeoNS = this.trackGeo(new THREE.PlaneGeometry(0.32, 3.2));
-    const dashGeoEW = this.trackGeo(new THREE.PlaneGeometry(3.2, 0.32));
-
-    for (let z = -66; z <= 66; z += 7.5) {
-      if (Math.abs(z) < 13) continue;
-      const m = new THREE.Mesh(dashGeoNS, dashMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(0, 0.02, z);
-      this.scene.add(m);
-    }
-    for (let x = -74; x <= 74; x += 7.5) {
-      if (Math.abs(x) < 13) continue;
-      const m = new THREE.Mesh(dashGeoEW, dashMat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set(x, 0.02, 0);
-      this.scene.add(m);
-    }
-  }
-
-  /**
-   * Horizonte industrial distante (1 único InstancedMesh -> 1 draw call!)
-   */
-  private buildDistantIndustrialSkyline(): void {
-    const count = 42;
-    const geo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
-    const mat = this.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x0d121c,
-        metalness: 0.65,
+        color: 0x141928,
         roughness: 0.65,
+        metalness: 0.24,
+        envMapIntensity: 0.85,
       })
     );
-    const inst = new THREE.InstancedMesh(geo, mat, count);
-    const dummy = new THREE.Object3D();
+    const deck = new THREE.Mesh(
+      this.trackGeo(new RoundedBoxGeometry(deckW, 1.2, deckD, 2, 0.2)),
+      deckMat
+    );
+    deck.position.set(0, -0.6, 0);
+    deck.receiveShadow = true;
+    this.scene.add(deck);
 
-    for (let i = 0; i < count; i++) {
-      const angle = (i / count) * Math.PI * 2 + (i % 3) * 0.05;
-      const dist = 102 + ((i * 19) % 44);
-      const w = 10 + ((i * 7) % 14);
-      const d = 10 + ((i * 11) % 12);
-      const h = 24 + ((i * 23) % 58);
-      dummy.position.set(Math.cos(angle) * dist, h / 2 - 4, Math.sin(angle) * dist);
-      dummy.scale.set(w, h, d);
-      dummy.rotation.set(0, (i % 4) * (Math.PI / 4), 0);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-    this.scene.add(inst);
+    const grid = new THREE.GridHelper(deckW - 6, 44, 0x26324a, 0x182032);
+    grid.position.y = 0.025;
+    const gridMat = grid.material as THREE.Material;
+    gridMat.transparent = true;
+    gridMat.opacity = 0.42;
+    this.scene.add(grid);
   }
 
   /**
-   * PRAÇA CENTRAL DO ORQUESTRADOR (ÚNICO / SINGLETON)
-   * O Orquestrador (~2.4m humanoide estilo Tony Stark) fica aqui — proporcionalmente 5× menor
-   * que os monumentais galpões industriais (`12.6m × 11.4m`) dos 4 bairros ao redor!
+   * CÁPSULA DE VIDRO CENTRAL DO ORQUESTRADOR (Paredes de vidro 360°, Robô Comandante no piso e 3 Telas 1024×512 legíveis!)
    */
-  private buildOrchestratorCentralPlaza(): {
+  private buildControlCoreHub(): {
     robot: SupremeOrchestratorHandle;
     ringMat: THREE.MeshStandardMaterial;
   } {
@@ -612,88 +499,136 @@ export class CyberCityEngine {
     const group = new THREE.Group();
     group.position.set(def.position[0], def.position[1], def.position[2]);
 
-    // Praça circular pavimentada em concreto arquitetônico real
-    const plazaSlab = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(10.6, 11.2, 0.34, 32)),
-      this.pbr.concreteDistrictMat
-    );
-    plazaSlab.position.y = 0.17;
-    plazaSlab.receiveShadow = true;
-    group.add(plazaSlab);
-
-    // Pedestal tático baixo onde o Orquestrador Tony Stark fica de pé
-    const dais = new THREE.Mesh(
-      this.trackGeo(new THREE.CylinderGeometry(2.3, 2.75, 0.38, 16)),
+    // Base octogonal metálica sólida
+    const tier1 = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(10.2, 10.8, 0.42, 8)),
       this.pbr.heavySteelBeam
     );
-    dais.position.y = 0.53;
-    dais.castShadow = true;
-    dais.receiveShadow = true;
-    group.add(dais);
+    tier1.position.y = 0.21;
+    tier1.receiveShadow = true;
+    group.add(tier1);
+
+    const innerFloor = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(9.1, 9.1, 0.14, 8)),
+      this.pbr.industrialDeckGrate
+    );
+    innerFloor.position.y = 0.48;
+    innerFloor.receiveShadow = true;
+    group.add(innerFloor);
 
     const ringMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0xb88614,
-        emissive: 0xb88614,
-        emissiveIntensity: 0.45,
-        roughness: 0.45,
+        color: 0xf5b800,
+        emissive: 0xf5b800,
+        emissiveIntensity: 0.75,
+        roughness: 0.35,
         toneMapped: true,
       })
     );
-    const daisRing = new THREE.Mesh(
-      this.trackGeo(new THREE.TorusGeometry(2.34, 0.045, 8, 32)),
+
+    const floorTrim = new THREE.Mesh(
+      this.trackGeo(new THREE.TorusGeometry(9.15, 0.07, 8, 8)),
       ringMat
     );
-    daisRing.rotation.x = Math.PI / 2;
-    daisRing.position.y = 0.73;
-    group.add(daisRing);
+    floorTrim.rotation.x = Math.PI / 2;
+    floorTrim.rotation.z = Math.PI / 8;
+    floorTrim.position.y = 0.56;
+    group.add(floorTrim);
 
-    // Totem baixo de identificação da Praça (100% legível, sem bloquear a silhueta!)
+    // PAREDES DE VIDRO 360° DA CÁPSULA CENTRAL
+    const capsuleGlass = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(9.1, 9.1, 9.4, 8, 1, true)),
+      this.pbr.tensionGlass
+    );
+    capsuleGlass.position.y = 5.2;
+    capsuleGlass.rotation.y = Math.PI / 8;
+    group.add(capsuleGlass);
+
+    // 8 Pilares metálicos estruturais + Teto da Cápsula de Vidro
+    const pillarGeo = this.trackGeo(new RoundedBoxGeometry(0.45, 9.6, 0.45, 2, 0.05));
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      const p = new THREE.Mesh(pillarGeo, this.pbr.heavySteelBeam);
+      p.position.set(Math.cos(ang) * 9.15, 5.2, Math.sin(ang) * 9.15);
+      p.castShadow = true;
+      group.add(p);
+    }
+
+    const roofCap = new THREE.Mesh(
+      this.trackGeo(new THREE.CylinderGeometry(9.5, 9.8, 0.55, 8)),
+      this.pbr.heavySteelBeam
+    );
+    roofCap.position.y = 10.15;
+    group.add(roofCap);
+
+    // 3 TELAS GRANDES EM ALTA RESOLUÇÃO (1024×512) 100% LEGÍVEIS DENTRO DA CÁPSULA!
+    const screenTitles = [
+      { title: 'ORQUESTRADOR', sub: 'Comandante Central', color: '#f5b800' },
+      { title: 'FLUXO ATIVO', sub: 'Etapas & Filas', color: '#38bdf8' },
+      { title: 'TELEMETRIA', sub: 'Status Global', color: '#10b981' },
+    ];
+    for (let i = 0; i < 3; i++) {
+      const ang = -Math.PI / 2 + (i - 1) * 0.62;
+      const scrFrame = new THREE.Mesh(
+        this.trackGeo(new RoundedBoxGeometry(5.0, 2.65, 0.16, 2, 0.04)),
+        this.pbr.heavySteelBeam
+      );
+      scrFrame.position.set(Math.cos(ang) * 4.8, 3.85, Math.sin(ang) * 4.8 - 0.5);
+      scrFrame.lookAt(0, 3.4, 5.5);
+      group.add(scrFrame);
+
+      const scrFace = new THREE.Mesh(
+        this.trackGeo(new THREE.PlaneGeometry(4.75, 2.4)),
+        this.officePropsPool.createLabelScreenMaterial(
+          screenTitles[i].title,
+          screenTitles[i].sub,
+          screenTitles[i].color
+        )
+      );
+      scrFace.position.copy(scrFrame.position);
+      scrFace.quaternion.copy(scrFrame.quaternion);
+      scrFace.translateZ(0.09);
+      group.add(scrFace);
+    }
+
+    // Placa limpa na frente da Cápsula de Vidro
     const signTex = this.pbr.createIndustrialSignTexture(
       def.code,
-      'ORQUESTRADOR CENTRAL',
-      def.accentCss,
-      'UNIDADE ÚNICA (SINGLETON) · BOTÃO DIREITO PARA CONTEXTO'
+      'CÁPSULA CENTRAL',
+      '#f5b800',
+      'ORQUESTRADOR · BOTÃO DIREITO P/ OPÇÕES'
     );
     const signMat = this.trackMat(
       new THREE.MeshStandardMaterial({
+        color: 0xdbeafe,
         map: signTex,
         emissiveMap: signTex,
         emissive: new THREE.Color(0xffffff),
         emissiveIntensity: 0.22,
-        roughness: 0.65,
+        roughness: 0.85,
         toneMapped: true,
       })
     );
-    const totemBase = new THREE.Mesh(
-      this.trackGeo(new RoundedBoxGeometry(4.4, 1.15, 0.28, 2, 0.05)),
-      this.pbr.heavySteelBeam
-    );
-    totemBase.position.set(0, 0.92, 5.2);
-    totemBase.rotation.x = -0.35;
-    totemBase.castShadow = true;
-    const totemFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(4.2, 1.0)), signMat);
-    totemFace.position.set(0, 0.96, 5.36);
-    totemFace.rotation.x = -0.35;
-    group.add(totemBase, totemFace);
+    const totemFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(6.8, 1.45)), signMat);
+    totemFace.position.set(0, 9.2, 9.25);
+    group.add(totemFace);
 
-    // ROBÔ ORQUESTRADOR TONY STARK (Nível 1 — ~2.4m altura humanoide)
+    // ROBÔ COMANDANTE MECÂNICO REAL (RobotExpressive.glb) EM PÉ NO PISO DA CÁPSULA!
     const robot = createSupremeOrchestratorRobot(this.pbr, this.holo, this.robotPool);
-    robot.root.position.y = 0.72;
+    robot.root.position.y = 0.56;
     group.add(robot.root);
 
     this.scene.add(group);
 
-    // Registra a Praça & Robô Orquestrador como clicáveis (clique esquerdo seleciona; direito abre contexto!)
     const orchMeta: PickableMeta = {
       selectionId: 'core_orchestrator',
       kind: 'orchestrator',
-      label: 'Orquestrador Supremo · Unidade Central',
-      subtitle: 'Singleton Único (Clique direito para ações e console)',
+      label: 'Cápsula Central · Robô Orquestrador',
+      subtitle: 'Unidade Central (Clique direito para opções)',
       status: 'running',
       towerId: 'orchestrator',
-      badge: 'SINGLETON',
-      worldPosition: [0, 2.0, 0],
+      badge: 'CORE-00',
+      worldPosition: [0, 3.8, 0],
     };
     group.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
@@ -773,7 +708,7 @@ export class CyberCityEngine {
         def.code,
         def.name,
         def.accentCss,
-        'BAIRRO INDUSTRIAL MODULAR'
+        'ALA FABRIL MODULAR'
       );
       const signMat = this.trackMat(
         new THREE.MeshStandardMaterial({
@@ -943,6 +878,7 @@ export class CyberCityEngine {
           containerPool: this.containerPool,
           robotPool: this.robotPool,
           artifactPool: this.artifactPool,
+          officePropsPool: this.officePropsPool,
           worldPosition: slot.position,
           registerPickable: registerDynamicPickable,
         });
@@ -1003,8 +939,8 @@ export class CyberCityEngine {
 
   public focusPreset(preset: CameraPresetId): void {
     if (preset === 'overview') {
-      this.camTransition.targetPos.set(0, 52, 86);
-      this.camTransition.targetLook.set(0, 4.5, 0);
+      this.camTransition.targetPos.set(0, 38, 108);
+      this.camTransition.targetLook.set(0, 4.0, -6.0);
       this.camTransition.active = true;
       return;
     }
@@ -1079,6 +1015,7 @@ export class CyberCityEngine {
   }
 
   private handlePointerDown(e: PointerEvent): void {
+    this.camTransition.active = false;
     this.isDraggingPointer = true;
     this.pointerDownPos = { x: e.clientX, y: e.clientY, button: e.button };
     this.renderer.domElement.style.cursor = 'grabbing';
@@ -1158,8 +1095,13 @@ export class CyberCityEngine {
     const elapsed = this.clock.getElapsedTime();
 
     this.holo.update(elapsed);
+    this.spaceEnv.update(elapsed);
     this.orchestratorRobot.update(delta, elapsed, this.activeTargetYaw, this.isCityRunning);
     this.ionDriveMixer?.update(delta);
+
+    this.coreLevitationRings.forEach((ring, i) => {
+      ring.rotation.z = elapsed * (i % 2 === 0 ? 0.55 : -0.75) * (this.isCityRunning ? 1.4 : 0.7);
+    });
 
     let idx = 0;
     for (const entry of this.detailedContainers.values()) {
@@ -1225,6 +1167,7 @@ export class CyberCityEngine {
     this.renderer.domElement.removeEventListener('pointermove', this.boundOnPointerMove);
     window.removeEventListener('pointerup', this.boundOnPointerUp);
     this.renderer.domElement.removeEventListener('contextmenu', this.boundOnContextMenu);
+    this.renderer.domElement.removeEventListener('wheel', this.boundOnWheel);
     this.renderer.domElement.removeEventListener('pointerleave', this.boundOnPointerLeave);
 
     for (const entry of this.detailedContainers.values()) {
@@ -1238,6 +1181,8 @@ export class CyberCityEngine {
     }
 
     this.ionDriveMixer?.stopAllAction();
+    this.spaceEnv.dispose();
+    this.officePropsPool.dispose();
     this.orchestratorRobot.dispose();
     this.robotPool.dispose();
     this.artifactPool.dispose();

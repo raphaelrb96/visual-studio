@@ -16,10 +16,11 @@ export default function AdminHealthPage() {
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const runChecks = async () => {
+  const runChecks = async (passive = false) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/health', { cache: 'no-store' });
+      const url = passive ? '/api/admin/health?passive=1' : '/api/admin/health';
+      const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         setChecks(json.checks || []);
@@ -31,7 +32,7 @@ export default function AdminHealthPage() {
   };
 
   useEffect(() => {
-    runChecks();
+    runChecks(true);
   }, []);
 
   return (
@@ -50,7 +51,7 @@ export default function AdminHealthPage() {
         </div>
 
         <button
-          onClick={runChecks}
+          onClick={() => runChecks(false)}
           disabled={loading}
           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold bg-gold-500 hover:bg-gold-400 text-black transition-colors disabled:opacity-60"
         >

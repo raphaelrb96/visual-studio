@@ -146,21 +146,21 @@ export class CyberPbrLibrary {
       })
     );
 
-    // 7. Vidro arquitetônico cristalino (sem estourar reflexos brancos!)
+    // 7. Vidro arquitetônico cristalino 360° (transparente nos 4 lados do pavilhão, sem reflexo ofuscante)
     this.tensionGlass = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x8fb8d8,
+        color: 0x9cc9ea,
         metalness: 0.04,
         roughness: 0.08,
-        clearcoat: 0.55,
-        clearcoatRoughness: 0.1,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.12,
         ior: 1.48,
-        reflectivity: 0.65,
-        envMapIntensity: 0.65,
+        reflectivity: 0.6,
+        envMapIntensity: 0.55,
         transparent: true,
-        opacity: 0.14,
+        opacity: 0.13,
         depthWrite: false,
-        side: THREE.FrontSide,
+        side: THREE.DoubleSide,
       })
     );
 

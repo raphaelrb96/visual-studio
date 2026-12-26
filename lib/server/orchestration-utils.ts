@@ -78,21 +78,57 @@ export function normalizeMediaPrompt(prompt: string): string {
 
 /**
  * Gera chave determinística SHA-1 para cache de ativos de mídia gerados na GPU.
+ * Isola por `ownerScope` (tenant) e `outputFormat` quando informados.
  */
 export function buildMediaCacheHash(params: {
   kind: string;
   model: string;
   aspectRatio?: string;
   prompt: string;
+  ownerScope?: string;
+  outputFormat?: string;
 }): string {
-  const canonical = [
+  const parts = [
     String(params.kind || 'image').trim().toLowerCase(),
     String(params.model || 'sdxl-turbo').trim().toLowerCase(),
     String(params.aspectRatio || 'default').trim().toLowerCase(),
     normalizeMediaPrompt(params.prompt),
-  ].join('|');
+  ];
+  if (params.ownerScope) {
+    parts.push(`owner:${String(params.ownerScope).trim().toLowerCase()}`);
+  }
+  if (params.outputFormat) {
+    parts.push(`fmt:${String(params.outputFormat).trim().toLowerCase()}`);
+  }
 
-  return crypto.createHash('sha1').update(canonical).digest('hex');
+  return crypto.createHash('sha1').update(parts.join('|')).digest('hex');
+}
+
+/**
+ * Limita determinísticamente texto de tela (`headline` / `onScreenText`) para caber
+ * no limite visual sem cortar palavras no meio quando possível.
+ */
+export function clampHeadlineText(raw: string, maxChars = 28): string {
+  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxChars) return clean;
+  const sliced = clean.slice(0, maxChars);
+  const lastSpace = sliced.lastIndexOf(' ');
+  if (lastSpace >= Math.floor(maxChars * 0.55)) {
+    return sliced.slice(0, lastSpace).trim();
+  }
+  return sliced.trim();
+}
+
+/**
+ * Garante que cada variação de gancho respeite o teto máximo de palavras.
+ */
+export function clampVariationsWords(variations: string[], maxWords = 8): string[] {
+  return variations
+    .map((v) => {
+      const words = String(v || '').trim().split(/\s+/).filter(Boolean);
+      return words.slice(0, maxWords).join(' ');
+    })
+    .filter(Boolean);
 }
 
 /**

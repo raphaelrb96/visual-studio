@@ -26,9 +26,28 @@ export async function GET(request: Request) {
 export async function PATCH(request: Request) {
   try {
     const session = await requireSuperAdmin(request);
-    const body = (await request.json()) as { key: string; value: boolean };
-    if (!body.key || typeof body.value !== 'boolean') {
-      return NextResponse.json({ error: 'Missing flag key or boolean value' }, { status: 400 });
+    const body = (await request.json()) as { key: string; value: boolean | number | string };
+    const key = typeof body.key === 'string' ? body.key.trim() : '';
+    if (!key) {
+      return NextResponse.json({ error: 'Missing flag key' }, { status: 400 });
+    }
+
+    let validatedValue: boolean | number | string;
+    if (key === 'ossLoraRolloutPct') {
+      if (typeof body.value !== 'number' || !Number.isFinite(body.value) || body.value < 0 || body.value > 100) {
+        return NextResponse.json({ error: 'ossLoraRolloutPct deve ser um número entre 0 e 100.' }, { status: 400 });
+      }
+      validatedValue = Math.round(body.value);
+    } else if (key === 'ossLoraModelName') {
+      if (typeof body.value !== 'string' || !/^[a-zA-Z0-9._-]{2,64}$/.test(body.value.trim())) {
+        return NextResponse.json({ error: 'ossLoraModelName inválido (use 2-64 chars: letras, números, ., _, -).' }, { status: 400 });
+      }
+      validatedValue = body.value.trim();
+    } else {
+      if (typeof body.value !== 'boolean') {
+        return NextResponse.json({ error: 'Missing flag key or boolean value' }, { status: 400 });
+      }
+      validatedValue = body.value;
     }
 
     const ref = adminDb.doc(OFFICIAL_FLAGS_DOC);
@@ -40,19 +59,19 @@ export async function PATCH(request: Request) {
         scope: 'public',
         ownerId: null,
         entityType: 'feature_flag',
-        entityId: body.key,
+        entityId: key,
         action: 'update',
         actor: { id: session.uid, type: 'admin', label: session.role },
-        before: { [body.key]: prev[body.key] ?? false },
-        after: { [body.key]: body.value },
-        idempotencyKey: `flag:${body.key}:${body.value}:${Date.now()}`,
-        reason: `Feature flag ${body.key} definida como ${body.value}`,
+        before: { [key]: prev[key] ?? false },
+        after: { [key]: validatedValue },
+        idempotencyKey: `flag:${key}:${String(validatedValue)}:${Date.now()}`,
+        reason: `Feature flag ${key} definida como ${String(validatedValue)}`,
       },
       (tx) => {
         tx.set(
           ref,
           {
-            [body.key]: body.value,
+            [key]: validatedValue,
             updatedByAdminUid: session.uid,
             updatedAt: admin.firestore.FieldValue.serverTimestamp(),
           },
@@ -62,7 +81,7 @@ export async function PATCH(request: Request) {
     );
 
     invalidateFeatureFlagsCache();
-    return NextResponse.json({ key: body.key, value: body.value });
+    return NextResponse.json({ key, value: validatedValue });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

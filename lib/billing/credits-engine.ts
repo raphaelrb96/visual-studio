@@ -122,7 +122,17 @@ export async function debitCreditsForJob(params: {
   oneOffDebited: number;
   balanceAfter: number;
 }> {
-  const cost = Math.max(1, Math.floor(params.cost ?? 1));
+  const rawCost = Number(params.cost ?? 1);
+  if (!Number.isFinite(rawCost) || rawCost <= 0) {
+    const snap = await getUserCreditSnapshot(params.uid);
+    return {
+      deduplicated: false,
+      recurringDebited: 0,
+      oneOffDebited: 0,
+      balanceAfter: snap.creditsBalance,
+    };
+  }
+  const cost = Number(Math.max(0.01, rawCost).toFixed(2));
   const userRef = adminDb.collection('users').doc(params.uid);
   const idempotencyKey = `job_debit:${params.jobId}`;
 
@@ -158,12 +168,12 @@ export async function debitCreditsForJob(params: {
       }
 
       // Ordem obrigatória: consumir recurringCredits primeiro
-      recurringDebited = Math.min(buckets.recurringCredits, cost);
-      oneOffDebited = cost - recurringDebited;
+      recurringDebited = Number(Math.min(buckets.recurringCredits, cost).toFixed(2));
+      oneOffDebited = Number((cost - recurringDebited).toFixed(2));
 
-      const nextRecurring = buckets.recurringCredits - recurringDebited;
-      const nextOneOff = buckets.oneOffCredits - oneOffDebited;
-      balanceAfter = nextRecurring + nextOneOff;
+      const nextRecurring = Number(Math.max(0, buckets.recurringCredits - recurringDebited).toFixed(2));
+      const nextOneOff = Number(Math.max(0, buckets.oneOffCredits - oneOffDebited).toFixed(2));
+      balanceAfter = Number((nextRecurring + nextOneOff).toFixed(2));
 
       tx.set(
         userRef,
@@ -230,10 +240,11 @@ export async function refundCreditsForJob(params: {
     metadata?: { recurringDebited?: number; oneOffDebited?: number };
   };
 
-  const recurringToRestore = Math.max(0, Number(debitData.metadata?.recurringDebited || 0));
-  const oneOffToRestore = Math.max(0, Number(debitData.metadata?.oneOffDebited || 0));
+  const recurringToRestore = Number(Math.max(0, Number(debitData.metadata?.recurringDebited || 0)).toFixed(2));
+  const oneOffToRestore = Number(Math.max(0, Number(debitData.metadata?.oneOffDebited || 0)).toFixed(2));
   const totalToRestore =
-    recurringToRestore + oneOffToRestore || Math.abs(Number(debitData.amount || 1));
+    Number((recurringToRestore + oneOffToRestore).toFixed(2)) ||
+    Number(Math.abs(Number(debitData.amount || 1)).toFixed(2));
 
   const userRef = adminDb.collection('users').doc(params.uid);
   let balanceBefore = 0;
@@ -265,9 +276,9 @@ export async function refundCreditsForJob(params: {
       const buckets = resolveBucketsFromUserDoc(data);
       balanceBefore = buckets.total;
 
-      const nextRecurring = buckets.recurringCredits + recurringToRestore;
-      const nextOneOff = buckets.oneOffCredits + oneOffToRestore;
-      balanceAfter = nextRecurring + nextOneOff;
+      const nextRecurring = Number((buckets.recurringCredits + recurringToRestore).toFixed(2));
+      const nextOneOff = Number((buckets.oneOffCredits + oneOffToRestore).toFixed(2));
+      balanceAfter = Number((nextRecurring + nextOneOff).toFixed(2));
 
       tx.set(
         userRef,

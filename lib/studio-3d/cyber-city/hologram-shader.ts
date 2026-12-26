@@ -189,7 +189,7 @@ export function createOpticalFlowMaterial(
 }
 
 /**
- * Desenha painel industrial 768×432 de altíssima nitidez e contraste (100% legível!)
+ * Desenha painel industrial 1024×576 de altíssima nitidez e contraste (100% legível!)
  */
 export function drawHoloScreenCanvas(
   canvas: HTMLCanvasElement,
@@ -207,20 +207,18 @@ export function drawHoloScreenCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Fundo escuro fosco (garante contraste perfeito sobre qualquer ângulo da cena)
-  ctx.fillStyle = 'rgba(7, 11, 19, 0.94)';
+  ctx.fillStyle = 'rgba(7, 11, 19, 0.96)';
   ctx.fillRect(0, 0, w, h);
 
-  // Grade técnica muito discreta
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
   ctx.lineWidth = 1;
-  for (let x = 0; x < w; x += 48) {
+  for (let x = 0; x < w; x += 64) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, h);
     ctx.stroke();
   }
-  for (let y = 0; y < h; y += 48) {
+  for (let y = 0; y < h; y += 64) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
@@ -229,102 +227,101 @@ export function drawHoloScreenCanvas(
 
   // Cabeçalho limpo
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, w, 70);
+  ctx.fillRect(0, 0, w, 92);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, 68, w, 3);
-  ctx.fillRect(0, 0, 10, 70);
+  ctx.fillRect(0, 89, w, 4);
+  ctx.fillRect(0, 0, 14, 92);
 
-  ctx.font = '800 26px monospace';
+  ctx.font = '900 34px monospace';
   ctx.fillStyle = opts.accentCss;
-  ctx.fillText(opts.code.toUpperCase(), 26, 44);
+  ctx.fillText(opts.code.toUpperCase(), 34, 58);
 
-  ctx.font = '900 28px Inter, system-ui, sans-serif';
+  ctx.font = '900 38px Inter, system-ui, sans-serif';
   ctx.fillStyle = '#f8fafc';
-  ctx.fillText(opts.title.slice(0, 28), 186, 45);
+  ctx.fillText(opts.title.slice(0, 26), 240, 60);
 
-  // Visualização técnica moderada no terço médio (y = 88..210)
+  // Visualização técnica no terço médio
   if (opts.mode === 'audio') {
     ctx.fillStyle = opts.accentCss;
     for (let i = 0; i < 48; i++) {
-      const amp = 14 + Math.abs(Math.sin(i * 0.46) * Math.cos(i * 0.19)) * 84;
-      ctx.globalAlpha = 0.72;
-      ctx.fillRect(28 + i * 14.8, 150 - amp / 2, 9, amp);
+      const amp = 18 + Math.abs(Math.sin(i * 0.46) * Math.cos(i * 0.19)) * 112;
+      ctx.globalAlpha = 0.78;
+      ctx.fillRect(36 + i * 19.8, 198 - amp / 2, 12, amp);
     }
     ctx.globalAlpha = 1;
   } else if (opts.mode === 'blueprint') {
     for (let i = 0; i < 4; i++) {
-      const bx = 28 + i * 180;
+      const bx = 36 + i * 240;
       ctx.fillStyle = '#111b2d';
-      ctx.fillRect(bx, 90, 162, 108);
+      ctx.fillRect(bx, 118, 218, 144);
       ctx.strokeStyle = opts.accentCss;
-      ctx.lineWidth = 2;
-      ctx.strokeRect(bx, 90, 162, 108);
+      ctx.lineWidth = 3;
+      ctx.strokeRect(bx, 118, 218, 144);
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = '800 18px monospace';
-      ctx.fillText(`CENA 0${i + 1}`, bx + 14, 120);
+      ctx.font = '800 24px monospace';
+      ctx.fillText(`CENA 0${i + 1}`, bx + 18, 158);
       ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(bx + 14, 138, 126, 8);
+      ctx.fillRect(bx + 18, 182, 174, 10);
       ctx.fillStyle = '#64748b';
-      ctx.fillRect(bx + 14, 160, 88 + (i % 2) * 30, 8);
+      ctx.fillRect(bx + 18, 212, 120 + (i % 2) * 38, 10);
     }
   } else if (opts.mode === 'vfx') {
     for (let r = 0; r < 3; r++) {
       for (let col = 0; col < 6; col++) {
         const active = (r * 6 + col) / 18 <= Math.max(0.2, opts.progressPct / 100);
         ctx.fillStyle = active ? opts.accentCss : '#1e293b';
-        ctx.globalAlpha = active ? 0.78 : 0.6;
-        ctx.fillRect(28 + col * 120, 92 + r * 38, 108, 28);
+        ctx.globalAlpha = active ? 0.8 : 0.6;
+        ctx.fillRect(36 + col * 160, 122 + r * 50, 144, 38);
       }
     }
     ctx.globalAlpha = 1;
   } else if (opts.mode === 'audit') {
     for (let i = 0; i < 4; i++) {
       ctx.fillStyle = '#14202e';
-      ctx.fillRect(28, 92 + i * 28, 420, 18);
+      ctx.fillRect(36, 122 + i * 38, 560, 24);
       ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(28, 92 + i * 28, 220 + ((i * 47) % 180), 18);
+      ctx.fillRect(36, 122 + i * 38, 290 + ((i * 63) % 240), 24);
     }
     ctx.strokeStyle = opts.accentCss;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 8;
     ctx.beginPath();
-    ctx.arc(610, 146, 52, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (Math.max(10, opts.progressPct) / 100));
+    ctx.arc(820, 195, 68, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (Math.max(10, opts.progressPct) / 100));
     ctx.stroke();
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 30px monospace';
-    ctx.fillText(`${Math.round(opts.progressPct)}%`, 574, 157);
+    ctx.font = '900 40px monospace';
+    ctx.fillText(`${Math.round(opts.progressPct)}%`, 772, 208);
   } else {
-    // Batch / Orchestrator
     ctx.fillStyle = '#111827';
-    ctx.fillRect(28, 92, w - 56, 92);
+    ctx.fillRect(36, 122, w - 72, 122);
     ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(28, 92, w - 56, 92);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(36, 122, w - 72, 122);
     ctx.fillStyle = opts.accentCss;
-    ctx.fillRect(40, 152, ((w - 80) * Math.max(6, opts.progressPct)) / 100, 16);
+    ctx.fillRect(52, 202, ((w - 104) * Math.max(6, opts.progressPct)) / 100, 22);
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 34px monospace';
-    ctx.fillText(`${Math.round(opts.progressPct)}% CONCLUÍDO`, 42, 136);
+    ctx.font = '900 44px monospace';
+    ctx.fillText(`${Math.round(opts.progressPct)}% CONCLUÍDO`, 56, 180);
   }
 
-  // Bloco de linhas de dados reais (tipografia grande e nítida!)
+  // Bloco de linhas de dados reais (tipografia grande 30-32px!)
   ctx.fillStyle = '#0c1220';
-  ctx.fillRect(24, 218, w - 48, 178);
+  ctx.fillRect(32, 290, w - 64, 240);
   ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(24, 218, w - 48, 178);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(32, 290, w - 64, 240);
 
   const visibleLines = opts.lines.slice(0, 4);
   visibleLines.forEach((line, idx) => {
-    ctx.font = idx === 0 ? '800 24px monospace' : '700 22px monospace';
+    ctx.font = idx === 0 ? '800 32px monospace' : '700 28px monospace';
     ctx.fillStyle = idx === 0 ? '#f8fafc' : '#cbd5e1';
-    ctx.fillText(`> ${line.slice(0, 42)}`, 40, 256 + idx * 40);
+    ctx.fillText(`> ${line.slice(0, 42)}`, 52, 342 + idx * 52);
   });
 
   // Barra inferior de progresso
   ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, h - 14, w, 14);
+  ctx.fillRect(0, h - 18, w, 18);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, h - 14, (w * Math.max(0, Math.min(100, opts.progressPct))) / 100, 14);
+  ctx.fillRect(0, h - 18, (w * Math.max(0, Math.min(100, opts.progressPct))) / 100, 18);
 }
 
 export interface HoloScreenHandle {
@@ -355,12 +352,13 @@ export function createHoloScreenHandle(
   }
 ): HoloScreenHandle {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 432;
+  canvas.width = 1024;
+  canvas.height = 576;
   drawHoloScreenCanvas(canvas, initial);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
   controller.registerTexture(texture);
 
   const material = new THREE.ShaderMaterial({
@@ -375,7 +373,7 @@ export function createHoloScreenHandle(
     transparent: true,
     blending: THREE.NormalBlending,
     depthWrite: true,
-    side: THREE.FrontSide,
+    side: THREE.DoubleSide,
     toneMapped: true,
   });
   controller.registerMaterial(material);

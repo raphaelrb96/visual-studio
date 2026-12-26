@@ -18,11 +18,13 @@ function parseArgs(argv) {
     cases: path.resolve(process.cwd(), 'training/eval_cases.json'),
     dryRun: false,
     guidedJson: false,
+    withPostprocess: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--dry-run') args.dryRun = true;
     else if (a === '--guided-json') args.guidedJson = true;
+    else if (a === '--with-postprocess') args.withPostprocess = true;
     else if (a === '--url' && argv[i + 1]) args.url = argv[++i].replace(/\/$/, '');
     else if (a === '--secret' && argv[i + 1]) args.secret = argv[++i];
     else if (a === '--model' && argv[i + 1]) args.model = argv[++i];
@@ -161,7 +163,7 @@ function buildGuidedJsonSchema(evalCase) {
   if (evalCase.taskKind === 'planning_scenes_batch') {
     const sceneProps = {
       effectId: Array.isArray(c.validEffects) && c.validEffects.length > 0 ? { type: 'string', enum: c.validEffects } : { type: 'string' },
-      onScreenText: { type: 'string' },
+      onScreenText: { type: 'string', maxLength: c.maxHeadlineChars || 28 },
     };
     const sceneSchema = { type: 'object', properties: sceneProps, required: ['effectId', 'onScreenText'] };
     const scenesField = { type: 'array', items: sceneSchema };
@@ -185,6 +187,58 @@ function buildGuidedJsonSchema(evalCase) {
     };
   }
   return null;
+}
+
+function applyDeterministicPostprocess(evalCase, parsed) {
+  if (!parsed || typeof parsed !== 'object') return parsed;
+  const c = evalCase.constraints || {};
+  const clone = JSON.parse(JSON.stringify(parsed));
+
+  if (evalCase.taskKind === 'planning_scenes_batch' && Array.isArray(clone.scenes)) {
+    const valid = Array.isArray(c.validEffects) ? c.validEffects : [];
+    const maxChars = c.maxHeadlineChars || 28;
+    let prev = null;
+    let cursor = 0;
+    clone.scenes = clone.scenes.map((sc) => {
+      let eff = String(sc.effectId || '').trim();
+      if ((valid.length > 0 && !valid.includes(eff)) || (prev !== null && eff === prev)) {
+        let picked = valid[cursor % valid.length];
+        if (valid.length > 1 && picked === prev) {
+          cursor++;
+          picked = valid[cursor % valid.length];
+        }
+        cursor++;
+        eff = picked || eff;
+      }
+      prev = eff;
+      let text = String(sc.onScreenText || '').replace(/\s+/g, ' ').trim();
+      if (text.length > maxChars) {
+        const sliced = text.slice(0, maxChars);
+        const sp = sliced.lastIndexOf(' ');
+        text = (sp >= Math.floor(maxChars * 0.55) ? sliced.slice(0, sp) : sliced).trim();
+      }
+      return { ...sc, effectId: eff, onScreenText: text };
+    });
+  } else if (evalCase.taskKind === 'granular_rewrite' && Array.isArray(clone.variations)) {
+    const maxWords = c.maxWordsPerVariation || 8;
+    clone.variations = clone.variations.map((v) =>
+      String(v || '').trim().split(/\s+/).filter(Boolean).slice(0, maxWords).join(' ')
+    );
+  }
+  return clone;
+}
+
+async function fetchVllmPrefixCacheHitRate(baseUrl) {
+  try {
+    const origin = baseUrl.replace(/\/v1$/, '');
+    const res = await fetch(`${origin}/metrics`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const text = await res.text();
+    const m = text.match(/vllm:gpu_prefix_cache_hit_rate(?:\{[^}]*\})?\s+([0-9.eE+-]+)/);
+    return m ? Number((Number(m[1]) * 100).toFixed(2)) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function main() {
@@ -236,6 +290,7 @@ async function main() {
         method: 'POST',
         headers,
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60_000),
       });
       totalLatencyMs += Date.now() - t0;
       const json = await res.json();
@@ -244,6 +299,9 @@ async function main() {
         parsed = JSON.parse(json.choices?.[0]?.message?.content || 'null');
       } catch {
         parsed = null;
+      }
+      if (args.withPostprocess && parsed) {
+        parsed = applyDeterministicPostprocess(evalCase, parsed);
       }
       const ev = evaluateCaseOutput(evalCase, parsed);
       if (ev.jsonOk) jsonOkCount++;
@@ -256,18 +314,22 @@ async function main() {
     if (mockHandle) mockHandle.server.close();
   }
 
+  const vllmPrefixCacheHitRatePct = args.dryRun ? null : await fetchVllmPrefixCacheHitRate(args.url);
   const n = cases.length || 1;
   const pct = (v) => Number(((v / n) * 100).toFixed(1));
   const summary = {
     casesCount: cases.length,
     model: args.model,
     dryRun: args.dryRun,
+    guidedJson: args.guidedJson,
+    withPostprocess: args.withPostprocess,
     jsonValidPct: pct(jsonOkCount),
     schemaCompliancePct: pct(schemaOkCount),
     narrationWordBudgetPct: pct(wordOkCount),
     catalogIntegrityPct: pct(catalogOkCount),
     visualLimitsPct: pct(visualOkCount),
     avgLatencyMs: Math.round(totalLatencyMs / n),
+    ...(vllmPrefixCacheHitRatePct !== null ? { vllmPrefixCacheHitRatePct } : {}),
   };
   summary.overallScore = Number(
     (

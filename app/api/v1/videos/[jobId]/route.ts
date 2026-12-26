@@ -9,7 +9,7 @@ export async function GET(
   context: { params: { jobId: string } }
 ) {
   try {
-    const auth = await requirePublicApiKey(request);
+    const auth = await requirePublicApiKey(request, { requiredScope: 'videos:read' });
     const jobId = context.params.jobId;
     const { searchParams } = new URL(request.url);
     const brandId = searchParams.get('brandId')?.trim() || 'default';

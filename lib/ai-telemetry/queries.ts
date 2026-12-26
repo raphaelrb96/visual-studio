@@ -83,6 +83,7 @@ export function computeAiAnalytics(logs: AiUsageLog[]): AiAnalyticsResult {
   let videoJobsCount = 0;
   let videoJobsCostUsd = 0;
   let videoJobsCostBrl = 0;
+  const correlatedVideoJobs = new Map<string, { costUsd: number; costBrl: number }>();
 
   const byCategory: Partial<Record<AiActivityCategory, AiAnalyticsGroup>> = {};
   const byProvider: Partial<Record<AiProvider, AiAnalyticsGroup>> = {};
@@ -108,7 +109,19 @@ export function computeAiAnalytics(logs: AiUsageLog[]): AiAnalyticsResult {
     totalPromptTokens += promptTok;
     totalPrefixCachedTokens += cachedTok;
 
-    if (log.category === 'video' && log.status === 'success') {
+    const summaryStr = String(log.outputSummary || '');
+    const corrMatch = summaryStr.match(/\b(?:jobId|planId)=([A-Za-z0-9_-]+)/);
+    const payloadJobId =
+      typeof log.inputPayload?.jobId === 'string' && log.inputPayload.jobId.trim()
+        ? log.inputPayload.jobId.trim()
+        : null;
+    const correlationId = corrMatch?.[1] || payloadJobId;
+    if (correlationId && log.status === 'success') {
+      const prevJob = correlatedVideoJobs.get(correlationId) || { costUsd: 0, costBrl: 0 };
+      prevJob.costUsd += usd;
+      prevJob.costBrl += brl;
+      correlatedVideoJobs.set(correlationId, prevJob);
+    } else if (log.category === 'video' && log.status === 'success') {
       videoJobsCount += 1;
       videoJobsCostUsd += usd;
       videoJobsCostBrl += brl;
@@ -202,6 +215,12 @@ export function computeAiAnalytics(logs: AiUsageLog[]): AiAnalyticsResult {
       ...v,
       avgCostBrl: v.calls > 0 ? v.costBrl / v.calls : 0,
     }));
+
+  for (const jobCost of correlatedVideoJobs.values()) {
+    videoJobsCount += 1;
+    videoJobsCostUsd += jobCost.costUsd;
+    videoJobsCostBrl += jobCost.costBrl;
+  }
 
   return {
     totalCalls,

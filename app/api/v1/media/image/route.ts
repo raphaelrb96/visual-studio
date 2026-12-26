@@ -10,6 +10,13 @@ import {
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
+import {
+  debitCreditsForJob,
+  estimateMediaCreditCost,
+  InsufficientCreditsError,
+  refundCreditsForJob,
+} from '@/lib/billing/credits-engine';
+import { checkGpuBudgetAlert } from '@/lib/billing/gpu-budget';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,8 +24,9 @@ export async function POST(request: Request) {
   const startedAt = Date.now();
   let ownerUid = 'unknown';
   let model = process.env.V1_FAST_IMAGE_MODEL || 'sdxl-turbo';
+  let debitedJobId: string | null = null;
   try {
-    const auth = await requirePublicApiKey(request);
+    const auth = await requirePublicApiKey(request, { requiredScope: 'media:image' });
     ownerUid = auth.ownerUid;
     const body = (await request.json()) as {
       prompt?: string;
@@ -37,18 +45,21 @@ export async function POST(request: Request) {
     model = body.quality === 'hd' ? hdImageModel : fastImageModel;
     const aspectRatio = body.aspectRatio || '9:16';
     const outputFormat: 'png' | 'webp' | 'jpeg' =
-      body.format === 'webp' || body.format === 'jpeg' ? body.format : 'png';
+      body.format === 'png' || body.format === 'jpeg' ? body.format : 'webp';
     const contentType =
       outputFormat === 'webp'
         ? 'image/webp'
         : outputFormat === 'jpeg'
           ? 'image/jpeg'
           : 'image/png';
+    const brandId = body.brandId?.trim() || 'default';
     const specHash = buildMediaCacheHash({
       kind: 'image',
       model,
       aspectRatio,
       prompt: body.prompt,
+      ownerScope: `${ownerUid}:${brandId}`,
+      outputFormat,
     });
 
     if (!body.bypassCache) {
@@ -102,8 +113,39 @@ export async function POST(request: Request) {
       if (flags.enableDirectSignedMediaUpload === false) {
         allowDirectUpload = false;
       }
+      if (model.toLowerCase().includes('flux') && flags.enableHeavyFluxImageGpu === false) {
+        return NextResponse.json(
+          { error: 'Modelo FLUX desativado pelas Feature Flags da plataforma.' },
+          { status: 403 }
+        );
+      }
     } catch {
-      // mantém default true
+      // mantém default
+    }
+
+    if (model.toLowerCase().includes('flux')) {
+      const budget = await checkGpuBudgetAlert().catch(() => null);
+      if (budget?.blockHeavyGpu) {
+        return NextResponse.json(
+          { error: 'Orçamento de GPU atingiu 100%; modelos pesados temporariamente bloqueados.' },
+          { status: 503 }
+        );
+      }
+    }
+
+    if (auth.tier !== 'internal') {
+      const creditCost = estimateMediaCreditCost({ kind: 'image', model });
+      if (creditCost > 0) {
+        const jobToken = `v1_img_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+        await debitCreditsForJob({
+          uid: ownerUid,
+          jobId: jobToken,
+          cost: creditCost,
+          actor: { id: ownerUid, type: 'api', label: 'public_api_v1_image' },
+          reason: `API v1 Imagem (${model})`,
+        });
+        debitedJobId = jobToken;
+      }
     }
 
     const directTarget =
@@ -132,6 +174,7 @@ export async function POST(request: Request) {
           ? { uploadSignedUrl: directTarget.signedUrl, uploadContentType: contentType }
           : {}),
       }),
+      signal: AbortSignal.timeout(210_000),
     });
 
     const json = (await res.json().catch(() => ({}))) as {
@@ -144,6 +187,14 @@ export async function POST(request: Request) {
     const gpuSeconds = Number(json.gpuSeconds || 0);
     const usedDirect = Boolean(json.uploadedDirect && directTarget);
     if (!res.ok || (!usedDirect && !json.imageDataUrl)) {
+      if (debitedJobId) {
+        await refundCreditsForJob({
+          uid: ownerUid,
+          jobId: debitedJobId,
+          reason: `Estorno API v1 Imagem: ${json.detail || `HTTP ${res.status}`}`,
+        }).catch(() => {});
+        debitedJobId = null;
+      }
       await recordAiUsage({
         provider: 'self_hosted_oss',
         model,
@@ -197,6 +248,9 @@ export async function POST(request: Request) {
           kind: 'image',
           model,
           aspectRatio,
+          outputFormat,
+          ownerUid,
+          brandId,
           mediaUrl: saved.publicUrl,
           storagePath: saved.storagePath,
           gpuSeconds,
@@ -237,6 +291,19 @@ export async function POST(request: Request) {
       ...(usedDirect ? { uploadedDirect: true } : {}),
     });
   } catch (err) {
+    if (debitedJobId) {
+      await refundCreditsForJob({
+        uid: ownerUid,
+        jobId: debitedJobId,
+        reason: 'Estorno automático por exceção em API v1 Imagem',
+      }).catch(() => {});
+    }
+    if (err instanceof InsufficientCreditsError) {
+      return NextResponse.json(
+        { error: err.message, code: 'INSUFFICIENT_CREDITS', available: err.available },
+        { status: 402 }
+      );
+    }
     if (err instanceof PublicApiAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

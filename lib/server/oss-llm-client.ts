@@ -25,6 +25,9 @@ export interface UnifiedLlmJsonParams {
     triggeredBy?: string;
     inputSummary?: string;
     record?: boolean;
+    concurrencyFactor?: number;
+    jobId?: string;
+    planId?: string;
   };
 }
 
@@ -153,7 +156,7 @@ export async function callUnifiedLlmJson(
     temperature,
     jsonSchema,
     schemaName = 'visual_studio_response',
-    timeoutMs = 180_000,
+    timeoutMs = 270_000,
     attachments = [],
     jobContext,
     telemetry,
@@ -166,50 +169,61 @@ export async function callUnifiedLlmJson(
       (target.llmKind === 'oss_openai_compat' ? 'qwen2.5-7b-instruct' : 'gemini-2.5-flash')
   );
 
-  const emitTelemetry = (
+  const emitTelemetry = async (
     status: 'success' | 'error',
     result?: UnifiedLlmJsonResult,
     errorMessage?: string
   ) => {
     if (!telemetry?.record) return;
     const isOss = target.llmKind === 'oss_openai_compat';
-    void recordAiUsage({
-      provider: isOss ? 'self_hosted_oss' : 'gemini',
-      model: modelUsed,
-      category: telemetry.category || 'text',
-      feature: telemetry.feature,
-      mode: 'standard',
-      status,
-      latencyMs: result?.latencyMs ?? Date.now() - startedAt,
-      tokens: result
-        ? {
-            input: result.usage.promptTokens,
-            output: result.usage.completionTokens,
-            thinking: result.usage.thinkingTokens,
-            cached: result.usage.cachedTokens,
-            total: result.usage.totalTokens,
-          }
-        : {},
-      ...(isOss && result && result.gpuSeconds > 0
-        ? {
-            gpu: {
-              gpuModel: 'nvidia-l4',
-              gpuSeconds: result.gpuSeconds,
-              workerStage: telemetry.workerStage || 'llm_enrichment',
-              workerService:
-                result.engineKind === 'vllm_openai' ? 'ai-llm-worker' : 'ai-gpu-worker',
-              prefixCachedTokens: result.usage.cachedTokens,
-            },
-          }
-        : {}),
-      inputSummary: telemetry.inputSummary || prompt.slice(0, 180),
-      outputSummary:
-        status === 'success'
-          ? `engine=${result?.engineKind || 'unknown'} parsed=${Boolean(result?.parsedJson)}`
-          : 'error',
-      ...(errorMessage ? { errorMessage } : {}),
-      ...(telemetry.triggeredBy ? { triggeredBy: telemetry.triggeredBy } : {}),
-    });
+    const correlationTag = telemetry.jobId
+      ? ` jobId=${telemetry.jobId}`
+      : telemetry.planId
+        ? ` planId=${telemetry.planId}`
+        : '';
+    await Promise.race([
+      recordAiUsage({
+        provider: isOss ? 'self_hosted_oss' : 'gemini',
+        model: result?.modelUsed || modelUsed,
+        category: telemetry.category || 'text',
+        feature: telemetry.feature,
+        mode: 'standard',
+        status,
+        latencyMs: result?.latencyMs ?? Date.now() - startedAt,
+        tokens: result
+          ? {
+              input: result.usage.promptTokens,
+              output: result.usage.completionTokens,
+              thinking: result.usage.thinkingTokens,
+              cached: result.usage.cachedTokens,
+              total: result.usage.totalTokens,
+            }
+          : {},
+        ...(isOss && result && result.gpuSeconds > 0
+          ? {
+              gpu: {
+                gpuModel: 'nvidia-l4',
+                gpuSeconds: result.gpuSeconds,
+                ...(telemetry.concurrencyFactor && telemetry.concurrencyFactor > 1
+                  ? { concurrencyFactor: telemetry.concurrencyFactor }
+                  : {}),
+                workerStage: telemetry.workerStage || 'llm_enrichment',
+                workerService:
+                  result.engineKind === 'vllm_openai' ? 'ai-llm-worker' : 'ai-gpu-worker',
+                prefixCachedTokens: result.usage.cachedTokens,
+              },
+            }
+          : {}),
+        inputSummary: telemetry.inputSummary || prompt.slice(0, 180),
+        outputSummary:
+          status === 'success'
+            ? `engine=${result?.engineKind || 'unknown'} parsed=${Boolean(result?.parsedJson)}${correlationTag}`
+            : `error${correlationTag}`,
+        ...(errorMessage ? { errorMessage } : {}),
+        ...(telemetry.triggeredBy ? { triggeredBy: telemetry.triggeredBy } : {}),
+      }),
+      new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+    ]).catch(() => {});
   };
 
   try {
@@ -244,7 +258,7 @@ export async function callUnifiedLlmJson(
       if (openAiBaseUrl) {
         let activeOssModel = modelUsed;
         let isLoraCanary = false;
-        if (target.hasDedicatedOssLlm && !modelOverride) {
+        if (target.hasDedicatedOssLlm && (!modelOverride || modelOverride === target.llmModel)) {
           try {
             const flags = await getPlatformFeatureFlags();
             const pick = selectOssModelWithLoraCanary({
@@ -263,28 +277,63 @@ export async function callUnifiedLlmJson(
           }
         }
 
-        const sendOpenAiChat = (selectedModel: string) =>
-          fetch(`${openAiBaseUrl}/chat/completions`, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-              model: selectedModel,
-              messages: [
-                { role: 'system', content: systemPrompt },
-                { role: 'user', content: prompt },
-              ],
-              temperature: temperature ?? 0.2,
-              max_tokens: maxTokensClamped,
-              response_format: responseFormat,
-            }),
-            signal: AbortSignal.timeout(timeoutMs),
-          });
+        const sendOpenAiChat = async (
+          selectedModel: string,
+          formatOverride?: Record<string, unknown>
+        ) => {
+          const retryDelaysMs = [2000, 5000];
+          let lastErr: unknown = null;
+          for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+            const remainingMs = Math.max(5000, timeoutMs - (Date.now() - startedAt));
+            try {
+              const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                  model: selectedModel,
+                  messages: [
+                    { role: 'system', content: systemPrompt },
+                    { role: 'user', content: prompt },
+                  ],
+                  temperature: temperature ?? 0.2,
+                  max_tokens: maxTokensClamped,
+                  response_format: formatOverride || responseFormat,
+                }),
+                signal: AbortSignal.timeout(remainingMs),
+              });
+              if (
+                (response.status === 502 || response.status === 503 || response.status === 504) &&
+                attempt < retryDelaysMs.length &&
+                Date.now() - startedAt < timeoutMs - 10_000
+              ) {
+                await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+                continue;
+              }
+              return response;
+            } catch (err) {
+              lastErr = err;
+              if (
+                attempt < retryDelaysMs.length &&
+                Date.now() - startedAt < timeoutMs - 10_000
+              ) {
+                await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+                continue;
+              }
+              throw err;
+            }
+          }
+          throw lastErr || new Error('Falha ao conectar ao ai-llm-worker.');
+        };
 
         let res = await sendOpenAiChat(activeOssModel);
         if (isLoraCanary && (res.status === 400 || res.status === 404)) {
           // Fallback automático para o modelo base caso o adaptador LoRA ainda não esteja carregado no vLLM
           activeOssModel = modelUsed;
           res = await sendOpenAiChat(modelUsed);
+        }
+        if (res.status === 400 && jsonSchema) {
+          // Fallback de resiliência caso o backend xgrammar rejeite algum detalhe do JSON Schema
+          res = await sendOpenAiChat(activeOssModel, { type: 'json_object' });
         }
 
         const shouldFallbackLegacy =
@@ -299,7 +348,7 @@ export async function callUnifiedLlmJson(
               (errJson.error as Record<string, unknown> | undefined)?.message ||
               errJson.detail ||
               `HTTP ${res.status}`;
-            throw new Error(`O modelo open-source (${modelUsed}) falhou: ${String(errDetail)}`);
+            throw new Error(`O modelo open-source (${activeOssModel}) falhou: ${String(errDetail)}`);
           }
 
           const json = (await res.json()) as {
@@ -327,7 +376,7 @@ export async function callUnifiedLlmJson(
           const result: UnifiedLlmJsonResult = {
             rawText,
             parsedJson,
-            modelUsed: json.model || modelUsed,
+            modelUsed: json.model || activeOssModel,
             engineKind: 'vllm_openai',
             usage: {
               promptTokens,
@@ -339,7 +388,7 @@ export async function callUnifiedLlmJson(
             gpuSeconds,
             latencyMs,
           };
-          emitTelemetry('success', result);
+          await emitTelemetry('success', result);
           return result;
         }
       }
@@ -406,7 +455,7 @@ export async function callUnifiedLlmJson(
         gpuSeconds,
         latencyMs,
       };
-      emitTelemetry('success', result);
+      await emitTelemetry('success', result);
       return result;
     }
 
@@ -471,10 +520,10 @@ export async function callUnifiedLlmJson(
       gpuSeconds: 0,
       latencyMs: Date.now() - startedAt,
     };
-    emitTelemetry('success', result);
+    await emitTelemetry('success', result);
     return result;
   } catch (err) {
-    emitTelemetry('error', undefined, err instanceof Error ? err.message : String(err));
+    await emitTelemetry('error', undefined, err instanceof Error ? err.message : String(err));
     throw err;
   }
 }

@@ -79,9 +79,9 @@ export function loadCyberCityAssets(): Promise<CyberCityAssetBundle> {
 
   sharedPromise = Promise.all([
     safeLoadHdri(rgbeLoader, `${BASE}/hdri/modern_buildings_night_1k.hdr`),
-    safeLoadGltf(gltfLoader, `${BASE}/models/Xbot.glb`),
+    Promise.resolve(null),
     safeLoadGltf(gltfLoader, `${BASE}/models/RobotExpressive.glb`),
-    safeLoadGltf(gltfLoader, `${BASE}/models/PrimaryIonDrive.glb`),
+    Promise.resolve(null),
     safeLoadGltf(gltfLoader, `${BASE}/models/gears.glb`),
     safeLoadGltf(gltfLoader, `${BASE}/props/street_lamp_01/street_lamp_01_1k.gltf`),
     safeLoadGltf(gltfLoader, `${BASE}/props/concrete_road_barrier/concrete_road_barrier_1k.gltf`),

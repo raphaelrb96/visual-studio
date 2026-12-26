@@ -260,9 +260,21 @@ async function main() {
           adminDb: { collection: () => ({ limit: () => ({ get: async () => ({}) }) }) },
           adminStorage: { bucket: () => ({ name: 'b', exists: async () => [true] }) },
         },
+        '@/lib/admin/rbac': {
+          AdminAuthError: class AdminAuthError extends Error {
+            constructor(msg, status = 401) {
+              super(msg);
+              this.status = status;
+            }
+          },
+          requireAdmin: async () => ({ uid: 'adm', role: 'superadmin' }),
+        },
+        '@/lib/admin/integrations-vault': {
+          resolveVaultSecret: async () => ({ secret: null, source: 'none' }),
+        },
       });
 
-      const res = await healthRoute.GET();
+      const res = await healthRoute.GET(new Request('http://localhost/api/admin/health'));
       const checks = res.body.checks;
       const llmCheck = checks.find((c) => c.id === 'ai-llm-worker');
       const mediaCheck = checks.find((c) => c.id === 'ai-media-worker');

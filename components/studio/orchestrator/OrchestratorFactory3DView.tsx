@@ -558,7 +558,7 @@ export function OrchestratorFactory3DView({
             }`}
           >
             <Compass className="w-3 h-3" />
-            Cidade Completa
+            Fábrica Completa
           </button>
 
           {ORDERED_TOWER_IDS.map((towerId) => {

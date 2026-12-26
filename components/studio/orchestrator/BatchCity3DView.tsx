@@ -163,7 +163,7 @@ export function BatchCity3DView({
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#090d16]/90 border border-zinc-800/90 backdrop-blur-md text-[11px]">
           <span className="inline-flex items-center gap-1.5 font-black text-amber-300">
             <Layers className="w-3.5 h-3.5" />
-            Empilhamento em Lote · {items.length} Andares
+            Empilhamento Fabril em Lote · {items.length} Andares
           </span>
           <span className="text-zinc-600">|</span>
           <span className="text-amber-300 font-mono">{statsSummary.running} rodando</span>
@@ -391,7 +391,7 @@ export function BatchCity3DView({
           }`}
         >
           <Compass className="w-3 h-3" />
-          Cidade Completa
+          Fábrica Completa
         </button>
 
         {ORDERED_TOWER_IDS.map((towerId) => {

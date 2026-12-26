@@ -18,10 +18,10 @@ export default function AdminCloudWorkersPage() {
   const [workers, setWorkers] = useState<ServiceProbe[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const load = async () => {
+  const load = async (passive = false) => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/cloud-diagnostics', { cache: 'no-store' });
+      const res = await fetch(`/api/admin/cloud-diagnostics${passive ? '?passive=1' : ''}`, { cache: 'no-store' });
       if (res.ok) {
         const json = await res.json();
         setWorkers((json.services || []).filter((s: ServiceProbe) => s.category === 'worker'));
@@ -32,7 +32,7 @@ export default function AdminCloudWorkersPage() {
   };
 
   useEffect(() => {
-    void load();
+    void load(true);
   }, []);
 
   return (
@@ -51,13 +51,13 @@ export default function AdminCloudWorkersPage() {
               Workers Cloud Run (CPU vs GPU L4)
             </h1>
             <p className="text-xs text-zinc-400">
-              Separação de carga: render-worker (CPU) e ai-gpu-worker (NVIDIA L4 24GB · Scale-to-Zero).
+              Separação de carga: render-worker (CPU), ai-llm-worker (vLLM L4) e ai-media-worker (Imagem/Voz L4 · Scale-to-Zero).
             </p>
           </div>
         </div>
         <button
           type="button"
-          onClick={() => void load()}
+          onClick={() => void load(false)}
           disabled={loading}
           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-black text-xs font-black"
         >

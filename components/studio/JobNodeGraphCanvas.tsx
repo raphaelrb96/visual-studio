@@ -1281,7 +1281,7 @@ export function JobNodeGraphCanvas({
               }`}
             >
               <Box className="w-3.5 h-3.5" />
-              Microcidade 3D
+              Fábrica 3D
             </button>
           </div>
 
