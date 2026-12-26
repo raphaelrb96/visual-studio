@@ -47,6 +47,12 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
 import Select from '@/components/ui/Select';
+import ProceduralWorldRuntime from '@/components/studio/runtimes/ProceduralWorldRuntime';
+import ProceduralCharacterRuntime from '@/components/studio/runtimes/ProceduralCharacterRuntime';
+import ProceduralObjectRuntime from '@/components/studio/runtimes/ProceduralObjectRuntime';
+import type { EnvironmentBlueprint } from '@/lib/procedural-world/environments';
+import type { CharacterBlueprint } from '@/lib/procedural-world/characters';
+import type { ProceduralObjectBlueprint } from '@/lib/procedural-world/objects';
 import { useAuth } from '@/app/lib/AuthContext';
 import {
   buildCanonicalAgentId,
@@ -438,7 +444,8 @@ export function JobNodeGraphCanvas({
   const [fullscreenAssetPreview, setFullscreenAssetPreview] = useState<{
     type: 'image' | 'video' | 'procedural';
     url?: string;
-    svgMarkup?: string;
+    proceduralKind?: 'environment' | 'character' | 'object';
+    proceduralBlueprint?: Record<string, unknown>;
     specJson?: string;
     label: string;
   } | null>(null);
@@ -973,7 +980,7 @@ export function JobNodeGraphCanvas({
       }
 
       // Auto-execução obrigatória de subtrabalhos: fora de Checkpoints, executar um pai OU qualquer subtrabalho
-      // dispara automaticamente a fila de todos os filhos/irmãos pendentes da mesma etapa (respeitando Pausar).
+      // dispara automaticamente a fila de todos os filhos/irmãos pendentes ou com erro da mesma etapa (respeitando Pausar).
       if (options?.autoDrainChildren !== false && data.ok && data.graph) {
         let latestGraph: MicrojobGraphState = data.graph;
         const targetParentId = node.parentTaskId || node.taskId;
@@ -981,23 +988,25 @@ export function JobNodeGraphCanvas({
           (candidate) =>
             candidate.parentTaskId === targetParentId &&
             candidate.taskId !== node.taskId &&
-            candidate.status === 'pending'
+            (candidate.status === 'pending' || candidate.status === 'error')
         );
         if (pendingQueue.length > 0) {
           pauseRequestedRef.current = false;
           setIsPausePending(false);
-          for (const nextChild of pendingQueue) {
-            if (pauseRequestedRef.current) {
-              showSuccessToast('Execução pausada antes do próximo subtrabalho.');
-              break;
+          setIsAutoRunning(true);
+          try {
+            for (const nextChild of pendingQueue) {
+              if (pauseRequestedRef.current) {
+                showSuccessToast('Execução pausada antes do próximo subtrabalho.');
+                break;
+              }
+              const childRes = await runSingleNode(nextChild, {}, { autoDrainChildren: false });
+              if (childRes.graph) {
+                latestGraph = childRes.graph;
+              }
             }
-            const childRes = await runSingleNode(nextChild, {}, { autoDrainChildren: false });
-            if (childRes.graph) {
-              latestGraph = childRes.graph;
-            }
-            if (!childRes.ok) {
-              break;
-            }
+          } finally {
+            setIsAutoRunning(false);
           }
           return { ...data, graph: latestGraph };
         }
@@ -1735,6 +1744,125 @@ export function JobNodeGraphCanvas({
                     </div>
                   )}
 
+                {/* Prévia de Artefato da Etapa 5 (Imagem, Vídeo ou Procedural 2D/2.5D) */}
+                {selectedNode.stepCode === 'step_5_asset_item' &&
+                  (() => {
+                    const art = resolvedSelection.artifact!;
+                    const out = (selectedNode.output || {}) as {
+                      format?: string;
+                      proceduralSpec?: {
+                        name?: string;
+                        summary?: string;
+                        palette?: { skyTop?: string; skyBottom?: string; ground?: string; accent?: string; glow?: string };
+                        atmosphere?: { stars?: boolean };
+                        camera?: { horizonY?: number };
+                        layers?: Array<{ id?: string; role?: string; zIndex?: number; description?: string }>;
+                      };
+                    };
+                    const pData = (selectedNode.previewData || {}) as { imageUrl?: string; videoUrl?: string };
+                    const artVideo = art.videoUrl || pData.videoUrl;
+                    const artImage = art.imageUrl || pData.imageUrl;
+                    const procSpec = out.proceduralSpec;
+
+                    if (out.format === 'procedural_code' || procSpec) {
+                      const pKind = String(selectedNode.input?.kind || (out as { kind?: string }).kind || 'environment').toLowerCase() as
+                        | 'environment'
+                        | 'character'
+                        | 'object';
+                      const bp = (procSpec || out) as Record<string, unknown>;
+                      return (
+                        <div className="p-3 rounded-xl bg-zinc-950 border border-emerald-500/35 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                              Prévia Real ({pKind}) · v{art.versionIndex}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFullscreenAssetPreview({
+                                  type: 'procedural',
+                                  proceduralKind: pKind,
+                                  proceduralBlueprint: bp,
+                                  specJson: JSON.stringify(bp, null, 2),
+                                  label: art.label,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
+                            >
+                              <Maximize2 className="w-3 h-3" />
+                              Tela Cheia
+                            </button>
+                          </div>
+                          <div className="w-full h-44 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative">
+                            {pKind === 'character' ? (
+                              <ProceduralCharacterRuntime
+                                blueprint={bp as unknown as CharacterBlueprint}
+                                mode="loop"
+                                standaloneStage
+                                className="w-full h-full"
+                              />
+                            ) : pKind === 'object' ? (
+                              <ProceduralObjectRuntime
+                                blueprint={bp as unknown as ProceduralObjectBlueprint}
+                                mode="loop"
+                                standaloneStage
+                                className="w-full h-full"
+                              />
+                            ) : (
+                              <ProceduralWorldRuntime
+                                blueprint={bp as unknown as EnvironmentBlueprint}
+                                mode="loop"
+                                aspectRatio="16:9"
+                                className="w-full h-full"
+                              />
+                            )}
+                          </div>
+                          {procSpec?.summary && (
+                            <p className="text-[11px] text-zinc-300 leading-snug">{procSpec.summary}</p>
+                          )}
+                        </div>
+                      );
+                    }
+                    if (artVideo || artImage) {
+                      return (
+                        <div className="p-3 rounded-xl bg-zinc-950 border border-emerald-500/35 space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                              Prévia do Artefato (v{art.versionIndex})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFullscreenAssetPreview({
+                                  type: artVideo ? 'video' : 'image',
+                                  url: String(artVideo || artImage),
+                                  label: art.label,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
+                            >
+                              <Maximize2 className="w-3 h-3" />
+                              Tela Cheia
+                            </button>
+                          </div>
+                          {artVideo ? (
+                            <video controls src={artVideo} className="w-full max-h-44 rounded-lg bg-black object-contain" />
+                          ) : (
+                            <img
+                              src={artImage}
+                              alt={art.label}
+                              onClick={() =>
+                                setFullscreenAssetPreview({ type: 'image', url: String(artImage), label: art.label })
+                              }
+                              className="w-full max-h-44 rounded-lg bg-black object-contain cursor-zoom-in"
+                            />
+                          )}
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
+
                 {/* Botões de Escolha Global Oficial */}
                 <div className="p-3.5 rounded-xl bg-emerald-950/25 border border-emerald-500/35 space-y-2">
                   <button
@@ -1871,28 +1999,25 @@ export function JobNodeGraphCanvas({
                     } | undefined;
                   if (out.format === 'procedural_code' || procSpec) {
                     const layers = Array.isArray(procSpec?.layers) ? procSpec.layers : [];
-                    const pal = procSpec?.palette || {};
-                    const skyTop = pal.skyTop || '#090d1a';
-                    const skyBottom = pal.skyBottom || '#172038';
-                    const ground = pal.ground || '#0f121b';
-                    const accent = pal.accent || '#F5B800';
-                    const glow = pal.glow || '#38bdf8';
-                    const horizonPct = Math.round(Math.min(0.82, Math.max(0.35, Number(procSpec?.camera?.horizonY ?? 0.62))) * 100);
-                    const hasStars = procSpec?.atmosphere?.stars !== false;
-                    const renderedStageSvg = `<svg viewBox="0 0 640 360" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${skyTop}"/><stop offset="100%" stop-color="${skyBottom}"/></linearGradient><radialGradient id="rimG" cx="50%" cy="${horizonPct}%" r="55%"><stop offset="0%" stop-color="${glow}" stop-opacity="0.38"/><stop offset="60%" stop-color="${accent}" stop-opacity="0.12"/><stop offset="100%" stop-color="${skyTop}" stop-opacity="0"/></radialGradient><linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${ground}"/><stop offset="100%" stop-color="#05060a"/></linearGradient></defs><rect width="640" height="360" fill="url(#skyG)"/>${hasStars ? '<circle cx="90" cy="48" r="1.4" fill="#fff" opacity="0.6"/><circle cx="180" cy="76" r="1" fill="#fff" opacity="0.5"/><circle cx="310" cy="34" r="1.6" fill="#fff" opacity="0.7"/><circle cx="445" cy="64" r="1.2" fill="#fff" opacity="0.5"/><circle cx="550" cy="42" r="1.5" fill="#fff" opacity="0.65"/><circle cx="240" cy="110" r="1" fill="#fff" opacity="0.4"/><circle cx="500" cy="108" r="1.1" fill="#fff" opacity="0.45"/>' : ''}<rect width="640" height="360" fill="url(#rimG)"/><rect x="0" y="${Math.round(3.6 * horizonPct)}" width="640" height="${360 - Math.round(3.6 * horizonPct)}" fill="url(#floorG)"/><line x1="0" y1="${Math.round(3.6 * horizonPct)}" x2="640" y2="${Math.round(3.6 * horizonPct)}" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.5"/><ellipse cx="320" cy="${Math.round(3.6 * horizonPct) + 34}" rx="180" ry="22" fill="${accent}" fill-opacity="0.14"/></svg>`;
+                    const pKind = String(selectedNode.input?.kind || (out as { kind?: string }).kind || 'environment').toLowerCase() as
+                      | 'environment'
+                      | 'character'
+                      | 'object';
+                    const bp = (procSpec || out) as Record<string, unknown>;
                     return (
                       <div className="p-2.5 rounded-xl bg-zinc-950 border border-emerald-500/30 space-y-2">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                            Prévia Procedural ({selectedNode.artifacts?.length || 1} artefato)
+                            Prévia Real ({pKind} · {selectedNode.artifacts?.length || 1} artefato)
                           </span>
                           <button
                             type="button"
                             onClick={() =>
                               setFullscreenAssetPreview({
                                 type: 'procedural',
-                                svgMarkup: renderedStageSvg,
-                                specJson: JSON.stringify(procSpec || out, null, 2),
+                                proceduralKind: pKind,
+                                proceduralBlueprint: bp,
+                                specJson: JSON.stringify(bp, null, 2),
                                 label: procSpec?.name || selectedNode.label,
                               })
                             }
@@ -1902,10 +2027,30 @@ export function JobNodeGraphCanvas({
                             Tela Cheia
                           </button>
                         </div>
-                        <div
-                          className="w-full h-36 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden flex items-center justify-center"
-                          dangerouslySetInnerHTML={{ __html: renderedStageSvg }}
-                        />
+                        <div className="w-full h-44 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative">
+                          {pKind === 'character' ? (
+                            <ProceduralCharacterRuntime
+                              blueprint={bp as unknown as CharacterBlueprint}
+                              mode="loop"
+                              standaloneStage
+                              className="w-full h-full"
+                            />
+                          ) : pKind === 'object' ? (
+                            <ProceduralObjectRuntime
+                              blueprint={bp as unknown as ProceduralObjectBlueprint}
+                              mode="loop"
+                              standaloneStage
+                              className="w-full h-full"
+                            />
+                          ) : (
+                            <ProceduralWorldRuntime
+                              blueprint={bp as unknown as EnvironmentBlueprint}
+                              mode="loop"
+                              aspectRatio="16:9"
+                              className="w-full h-full"
+                            />
+                          )}
+                        </div>
                         {procSpec?.summary && (
                           <p className="text-[11px] text-zinc-300 leading-snug">{procSpec.summary}</p>
                         )}
@@ -3004,13 +3149,32 @@ export function JobNodeGraphCanvas({
               />
             ) : fullscreenAssetPreview.type === 'procedural' ? (
               <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {fullscreenAssetPreview.svgMarkup &&
-                  fullscreenAssetPreview.svgMarkup.startsWith('<svg') && (
-                    <div
-                      className="min-h-[360px] max-h-[76vh] rounded-xl border border-zinc-800 bg-[#08080c] flex items-center justify-center p-4 overflow-hidden"
-                      dangerouslySetInnerHTML={{ __html: fullscreenAssetPreview.svgMarkup }}
-                    />
-                  )}
+                {fullscreenAssetPreview.proceduralBlueprint && (
+                  <div className="min-h-[380px] max-h-[76vh] rounded-xl border border-zinc-800 bg-[#08080c] overflow-hidden relative">
+                    {fullscreenAssetPreview.proceduralKind === 'character' ? (
+                      <ProceduralCharacterRuntime
+                        blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as CharacterBlueprint}
+                        mode="loop"
+                        standaloneStage
+                        className="w-full h-full"
+                      />
+                    ) : fullscreenAssetPreview.proceduralKind === 'object' ? (
+                      <ProceduralObjectRuntime
+                        blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as ProceduralObjectBlueprint}
+                        mode="loop"
+                        standaloneStage
+                        className="w-full h-full"
+                      />
+                    ) : (
+                      <ProceduralWorldRuntime
+                        blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as EnvironmentBlueprint}
+                        mode="loop"
+                        aspectRatio="16:9"
+                        className="w-full h-full"
+                      />
+                    )}
+                  </div>
+                )}
                 <pre className="max-h-[76vh] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-[11px] font-mono text-emerald-300 whitespace-pre-wrap">
                   {fullscreenAssetPreview.specJson || '{}'}
                 </pre>

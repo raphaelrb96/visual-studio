@@ -1912,74 +1912,6 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           });
           const proceduralPrompt = builtProc.prompt;
 
-          const PROCEDURAL_SPEC_SCHEMA: Record<string, unknown> = {
-            type: 'object',
-            properties: {
-              name: { type: 'string' },
-              kind: { type: 'string' },
-              styleId: { type: 'string' },
-              summary: { type: 'string' },
-              palette: {
-                type: 'object',
-                properties: {
-                  skyTop: { type: 'string' },
-                  skyBottom: { type: 'string' },
-                  ground: { type: 'string' },
-                  accent: { type: 'string' },
-                  glow: { type: 'string' },
-                },
-                required: ['skyTop', 'skyBottom', 'ground', 'accent', 'glow'],
-              },
-              lighting: {
-                type: 'object',
-                properties: {
-                  keyLight: { type: 'string' },
-                  ambient: { type: 'string' },
-                  rimLight: { type: 'string' },
-                  shadowColor: { type: 'string' },
-                },
-                required: ['keyLight', 'ambient', 'rimLight', 'shadowColor'],
-              },
-              atmosphere: {
-                type: 'object',
-                properties: {
-                  mood: { type: 'string' },
-                  particles: { type: 'string' },
-                  fogDensity: { type: 'number' },
-                  stars: { type: 'boolean' },
-                },
-                required: ['mood', 'particles', 'fogDensity', 'stars'],
-              },
-              camera: {
-                type: 'object',
-                properties: {
-                  horizonY: { type: 'number' },
-                  depthOfField: { type: 'number' },
-                },
-                required: ['horizonY', 'depthOfField'],
-              },
-              layers: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    id: { type: 'string' },
-                    role: { type: 'string' },
-                    zIndex: { type: 'number' },
-                    shape: { type: 'string' },
-                    description: { type: 'string' },
-                  },
-                  required: ['id', 'role', 'zIndex', 'description'],
-                },
-              },
-              animationHints: {
-                type: 'array',
-                items: { type: 'string' },
-              },
-            },
-            required: ['name', 'kind', 'summary', 'palette', 'lighting', 'atmosphere', 'camera', 'layers'],
-          };
-
           const llmProc = await callMicrojobLlmJson({
             target,
             model: assetModel,
@@ -1989,26 +1921,15 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             jobId,
             brandId,
             uid,
-            jsonSchema: PROCEDURAL_SPEC_SCHEMA,
-            schemaName: 'microjob_procedural_asset_spec',
           });
-          const proceduralSpec = (llmProc.parsedJson || {
-            name: String(input.label || assetKind),
-            kind: assetKind,
-            styleId,
-            summary: rawAssetIdea,
-            palette: {
-              skyTop: '#0b0e18',
-              skyBottom: '#161b2e',
-              ground: '#12141c',
-              accent: brandPrimary || '#F5B800',
-              glow: brandAccent || '#38bdf8',
-            },
-            lighting: { keyLight: 'warm-top-left', ambient: 'soft-studio', rimLight: brandPrimary || '#F5B800', shadowColor: '#070914' },
-            atmosphere: { mood: 'cinematic-studio', particles: 'floating-dust', fogDensity: 0.25, stars: true },
-            camera: { horizonY: 0.64, depthOfField: 0.35 },
-            layers: [],
-          }) as Record<string, unknown>;
+          const rawProc = (llmProc.parsedJson || {}) as Record<string, unknown>;
+          const proceduralSpec = (
+            rawProc.world ||
+            rawProc.character ||
+            rawProc.object ||
+            rawProc.blueprint ||
+            rawProc
+          ) as Record<string, unknown>;
 
           // Persiste no histórico real de artefatos do subtrabalho (suporta múltiplos artefatos por subagente)
           const prevArts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
