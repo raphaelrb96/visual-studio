@@ -7,9 +7,9 @@ import {
   type PickableMeta,
 } from './types';
 import type { CyberPbrLibrary } from './pbr-materials';
+import type { CyberCityAssetBundle } from './asset-loader';
 import {
   createHoloScreenHandle,
-  createHoloVolumeMaterial,
   type HologramUniformController,
   type HoloScreenHandle,
 } from './hologram-shader';
@@ -27,71 +27,90 @@ import {
 } from './artifacts';
 
 /**
- * Dimensões ISO Sci-Fi padronizadas para encaixe perfeito tipo quebra-cabeça
+ * ESCALA INDUSTRIAL REAL (5× O ORQUESTRADOR TONY STARK DE ~2.4m!)
+ *
+ * Cada galpão-contêiner industrial tem 12.6m de largura × 11.4m de altura × 9.4m de profundidade.
+ * - Trabalho Individual: fica no Térreo (Andar 0) dentro do seu Bairro Industrial.
+ * - Múltiplos Trabalhos / Lote: empilha verticalmente (1 andar = 1 planejamento ou 1 trabalho).
  */
-export const CONTAINER_W = 6.2;
-export const CONTAINER_H = 3.45;
-export const CONTAINER_D = 4.35;
-export const CONTAINER_STACK_STEP_Y = 3.58;
+export const CONTAINER_W = 12.6;
+export const CONTAINER_H = 11.4;
+export const CONTAINER_D = 9.4;
+export const CONTAINER_STACK_STEP_Y = 11.6;
 
-/**
- * Pool único de geometrias do Contêiner Modular de Vidro.
- * Todos os contêineres (Trabalho Único e Lote em Massa) compartilham os mesmos buffers GPU.
- */
 export class SharedContainerGeometryPool {
   private readonly geos: THREE.BufferGeometry[] = [];
 
   public readonly baseSlab: THREE.BufferGeometry;
-  public readonly floorGrate: THREE.BufferGeometry;
+  public readonly floorDeck: THREE.BufferGeometry;
+  public readonly hazardCurb: THREE.BufferGeometry;
   public readonly roofSlab: THREE.BufferGeometry;
-  public readonly cornerPillar: THREE.BufferGeometry;
+  public readonly cornerColumn: THREE.BufferGeometry;
   public readonly twistLock: THREE.BufferGeometry;
-  public readonly couplerPin: THREE.BufferGeometry;
+  public readonly sideWallSolid: THREE.BufferGeometry;
+  public readonly backWallSolid: THREE.BufferGeometry;
   public readonly frontGlass: THREE.BufferGeometry;
-  public readonly sideGlass: THREE.BufferGeometry;
-  public readonly tensionCable: THREE.BufferGeometry;
+  public readonly mullionV: THREE.BufferGeometry;
+  public readonly transomH: THREE.BufferGeometry;
   public readonly statusBar: THREE.BufferGeometry;
-  public readonly selectFrameBarH: THREE.BufferGeometry;
-  public readonly selectFrameBarV: THREE.BufferGeometry;
-  public readonly holoMainPlane: THREE.BufferGeometry;
-  public readonly holoWingPlane: THREE.BufferGeometry;
-  public readonly holoEmitterPad: THREE.BufferGeometry;
-  public readonly badgePlate: THREE.BufferGeometry;
+  public readonly fasciaSignFrame: THREE.BufferGeometry;
+  public readonly fasciaSignFace: THREE.BufferGeometry;
+  public readonly roofVentUnit: THREE.BufferGeometry;
+  public readonly gantryBeam: THREE.BufferGeometry;
+  public readonly selectFrameH: THREE.BufferGeometry;
+  public readonly selectFrameV: THREE.BufferGeometry;
+  public readonly wallDisplayFrame: THREE.BufferGeometry;
+  public readonly wallDisplayPlane: THREE.BufferGeometry;
 
-  // Geometrias simplificadas para InstancedContainerBatchStack (LOD 1/2 — 100+ contêineres)
+  // Versões instanciadas ultra-leves para pilhas massivas em Lote (LOD 1/2)
   public readonly instChassisFrame: THREE.BufferGeometry;
-  public readonly instGlassShell: THREE.BufferGeometry;
-  public readonly instCoreHolo: THREE.BufferGeometry;
+  public readonly instBackAndSides: THREE.BufferGeometry;
+  public readonly instFrontGlass: THREE.BufferGeometry;
   public readonly instLedStrip: THREE.BufferGeometry;
 
   constructor() {
-    this.baseSlab = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.28, CONTAINER_D, 2, 0.05));
-    this.floorGrate = this.track(new THREE.BoxGeometry(CONTAINER_W - 0.5, 0.04, CONTAINER_D - 0.5));
-    this.roofSlab = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.24, CONTAINER_D, 2, 0.05));
-    this.cornerPillar = this.track(new RoundedBoxGeometry(0.24, CONTAINER_H - 0.36, 0.24, 2, 0.04));
-    this.twistLock = this.track(new RoundedBoxGeometry(0.36, 0.22, 0.36, 2, 0.04));
-    this.couplerPin = this.track(new THREE.CylinderGeometry(0.085, 0.085, 0.18, 10));
+    this.baseSlab = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.72, CONTAINER_D, 2, 0.1));
+    this.floorDeck = this.track(new THREE.BoxGeometry(CONTAINER_W - 0.9, 0.08, CONTAINER_D - 0.9));
+    this.hazardCurb = this.track(new THREE.BoxGeometry(CONTAINER_W + 0.12, 0.24, 0.18));
+    this.roofSlab = this.track(new RoundedBoxGeometry(CONTAINER_W + 0.2, 0.85, CONTAINER_D + 0.2, 2, 0.1));
 
-    this.frontGlass = this.track(new THREE.PlaneGeometry(CONTAINER_W - 0.46, CONTAINER_H - 0.56));
-    this.sideGlass = this.track(new THREE.PlaneGeometry(CONTAINER_D - 0.46, CONTAINER_H - 0.56));
-    this.tensionCable = this.track(new THREE.CylinderGeometry(0.016, 0.016, CONTAINER_H - 0.48, 6));
-    this.statusBar = this.track(new THREE.BoxGeometry(CONTAINER_W - 0.85, 0.07, 0.08));
+    this.cornerColumn = this.track(new RoundedBoxGeometry(0.68, CONTAINER_H - 0.6, 0.68, 2, 0.08));
+    this.twistLock = this.track(new RoundedBoxGeometry(0.92, 0.48, 0.92, 2, 0.06));
 
-    this.selectFrameBarH = this.track(new THREE.BoxGeometry(CONTAINER_W + 0.16, 0.07, 0.07));
-    this.selectFrameBarV = this.track(new THREE.BoxGeometry(0.07, CONTAINER_H + 0.12, 0.07));
+    // Paredes laterais e traseira em chapa metálica corrugada real (Poly Haven PBR!)
+    this.sideWallSolid = this.track(new THREE.BoxGeometry(0.32, CONTAINER_H - 1.5, CONTAINER_D - 1.2));
+    this.backWallSolid = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.2, CONTAINER_H - 1.5, 0.36));
 
-    this.holoMainPlane = this.track(new THREE.PlaneGeometry(2.35, 1.32));
-    this.holoWingPlane = this.track(new THREE.PlaneGeometry(1.05, 0.92));
-    this.holoEmitterPad = this.track(new THREE.CylinderGeometry(0.45, 0.55, 0.08, 8));
-    this.badgePlate = this.track(new THREE.PlaneGeometry(2.4, 0.42));
+    // Cortina frontal panorâmica de vidro arquitetônico (totalmente transparente por dentro)
+    this.frontGlass = this.track(new THREE.PlaneGeometry(CONTAINER_W - 1.1, CONTAINER_H - 2.9));
+    this.mullionV = this.track(new THREE.BoxGeometry(0.16, CONTAINER_H - 2.8, 0.24));
+    this.transomH = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.0, 0.2, 0.26));
 
-    // Versões instanciadas ultra-leves para pilhas massivas em Lote
-    this.instChassisFrame = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.34, CONTAINER_D, 2, 0.05));
-    this.instGlassShell = this.track(
-      new THREE.BoxGeometry(CONTAINER_W - 0.22, CONTAINER_H - 0.48, CONTAINER_D - 0.22)
+    // Barra LED de status fina e controlada (não ofusca!)
+    this.statusBar = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.6, 0.14, 0.14));
+
+    // Placa industrial gigante 100% legível na viga superior frontal
+    this.fasciaSignFrame = this.track(new RoundedBoxGeometry(9.6, 1.9, 0.34, 2, 0.06));
+    this.fasciaSignFace = this.track(new THREE.PlaneGeometry(9.3, 1.72));
+
+    // Equipamentos de teto industrial (exaustores / unidades HVAC + viga ponte-rolante interna)
+    this.roofVentUnit = this.track(new RoundedBoxGeometry(2.6, 0.72, 2.2, 2, 0.08));
+    this.gantryBeam = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.4, 0.38, 0.44));
+
+    this.selectFrameH = this.track(new THREE.BoxGeometry(CONTAINER_W + 0.36, 0.14, 0.14));
+    this.selectFrameV = this.track(new THREE.BoxGeometry(0.14, CONTAINER_H + 0.24, 0.14));
+
+    // Painel de telemetria gigante montado na parede interna (visível e legível através do vidro!)
+    this.wallDisplayFrame = this.track(new RoundedBoxGeometry(7.2, 4.15, 0.24, 2, 0.05));
+    this.wallDisplayPlane = this.track(new THREE.PlaneGeometry(6.9, 3.88));
+
+    // InstancedMesh (LOD 1/2 para empilhamento massivo em lote)
+    this.instChassisFrame = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.85, CONTAINER_D, 2, 0.1));
+    this.instBackAndSides = this.track(
+      new THREE.BoxGeometry(CONTAINER_W - 0.5, CONTAINER_H - 1.6, CONTAINER_D - 0.6)
     );
-    this.instCoreHolo = this.track(new THREE.BoxGeometry(2.4, 1.35, 0.12));
-    this.instLedStrip = this.track(new THREE.BoxGeometry(CONTAINER_W - 0.6, 0.11, 0.1));
+    this.instFrontGlass = this.track(new THREE.PlaneGeometry(CONTAINER_W - 1.2, CONTAINER_H - 2.6));
+    this.instLedStrip = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.4, 0.18, 0.18));
   }
 
   private track<T extends THREE.BufferGeometry>(g: T): T {
@@ -110,51 +129,40 @@ export interface ModularContainerHandle {
   root: THREE.Group;
   spec: ContainerSlotSpec;
   syncSpec: (next: ContainerSlotSpec) => void;
-  update: (t: number, phase: number) => void;
+  update: (deltaSec: number, elapsedSec: number, phase: number) => void;
   dispose: () => void;
 }
 
-function createGlassHeaderTexture(code: string, title: string, accentCss: string): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 96;
-  const ctx = c.getContext('2d')!;
-  ctx.fillStyle = 'rgba(7, 11, 20, 0.9)';
-  ctx.fillRect(0, 0, c.width, c.height);
-  ctx.strokeStyle = accentCss;
-  ctx.lineWidth = 4;
-  ctx.strokeRect(3, 3, c.width - 6, c.height - 6);
-  ctx.fillStyle = accentCss;
-  ctx.fillRect(14, 18, 10, 60);
-  ctx.font = '800 22px monospace';
-  ctx.fillStyle = accentCss;
-  ctx.fillText(code.toUpperCase(), 38, 38);
-  ctx.font = '900 26px Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(title.slice(0, 26), 38, 74);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
 /**
- * COMPONENTE-MESTRE REUTILIZÁVEL: CONTÊINER MODULAR DE VIDRO TENSIONADO (LOD 0)
+ * GALPÃO-CONTÊINER INDUSTRIAL MODULAR DE ESCALA 5× (`12.6m × 11.4m × 9.4m`)
  *
- * Encaixa perfeitamente vertical e horizontalmente (twist-locks + acopladores ópticos).
- * Contém Robô Agente Nível 2 + Telas Holográficas GLSL + Sub-Agentes Nível 3 + Artefatos 3D.
+ * - Paredes em aço corrugado real Poly Haven (`box_profile_metal_sheet`) + vigas pesadas + vidro cristalino.
+ * - Robô Agente Blender rigged (`RobotExpressive.glb` ~2.3m) + Sub-Agentes (`gears.glb`) + Artefatos 3D.
+ * - Placa superior e tela interna 100% nítidas (`toneMapped: true`, zero estouramento de brilho).
  */
 export function createModularGlassContainer(
   initialSpec: ContainerSlotSpec,
   deps: {
     pbr: CyberPbrLibrary;
     holo: HologramUniformController;
+    assets: CyberCityAssetBundle | null;
     containerPool: SharedContainerGeometryPool;
     robotPool: SharedRobotGeometryPool;
     artifactPool: SharedArtifactGeometryPool;
+    worldPosition: [number, number, number];
     registerPickable: (obj: THREE.Object3D, meta: PickableMeta) => void;
   }
 ): ModularContainerHandle {
-  const { pbr, holo, containerPool, robotPool, artifactPool, registerPickable } = deps;
+  const {
+    pbr,
+    holo,
+    assets,
+    containerPool,
+    robotPool,
+    artifactPool,
+    worldPosition,
+    registerPickable,
+  } = deps;
   const root = new THREE.Group();
   let spec = initialSpec;
 
@@ -164,130 +172,159 @@ export function createModularGlassContainer(
   const ledMat = new THREE.MeshStandardMaterial({
     color: statusHex,
     emissive: statusHex,
-    emissiveIntensity: spec.status === 'running' ? 2.5 : 1.4,
-    roughness: 0.2,
-    toneMapped: false,
+    emissiveIntensity: spec.status === 'running' ? 1.35 : 0.85,
+    roughness: 0.25,
+    toneMapped: true,
   });
 
   const selectFrameMat = new THREE.MeshStandardMaterial({
-    color: 0xf5b800,
-    emissive: 0xf5b800,
-    emissiveIntensity: 2.6,
-    roughness: 0.15,
-    toneMapped: false,
+    color: 0xe5a910,
+    emissive: 0xe5a910,
+    emissiveIntensity: 1.3,
+    roughness: 0.2,
+    toneMapped: true,
   });
 
-  const couplerGlowMat = createHoloVolumeMaterial(holo, spec.accentHex, 0.7, 3.8);
+  // ── 1. ESTRUTURA INDUSTRIAL PESADA (BASE + PAREDES CORRUGADAS + PILARES + TWIST-LOCKS) ──
+  const structureGroup = new THREE.Group();
+  root.add(structureGroup);
 
-  // ── 1. CHASSI ESTRUTURAL CHANFRADO (BASE + TETO + 4 PILARES + 8 TWIST-LOCKS) ──
-  const chassisGroup = new THREE.Group();
-  root.add(chassisGroup);
-
-  const baseSlab = new THREE.Mesh(containerPool.baseSlab, pbr.obsidianCarbonSteel);
-  baseSlab.position.y = 0.14;
+  const baseSlab = new THREE.Mesh(containerPool.baseSlab, pbr.heavySteelBeam);
+  baseSlab.position.y = 0.36;
   baseSlab.castShadow = true;
   baseSlab.receiveShadow = true;
-  chassisGroup.add(baseSlab);
+  structureGroup.add(baseSlab);
 
-  const floorGrate = new THREE.Mesh(containerPool.floorGrate, pbr.industrialDeckGrate);
-  floorGrate.position.y = 0.295;
-  floorGrate.receiveShadow = true;
-  chassisGroup.add(floorGrate);
+  const floorDeck = new THREE.Mesh(containerPool.floorDeck, pbr.industrialDeckGrate);
+  floorDeck.position.y = 0.74;
+  floorDeck.receiveShadow = true;
+  structureGroup.add(floorDeck);
 
-  const roofSlab = new THREE.Mesh(containerPool.roofSlab, pbr.obsidianCarbonSteel);
-  roofSlab.position.y = CONTAINER_H - 0.12;
+  // Faixa de segurança industrial na entrada do galpão
+  const curb = new THREE.Mesh(containerPool.hazardCurb, pbr.hazardStripeMat);
+  curb.position.set(0, 0.24, CONTAINER_D / 2 + 0.04);
+  structureGroup.add(curb);
+
+  const roofSlab = new THREE.Mesh(containerPool.roofSlab, pbr.heavySteelBeam);
+  roofSlab.position.y = CONTAINER_H - 0.42;
   roofSlab.castShadow = true;
   roofSlab.receiveShadow = true;
-  chassisGroup.add(roofSlab);
+  structureGroup.add(roofSlab);
 
-  const halfW = CONTAINER_W / 2 - 0.14;
-  const halfD = CONTAINER_D / 2 - 0.14;
+  // Paredes laterais e parede traseira em aço corrugado fotográfico real!
+  const leftWall = new THREE.Mesh(containerPool.sideWallSolid, pbr.corrugatedWallMat);
+  leftWall.position.set(-(CONTAINER_W / 2 - 0.28), CONTAINER_H / 2, 0);
+  leftWall.castShadow = true;
+  leftWall.receiveShadow = true;
 
-  // 4 Pilares de canto + 8 Twist-Locks industriais (encaixe tipo quebra-cabeça)
+  const rightWall = new THREE.Mesh(containerPool.sideWallSolid, pbr.corrugatedWallMat);
+  rightWall.position.set(CONTAINER_W / 2 - 0.28, CONTAINER_H / 2, 0);
+  rightWall.castShadow = true;
+  rightWall.receiveShadow = true;
+
+  const backWall = new THREE.Mesh(containerPool.backWallSolid, pbr.corrugatedWallMat);
+  backWall.position.set(0, CONTAINER_H / 2, -(CONTAINER_D / 2 - 0.28));
+  backWall.castShadow = true;
+  backWall.receiveShadow = true;
+  structureGroup.add(leftWall, rightWall, backWall);
+
+  // 4 Pilares metálicos H-beam + 8 Twist-Locks de encaixe nos vértices
+  const halfW = CONTAINER_W / 2 - 0.34;
+  const halfD = CONTAINER_D / 2 - 0.34;
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const pillar = new THREE.Mesh(containerPool.cornerPillar, pbr.gunmetalArmor);
-      pillar.position.set(sx * halfW, CONTAINER_H / 2, sz * halfD);
-      pillar.castShadow = true;
-      chassisGroup.add(pillar);
+      const col = new THREE.Mesh(containerPool.cornerColumn, pbr.heavySteelBeam);
+      col.position.set(sx * halfW, CONTAINER_H / 2, sz * halfD);
+      col.castShadow = true;
+      structureGroup.add(col);
 
       const lockBot = new THREE.Mesh(containerPool.twistLock, pbr.titaniumHighlight);
-      lockBot.position.set(sx * (CONTAINER_W / 2 - 0.12), 0.12, sz * (CONTAINER_D / 2 - 0.12));
-      chassisGroup.add(lockBot);
-
+      lockBot.position.set(sx * (CONTAINER_W / 2 - 0.24), 0.28, sz * (CONTAINER_D / 2 - 0.24));
       const lockTop = new THREE.Mesh(containerPool.twistLock, pbr.titaniumHighlight);
       lockTop.position.set(
-        sx * (CONTAINER_W / 2 - 0.12),
-        CONTAINER_H - 0.1,
-        sz * (CONTAINER_D / 2 - 0.12)
+        sx * (CONTAINER_W / 2 - 0.24),
+        CONTAINER_H - 0.26,
+        sz * (CONTAINER_D / 2 - 0.24)
       );
-      chassisGroup.add(lockTop);
-
-      // Pino óptico vertical no topo para conectar ao contêiner empilhado acima
-      const pin = new THREE.Mesh(containerPool.couplerPin, couplerGlowMat);
-      pin.position.set(sx * (halfW - 0.35), CONTAINER_H + 0.04, sz * (halfD - 0.35));
-      chassisGroup.add(pin);
+      structureGroup.add(lockBot, lockTop);
     }
   }
 
-  // Cabos de tensão arquitetônica nas laterais
-  for (const sx of [-1, 1]) {
-    for (const tz of [-0.95, 0.95]) {
-      const cable = new THREE.Mesh(containerPool.tensionCable, pbr.titaniumHighlight);
-      cable.position.set(sx * (CONTAINER_W / 2 - 0.09), CONTAINER_H / 2, tz);
-      chassisGroup.add(cable);
-    }
+  // Ponte rolante interna de fábrica sob o teto
+  const gantry = new THREE.Mesh(containerPool.gantryBeam, pbr.gunmetalArmor);
+  gantry.position.set(0, CONTAINER_H - 1.45, 0.8);
+  structureGroup.add(gantry);
+
+  // Unidades HVAC discretas embutidas no recuo do teto
+  for (const vx of [-3.4, 3.4]) {
+    const vent = new THREE.Mesh(containerPool.roofVentUnit, pbr.gunmetalArmor);
+    vent.position.set(vx, CONTAINER_H - 0.05, -2.0);
+    structureGroup.add(vent);
   }
 
-  // Barras LED de Status na fachada frontal (topo e base)
-  const topLed = new THREE.Mesh(containerPool.statusBar, ledMat);
-  topLed.position.set(0, CONTAINER_H - 0.12, CONTAINER_D / 2 + 0.01);
-  const botLed = new THREE.Mesh(containerPool.statusBar, ledMat);
-  botLed.position.set(0, 0.14, CONTAINER_D / 2 + 0.01);
-  chassisGroup.add(topLed, botLed);
+  // Montantes verticais e travessa da fachada envidraçada
+  for (const mx of [-2.4, 2.4]) {
+    const mullion = new THREE.Mesh(containerPool.mullionV, pbr.heavySteelBeam);
+    mullion.position.set(mx, (CONTAINER_H - 2.1) / 2 + 0.55, CONTAINER_D / 2 - 0.12);
+    structureGroup.add(mullion);
+  }
+  const transom = new THREE.Mesh(containerPool.transomH, pbr.heavySteelBeam);
+  transom.position.set(0, CONTAINER_H - 2.25, CONTAINER_D / 2 - 0.1);
+  structureGroup.add(transom);
 
-  // Placa de identificação técnica fixada na viga superior do contêiner
-  let badgeTex = createGlassHeaderTexture(spec.code, spec.title, statusCss);
-  const badgeMat = new THREE.MeshStandardMaterial({
-    map: badgeTex,
-    emissiveMap: badgeTex,
+  // Barra fina LED de status (legível e contida)
+  const statusBar = new THREE.Mesh(containerPool.statusBar, ledMat);
+  statusBar.position.set(0, CONTAINER_H - 2.42, CONTAINER_D / 2 + 0.04);
+  structureGroup.add(statusBar);
+
+  // PLACA DE FACHADA INDUSTRIAL 100% LEGÍVEL (Zero Bloom!)
+  const fasciaFrame = new THREE.Mesh(containerPool.fasciaSignFrame, pbr.heavySteelBeam);
+  fasciaFrame.position.set(0, CONTAINER_H - 1.25, CONTAINER_D / 2 + 0.14);
+  structureGroup.add(fasciaFrame);
+
+  const buildFasciaSub = (s: ContainerSlotSpec) =>
+    s.floorLabel ? `${s.floorLabel} · ${s.subtitle}` : s.subtitle;
+
+  let signTex = pbr.createIndustrialSignTexture(
+    spec.code,
+    spec.title,
+    statusCss,
+    buildFasciaSub(spec)
+  );
+  const signMat = new THREE.MeshStandardMaterial({
+    color: 0xcad4e0,
+    map: signTex,
+    emissiveMap: signTex,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.45,
-    roughness: 0.25,
+    emissiveIntensity: 0.2, // 100% legível e fosca — nunca aciona Bloom!
+    roughness: 0.88,
+    metalness: 0.0,
+    toneMapped: true,
   });
-  const badgeMesh = new THREE.Mesh(containerPool.badgePlate, badgeMat);
-  badgeMesh.position.set(-CONTAINER_W / 2 + 1.45, CONTAINER_H - 0.42, CONTAINER_D / 2 + 0.02);
-  chassisGroup.add(badgeMesh);
+  const signFace = new THREE.Mesh(containerPool.fasciaSignFace, signMat);
+  signFace.position.set(0, CONTAINER_H - 1.25, CONTAINER_D / 2 + 0.33);
+  structureGroup.add(signFace);
 
-  // ── 2. PAREDES DE VIDRO TENSIONADO (4 LADOS) ──
-  const glassFront = new THREE.Mesh(containerPool.frontGlass, pbr.tensionGlass);
-  glassFront.position.set(0, CONTAINER_H / 2, CONTAINER_D / 2 - 0.06);
-  const glassBack = new THREE.Mesh(containerPool.frontGlass, pbr.tensionGlass);
-  glassBack.position.set(0, CONTAINER_H / 2, -(CONTAINER_D / 2 - 0.06));
-  const glassLeft = new THREE.Mesh(containerPool.sideGlass, pbr.tensionGlass);
-  glassLeft.rotation.y = Math.PI / 2;
-  glassLeft.position.set(-(CONTAINER_W / 2 - 0.06), CONTAINER_H / 2, 0);
-  const glassRight = new THREE.Mesh(containerPool.sideGlass, pbr.tensionGlass);
-  glassRight.rotation.y = Math.PI / 2;
-  glassRight.position.set(CONTAINER_W / 2 - 0.06, CONTAINER_H / 2, 0);
-  root.add(glassFront, glassBack, glassLeft, glassRight);
+  // Cortina de vidro arquitetônico panorâmica (cristalina!)
+  const frontGlass = new THREE.Mesh(containerPool.frontGlass, pbr.tensionGlass);
+  frontGlass.position.set(0, (CONTAINER_H - 2.1) / 2 + 0.52, CONTAINER_D / 2 - 0.16);
+  root.add(frontGlass);
 
-  // Moldura luminosa dourada quando o contêiner está selecionado
+  // Moldura de seleção (só aparece quando selecionado)
   const selectionGroup = new THREE.Group();
-  const sfTop = new THREE.Mesh(containerPool.selectFrameBarH, selectFrameMat);
-  sfTop.position.set(0, CONTAINER_H + 0.02, CONTAINER_D / 2 + 0.05);
-  const sfBot = new THREE.Mesh(containerPool.selectFrameBarH, selectFrameMat);
-  sfBot.position.set(0, -0.02, CONTAINER_D / 2 + 0.05);
-  const sfLeft = new THREE.Mesh(containerPool.selectFrameBarV, selectFrameMat);
-  sfLeft.position.set(-CONTAINER_W / 2 - 0.05, CONTAINER_H / 2, CONTAINER_D / 2 + 0.05);
-  const sfRight = new THREE.Mesh(containerPool.selectFrameBarV, selectFrameMat);
-  sfRight.position.set(CONTAINER_W / 2 + 0.05, CONTAINER_H / 2, CONTAINER_D / 2 + 0.05);
-  selectionGroup.add(sfTop, sfBot, sfLeft, sfRight);
+  const sfTop = new THREE.Mesh(containerPool.selectFrameH, selectFrameMat);
+  sfTop.position.set(0, CONTAINER_H + 0.06, CONTAINER_D / 2 + 0.22);
+  const sfBot = new THREE.Mesh(containerPool.selectFrameH, selectFrameMat);
+  sfBot.position.set(0, 0.06, CONTAINER_D / 2 + 0.22);
+  const sfL = new THREE.Mesh(containerPool.selectFrameV, selectFrameMat);
+  sfL.position.set(-CONTAINER_W / 2 - 0.12, CONTAINER_H / 2, CONTAINER_D / 2 + 0.22);
+  const sfR = new THREE.Mesh(containerPool.selectFrameV, selectFrameMat);
+  sfR.position.set(CONTAINER_W / 2 + 0.12, CONTAINER_H / 2, CONTAINER_D / 2 + 0.22);
+  selectionGroup.add(sfTop, sfBot, sfL, sfR);
   selectionGroup.visible = spec.isSelected;
   root.add(selectionGroup);
 
-  // Registra o chassi do contêiner como clicável
-  registerPickable(chassisGroup, {
+  const containerMeta: PickableMeta = {
     selectionId: spec.selectionId,
     kind: spec.batchId
       ? 'batch_item'
@@ -299,41 +336,18 @@ export function createModularGlassContainer(
     status: spec.status,
     towerId: spec.towerId,
     badge: spec.code,
+    floorLabel: spec.floorLabel,
     batchId: spec.batchId,
     itemIndex: spec.itemIndex,
     planId: spec.planId,
-  });
+    worldPosition: [worldPosition[0], worldPosition[1] + CONTAINER_H * 0.45, worldPosition[2]],
+  };
+  registerPickable(structureGroup, containerMeta);
 
-  // ── 3. INTERIOR: ROBÔ AGENTE NÍVEL 2 + HOLOGRAMAS GLSL ──
-  const stageRobot: StageAgentRobotHandle = createStageAgentRobot(
-    { archetype: spec.robotArchetype, status: spec.status },
-    pbr,
-    robotPool
-  );
-  stageRobot.root.position.set(-0.65, 0.31, -0.55);
-  root.add(stageRobot.root);
-
-  registerPickable(stageRobot.root, {
-    selectionId: spec.selectionId,
-    kind: spec.batchId
-      ? 'batch_item'
-      : spec.id === 'planning_architecture'
-        ? 'planning'
-        : 'stage',
-    label: `Robô Agente · ${spec.title}`,
-    subtitle: spec.subtitle,
-    status: spec.status,
-    towerId: spec.towerId,
-    badge: spec.code,
-    batchId: spec.batchId,
-    itemIndex: spec.itemIndex,
-    planId: spec.planId,
-  });
-
-  // Projetor holográfico físico no piso + Tela Holográfica Principal + 2 Abas Anguladas
-  const emitterPad = new THREE.Mesh(containerPool.holoEmitterPad, pbr.obsidianCarbonSteel);
-  emitterPad.position.set(-0.3, 0.34, 0.72);
-  root.add(emitterPad);
+  // ── 2. INTERIOR DO GALPÃO: TELA GIGANTE LEGÍVEL (Posicionada sem corte pela viga frontal!) ──
+  const displayFrame = new THREE.Mesh(containerPool.wallDisplayFrame, pbr.heavySteelBeam);
+  displayFrame.position.set(0, 4.05, -(CONTAINER_D / 2 - 0.65));
+  root.add(displayFrame);
 
   const holoScreen: HoloScreenHandle = createHoloScreenHandle(holo, {
     mode: spec.screenMode,
@@ -345,43 +359,36 @@ export function createModularGlassContainer(
     lines: spec.screenLines,
   });
 
-  const holoRig = new THREE.Group();
-  holoRig.position.set(-0.3, 1.62, 0.68);
-  root.add(holoRig);
+  const displayMesh = new THREE.Mesh(containerPool.wallDisplayPlane, holoScreen.material);
+  displayMesh.position.set(0, 4.05, -(CONTAINER_D / 2 - 0.82));
+  root.add(displayMesh);
 
-  const mainScreen = new THREE.Mesh(containerPool.holoMainPlane, holoScreen.material);
-  holoRig.add(mainScreen);
-
-  const wingMat = createHoloVolumeMaterial(
-    holo,
-    spec.status === 'pending' ? spec.accentHex : statusHex,
-    0.42,
-    3.2
+  // Robô Agente Nível 2 (Blender RobotExpressive.glb rigged ~2.3m — escala real dentro do galpão 11.4m!)
+  const stageRobot: StageAgentRobotHandle = createStageAgentRobot(
+    { archetype: spec.robotArchetype, status: spec.status },
+    pbr,
+    assets
   );
-  const leftWing = new THREE.Mesh(containerPool.holoWingPlane, wingMat);
-  leftWing.position.set(-1.62, 0.04, -0.25);
-  leftWing.rotation.y = 0.48;
-  const rightWing = new THREE.Mesh(containerPool.holoWingPlane, wingMat);
-  rightWing.position.set(1.62, 0.04, -0.25);
-  rightWing.rotation.y = -0.48;
-  holoRig.add(leftWing, rightWing);
+  stageRobot.root.position.set(0, 0.78, 0.9);
+  root.add(stageRobot.root);
+  registerPickable(stageRobot.root, {
+    ...containerMeta,
+    label: `Robô Agente · ${spec.title}`,
+  });
 
-  // ── 4. ROBÔS SUB-AGENTES (NÍVEL 3) & ARTEFATOS 3D EM DOCKS MAGNÉTICOS ──
+  // Sub-Agentes Nível 3 (lado esquerdo do galpão)
   const subAgentHandles: Array<{ handle: SubAgentRobotHandle; id: string }> = [];
-  const artifactHandles: Array<{ handle: Artifact3DHandle; id: string }> = [];
-
-  const subPositions: Array<[number, number, number]> = [
-    [-2.25, 0.31, -0.85],
-    [-2.25, 0.31, 0.65],
-    [1.85, 0.31, -1.1],
-    [2.35, 0.31, -0.25],
+  const subCoords: Array<[number, number, number]> = [
+    [-4.2, 0.78, -1.6],
+    [-4.2, 0.78, 1.4],
+    [-2.5, 0.78, -1.8],
+    [-2.5, 0.78, 1.8],
   ];
-
   spec.subAgents.slice(0, 4).forEach((sub, idx) => {
-    const pos = subPositions[idx] || [1.9, 0.31, -0.8];
-    const subHandle = createSubAgentRobot(sub.status, pbr, robotPool);
+    const pos = subCoords[idx] || [-3.8, 0.78, 0];
+    const subHandle = createSubAgentRobot(sub.status, pbr, robotPool, assets);
     subHandle.root.position.set(pos[0], pos[1], pos[2]);
-    subHandle.root.rotation.y = pos[0] < 0 ? 0.5 : -0.5;
+    subHandle.root.rotation.y = 0.6;
     root.add(subHandle.root);
     subAgentHandles.push({ handle: subHandle, id: sub.id });
 
@@ -393,10 +400,12 @@ export function createModularGlassContainer(
       status: sub.status,
       towerId: spec.towerId,
       badge: sub.roleTag || 'SUB',
+      worldPosition: [worldPosition[0], worldPosition[1] + 2.5, worldPosition[2]],
     });
   });
 
-  // Docks de Artefatos 3D (alinhados no deck direito do contêiner)
+  // Artefatos 3D em Docks Industriais (lado direito do galpão)
+  const artifactHandles: Array<{ handle: Artifact3DHandle; id: string }> = [];
   spec.artifacts.slice(0, 6).forEach((art, idx) => {
     const col = idx % 2;
     const row = Math.floor(idx / 2);
@@ -410,7 +419,7 @@ export function createModularGlassContainer(
       holo,
       artifactPool
     );
-    artHandle.root.position.set(1.55 + col * 0.92, 0.31, 0.35 + row * 0.85 - 0.55);
+    artHandle.root.position.set(2.8 + col * 1.65, 0.78, -1.8 + row * 1.65);
     root.add(artHandle.root);
     artifactHandles.push({ handle: artHandle, id: art.id });
 
@@ -424,6 +433,7 @@ export function createModularGlassContainer(
       status: 'done',
       towerId: spec.towerId,
       isOfficial: art.isOfficial,
+      worldPosition: [worldPosition[0], worldPosition[1] + 2.5, worldPosition[2]],
     });
   });
 
@@ -447,11 +457,7 @@ export function createModularGlassContainer(
       ledMat.color.setHex(nextHex);
       ledMat.emissive.setHex(nextHex);
       stageRobot.setStatusColor(nextHex);
-      (wingMat.uniforms.uColor.value as THREE.Color).setHex(
-        next.status === 'pending' ? next.accentHex : nextHex
-      );
 
-      // Atualiza tela holográfica e placa apenas se dados mudaram
       const nextLinesKey = next.screenLines.join('|');
       if (
         prevStatus !== next.status ||
@@ -467,18 +473,21 @@ export function createModularGlassContainer(
           accentHex: next.status === 'pending' ? next.accentHex : nextHex,
           progressPct: next.progressPct,
           lines: next.screenLines,
-          boost: next.status === 'running' ? 1.45 : 1.18,
         });
 
-        const nextBadgeTex = createGlassHeaderTexture(next.code, next.title, nextCss);
-        badgeMat.map = nextBadgeTex;
-        badgeMat.emissiveMap = nextBadgeTex;
-        badgeMat.needsUpdate = true;
-        badgeTex.dispose();
-        badgeTex = nextBadgeTex;
+        const nextSignTex = pbr.createIndustrialSignTexture(
+          next.code,
+          next.title,
+          nextCss,
+          buildFasciaSub(next)
+        );
+        signMat.map = nextSignTex;
+        signMat.emissiveMap = nextSignTex;
+        signMat.needsUpdate = true;
+        signTex.dispose();
+        signTex = nextSignTex;
       }
 
-      // Sincroniza status dos sub-agentes e seleção dos artefatos
       next.subAgents.slice(0, subAgentHandles.length).forEach((sub, i) => {
         subAgentHandles[i]?.handle.setStatusColor(STATUS_VISUAL_HEX[sub.status]);
       });
@@ -486,25 +495,22 @@ export function createModularGlassContainer(
         artifactHandles[i]?.handle.setHighlighted(art.isOfficial, art.isSelected);
       });
     },
-    update(t, phase) {
-      stageRobot.update(t, spec.status, phase);
-      holoRig.position.y = 1.62 + Math.sin(t * 2.1 + phase) * 0.035;
-
-      if (spec.status === 'running') {
-        ledMat.emissiveIntensity = 1.9 + Math.sin(t * 7.5 + phase) * 0.85;
-      } else if (spec.status === 'error') {
-        ledMat.emissiveIntensity = Math.sin(t * 9.0) > 0 ? 2.8 : 0.35;
-      } else {
-        ledMat.emissiveIntensity = spec.status === 'done' ? 1.45 : 0.7;
-      }
+    update(deltaSec, elapsedSec, phase) {
+      stageRobot.update(deltaSec, elapsedSec, spec.status, phase);
+      ledMat.emissiveIntensity =
+        spec.status === 'running'
+          ? 1.15 + Math.sin(elapsedSec * 5.0 + phase) * 0.35
+          : spec.status === 'error'
+            ? Math.sin(elapsedSec * 7.0) > 0
+              ? 1.4
+              : 0.35
+            : 0.85;
 
       subAgentHandles.forEach((entry, idx) => {
-        const subStatus = spec.subAgents[idx]?.status || spec.status;
-        entry.handle.update(t, subStatus, phase + idx * 0.9);
+        entry.handle.update(elapsedSec, spec.subAgents[idx]?.status || spec.status, phase + idx);
       });
-
       artifactHandles.forEach((entry, idx) => {
-        entry.handle.update(t, phase + idx * 0.75);
+        entry.handle.update(elapsedSec, phase + idx * 0.7);
       });
     },
     dispose() {
@@ -513,8 +519,8 @@ export function createModularGlassContainer(
       artifactHandles.forEach((a) => a.handle.dispose());
       ledMat.dispose();
       selectFrameMat.dispose();
-      badgeMat.dispose();
-      badgeTex.dispose();
+      signMat.dispose();
+      signTex.dispose();
     },
   };
 }
@@ -534,8 +540,7 @@ export interface InstancedBatchStackHandle {
 }
 
 /**
- * EMPILHAMENTO MASSIVO DE CONTÊINERES VIA InstancedMesh (LOD 1/2 — 60 FPS PARA 200+ ITENS EM LOTE!)
- * Usa apenas 5 draw calls totais para desenhar centenas de contêineres de vidro empilhados.
+ * EMPILHAMENTO INDUSTRIAL MASSIVO VIA InstancedMesh (LOD 1/2 — 4 draw calls para 100+ andares!)
  */
 export function createInstancedBatchStack(
   entries: InstancedBatchContainerEntry[],
@@ -545,80 +550,66 @@ export function createInstancedBatchStack(
   const root = new THREE.Group();
   const count = Math.max(1, entries.length);
 
-  const baseInst = new THREE.InstancedMesh(pool.instChassisFrame, pbr.obsidianCarbonSteel, count);
-  const roofInst = new THREE.InstancedMesh(pool.instChassisFrame, pbr.obsidianCarbonSteel, count);
-  const glassInst = new THREE.InstancedMesh(pool.instGlassShell, pbr.tensionGlass, count);
+  const baseInst = new THREE.InstancedMesh(pool.instChassisFrame, pbr.heavySteelBeam, count);
+  const roofInst = new THREE.InstancedMesh(pool.instChassisFrame, pbr.heavySteelBeam, count);
+  const bodyInst = new THREE.InstancedMesh(pool.instBackAndSides, pbr.corrugatedWallMat, count);
+  const glassInst = new THREE.InstancedMesh(pool.instFrontGlass, pbr.tensionGlass, count);
 
   const ledMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     emissive: 0xffffff,
-    emissiveIntensity: 1.8,
-    roughness: 0.2,
-    toneMapped: false,
+    emissiveIntensity: 1.0,
+    roughness: 0.25,
+    toneMapped: true,
   });
   const ledInst = new THREE.InstancedMesh(pool.instLedStrip, ledMat, count);
-
-  const coreMat = new THREE.MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.62,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    toneMapped: false,
-  });
-  const coreInst = new THREE.InstancedMesh(pool.instCoreHolo, coreMat, count);
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const metaList: PickableMeta[] = [];
 
-  const applyTransformsAndColors = (list: InstancedBatchContainerEntry[]) => {
+  const applyAll = (list: InstancedBatchContainerEntry[]) => {
     metaList.length = 0;
     list.forEach((entry, i) => {
       const { position, rotationY, spec } = entry;
+      const sin = Math.sin(rotationY);
+      const cos = Math.cos(rotationY);
 
-      // Base
-      dummy.position.set(position.x, position.y + 0.17, position.z);
       dummy.rotation.set(0, rotationY, 0);
       dummy.scale.set(1, 1, 1);
+
+      dummy.position.set(position.x, position.y + 0.42, position.z);
       dummy.updateMatrix();
       baseInst.setMatrixAt(i, dummy.matrix);
 
-      // Teto
-      dummy.position.set(position.x, position.y + CONTAINER_H - 0.17, position.z);
+      dummy.position.set(position.x, position.y + CONTAINER_H - 0.42, position.z);
       dummy.updateMatrix();
       roofInst.setMatrixAt(i, dummy.matrix);
 
-      // Vidro tensionado
       dummy.position.set(position.x, position.y + CONTAINER_H / 2, position.z);
       dummy.updateMatrix();
-      glassInst.setMatrixAt(i, dummy.matrix);
+      bodyInst.setMatrixAt(i, dummy.matrix);
 
-      // LED frontal (deslocado no eixo Z local do contêiner)
-      const sin = Math.sin(rotationY);
-      const cos = Math.cos(rotationY);
       const frontOff = CONTAINER_D / 2 + 0.04;
       dummy.position.set(
         position.x + sin * frontOff,
-        position.y + CONTAINER_H - 0.2,
+        position.y + CONTAINER_H / 2,
         position.z + cos * frontOff
+      );
+      dummy.updateMatrix();
+      glassInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(
+        position.x + sin * (frontOff + 0.06),
+        position.y + CONTAINER_H - 1.5,
+        position.z + cos * (frontOff + 0.06)
       );
       dummy.updateMatrix();
       ledInst.setMatrixAt(i, dummy.matrix);
 
-      // Núcleo holográfico interno
-      dummy.position.set(
-        position.x + sin * 0.4,
-        position.y + CONTAINER_H * 0.52,
-        position.z + cos * 0.4
-      );
-      dummy.updateMatrix();
-      coreInst.setMatrixAt(i, dummy.matrix);
-
-      const hex = spec.isSelected ? 0xf5b800 : STATUS_VISUAL_HEX[spec.status];
+      const hex = spec.isSelected ? 0xe5a910 : STATUS_VISUAL_HEX[spec.status];
       color.setHex(hex);
       ledInst.setColorAt(i, color);
-      coreInst.setColorAt(i, color);
 
       metaList.push({
         selectionId: spec.selectionId,
@@ -628,47 +619,47 @@ export function createInstancedBatchStack(
         status: spec.status,
         towerId: spec.towerId,
         badge: spec.code,
+        floorLabel: spec.floorLabel,
         batchId: spec.batchId,
         itemIndex: spec.itemIndex,
         planId: spec.planId,
+        worldPosition: [position.x, position.y + CONTAINER_H * 0.45, position.z],
       });
     });
 
     baseInst.instanceMatrix.needsUpdate = true;
     roofInst.instanceMatrix.needsUpdate = true;
+    bodyInst.instanceMatrix.needsUpdate = true;
     glassInst.instanceMatrix.needsUpdate = true;
     ledInst.instanceMatrix.needsUpdate = true;
-    coreInst.instanceMatrix.needsUpdate = true;
     if (ledInst.instanceColor) ledInst.instanceColor.needsUpdate = true;
-    if (coreInst.instanceColor) coreInst.instanceColor.needsUpdate = true;
   };
 
-  applyTransformsAndColors(entries);
-
+  applyAll(entries);
   baseInst.castShadow = true;
   baseInst.receiveShadow = true;
-  roofInst.castShadow = true;
+  bodyInst.castShadow = true;
+  bodyInst.receiveShadow = true;
 
-  root.add(baseInst, roofInst, glassInst, ledInst, coreInst);
+  root.add(baseInst, roofInst, bodyInst, glassInst, ledInst);
 
   return {
     root,
-    raycastMeshes: [glassInst, baseInst],
+    raycastMeshes: [bodyInst, baseInst],
     getMetaByInstanceId(instanceId) {
       return metaList[instanceId] || null;
     },
     updateColors(nextEntries) {
       if (nextEntries.length !== count) return;
-      applyTransformsAndColors(nextEntries);
+      applyAll(nextEntries);
     },
     dispose() {
       ledMat.dispose();
-      coreMat.dispose();
       baseInst.dispose();
       roofInst.dispose();
+      bodyInst.dispose();
       glassInst.dispose();
       ledInst.dispose();
-      coreInst.dispose();
     },
   };
 }

@@ -20,7 +20,12 @@ import {
   type DepartmentTowerId,
   type SingleJobCitySnapshot,
 } from './types';
-import { CONTAINER_D, CONTAINER_STACK_STEP_Y, CONTAINER_W } from './modular-container';
+import {
+  CONTAINER_D,
+  CONTAINER_H,
+  CONTAINER_STACK_STEP_Y,
+  CONTAINER_W,
+} from './modular-container';
 
 export interface PlacedContainerSlot {
   spec: ContainerSlotSpec;
@@ -28,11 +33,10 @@ export interface PlacedContainerSlot {
   rotationY: number;
   floorIndex: number;
   columnIndex: number;
-  /** Em modo lote massivo, apenas os contêineres mais relevantes usam LOD 0 completo */
   useDetailedLod: boolean;
 }
 
-export interface TowerPlacementSummary {
+export interface DistrictPlacementSummary {
   towerId: DepartmentTowerId;
   slots: PlacedContainerSlot[];
   maxHeight: number;
@@ -47,7 +51,7 @@ function estimateNodeProgress(status: MicrojobNodeStatus): number {
   return 0;
 }
 
-function resolveTowerAggregateStatus(slots: ContainerSlotSpec[]): MicrojobNodeStatus {
+function resolveAggregateStatus(slots: ContainerSlotSpec[]): MicrojobNodeStatus {
   if (slots.some((s) => s.status === 'running')) return 'running';
   if (slots.some((s) => s.status === 'error')) return 'error';
   if (slots.some((s) => s.status === 'waiting_approval')) return 'waiting_approval';
@@ -57,27 +61,6 @@ function resolveTowerAggregateStatus(slots: ContainerSlotSpec[]): MicrojobNodeSt
   return 'pending';
 }
 
-/**
- * Calcula a rotação ideal para a fachada do contêiner olhar de forma cinematográfica
- * para o corredor central / observador.
- */
-function getTowerBaseFacingYaw(towerId: DepartmentTowerId): number {
-  switch (towerId) {
-    case 'architecture_planning':
-      return 0.42;
-    case 'audio_soundtrack':
-      return 0.52;
-    case 'scenes_vfx':
-      return -0.42;
-    case 'inspection_finish':
-      return -0.52;
-  }
-}
-
-/**
- * Extrai detalhes de planejamento (cenas, efeitos, estilo, roteiro) combinando
- * `snapshot.planning` com eventuais dados reais presentes nos nós do grafo.
- */
 function extractRichPlanningLines(snapshot: SingleJobCitySnapshot): {
   lines: string[];
   scenesCount: number;
@@ -110,34 +93,68 @@ function extractRichPlanningLines(snapshot: SingleJobCitySnapshot): {
   const styleLabel = planning.styleId || tempModel?.styleId || 'Obsidian Studio';
   const ratioLabel = planning.aspectRatio || tempModel?.aspectRatio || '9:16';
 
-  const lines = [
-    `ESTILO: ${styleLabel} (${ratioLabel})`,
-    `CENAS PLANEJADAS: ${sceneList.length || planning.totalScenes || 0} atos`,
-    uniqueEffects.length > 0
-      ? `EFEITOS: ${uniqueEffects.slice(0, 2).join(', ')}`
-      : `BRIEF: ${(planning.narrationBrief || planning.jobTitle || 'Arquitetura de vídeo').slice(0, 34)}`,
-    planning.pillar ? `PILAR: ${planning.pillar}` : `MARCA: ${planning.brandId || 'Padrão'}`,
-  ];
-
   return {
-    lines,
+    lines: [
+      `ESTILO: ${styleLabel} (${ratioLabel})`,
+      `CENAS PLANEJADAS: ${sceneList.length || planning.totalScenes || 0} atos`,
+      uniqueEffects.length > 0
+        ? `EFEITOS: ${uniqueEffects.slice(0, 2).join(', ')}`
+        : `BRIEF: ${(planning.narrationBrief || planning.jobTitle || 'Arquitetura de vídeo').slice(0, 34)}`,
+      planning.pillar ? `PILAR: ${planning.pillar}` : `MARCA: ${planning.brandId || 'Padrão'}`,
+    ],
     scenesCount: sceneList.length || planning.totalScenes || 0,
     effectsCount: uniqueEffects.length,
   };
 }
 
 /**
- * Constrói o layout das 4 Torres Departamentais Escaláveis para Modo Trabalho Único.
- * (A Torre do Orquestrador é sempre Singleton no centro e montada separadamente.)
+ * Posições horizontais dentro de cada BAIRRO INDUSTRIAL (Térreo / Andar 0 — ZERO empilhamento em trabalho único!)
+ * Cada prédio industrial (12.6m × 9.4m) fica separado em seu lote com ruas/corredores de serviço entre eles.
+ */
+function placeBuildingsHorizontallyInDistrict(
+  towerId: DepartmentTowerId,
+  specs: ContainerSlotSpec[]
+): PlacedContainerSlot[] {
+  const [cx, , cz] = TOWER_DEFINITIONS[towerId].position;
+  const gapX = CONTAINER_W + 3.2; // 15.8m entre centros -> 3.2m de rua interna entre galpões
+  const gapZ = CONTAINER_D + 4.0; // 13.4m entre fileiras
+  // Todos os 4 bairros orientam suas fachadas de vidro levemente para a câmera/avenida sul (+Z)
+  // permitindo enxergar placas, robôs e telas dos 4 bairros ao mesmo tempo na visão geral!
+  const facingYaw = cx < 0 ? 0.16 : -0.16;
+
+  const count = specs.length;
+  const cols = count <= 2 ? count : 2;
+  const rows = Math.ceil(count / cols);
+
+  return specs.map((spec, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const x = cx + (col - (cols - 1) / 2) * gapX;
+    const z = cz + (row - (rows - 1) / 2) * gapZ;
+
+    return {
+      spec,
+      position: [x, 0.25, z], // TÉRREO (Andar 0) — ZERO empilhamento no trabalho individual!
+      rotationY: facingYaw,
+      floorIndex: 0,
+      columnIndex: idx,
+      useDetailedLod: true,
+    };
+  });
+}
+
+/**
+ * MODO TRABALHO INDIVIDUAL (1 Vídeo):
+ * - 4 Bairros Industriais distintos separados por avenidas de asfalto ao redor da Praça do Orquestrador.
+ * - ZERO empilhamento vertical: todos os contêineres ficam lado a lado no térreo de cada bairro!
  */
 export function buildSingleJobCityLayout(
   snapshot: SingleJobCitySnapshot
-): TowerPlacementSummary[] {
+): DistrictPlacementSummary[] {
   const { graph, selectedSelectionId, executionMode, planning } = snapshot;
   const nodeById = new Map<string, MicrojobNode>();
   for (const n of graph.nodes) nodeById.set(n.taskId, n);
 
-  // Agrupa sub-tarefas filhas (`step_5_asset_item`, `step_6_enrich_scene`, `step_7_validate_scene`, `step_8_render_scene`)
   const subtasksByParent = new Map<string, MicrojobNode[]>();
   for (const n of graph.nodes) {
     if (n.category === 'subtask' && n.parentTaskId) {
@@ -206,16 +223,6 @@ export function buildSingleJobCityLayout(
       isSelected: selectedSelectionId === art.artifactId,
     }));
 
-    const branchSummary =
-      subAgents.length > 0
-        ? `SUB-AGENTES: ${subAgents.length} (${subAgents[0].engine.slice(0, 18)})`
-        : `NATUREZA: ${meta?.badgeLabel || 'Código'}`;
-
-    const artSummary =
-      mappedArtifacts.length > 0
-        ? `ARTEFATOS 3D: ${mappedArtifacts.length} (${mappedArtifacts.filter((a) => a.isOfficial).length} oficial)`
-        : meta?.shortPurpose || node.label;
-
     return {
       id: opts?.idOverride || node.taskId,
       selectionId: node.taskId,
@@ -232,8 +239,12 @@ export function buildSingleJobCityLayout(
       isScalable: SCALABLE_SUBCORE_IDS.has(node.taskId),
       screenLines: [
         `STATUS: ${node.status.toUpperCase()}`,
-        branchSummary,
-        artSummary,
+        subAgents.length > 0
+          ? `SUB-AGENTES: ${subAgents.length} (${subAgents[0].engine.slice(0, 18)})`
+          : `NATUREZA: ${meta?.badgeLabel || 'Código'}`,
+        mappedArtifacts.length > 0
+          ? `ARTEFATOS 3D: ${mappedArtifacts.length} (${mappedArtifacts.filter((a) => a.isOfficial).length} oficial)`
+          : meta?.shortPurpose || node.label,
         node.summaryLog ? node.summaryLog.slice(0, 40) : `MOTOR: ${node.recommendedModel || 'Cloud-First'}`,
       ],
       subAgents,
@@ -241,7 +252,7 @@ export function buildSingleJobCityLayout(
     };
   };
 
-  // ── TORRE 1: ARQUITETURA & PLANEJAMENTO ──
+  // ── BAIRRO 1: ARQUITETURA & PLANEJAMENTO ──
   const richPlan = extractRichPlanningLines(snapshot);
   const planContainer: ContainerSlotSpec = {
     id: 'planning_architecture',
@@ -262,7 +273,7 @@ export function buildSingleJobCityLayout(
       {
         id: 'sub_plan_style',
         selectionId: 'planning_architecture',
-        label: `Arquiteto de Estilo (${planning.styleId || 'Default'})`,
+        label: `Arquiteto de Estilo (${planning.styleId || 'Padrão'})`,
         engine: 'Style Blueprint',
         status: 'done',
         runsCount: 1,
@@ -271,7 +282,7 @@ export function buildSingleJobCityLayout(
       {
         id: 'sub_plan_scenes',
         selectionId: 'planning_architecture',
-        label: `Roteiro & Cenas (${richPlan.scenesCount} cenas)`,
+        label: `Cenas & Efeitos (${richPlan.scenesCount} cenas)`,
         engine: 'Scene Planner',
         status: 'done',
         runsCount: 1,
@@ -291,17 +302,17 @@ export function buildSingleJobCityLayout(
     ],
   };
 
-  const t1Slots: ContainerSlotSpec[] = [planContainer];
+  const d1Specs: ContainerSlotSpec[] = [planContainer];
   const s1 = nodeById.get('step_1_init');
-  if (s1) t1Slots.push(buildNodeContainer(s1, 'architecture_planning', 'E01', 'blueprint'));
+  if (s1) d1Specs.push(buildNodeContainer(s1, 'architecture_planning', 'E01', 'blueprint'));
 
-  // ── TORRE 2: ÁUDIO & TRILHA SONORA ──
-  const t2Slots: ContainerSlotSpec[] = [];
+  // ── BAIRRO 2: ÁUDIO & TRILHA SONORA ──
+  const d2Specs: ContainerSlotSpec[] = [];
   const s2 = nodeById.get('step_2_tts');
-  if (s2) t2Slots.push(buildNodeContainer(s2, 'audio_soundtrack', 'E02', 'audio'));
+  if (s2) d2Specs.push(buildNodeContainer(s2, 'audio_soundtrack', 'E02', 'audio'));
   const s3 = nodeById.get('step_3_temp_model');
   if (s3) {
-    t2Slots.push(
+    d2Specs.push(
       buildNodeContainer(s3, 'audio_soundtrack', 'E03-BGM', 'audio', {
         idOverride: 'step_3_bgm_container',
         titleOverride: 'Trilha Sonora (BGM)',
@@ -311,13 +322,13 @@ export function buildSingleJobCityLayout(
   }
   const s4 = nodeById.get('step_4_checkpoint_1');
   if (s4 && executionMode === 'manual') {
-    t2Slots.push(buildNodeContainer(s4, 'audio_soundtrack', 'E04-QA', 'audio'));
+    d2Specs.push(buildNodeContainer(s4, 'audio_soundtrack', 'E04-QA', 'audio'));
   }
 
-  // ── TORRE 3: CENAS & EFEITOS VISUAIS ──
-  const t3Slots: ContainerSlotSpec[] = [];
+  // ── BAIRRO 3: CENAS & EFEITOS VISUAIS ──
+  const d3Specs: ContainerSlotSpec[] = [];
   if (s3) {
-    t3Slots.push(
+    d3Specs.push(
       buildNodeContainer(s3, 'scenes_vfx', 'E03-MOD', 'vfx', {
         idOverride: 'step_3_model_container',
         titleOverride: 'Modelo & Cenas Base',
@@ -326,49 +337,39 @@ export function buildSingleJobCityLayout(
     );
   }
   const s5 = nodeById.get('step_5_assets');
-  if (s5) t3Slots.push(buildNodeContainer(s5, 'scenes_vfx', 'E05-IA', 'vfx'));
+  if (s5) d3Specs.push(buildNodeContainer(s5, 'scenes_vfx', 'E05-IA', 'vfx'));
   const s6 = nodeById.get('step_6_enrich');
-  if (s6) t3Slots.push(buildNodeContainer(s6, 'scenes_vfx', 'E06-FX', 'vfx'));
+  if (s6) d3Specs.push(buildNodeContainer(s6, 'scenes_vfx', 'E06-FX', 'vfx'));
   const s8 = nodeById.get('step_8_render');
-  if (s8) t3Slots.push(buildNodeContainer(s8, 'scenes_vfx', 'E08-RND', 'vfx'));
+  if (s8) d3Specs.push(buildNodeContainer(s8, 'scenes_vfx', 'E08-RND', 'vfx'));
 
-  // ── TORRE 4: INSPEÇÃO & ACABAMENTO ──
-  const t4Slots: ContainerSlotSpec[] = [];
+  // ── BAIRRO 4: INSPEÇÃO & ACABAMENTO ──
+  const d4Specs: ContainerSlotSpec[] = [];
   const s7 = nodeById.get('step_7_validate');
-  if (s7) t4Slots.push(buildNodeContainer(s7, 'inspection_finish', 'E07-AUD', 'audit'));
+  if (s7) d4Specs.push(buildNodeContainer(s7, 'inspection_finish', 'E07-AUD', 'audit'));
   const s9 = nodeById.get('step_9_polish');
-  if (s9) t4Slots.push(buildNodeContainer(s9, 'inspection_finish', 'E09-POL', 'audit'));
+  if (s9) d4Specs.push(buildNodeContainer(s9, 'inspection_finish', 'E09-POL', 'audit'));
   const s10 = nodeById.get('step_10_checkpoint_2');
   if (s10 && executionMode === 'manual') {
-    t4Slots.push(buildNodeContainer(s10, 'inspection_finish', 'E10-QA', 'audit'));
+    d4Specs.push(buildNodeContainer(s10, 'inspection_finish', 'E10-QA', 'audit'));
   }
   const s11 = nodeById.get('step_11_mix_deliver');
-  if (s11) t4Slots.push(buildNodeContainer(s11, 'inspection_finish', 'E11-MP4', 'audit'));
+  if (s11) d4Specs.push(buildNodeContainer(s11, 'inspection_finish', 'E11-MP4', 'audit'));
 
-  const byTower: Array<{ id: DepartmentTowerId; specs: ContainerSlotSpec[] }> = [
-    { id: 'architecture_planning', specs: t1Slots },
-    { id: 'audio_soundtrack', specs: t2Slots },
-    { id: 'scenes_vfx', specs: t3Slots },
-    { id: 'inspection_finish', specs: t4Slots },
+  const districts: Array<{ id: DepartmentTowerId; specs: ContainerSlotSpec[] }> = [
+    { id: 'architecture_planning', specs: d1Specs },
+    { id: 'audio_soundtrack', specs: d2Specs },
+    { id: 'scenes_vfx', specs: d3Specs },
+    { id: 'inspection_finish', specs: d4Specs },
   ];
 
-  return byTower.map(({ id, specs }) => {
-    const def = TOWER_DEFINITIONS[id];
-    const baseYaw = getTowerBaseFacingYaw(id);
-    const placed: PlacedContainerSlot[] = specs.map((spec, floorIndex) => ({
-      spec,
-      position: [def.position[0], 0.5 + floorIndex * CONTAINER_STACK_STEP_Y, def.position[2]],
-      rotationY: baseYaw,
-      floorIndex,
-      columnIndex: 0,
-      useDetailedLod: true,
-    }));
-
+  return districts.map(({ id, specs }) => {
+    const placed = placeBuildingsHorizontallyInDistrict(id, specs);
     return {
       towerId: id,
       slots: placed,
-      maxHeight: 0.5 + Math.max(1, placed.length) * CONTAINER_STACK_STEP_Y,
-      activeStatus: resolveTowerAggregateStatus(specs),
+      maxHeight: CONTAINER_H + 0.5,
+      activeStatus: resolveAggregateStatus(specs),
     };
   });
 }
@@ -381,7 +382,7 @@ function mapBatchStatusToNodeStatus(status: BatchVisualItem['status']): Microjob
   return 'pending';
 }
 
-function classifyBatchItemToTower(item: BatchVisualItem): DepartmentTowerId {
+function classifyBatchItemToDistrict(item: BatchVisualItem): DepartmentTowerId {
   const stage = (item.currentStageLabel || '').toLowerCase();
   if (item.status === 'done') return 'inspection_finish';
   if (stage.includes('áudio') || stage.includes('audio') || stage.includes('voz') || stage.includes('trilha')) {
@@ -397,16 +398,14 @@ function classifyBatchItemToTower(item: BatchVisualItem): DepartmentTowerId {
 }
 
 /**
- * Constrói o empilhamento em escala massiva (Modo Trabalho em Lote)
- * reutilizando EXATAMENTE o mesmo componente de Contêiner Modular ao redor do
- * Orquestrador Supremo ÚNICO.
- *
- * - Até 12 contêineres mais relevantes (running / selecionado / base das torres) usam LOD 0 completo.
- * - Demais contêineres empilhados usam InstancedBatchStack (60 FPS mesmo com 100+ itens!).
+ * MODO MÚLTIPLOS TRABALHOS / LOTE EM MASSA:
+ * - AQUI SIM acontece o empilhamento vertical por trabalho/planejamento!
+ * - No Bairro 1 (`Arquitetura & Planejamento`): cada andar vertical = 1 PLANEJAMENTO (`ANDAR 01 · PLANEJAMENTO #1`, `ANDAR 02 · PLANEJAMENTO #2`...).
+ * - Nos Bairros 2, 3 e 4: cada andar vertical = 1 TRABALHO (`ANDAR 01 · TRABALHO #1`, `ANDAR 02 · TRABALHO #2`...).
  */
 export function buildBatchScaleCityLayout(
   snapshot: BatchScaleCitySnapshot
-): TowerPlacementSummary[] {
+): DistrictPlacementSummary[] {
   const buckets: Record<DepartmentTowerId, BatchVisualItem[]> = {
     architecture_planning: [],
     audio_soundtrack: [],
@@ -415,92 +414,103 @@ export function buildBatchScaleCityLayout(
   };
 
   snapshot.items.forEach((item) => {
-    const tower = classifyBatchItemToTower(item);
-    buckets[tower].push(item);
+    buckets[classifyBatchItemToDistrict(item)].push(item);
   });
 
-  const towerOrder: DepartmentTowerId[] = [
+  const districtOrder: DepartmentTowerId[] = [
     'architecture_planning',
     'audio_soundtrack',
     'scenes_vfx',
     'inspection_finish',
   ];
 
-  // Limite de contêineres LOD 0 (detalhados com robô animado + shader GLSL) para manter 60fps
-  let remainingDetailedBudget = 12;
+  // Orçamento de contêineres LOD 0 (detalhados com robô Blender + tela 768x432) para garantir 60fps
+  let detailedBudget = 8;
 
-  return towerOrder.map((towerId) => {
+  return districtOrder.map((towerId) => {
     const def = TOWER_DEFINITIONS[towerId];
-    const baseYaw = getTowerBaseFacingYaw(towerId);
+    const [cx, , cz] = def.position;
+    const facingYaw = cx < 0 ? 0.18 : -0.18;
     const items = buckets[towerId];
-    const maxStackFloors = 6; // A cada 6 andares cria uma coluna adjacente formando um bloco de arranha-céus
+    const maxFloorsPerStack = 8;
+    const isPlanningDistrict = towerId === 'architecture_planning';
 
     const placed: PlacedContainerSlot[] = items.map((item, idx) => {
-      const col = Math.floor(idx / maxStackFloors);
-      const floor = idx % maxStackFloors;
+      const col = Math.floor(idx / maxFloorsPerStack);
+      const floor = idx % maxFloorsPerStack;
       const nodeStatus = mapBatchStatusToNodeStatus(item.status);
       const isSelected = snapshot.selectedItemId === item.id;
 
-      // Posicionamento em grid de colunas ao redor do ponto base da torre
-      const gridColX = (col % 2) * (CONTAINER_W + 0.9) * (def.position[0] < 0 ? -1 : 1);
-      const gridColZ = Math.floor(col / 2) * (CONTAINER_D + 1.1) * (def.position[2] < 0 ? -1 : 1);
+      const offsetX = (col % 2 === 0 ? -1 : 1) * (col === 0 ? 0 : (CONTAINER_W + 3.0) * 0.5);
+      const offsetZ = Math.floor(col / 2) * (CONTAINER_D + 3.6) * (cz < 0 ? -1 : 1);
 
       const useDetailed =
         isSelected ||
         item.status === 'running' ||
-        (floor === 0 && col === 0 && remainingDetailedBudget > 0) ||
-        (items.length <= 12 && remainingDetailedBudget > 0);
-      if (useDetailed) remainingDetailedBudget = Math.max(0, remainingDetailedBudget - 1);
+        (floor === 0 && col === 0 && detailedBudget > 0) ||
+        (items.length <= 8 && detailedBudget > 0);
+      if (useDetailed) detailedBudget = Math.max(0, detailedBudget - 1);
+
+      const floorTag = isPlanningDistrict
+        ? `ANDAR ${String(floor + 1).padStart(2, '0')} · PLANEJAMENTO #${item.index + 1}`
+        : `ANDAR ${String(floor + 1).padStart(2, '0')} · TRABALHO #${item.index + 1}`;
 
       const spec: ContainerSlotSpec = {
         id: item.id,
         selectionId: item.id,
         towerId,
-        code: `LOTE #${String(item.index + 1).padStart(2, '0')}`,
-        title: item.topic || item.label || `Vídeo #${item.index + 1}`,
+        code: isPlanningDistrict
+          ? `PLN #${String(item.index + 1).padStart(2, '0')}`
+          : `JOB #${String(item.index + 1).padStart(2, '0')}`,
+        title: item.topic || item.label || `Item #${item.index + 1}`,
         subtitle: `${item.currentStageLabel || item.status} · ${Math.round(item.progressPct)}%`,
+        floorLabel: floorTag,
         status: nodeStatus,
         progressPct: item.progressPct,
-        robotArchetype:
-          towerId === 'architecture_planning'
-            ? 'planning'
-            : towerId === 'inspection_finish'
-              ? 'code'
-              : 'ai',
-        screenMode: towerId === 'architecture_planning' ? 'blueprint' : 'batch',
+        robotArchetype: isPlanningDistrict
+          ? 'planning'
+          : towerId === 'inspection_finish'
+            ? 'code'
+            : 'ai',
+        screenMode: isPlanningDistrict ? 'blueprint' : 'batch',
         accentHex: def.accentHex,
         isSelected,
         isScalable: true,
         screenLines: [
+          floorTag,
           `LOTE: ${item.batchTitle.slice(0, 32)}`,
-          `ETAPA: ${(item.currentStageLabel || item.status).slice(0, 34)}`,
-          item.pillar ? `PILAR: ${item.pillar}` : `ITEM: ${item.index + 1} / ${item.total}`,
-          item.errorMessage ? `ERRO: ${item.errorMessage.slice(0, 34)}` : `PROGRESSO: ${Math.round(item.progressPct)}%`,
+          `FASE: ${(item.currentStageLabel || item.status).slice(0, 34)}`,
+          item.errorMessage
+            ? `ERRO: ${item.errorMessage.slice(0, 34)}`
+            : `PILAR: ${item.pillar || 'Padrão'} · ${Math.round(item.progressPct)}%`,
         ],
         subAgents: [
           {
             id: `${item.id}_sub`,
             selectionId: item.id,
-            label: 'Sub-Worker Lote',
+            label: isPlanningDistrict ? 'Sub-Arquiteto' : 'Sub-Worker',
             engine: item.pillar || 'Batch AI',
             status: nodeStatus,
             runsCount: 1,
-            roleTag: 'LOTE',
+            roleTag: isPlanningDistrict ? 'PLN' : 'JOB',
           },
         ],
-        artifacts: item.status === 'done'
-          ? [
-              {
-                id: `${item.id}_art`,
-                selectionId: item.id,
-                label: `Plano/Entrega #${item.index + 1}`,
-                family: towerId === 'inspection_finish' ? 'cinema_cartridge' : 'data_monolith',
-                kind: 'plan_blueprint',
-                isOfficial: true,
-                isSelected,
-              },
-            ]
-          : [],
+        artifacts:
+          item.status === 'done'
+            ? [
+                {
+                  id: `${item.id}_art`,
+                  selectionId: item.id,
+                  label: isPlanningDistrict
+                    ? `Plano #${item.index + 1}`
+                    : `Entrega #${item.index + 1}`,
+                  family: towerId === 'inspection_finish' ? 'cinema_cartridge' : 'data_monolith',
+                  kind: 'plan_blueprint',
+                  isOfficial: true,
+                  isSelected,
+                },
+              ]
+            : [],
         batchId: item.batchId,
         batchTitle: item.batchTitle,
         itemIndex: item.index,
@@ -509,12 +519,8 @@ export function buildBatchScaleCityLayout(
 
       return {
         spec,
-        position: [
-          def.position[0] + gridColX,
-          0.5 + floor * CONTAINER_STACK_STEP_Y,
-          def.position[2] + gridColZ,
-        ],
-        rotationY: baseYaw,
+        position: [cx + offsetX, 0.25 + floor * CONTAINER_STACK_STEP_Y, cz + offsetZ],
+        rotationY: facingYaw,
         floorIndex: floor,
         columnIndex: col,
         useDetailedLod: useDetailed,
@@ -526,8 +532,8 @@ export function buildBatchScaleCityLayout(
     return {
       towerId,
       slots: placed,
-      maxHeight: 0.5 + maxFloorCount * CONTAINER_STACK_STEP_Y,
-      activeStatus: resolveTowerAggregateStatus(placed.map((p) => p.spec)),
+      maxHeight: 0.25 + maxFloorCount * CONTAINER_STACK_STEP_Y,
+      activeStatus: resolveAggregateStatus(placed.map((p) => p.spec)),
     };
   });
 }

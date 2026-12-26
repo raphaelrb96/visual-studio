@@ -1,60 +1,41 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MicrojobNodeStatus } from '@/lib/microjobs/types';
 import { STATUS_VISUAL_HEX, type RobotArchetype } from './types';
 import type { CyberPbrLibrary } from './pbr-materials';
-import {
-  createHoloVolumeMaterial,
-  type HologramUniformController,
-} from './hologram-shader';
+import type { CyberCityAssetBundle } from './asset-loader';
+import type { HologramUniformController } from './hologram-shader';
 
 /**
- * Pool de Geometrias Compartilhadas para os 3 Níveis de Robôs
- * Permite duplicar dezenas de Agentes e Sub-Agentes sem duplicar vertex buffers na GPU.
+ * OS 3 NÍVEIS DE ROBÔS BASEADOS EM MODELOS BLENDER REAIS (.glb RIGGED + AnimationMixer)
+ *
+ * - Nível 1 (Orquestrador Supremo — SINGLETON): Xbot.glb esculpido em escala humanoide (~2.4m),
+ *   re-estilizado em armadura Tony Stark (Obsidian Clearcoat + Sovereign Gold) com Reator Arc
+ *   acoplado diretamente ao osso torácico + animações esqueléticas reais.
+ * - Nível 2 (Agentes de Trabalho — Duplicável): RobotExpressive.glb rigged (~2.2m) re-estilizado
+ *   em aço industrial escuro + animações reais por status (Idle, Running, ThumbsUp, Wave).
+ * - Nível 3 (Sub-Agentes — Duplicável): Unidades mecânicas de precisão com engrenagens Blender
+ *   (`gears.glb`) montadas em torres de suporte dentro do galpão-contêiner.
  */
+
 export class SharedRobotGeometryPool {
-  public readonly geos: THREE.BufferGeometry[] = [];
-
-  // Compartilhadas — Nível 2 (Stage Agent)
-  public readonly pedestalBase: THREE.BufferGeometry;
-  public readonly pelvis: THREE.BufferGeometry;
-  public readonly torsoArmor: THREE.BufferGeometry;
-  public readonly chestCore: THREE.BufferGeometry;
-  public readonly shoulderPad: THREE.BufferGeometry;
-  public readonly upperArm: THREE.BufferGeometry;
-  public readonly forearm: THREE.BufferGeometry;
-  public readonly headHelm: THREE.BufferGeometry;
-  public readonly headVisor: THREE.BufferGeometry;
-  public readonly spineFin: THREE.BufferGeometry;
-  public readonly antenna: THREE.BufferGeometry;
-  public readonly legSegment: THREE.BufferGeometry;
-
-  // Compartilhadas — Nível 3 (Sub-Agent Drone/Arm)
-  public readonly subBody: THREE.BufferGeometry;
-  public readonly subRing: THREE.BufferGeometry;
-  public readonly subEye: THREE.BufferGeometry;
-  public readonly subPod: THREE.BufferGeometry;
+  private readonly geos: THREE.BufferGeometry[] = [];
+  public readonly reactorBezel: THREE.BufferGeometry;
+  public readonly reactorCore: THREE.BufferGeometry;
+  public readonly visorStrip: THREE.BufferGeometry;
   public readonly subPylon: THREE.BufferGeometry;
+  public readonly subDome: THREE.BufferGeometry;
+  public readonly subEye: THREE.BufferGeometry;
+  public readonly subRing: THREE.BufferGeometry;
 
   constructor() {
-    this.pedestalBase = this.track(new THREE.CylinderGeometry(0.46, 0.56, 0.14, 8));
-    this.pelvis = this.track(new RoundedBoxGeometry(0.46, 0.18, 0.34, 2, 0.04));
-    this.torsoArmor = this.track(new RoundedBoxGeometry(0.66, 0.56, 0.42, 3, 0.06));
-    this.chestCore = this.track(new THREE.OctahedronGeometry(0.11, 1));
-    this.shoulderPad = this.track(new RoundedBoxGeometry(0.24, 0.22, 0.32, 2, 0.05));
-    this.upperArm = this.track(new THREE.CylinderGeometry(0.065, 0.055, 0.36, 10));
-    this.forearm = this.track(new RoundedBoxGeometry(0.11, 0.34, 0.13, 2, 0.03));
-    this.headHelm = this.track(new RoundedBoxGeometry(0.36, 0.28, 0.34, 3, 0.06));
-    this.headVisor = this.track(new RoundedBoxGeometry(0.32, 0.08, 0.06, 2, 0.02));
-    this.spineFin = this.track(new RoundedBoxGeometry(0.1, 0.46, 0.12, 2, 0.02));
-    this.antenna = this.track(new THREE.CylinderGeometry(0.012, 0.02, 0.26, 8));
-    this.legSegment = this.track(new RoundedBoxGeometry(0.16, 0.42, 0.2, 2, 0.03));
-
-    this.subBody = this.track(new RoundedBoxGeometry(0.38, 0.26, 0.36, 3, 0.06));
-    this.subRing = this.track(new THREE.TorusGeometry(0.28, 0.022, 8, 20));
-    this.subEye = this.track(new THREE.SphereGeometry(0.085, 12, 12));
-    this.subPod = this.track(new THREE.CylinderGeometry(0.045, 0.065, 0.22, 8));
-    this.subPylon = this.track(new THREE.CylinderGeometry(0.035, 0.055, 0.48, 8));
+    this.reactorBezel = this.track(new THREE.TorusGeometry(0.085, 0.018, 10, 24));
+    this.reactorCore = this.track(new THREE.CircleGeometry(0.072, 24));
+    this.visorStrip = this.track(new THREE.BoxGeometry(0.16, 0.032, 0.04));
+    this.subPylon = this.track(new THREE.CylinderGeometry(0.08, 0.14, 0.95, 12));
+    this.subDome = this.track(new THREE.SphereGeometry(0.24, 18, 14));
+    this.subEye = this.track(new THREE.CylinderGeometry(0.07, 0.07, 0.08, 14));
+    this.subRing = this.track(new THREE.TorusGeometry(0.32, 0.025, 8, 24));
   }
 
   private track<T extends THREE.BufferGeometry>(g: T): T {
@@ -70,326 +51,178 @@ export class SharedRobotGeometryPool {
 
 export interface SupremeOrchestratorHandle {
   root: THREE.Group;
-  update: (t: number, targetYaw: number, isRunning: boolean) => void;
+  attachGlbModel: (assets: CyberCityAssetBundle) => void;
+  update: (deltaSec: number, elapsedSec: number, targetYaw: number, isRunning: boolean) => void;
   setStatusColor: (hex: number) => void;
   dispose: () => void;
 }
 
 /**
- * NÍVEL 1 — ROBÔ ORQUESTRADOR SUPREMO ("APEX SOVEREIGN")
- * SINGLETON ÚNICO no universo 3D — instalado no topo da Torre do Orquestrador.
+ * NÍVEL 1 — ROBÔ ORQUESTRADOR SUPREMO ESTILO TONY STARK (SINGLETON ÚNICO!)
+ * Altura realista ~2.4m (enquanto os prédios industriais ao redor têm ~12m — 5× maiores!).
  */
 export function createSupremeOrchestratorRobot(
   pbr: CyberPbrLibrary,
-  holo: HologramUniformController
+  _holo: HologramUniformController,
+  pool: SharedRobotGeometryPool
 ): SupremeOrchestratorHandle {
   const root = new THREE.Group();
-  const localGeos: THREE.BufferGeometry[] = [];
+  const pivot = new THREE.Group();
+  root.add(pivot);
+
   const localMats: THREE.Material[] = [];
+  const arcReactorMat = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 2.25, // Só o Reator Arc no peito ultrapassa o threshold 1.85 do Bloom!
+    roughness: 0.12,
+    toneMapped: false,
+  });
+  localMats.push(arcReactorMat);
 
-  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
-    localGeos.push(g);
-    return g;
-  };
-  const trackMat = <T extends THREE.Material>(m: T): T => {
-    localMats.push(m);
-    return m;
-  };
-
-  const accentEmissive = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: 0xf5b800,
-      emissive: 0xf5b800,
-      emissiveIntensity: 2.2,
-      metalness: 0.2,
-      roughness: 0.15,
-      toneMapped: false,
-    })
-  );
-
-  const holoReactorMat = createHoloVolumeMaterial(holo, 0xf5b800, 0.85, 5.5);
-  const holoCyanMat = createHoloVolumeMaterial(holo, 0x38bdf8, 0.55, 3.5);
-
-  // Pedestal soberano hexagonal em camadas
-  const dais1 = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(2.15, 2.45, 0.42, 8)),
-    pbr.obsidianCarbonSteel
-  );
-  dais1.position.y = 0.21;
-  dais1.castShadow = true;
-  dais1.receiveShadow = true;
-  root.add(dais1);
-
-  const daisTrim = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(2.12, 0.045, 8, 8)),
-    pbr.sovereignGold
-  );
-  daisTrim.rotation.x = Math.PI / 2;
-  daisTrim.rotation.z = Math.PI / 8;
-  daisTrim.position.y = 0.43;
-  root.add(daisTrim);
-
-  // Corpo soberano articulado (gira em direção ao departamento em execução)
-  const chassisPivot = new THREE.Group();
-  chassisPivot.position.y = 0.44;
-  root.add(chassisPivot);
-
-  // Pernas monumentais blindadas em postura heróica
-  for (const side of [-1, 1]) {
-    const legGroup = new THREE.Group();
-    legGroup.position.set(side * 0.52, 0, 0);
-
-    const foot = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.46, 0.22, 0.72, 2, 0.05)),
-      pbr.obsidianCarbonSteel
-    );
-    foot.position.set(0, 0.11, 0.08);
-    foot.castShadow = true;
-
-    const shin = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.36, 0.98, 0.42, 3, 0.06)),
-      pbr.gunmetalArmor
-    );
-    shin.position.set(0, 0.68, -0.02);
-    shin.castShadow = true;
-
-    const kneeGold = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.28, 0.22, 0.24, 2, 0.04)),
-      pbr.sovereignGold
-    );
-    kneeGold.position.set(0, 1.15, 0.16);
-
-    const thigh = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.4, 0.85, 0.44, 3, 0.06)),
-      pbr.obsidianCarbonSteel
-    );
-    thigh.position.set(0, 1.58, 0);
-    thigh.castShadow = true;
-
-    legGroup.add(foot, shin, kneeGold, thigh);
-    chassisPivot.add(legGroup);
-  }
-
-  // Pélvis e cintura hidráulica
-  const pelvis = new THREE.Mesh(
-    trackGeo(new RoundedBoxGeometry(1.36, 0.42, 0.76, 3, 0.08)),
-    pbr.obsidianCarbonSteel
-  );
-  pelvis.position.y = 2.08;
-  pelvis.castShadow = true;
-  chassisPivot.add(pelvis);
-
-  const waistCore = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.42, 0.52, 0.46, 8)),
-    pbr.titaniumHighlight
-  );
-  waistCore.position.y = 2.46;
-  chassisPivot.add(waistCore);
-
-  // Torso Supremo (Armadura Obsidian & Gold + Reator Torácico Volumétrico)
-  const upperBody = new THREE.Group();
-  upperBody.position.y = 2.68;
-  chassisPivot.add(upperBody);
-
-  const chestMain = new THREE.Mesh(
-    trackGeo(new RoundedBoxGeometry(1.88, 1.38, 1.06, 4, 0.12)),
-    pbr.obsidianCarbonSteel
-  );
-  chestMain.position.y = 0.68;
-  chestMain.castShadow = true;
-  upperBody.add(chestMain);
-
-  // Placas peitorais douradas chanfradas
-  for (const side of [-1, 1]) {
-    const chestPlate = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.62, 0.78, 0.2, 3, 0.05)),
-      pbr.sovereignGold
-    );
-    chestPlate.position.set(side * 0.52, 0.78, 0.52);
-    chestPlate.rotation.y = -side * 0.18;
-    upperBody.add(chestPlate);
-  }
-
-  // Reator central do Orquestrador Supremo
-  const reactorHousing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.32, 0.06, 10, 16)),
-    pbr.sovereignGold
-  );
-  reactorHousing.position.set(0, 0.74, 0.54);
-  upperBody.add(reactorHousing);
-
-  const reactorCore = new THREE.Mesh(
-    trackGeo(new THREE.IcosahedronGeometry(0.24, 1)),
-    holoReactorMat
-  );
-  reactorCore.position.set(0, 0.74, 0.56);
-  upperBody.add(reactorCore);
-
-  // Cabeça / Elmo Soberano com Coroa Geométrica & Visor Contínuo
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 1.56, 0.08);
-  upperBody.add(headGroup);
-
-  const helm = new THREE.Mesh(
-    trackGeo(new RoundedBoxGeometry(0.76, 0.64, 0.74, 3, 0.1)),
-    pbr.obsidianCarbonSteel
-  );
-  helm.castShadow = true;
-  headGroup.add(helm);
-
-  const crownCrest = new THREE.Mesh(
-    trackGeo(new RoundedBoxGeometry(0.16, 0.42, 0.86, 2, 0.03)),
-    pbr.sovereignGold
-  );
-  crownCrest.position.set(0, 0.32, -0.02);
-  headGroup.add(crownCrest);
-
-  for (const side of [-1, 1]) {
-    const horn = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.1, 0.52, 0.16, 2, 0.02)),
-      pbr.sovereignGold
-    );
-    horn.position.set(side * 0.36, 0.36, 0.05);
-    horn.rotation.z = -side * 0.28;
-    headGroup.add(horn);
-  }
-
-  const visor = new THREE.Mesh(
-    trackGeo(new RoundedBoxGeometry(0.68, 0.15, 0.14, 2, 0.03)),
-    accentEmissive
-  );
-  visor.position.set(0, 0.04, 0.34);
-  headGroup.add(visor);
-
-  // Braços articulados de comando
-  const buildArm = (side: -1 | 1): THREE.Group => {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(side * 1.18, 1.12, 0);
-
-    const pauldron = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.62, 0.54, 0.82, 3, 0.08)),
-      pbr.sovereignGold
-    );
-    pauldron.position.set(side * 0.06, 0.12, 0);
-    pauldron.rotation.z = -side * 0.22;
-    pauldron.castShadow = true;
-
-    const bicep = new THREE.Mesh(
-      trackGeo(new THREE.CylinderGeometry(0.16, 0.14, 0.82, 10)),
-      pbr.gunmetalArmor
-    );
-    bicep.position.set(side * 0.08, -0.45, 0);
-
-    const forearm = new THREE.Mesh(
-      trackGeo(new RoundedBoxGeometry(0.28, 0.86, 0.34, 2, 0.05)),
-      pbr.obsidianCarbonSteel
-    );
-    forearm.position.set(side * 0.08, -1.08, 0.26);
-    forearm.rotation.x = -0.62;
-    forearm.castShadow = true;
-
-    const wristEmitter = new THREE.Mesh(
-      trackGeo(new THREE.TorusGeometry(0.15, 0.03, 8, 12)),
-      accentEmissive
-    );
-    wristEmitter.position.set(side * 0.08, -1.36, 0.54);
-    wristEmitter.rotation.x = Math.PI / 2 - 0.62;
-
-    shoulder.add(pauldron, bicep, forearm, wristEmitter);
-    upperBody.add(shoulder);
-    return shoulder;
-  };
-
-  const leftArm = buildArm(-1);
-  const rightArm = buildArm(1);
-
-  // Halo Giroscópico Dorsal (3 anéis contra-rotativos)
-  const gyroRoot = new THREE.Group();
-  gyroRoot.position.set(0, 1.05, -0.82);
-  upperBody.add(gyroRoot);
-
-  const gyroOuter = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.75, 0.045, 10, 48)),
-    pbr.sovereignGold
-  );
-  const gyroMid = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.38, 0.035, 10, 40)),
-    holoReactorMat
-  );
-  const gyroInner = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(1.02, 0.025, 8, 32)),
-    holoCyanMat
-  );
-  gyroRoot.add(gyroOuter, gyroMid, gyroInner);
-
-  // Arena Holográfica 360° flutuando ao redor da Cidadela do Orquestrador
-  const arenaRing = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(3.2, 3.2, 0.88, 36, 1, true)),
-    holoReactorMat
-  );
-  arenaRing.position.y = 2.65;
-  root.add(arenaRing);
-
-  const arenaOrbitLine = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(3.35, 0.028, 8, 64)),
-    accentEmissive
-  );
-  arenaOrbitLine.rotation.x = Math.PI / 2;
-  arenaOrbitLine.position.y = 2.18;
-  root.add(arenaOrbitLine);
-
+  let mixer: THREE.AnimationMixer | null = null;
+  let idleAction: THREE.AnimationAction | null = null;
+  let agreeAction: THREE.AnimationAction | null = null;
+  let glbMounted = false;
   let currentYaw = 0;
+  let lastRunning = false;
+
+  // Fallback minimalista enquanto Xbot.glb carrega nos primeiros ms
+  const loadingPlaceholder = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.42, 2.2, 16),
+    pbr.starkArmorObsidian
+  );
+  loadingPlaceholder.position.y = 1.1;
+  pivot.add(loadingPlaceholder);
+
+  const attachGlbModel = (assets: CyberCityAssetBundle) => {
+    if (glbMounted || !assets.xbot) return;
+    glbMounted = true;
+    pivot.remove(loadingPlaceholder);
+    loadingPlaceholder.geometry.dispose();
+
+    const model = SkeletonUtils.clone(assets.xbot.scene);
+    // Escala humanoide realista (~2.4m de altura — 5× menor que os galpões industriais!)
+    model.scale.setScalar(1.34);
+
+    // Re-estilização completa Tony Stark: Obsidian Clearcoat + Ouro Aeroespacial nas juntas
+    model.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const matName = Array.isArray(mesh.material)
+          ? mesh.material[0]?.name || ''
+          : mesh.material?.name || '';
+
+        if (matName.includes('Joints')) {
+          mesh.material = pbr.starkArmorGold;
+        } else {
+          mesh.material = pbr.starkArmorObsidian;
+        }
+      }
+    });
+
+    // Acopla o Reator Arc diretamente ao osso torácico do esqueleto real!
+    let chestBone: THREE.Object3D | null = null;
+    let headBone: THREE.Object3D | null = null;
+    model.traverse((obj) => {
+      if (obj.name.includes('Spine2') || obj.name.includes('Spine1')) {
+        chestBone = obj;
+      }
+      if (obj.name === 'mixamorig:Head') {
+        headBone = obj;
+      }
+    });
+
+    const reactorGroup = new THREE.Group();
+    const bezel = new THREE.Mesh(pool.reactorBezel, pbr.starkArmorGold);
+    const core = new THREE.Mesh(pool.reactorCore, arcReactorMat);
+    core.position.z = 0.006;
+    reactorGroup.add(bezel, core);
+
+    if (chestBone) {
+      // Posição local no osso Mixamo (em unidades do rig ~cm -> ajustado para a frente do peito)
+      reactorGroup.position.set(0, 6, 13.5);
+      reactorGroup.scale.setScalar(72);
+      (chestBone as THREE.Object3D).add(reactorGroup);
+    } else {
+      reactorGroup.position.set(0, 1.48, 0.2);
+      model.add(reactorGroup);
+    }
+
+    if (headBone) {
+      const visor = new THREE.Mesh(pool.visorStrip, arcReactorMat);
+      visor.position.set(0, 9.5, 11.2);
+      visor.scale.setScalar(66);
+      (headBone as THREE.Object3D).add(visor);
+    }
+
+    pivot.add(model);
+
+    // Ativa animações esqueléticas reais do Blender/Mixamo
+    if (assets.xbot.animations.length > 0) {
+      mixer = new THREE.AnimationMixer(model);
+      const idleClip =
+        assets.xbot.animations.find((a) => a.name.toLowerCase() === 'idle') ||
+        assets.xbot.animations[0];
+      const agreeClip = assets.xbot.animations.find((a) => a.name.toLowerCase() === 'agree');
+      if (idleClip) {
+        idleAction = mixer.clipAction(idleClip);
+        idleAction.play();
+      }
+      if (agreeClip) {
+        agreeAction = mixer.clipAction(agreeClip);
+        agreeAction.setLoop(THREE.LoopRepeat, Infinity);
+      }
+    }
+  };
 
   return {
     root,
-    update(t, targetYaw, isRunning) {
-      // Rotação suave em direção ao distrito ativo
+    attachGlbModel,
+    update(deltaSec, elapsedSec, targetYaw, isRunning) {
+      if (mixer) {
+        mixer.update(deltaSec);
+        if (agreeAction && idleAction && isRunning !== lastRunning) {
+          lastRunning = isRunning;
+          if (isRunning) {
+            agreeAction.reset().fadeIn(0.45).play();
+          } else {
+            agreeAction.fadeOut(0.45);
+          }
+        }
+      }
+
       const delta = Math.atan2(Math.sin(targetYaw - currentYaw), Math.cos(targetYaw - currentYaw));
-      currentYaw += delta * 0.045;
-      chassisPivot.rotation.y = currentYaw;
+      currentYaw += delta * Math.min(1, deltaSec * 2.5);
+      pivot.rotation.y = currentYaw;
 
-      // Respiração mecânica sutil + comando dos braços
-      upperBody.position.y = 2.68 + Math.sin(t * 1.9) * 0.045;
-      headGroup.rotation.y = Math.sin(t * 0.9) * 0.16;
-
-      const speed = isRunning ? 2.8 : 1.15;
-      leftArm.rotation.x = -0.35 + Math.sin(t * speed) * (isRunning ? 0.24 : 0.09);
-      rightArm.rotation.x = -0.35 + Math.cos(t * speed * 0.92) * (isRunning ? 0.24 : 0.09);
-
-      // Giroscópio soberano e reator
-      const gyroMult = isRunning ? 1.85 : 0.7;
-      gyroOuter.rotation.z = t * 0.32 * gyroMult;
-      gyroMid.rotation.x = t * 0.65 * gyroMult;
-      gyroMid.rotation.y = t * 0.45 * gyroMult;
-      gyroInner.rotation.z = -t * 1.05 * gyroMult;
-      gyroInner.rotation.x = Math.sin(t * 0.8) * 0.5;
-
-      reactorCore.rotation.y = t * 1.6;
-      reactorCore.rotation.x = t * 0.9;
-      arenaRing.rotation.y = -t * 0.18;
+      arcReactorMat.emissiveIntensity = isRunning
+        ? 1.65 + Math.sin(elapsedSec * 5.0) * 0.25
+        : 1.45;
     },
     setStatusColor(hex) {
-      accentEmissive.color.setHex(hex);
-      accentEmissive.emissive.setHex(hex);
-      (holoReactorMat.uniforms.uColor.value as THREE.Color).setHex(hex);
+      arcReactorMat.color.setHex(hex);
+      arcReactorMat.emissive.setHex(hex);
     },
     dispose() {
-      for (const g of localGeos) g.dispose();
+      if (!glbMounted) loadingPlaceholder.geometry.dispose();
       for (const m of localMats) m.dispose();
+      mixer?.stopAllAction();
     },
   };
 }
 
 export interface StageAgentRobotHandle {
   root: THREE.Group;
-  update: (t: number, status: MicrojobNodeStatus, phase: number) => void;
+  update: (deltaSec: number, elapsedSec: number, status: MicrojobNodeStatus, phase: number) => void;
   setStatusColor: (hex: number) => void;
   dispose: () => void;
 }
 
 /**
- * NÍVEL 2 — ROBÔ AGENTE DE TRABALHO ("STAGE UNIT")
- * Duplicável e escalável — 1 por Contêiner Modular de Vidro.
+ * NÍVEL 2 — ROBÔ AGENTE DE TRABALHO (RobotExpressive.glb rigged — ~2.2m dentro do galpão de 11.5m!)
  */
 export function createStageAgentRobot(
   opts: {
@@ -397,169 +230,117 @@ export function createStageAgentRobot(
     status: MicrojobNodeStatus;
   },
   pbr: CyberPbrLibrary,
-  pool: SharedRobotGeometryPool
+  assets: CyberCityAssetBundle | null
 ): StageAgentRobotHandle {
   const root = new THREE.Group();
   const statusHex = STATUS_VISUAL_HEX[opts.status];
+  const localMats: THREE.Material[] = [];
 
-  const statusMat = new THREE.MeshStandardMaterial({
-    color: statusHex,
-    emissive: statusHex,
-    emissiveIntensity: opts.status === 'running' ? 2.4 : 1.5,
-    metalness: 0.2,
-    roughness: 0.2,
-    toneMapped: false,
-  });
-
-  // Base de acoplamento no deck do contêiner
-  const base = new THREE.Mesh(pool.pedestalBase, pbr.obsidianCarbonSteel);
-  base.position.y = 0.07;
-  base.receiveShadow = true;
-  root.add(base);
-
-  // Pernas articuladas
-  for (const side of [-1, 1]) {
-    const leg = new THREE.Mesh(pool.legSegment, pbr.gunmetalArmor);
-    leg.position.set(side * 0.17, 0.34, 0);
-    leg.castShadow = true;
-    root.add(leg);
-  }
-
-  const pelvis = new THREE.Mesh(pool.pelvis, pbr.obsidianCarbonSteel);
-  pelvis.position.y = 0.62;
-  root.add(pelvis);
-
-  // Torso pivô
-  const torsoGroup = new THREE.Group();
-  torsoGroup.position.y = 0.72;
-  root.add(torsoGroup);
-
-  const armorMat =
-    opts.archetype === 'planning'
-      ? pbr.obsidianCarbonSteel
-      : opts.archetype === 'human'
-        ? pbr.titaniumHighlight
-        : pbr.gunmetalArmor;
-
-  const torso = new THREE.Mesh(pool.torsoArmor, armorMat);
-  torso.position.y = 0.28;
-  torso.castShadow = true;
-  torsoGroup.add(torso);
-
-  // Acento metálico no peito conforme arquétipo
-  const chestCore = new THREE.Mesh(pool.chestCore, statusMat);
-  chestCore.position.set(0, 0.32, 0.22);
-  torsoGroup.add(chestCore);
-
-  const spineFin = new THREE.Mesh(
-    pool.spineFin,
-    opts.archetype === 'planning' ? pbr.sovereignGold : pbr.titaniumHighlight
-  );
-  spineFin.position.set(0, 0.3, -0.22);
-  torsoGroup.add(spineFin);
-
-  // Cabeça & Visor Óptico
-  const headGroup = new THREE.Group();
-  headGroup.position.set(0, 0.72, 0.02);
-  torsoGroup.add(headGroup);
-
-  const helm = new THREE.Mesh(pool.headHelm, pbr.obsidianCarbonSteel);
-  helm.castShadow = true;
-  headGroup.add(helm);
-
-  const visor = new THREE.Mesh(pool.headVisor, statusMat);
-  visor.position.set(0, 0.02, 0.16);
-  headGroup.add(visor);
-
-  // Detalhes distintos por arquétipo (planning / ai / code / human)
-  if (opts.archetype === 'ai') {
-    for (const side of [-1, 1]) {
-      const ant = new THREE.Mesh(pool.antenna, pbr.titaniumHighlight);
-      ant.position.set(side * 0.14, 0.24, -0.04);
-      ant.rotation.z = -side * 0.2;
-      headGroup.add(ant);
-    }
-  } else if (opts.archetype === 'planning') {
-    const crest = new THREE.Mesh(pool.headVisor, pbr.sovereignGold);
-    crest.scale.set(0.4, 1.4, 3.8);
-    crest.position.set(0, 0.18, 0);
-    headGroup.add(crest);
-  } else if (opts.archetype === 'code') {
-    const sensor = new THREE.Mesh(pool.shoulderPad, pbr.titaniumHighlight);
-    sensor.scale.set(0.9, 0.45, 0.75);
-    sensor.position.set(0, 0.18, 0.04);
-    headGroup.add(sensor);
-  }
-
-  // Braços articulados operando as telas holográficas à frente (+Z)
-  const buildArm = (side: -1 | 1): THREE.Group => {
-    const arm = new THREE.Group();
-    arm.position.set(side * 0.44, 0.48, 0);
-
-    const pad = new THREE.Mesh(
-      pool.shoulderPad,
-      opts.archetype === 'planning' ? pbr.sovereignGold : pbr.obsidianCarbonSteel
-    );
-    pad.castShadow = true;
-
-    const upper = new THREE.Mesh(pool.upperArm, pbr.rubberJointMat);
-    upper.position.set(0, -0.22, 0.04);
-    upper.rotation.x = -0.35;
-
-    const lower = new THREE.Mesh(pool.forearm, pbr.gunmetalArmor);
-    lower.position.set(0, -0.4, 0.26);
-    lower.rotation.x = -1.15;
-
-    arm.add(pad, upper, lower);
-    torsoGroup.add(arm);
-    return arm;
+  const accentColorByArchetype: Record<RobotArchetype, number> = {
+    planning: 0xc29327,
+    ai: 0x1e607a,
+    code: 0x2d3748,
+    human: 0x475569,
   };
 
-  const leftArm = buildArm(-1);
-  const rightArm = buildArm(1);
+  const armorMat = new THREE.MeshPhysicalMaterial({
+    color: accentColorByArchetype[opts.archetype],
+    metalness: 0.85,
+    roughness: 0.28,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.14,
+    envMapIntensity: 1.2,
+  });
+  const visorMat = new THREE.MeshStandardMaterial({
+    color: statusHex,
+    emissive: statusHex,
+    emissiveIntensity: 1.2,
+    roughness: 0.2,
+    toneMapped: true,
+  });
+  localMats.push(armorMat, visorMat);
+
+  let mixer: THREE.AnimationMixer | null = null;
+  let activeClipName = '';
+  const actionsMap = new Map<string, THREE.AnimationAction>();
+
+  if (assets?.robotExpressive) {
+    const model = SkeletonUtils.clone(assets.robotExpressive.scene);
+    // RobotExpressive nativo tem ~4.5m -> escala 0.52 = ~2.3m (proporção realista dentro do galpão 11.5m!)
+    model.scale.setScalar(0.52);
+
+    model.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        const mesh = obj as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const mName = Array.isArray(mesh.material)
+          ? mesh.material[0]?.name || ''
+          : mesh.material?.name || '';
+        if (mName === 'Main') {
+          mesh.material = armorMat;
+        } else if (mName === 'Grey') {
+          mesh.material = pbr.gunmetalArmor;
+        } else if (mName === 'Black') {
+          mesh.material = mesh.name.includes('Head') ? visorMat : pbr.starkJointCarbon;
+        }
+      }
+    });
+
+    root.add(model);
+
+    if (assets.robotExpressive.animations.length > 0) {
+      mixer = new THREE.AnimationMixer(model);
+      for (const clip of assets.robotExpressive.animations) {
+        actionsMap.set(clip.name, mixer.clipAction(clip));
+      }
+      const idle = actionsMap.get('Idle') || actionsMap.values().next().value;
+      if (idle) {
+        idle.play();
+        activeClipName = idle.getClip().name;
+      }
+    }
+  } else {
+    // Fallback discreto caso o GLB ainda não tenha carregado
+    const fallback = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.38, 2.0, 12),
+      armorMat
+    );
+    fallback.position.y = 1.0;
+    root.add(fallback);
+  }
+
+  const switchAnim = (name: string) => {
+    if (!mixer || activeClipName === name) return;
+    const next = actionsMap.get(name);
+    const prev = actionsMap.get(activeClipName);
+    if (!next) return;
+    if (prev) prev.fadeOut(0.35);
+    next.reset().fadeIn(0.35).play();
+    activeClipName = name;
+  };
 
   return {
     root,
-    update(t, status, phase) {
-      const isRunning = status === 'running';
-      const isError = status === 'error';
-      const isWaiting = status === 'waiting_approval';
-
-      torsoGroup.position.y = 0.72 + Math.sin(t * 2.6 + phase) * 0.018;
-      chestCore.rotation.y = t * (isRunning ? 3.5 : 1.0) + phase;
-
-      if (isRunning) {
-        // Manipulando intensamente os painéis holográficos
-        leftArm.rotation.x = -0.45 + Math.sin(t * 9.5 + phase) * 0.22;
-        rightArm.rotation.x = -0.45 + Math.cos(t * 9.5 + phase) * 0.22;
-        leftArm.rotation.z = 0.12 + Math.sin(t * 4.2 + phase) * 0.08;
-        rightArm.rotation.z = -0.12 - Math.cos(t * 4.2 + phase) * 0.08;
-        headGroup.rotation.y = Math.sin(t * 3.2 + phase) * 0.26;
-        headGroup.rotation.x = 0.08 + Math.sin(t * 5.0 + phase) * 0.06;
-        statusMat.emissiveIntensity = 1.9 + Math.sin(t * 8 + phase) * 0.7;
-      } else if (isError) {
-        leftArm.rotation.x = -1.1 + Math.sin(t * 10) * 0.18;
-        rightArm.rotation.x = -1.1 - Math.sin(t * 10) * 0.18;
-        headGroup.rotation.y = Math.sin(t * 12) * 0.35;
-        statusMat.emissiveIntensity = Math.sin(t * 10) > 0 ? 3.0 : 0.4;
-      } else if (isWaiting) {
-        leftArm.rotation.x = -0.25;
-        rightArm.rotation.x = -0.65 + Math.sin(t * 3.0 + phase) * 0.12;
-        headGroup.rotation.y = Math.sin(t * 1.4 + phase) * 0.28;
-        statusMat.emissiveIntensity = 1.6 + Math.sin(t * 4.0) * 0.5;
-      } else {
-        leftArm.rotation.x = -0.22 + Math.sin(t * 1.5 + phase) * 0.05;
-        rightArm.rotation.x = -0.22 + Math.cos(t * 1.5 + phase) * 0.05;
-        headGroup.rotation.y = Math.sin(t * 0.9 + phase) * 0.15;
-        statusMat.emissiveIntensity = status === 'done' ? 1.5 : 0.6;
+    update(deltaSec, elapsedSec, status, phase) {
+      if (mixer) {
+        mixer.update(deltaSec);
+        if (status === 'running') switchAnim('Walking');
+        else if (status === 'waiting_approval') switchAnim('Wave');
+        else if (status === 'done') switchAnim('Idle');
+        else if (status === 'error') switchAnim('No');
+        else switchAnim('Idle');
       }
+      visorMat.emissiveIntensity =
+        status === 'running' ? 1.25 + Math.sin(elapsedSec * 6 + phase) * 0.35 : 1.05;
     },
     setStatusColor(hex) {
-      statusMat.color.setHex(hex);
-      statusMat.emissive.setHex(hex);
+      visorMat.color.setHex(hex);
+      visorMat.emissive.setHex(hex);
     },
     dispose() {
-      statusMat.dispose();
+      mixer?.stopAllAction();
+      for (const m of localMats) m.dispose();
     },
   };
 }
@@ -572,13 +353,13 @@ export interface SubAgentRobotHandle {
 }
 
 /**
- * NÍVEL 3 — ROBÔ SUB-AGENTE ("SUB-UNIT / DRONE-ARM")
- * Unidade compacta mecânica sobre pilone retrátil/estabilizador para cada branch/sub-tarefa.
+ * NÍVEL 3 — SUB-AGENTE MECÂNICO INDUSTRIAL (Usa engrenagens Blender `gears.glb` + módulo óptico)
  */
 export function createSubAgentRobot(
   status: MicrojobNodeStatus,
   pbr: CyberPbrLibrary,
-  pool: SharedRobotGeometryPool
+  pool: SharedRobotGeometryPool,
+  assets: CyberCityAssetBundle | null
 ): SubAgentRobotHandle {
   const root = new THREE.Group();
   const hex = STATUS_VISUAL_HEX[status];
@@ -586,48 +367,56 @@ export function createSubAgentRobot(
   const eyeMat = new THREE.MeshStandardMaterial({
     color: hex,
     emissive: hex,
-    emissiveIntensity: status === 'running' ? 2.4 : 1.4,
-    roughness: 0.15,
-    toneMapped: false,
+    emissiveIntensity: 1.2,
+    roughness: 0.2,
+    toneMapped: true,
   });
 
-  // Pilone de suporte físico ancorado no piso/trilho do contêiner
-  const pylon = new THREE.Mesh(pool.subPylon, pbr.obsidianCarbonSteel);
-  pylon.position.y = 0.24;
+  const pylon = new THREE.Mesh(pool.subPylon, pbr.heavySteelBeam);
+  pylon.position.y = 0.48;
+  pylon.castShadow = true;
   root.add(pylon);
 
-  // Cabeça/Corpo robótico articulado no topo do pilone
-  const headUnit = new THREE.Group();
-  headUnit.position.y = 0.58;
-  root.add(headUnit);
+  const head = new THREE.Group();
+  head.position.y = 1.05;
+  root.add(head);
 
-  const body = new THREE.Mesh(pool.subBody, pbr.gunmetalArmor);
-  body.castShadow = true;
-  headUnit.add(body);
+  const dome = new THREE.Mesh(pool.subDome, pbr.gunmetalArmor);
+  dome.castShadow = true;
+  head.add(dome);
 
   const eye = new THREE.Mesh(pool.subEye, eyeMat);
-  eye.position.set(0, 0, 0.17);
-  headUnit.add(eye);
+  eye.rotation.x = Math.PI / 2;
+  eye.position.set(0, 0, 0.23);
+  head.add(eye);
 
-  const gyroRing = new THREE.Mesh(pool.subRing, pbr.titaniumHighlight);
-  gyroRing.rotation.x = Math.PI / 2;
-  headUnit.add(gyroRing);
+  const ring = new THREE.Mesh(pool.subRing, pbr.titaniumHighlight);
+  ring.rotation.x = Math.PI / 2;
+  head.add(ring);
 
-  for (const side of [-1, 1]) {
-    const pod = new THREE.Mesh(pool.subPod, pbr.obsidianCarbonSteel);
-    pod.position.set(side * 0.24, -0.02, 0.04);
-    pod.rotation.x = Math.PI / 2;
-    headUnit.add(pod);
+  let gearUnit: THREE.Object3D | null = null;
+  if (assets?.gears) {
+    gearUnit = assets.gears.scene.clone(true);
+    gearUnit.scale.setScalar(0.14);
+    gearUnit.position.set(0, 0.28, 0);
+    gearUnit.traverse((c) => {
+      if ((c as THREE.Mesh).isMesh) {
+        (c as THREE.Mesh).material = pbr.starkArmorGold;
+      }
+    });
+    head.add(gearUnit);
   }
 
   return {
     root,
     update(t, st, phase) {
       const active = st === 'running';
-      headUnit.position.y = 0.58 + Math.sin(t * (active ? 6.0 : 2.2) + phase) * 0.035;
-      headUnit.rotation.y = Math.sin(t * (active ? 3.2 : 1.1) + phase) * 0.4;
-      gyroRing.rotation.z = t * (active ? 4.5 : 1.1) + phase;
-      eyeMat.emissiveIntensity = active ? 2.0 + Math.sin(t * 9 + phase) * 0.8 : 1.3;
+      head.rotation.y = Math.sin(t * (active ? 2.6 : 0.8) + phase) * 0.45;
+      ring.rotation.z = t * (active ? 3.2 : 0.7) + phase;
+      if (gearUnit) {
+        gearUnit.rotation.y = -t * (active ? 2.8 : 0.5);
+      }
+      eyeMat.emissiveIntensity = active ? 1.3 + Math.sin(t * 7 + phase) * 0.3 : 1.0;
     },
     setStatusColor(colorHex) {
       eyeMat.color.setHex(colorHex);

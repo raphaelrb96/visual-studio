@@ -6,10 +6,12 @@ import {
   Box,
   Compass,
   Cpu,
+  Crosshair,
   Crown,
+  Eye,
   Film,
   Layers,
-  Monitor,
+  Loader2,
   RotateCw,
   Sliders,
   Sparkles,
@@ -30,6 +32,7 @@ import {
   type CameraPresetId,
   type CityQualityTier,
   type CityTelemetryStats,
+  type ContextMenuEventPayload,
   type PickableMeta,
   type PlanningOverviewData,
 } from '@/lib/studio-3d/cyber-city/types';
@@ -46,8 +49,8 @@ export interface OrchestratorFactory3DViewProps {
 }
 
 const QUALITY_LABELS: Record<CityQualityTier, string> = {
-  high: 'Ultra · GTAO+Bloom',
-  medium: 'Equilibrado · Bloom',
+  high: 'Ultra · HDRI+GTAO',
+  medium: 'Equilibrado',
   low: 'Performance',
 };
 
@@ -67,9 +70,10 @@ export function OrchestratorFactory3DView({
   onSelectRef.current = onSelectId;
 
   const [hovered, setHovered] = useState<{ meta: PickableMeta; x: number; y: number } | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuEventPayload | null>(null);
   const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
-  const [orchestratorScreenOpen, setOrchestratorScreenOpen] = useState(false);
-  const [planningInspectorOpen, setPlanningInspectorOpen] = useState(false);
+  const [logsDrawerOpen, setLogsDrawerOpen] = useState(false);
+  const [planningDrawerOpen, setPlanningDrawerOpen] = useState(false);
   const [qualityTier, setQualityTier] = useState<CityQualityTier>('high');
   const [telemetry, setTelemetry] = useState<CityTelemetryStats>({
     fps: 60,
@@ -77,9 +81,9 @@ export function OrchestratorFactory3DView({
     triangles: 0,
     containerCount: 0,
     qualityTier: 'high',
+    assetsLoaded: false,
   });
 
-  // Consolida dados completos da Torre 1 (Arquitetura & Planejamento)
   const resolvedPlanning: PlanningOverviewData = useMemo(() => {
     const step3 = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
     const tempModel = (step3?.previewData?.tempModel ||
@@ -116,7 +120,7 @@ export function OrchestratorFactory3DView({
     };
   }, [graph.nodes, jobTitle, planning]);
 
-  // Instancia o Motor 3D UMA ÚNICA VEZ (Zero recriação de WebGL ao clicar ou atualizar etapas!)
+  // Instancia o CyberCityEngine UMA única vez (zero recriação WebGL!)
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -124,25 +128,22 @@ export function OrchestratorFactory3DView({
     const engine = new CyberCityEngine(
       container,
       {
+        // Clique esquerdo: seleciona limpo SEM abrir nenhum CAD flutuante gigante!
         onSelect: (meta) => {
+          setContextMenu(null);
           if (meta.kind === 'orchestrator' || meta.selectionId === 'core_orchestrator') {
-            setPlanningInspectorOpen(false);
-            setOrchestratorScreenOpen(true);
-            setActivePreset('orchestrator');
-            engine.focusPreset('orchestrator');
             onSelectRef.current('core_orchestrator');
             return;
           }
           if (meta.kind === 'planning' || meta.selectionId === 'planning_architecture') {
-            setOrchestratorScreenOpen(false);
-            setPlanningInspectorOpen(true);
-            setActivePreset('architecture_planning');
-            engine.focusPreset('architecture_planning');
+            setPlanningDrawerOpen(true);
             return;
           }
-          setOrchestratorScreenOpen(false);
-          setPlanningInspectorOpen(false);
           onSelectRef.current(meta.selectionId);
+        },
+        // Clique DIREITO no contêiner físico / robô / orquestrador: abre menu de contexto no ponto clicado!
+        onContextMenu: (payload) => {
+          setContextMenu(payload);
         },
         onHover: (hoverState) => setHovered(hoverState),
         onTelemetry: (stats) => {
@@ -160,7 +161,6 @@ export function OrchestratorFactory3DView({
     };
   }, []);
 
-  // Sincronização reativa por diff (< 1ms) sempre que o grafo, seleção ou modo mudam
   useEffect(() => {
     engineRef.current?.syncSnapshot({
       mode: 'single_job',
@@ -172,40 +172,9 @@ export function OrchestratorFactory3DView({
   }, [graph, resolvedPlanning, selectedSelectionId, executionMode]);
 
   const handleFocusPreset = (preset: CameraPresetId) => {
+    setContextMenu(null);
     setActivePreset(preset);
     engineRef.current?.focusPreset(preset);
-    if (preset === 'orchestrator') {
-      setPlanningInspectorOpen(false);
-    } else if (preset === 'architecture_planning') {
-      setOrchestratorScreenOpen(false);
-    } else {
-      setOrchestratorScreenOpen(false);
-      setPlanningInspectorOpen(false);
-    }
-  };
-
-  const toggleOrchestratorConsole = () => {
-    if (orchestratorScreenOpen) {
-      setOrchestratorScreenOpen(false);
-      handleFocusPreset('overview');
-    } else {
-      setPlanningInspectorOpen(false);
-      setOrchestratorScreenOpen(true);
-      setActivePreset('orchestrator');
-      engineRef.current?.focusPreset('orchestrator');
-    }
-  };
-
-  const togglePlanningBlueprint = () => {
-    if (planningInspectorOpen) {
-      setPlanningInspectorOpen(false);
-      handleFocusPreset('overview');
-    } else {
-      setOrchestratorScreenOpen(false);
-      setPlanningInspectorOpen(true);
-      setActivePreset('architecture_planning');
-      engineRef.current?.focusPreset('architecture_planning');
-    }
   };
 
   const cycleQualityTier = () => {
@@ -216,14 +185,18 @@ export function OrchestratorFactory3DView({
   };
 
   return (
-    <div className="relative w-full h-full bg-[#05070e] overflow-hidden select-none">
-      {/* Canvas WebGL da Microcidade Modular Distópica */}
+    <div
+      className="relative w-full h-full bg-[#090d14] overflow-hidden select-none"
+      onClick={() => {
+        if (contextMenu) setContextMenu(null);
+      }}
+    >
       <div ref={mountRef} className="w-full h-full" />
 
-      {/* Barra Superior: Modo Auto/Manual + Console Orquestrador + Torre Arquitetura & Planejamento + GPU */}
+      {/* Barra Superior Compacta: Modo Auto/Manual + Indicador Blender GLB + FPS */}
       <div className="absolute top-16 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#070912]/90 border border-zinc-800/90 backdrop-blur-md">
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#090d16]/90 border border-zinc-800/90 backdrop-blur-md">
             <span className="text-[10px] font-bold uppercase text-zinc-400">Modo:</span>
             <button
               type="button"
@@ -258,84 +231,164 @@ export function OrchestratorFactory3DView({
 
           <button
             type="button"
-            onClick={toggleOrchestratorConsole}
+            onClick={() => setPlanningDrawerOpen((v) => !v)}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border backdrop-blur-md transition ${
-              orchestratorScreenOpen
-                ? 'bg-amber-500 text-zinc-950 border-amber-300 shadow-[0_0_24px_rgba(245,184,0,0.35)]'
-                : 'bg-[#070912]/90 text-amber-300 border-amber-500/40 hover:bg-amber-500/15'
-            }`}
-          >
-            <Monitor className="w-3.5 h-3.5" />
-            {orchestratorScreenOpen ? 'Fechar Console Supremo' : 'Console do Orquestrador'}
-          </button>
-
-          <button
-            type="button"
-            onClick={togglePlanningBlueprint}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold border backdrop-blur-md transition ${
-              planningInspectorOpen
-                ? 'bg-sky-400 text-zinc-950 border-sky-200 shadow-[0_0_24px_rgba(56,189,248,0.35)]'
-                : 'bg-[#070912]/90 text-sky-300 border-sky-500/40 hover:bg-sky-500/15'
+              planningDrawerOpen
+                ? 'bg-sky-400 text-zinc-950 border-sky-200'
+                : 'bg-[#090d16]/90 text-sky-300 border-sky-500/40 hover:bg-sky-500/15'
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
             Arquitetura & Planejamento
           </button>
+
+          {!telemetry.assetsLoaded && (
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090d16]/90 border border-amber-500/40 text-[10px] font-mono text-amber-300">
+              <Loader2 className="w-3 h-3 animate-spin" />
+              Carregando modelos 3D Blender...
+            </div>
+          )}
         </div>
 
-        {/* Telemetria em Tempo Real + Controle de Qualidade PBR/GTAO */}
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto flex items-center gap-2">
+          <span className="hidden md:inline-flex items-center px-2.5 py-1.5 rounded-xl bg-[#090d16]/85 border border-zinc-800/80 text-[10px] font-mono text-zinc-400">
+            Botão direito no contêiner = Menu de contexto
+          </span>
           <button
             type="button"
             onClick={cycleQualityTier}
-            title="Alternar qualidade visual (Ultra GTAO+Bloom / Equilibrado / Performance)"
-            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#070912]/88 border border-zinc-800/90 hover:border-amber-500/40 backdrop-blur-md text-[10px] font-mono text-zinc-300 transition"
+            className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#090d16]/90 border border-zinc-800/90 hover:border-amber-500/40 backdrop-blur-md text-[10px] font-mono text-zinc-300 transition"
           >
             <Cpu className="w-3.5 h-3.5 text-amber-400" />
             <span className="text-emerald-400 font-bold">{telemetry.fps} FPS</span>
             <span className="text-zinc-600">|</span>
-            <span>{telemetry.containerCount} contêineres</span>
+            <span>{telemetry.containerCount} galpões</span>
             <span className="text-zinc-600 hidden sm:inline">|</span>
             <span className="text-amber-300 hidden sm:inline">{QUALITY_LABELS[qualityTier]}</span>
           </button>
         </div>
       </div>
 
-      {/* OVERLAY 1: CONSOLE SOBERANO DO ORQUESTRADOR (Logs Ao Vivo) */}
-      {orchestratorScreenOpen && (
-        <div className="absolute inset-x-6 top-28 bottom-20 z-30 flex items-center justify-center pointer-events-none">
-          <div className="pointer-events-auto w-full max-w-2xl max-h-full rounded-2xl border-2 border-amber-500/60 bg-[#05070e]/94 backdrop-blur-xl shadow-[0_0_70px_rgba(245,184,0,0.22)] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-amber-500/25 bg-amber-500/10 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+      {/* MENU DE CONTEXTO FÍSICO (ABERTO COM BOTÃO DIREITO NO CONTÊINER / ROBÔ / ORQUESTRADOR) */}
+      {contextMenu && (
+        <div
+          style={{
+            left: Math.min(contextMenu.x + 6, (mountRef.current?.clientWidth || 800) - 250),
+            top: Math.min(contextMenu.y + 6, (mountRef.current?.clientHeight || 600) - 210),
+          }}
+          onClick={(e) => e.stopPropagation()}
+          className="absolute z-40 w-60 rounded-xl border border-zinc-700/90 bg-[#0b101b]/96 backdrop-blur-xl shadow-2xl overflow-hidden text-xs"
+        >
+          <div className="px-3 py-2 border-b border-zinc-800 bg-zinc-900/80">
+            <div className="font-black text-white truncate">{contextMenu.meta.label}</div>
+            <div className="text-[10px] font-mono text-zinc-400 truncate mt-0.5">
+              {TOWER_DEFINITIONS[contextMenu.meta.towerId].name}
+            </div>
+          </div>
+
+          <div className="p-1.5 space-y-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (contextMenu.meta.worldPosition) {
+                  const dist = contextMenu.meta.kind === 'orchestrator' ? 7.5 : 22;
+                  engineRef.current?.focusWorldPoint(contextMenu.meta.worldPosition, dist);
+                } else {
+                  handleFocusPreset(contextMenu.meta.towerId);
+                }
+                setContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-200 hover:bg-zinc-800 hover:text-white transition"
+            >
+              <Crosshair className="w-3.5 h-3.5 text-amber-400" />
+              <span>Focar câmera aqui</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                onSelectId(contextMenu.meta.selectionId);
+                setContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-200 hover:bg-zinc-800 hover:text-white transition"
+            >
+              <Eye className="w-3.5 h-3.5 text-sky-400" />
+              <span>Inspecionar no painel lateral</span>
+            </button>
+
+            {contextMenu.meta.kind === 'planning' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPlanningDrawerOpen(true);
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-sky-300 hover:bg-sky-500/15 transition"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Abrir Blueprint de Arquitetura</span>
+              </button>
+            )}
+
+            {contextMenu.meta.kind === 'orchestrator' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLogsDrawerOpen(true);
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-amber-300 hover:bg-amber-500/15 transition"
+                >
+                  <Terminal className="w-3.5 h-3.5" />
+                  <span>Ver Logs do Orquestrador</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onToggleExecutionMode(executionMode === 'auto' ? 'manual' : 'auto');
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-200 hover:bg-zinc-800 transition"
+                >
+                  <Sliders className="w-3.5 h-3.5 text-emerald-400" />
+                  <span>
+                    Trocar para modo {executionMode === 'auto' ? 'Manual' : 'Automático'}
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* PAINEL LATERAL DE LOGS (SÓ ABRE SE ESCOLHIDO EXPLICITAMENTE NO MENU DE CONTEXTO!) */}
+      {logsDrawerOpen && (
+        <div className="absolute left-4 top-28 bottom-20 z-30 w-full max-w-md pointer-events-none flex">
+          <div className="pointer-events-auto w-full max-h-full rounded-2xl border border-amber-500/50 bg-[#080c14]/95 backdrop-blur-xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
                 <Terminal className="w-4 h-4 text-amber-400" />
-                <div>
-                  <div className="text-xs font-black text-white uppercase tracking-wider">
-                    Torre do Orquestrador (Singleton) · {jobTitle}
-                  </div>
-                  <div className="text-[10px] font-mono text-amber-300">
-                    {graph.completedNodes}/{graph.totalNodes} etapas · Modo{' '}
-                    {executionMode === 'auto' ? 'Automático' : 'Manual'}
-                  </div>
-                </div>
+                <span className="text-xs font-black text-white uppercase tracking-wider">
+                  Logs do Orquestrador · {jobTitle}
+                </span>
               </div>
               <button
                 type="button"
-                onClick={toggleOrchestratorConsole}
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700"
+                onClick={() => setLogsDrawerOpen(false)}
+                className="p-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-4 font-mono text-[11px] space-y-1.5 overflow-y-auto flex-1">
+            <div className="p-3.5 font-mono text-[11px] space-y-1.5 overflow-y-auto flex-1">
               {liveLogs.length === 0 ? (
-                <p className="text-zinc-500">
-                  Nenhum log registrado ainda na Cidadela do Orquestrador.
-                </p>
+                <p className="text-zinc-500">Nenhum log registrado ainda.</p>
               ) : (
                 liveLogs.slice(-45).map((log) => (
                   <div key={log.id} className="leading-relaxed border-b border-white/5 pb-1">
-                    <span className="text-zinc-500 mr-2">[{log.step}]</span>
-                    <span className="text-amber-300 font-bold mr-2">[{log.level}]</span>
+                    <span className="text-zinc-500 mr-1.5">[{log.step}]</span>
+                    <span className="text-amber-300 font-bold mr-1.5">[{log.level}]</span>
                     <span className="text-zinc-200">{log.message}</span>
                   </div>
                 ))
@@ -345,38 +398,37 @@ export function OrchestratorFactory3DView({
         </div>
       )}
 
-      {/* OVERLAY 2: INSPECTOR DA TORRE 1 — ARQUITETURA & PLANEJAMENTO DO VÍDEO */}
-      {planningInspectorOpen && (
-        <div className="absolute right-4 top-28 bottom-20 z-30 w-full max-w-md pointer-events-none flex">
-          <div className="pointer-events-auto w-full max-h-full rounded-2xl border border-sky-500/50 bg-[#050812]/94 backdrop-blur-xl shadow-[0_0_60px_rgba(56,189,248,0.2)] flex flex-col overflow-hidden">
-            <div className="px-4 py-3 border-b border-sky-500/25 bg-sky-500/10 flex items-center justify-between gap-2">
+      {/* PAINEL LATERAL: ARQUITETURA & PLANEJAMENTO (Estilo, Cenas, Efeitos, Roteiro) */}
+      {planningDrawerOpen && (
+        <div className="absolute right-4 top-28 bottom-20 z-30 w-full max-w-sm pointer-events-none flex">
+          <div className="pointer-events-auto w-full max-h-full rounded-2xl border border-sky-500/45 bg-[#080c14]/95 backdrop-blur-xl shadow-2xl flex flex-col overflow-hidden">
+            <div className="px-4 py-3 border-b border-zinc-800 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-sky-400" />
                 <div>
-                  <div className="text-xs font-black text-white uppercase tracking-wider">
-                    TWR-01 · Arquitetura & Planejamento
+                  <div className="text-xs font-black text-white uppercase">
+                    Arquitetura & Planejamento
                   </div>
                   <div className="text-[10px] font-mono text-sky-300">
-                    Blueprint inicial herdado/integrado ao trabalho
+                    Estilo, cenas, efeitos e roteiro do vídeo
                   </div>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={togglePlanningBlueprint}
-                className="p-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700"
+                onClick={() => setPlanningDrawerOpen(false)}
+                className="p-1 rounded-lg bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-4 space-y-4 overflow-y-auto flex-1 text-xs">
-              {/* Metadados Principais */}
+            <div className="p-4 space-y-3.5 overflow-y-auto flex-1 text-xs">
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
                   <div className="text-[10px] font-mono uppercase text-zinc-500 flex items-center gap-1">
                     <Sliders className="w-3 h-3 text-sky-400" />
-                    Estilo Visual
+                    Estilo
                   </div>
                   <div className="mt-1 font-bold text-white truncate">
                     {resolvedPlanning.styleId || 'Obsidian Studio'}
@@ -385,30 +437,26 @@ export function OrchestratorFactory3DView({
                 <div className="p-2.5 rounded-xl bg-zinc-900/80 border border-zinc-800">
                   <div className="text-[10px] font-mono uppercase text-zinc-500 flex items-center gap-1">
                     <Film className="w-3 h-3 text-amber-400" />
-                    Formato & Cenas
+                    Formato
                   </div>
                   <div className="mt-1 font-bold text-white">
-                    {resolvedPlanning.aspectRatio || '9:16'} ·{' '}
-                    {resolvedPlanning.totalScenes || 0} cenas
+                    {resolvedPlanning.aspectRatio || '9:16'} · {resolvedPlanning.totalScenes || 0}{' '}
+                    cenas
                   </div>
                 </div>
               </div>
 
-              {/* Roteiro / Briefing */}
               {resolvedPlanning.narrationBrief && (
-                <div className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800/90 space-y-1">
-                  <div className="text-[10px] font-mono uppercase text-sky-300">
-                    Briefing / Narrativa Planejada
-                  </div>
+                <div className="p-3 rounded-xl bg-zinc-900/70 border border-zinc-800 space-y-1">
+                  <div className="text-[10px] font-mono uppercase text-sky-300">Roteiro / Brief</div>
                   <p className="text-[11px] text-zinc-300 leading-relaxed line-clamp-5">
                     {resolvedPlanning.narrationBrief}
                   </p>
                 </div>
               )}
 
-              {/* Efeitos Escolhidos */}
               <div className="space-y-1.5">
-                <div className="text-[10px] font-mono uppercase text-zinc-400 flex items-center gap-1.5">
+                <div className="text-[10px] font-mono uppercase text-zinc-400 flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-amber-400" />
                   Efeitos Selecionados ({resolvedPlanning.effectNames?.length || 0})
                 </div>
@@ -425,30 +473,29 @@ export function OrchestratorFactory3DView({
                   </div>
                 ) : (
                   <p className="text-[11px] text-zinc-500">
-                    Os efeitos serão detalhados assim que o Modelo Temporário (Etapa 3) for gerado.
+                    Os efeitos aparecem após gerar o Modelo Temporário (Etapa 3).
                   </p>
                 )}
               </div>
 
-              {/* Lista de Cenas Planejadas */}
               {resolvedPlanning.scenes && resolvedPlanning.scenes.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[10px] font-mono uppercase text-zinc-400 flex items-center gap-1.5">
+                  <div className="text-[10px] font-mono uppercase text-zinc-400 flex items-center gap-1">
                     <Box className="w-3 h-3 text-emerald-400" />
-                    Arquitetura de Cenas
+                    Cenas Planejadas
                   </div>
                   <div className="space-y-1.5">
                     {resolvedPlanning.scenes.map((sc) => (
                       <div
                         key={`${sc.order}-${sc.title}`}
-                        className="p-2 rounded-xl bg-zinc-900/80 border border-zinc-800/90 flex items-center justify-between gap-2"
+                        className="p-2 rounded-xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-between gap-2"
                       >
                         <div className="min-w-0">
                           <div className="font-bold text-zinc-100 truncate">
                             #{sc.order} · {sc.title}
                           </div>
                           <div className="text-[10px] font-mono text-sky-300 truncate">
-                            Efeito: {sc.effectName}
+                            {sc.effectName}
                           </div>
                         </div>
                         {typeof sc.durationSec === 'number' && (
@@ -466,17 +513,15 @@ export function OrchestratorFactory3DView({
         </div>
       )}
 
-      {/* Tooltip Flutuante de Hover (Contêiner, Robô, Sub-Agente ou Artefato 3D) */}
-      {hovered && (
+      {/* Tooltip Flutuante de Hover (Discreto e Legível) */}
+      {hovered && !contextMenu && (
         <div
           style={{ left: hovered.x + 14, top: hovered.y + 14 }}
-          className="pointer-events-none absolute z-30 px-3 py-2 rounded-xl bg-[#060913]/95 border border-amber-500/60 backdrop-blur-md shadow-2xl max-w-[280px]"
+          className="pointer-events-none absolute z-30 px-3 py-2 rounded-xl bg-[#080c14]/95 border border-zinc-700 backdrop-blur-md shadow-2xl max-w-[280px]"
         >
           <div className="flex items-center gap-1.5 text-xs font-black text-white">
             {hovered.meta.isOfficial ? (
               <Crown className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            ) : hovered.meta.kind === 'artifact' ? (
-              <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
             ) : hovered.meta.kind === 'planning' ? (
               <Layers className="w-3.5 h-3.5 text-sky-400 shrink-0" />
             ) : (
@@ -487,21 +532,22 @@ export function OrchestratorFactory3DView({
           <div className="text-[10px] font-mono text-zinc-400 mt-0.5 truncate">
             {hovered.meta.subtitle}
           </div>
-          <div className="mt-1 flex items-center gap-1.5">
-            <span
-              className="w-2 h-2 rounded-full inline-block"
-              style={{ backgroundColor: STATUS_VISUAL_CSS[hovered.meta.status] }}
-            />
-            <span className="text-[9px] font-mono uppercase tracking-wider text-zinc-300">
-              {TOWER_DEFINITIONS[hovered.meta.towerId].name}
+          <div className="mt-1 flex items-center justify-between gap-2 text-[9px] font-mono text-zinc-400">
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="w-2 h-2 rounded-full inline-block"
+                style={{ backgroundColor: STATUS_VISUAL_CSS[hovered.meta.status] }}
+              />
+              {TOWER_DEFINITIONS[hovered.meta.towerId].shortName}
             </span>
+            <span className="text-zinc-500">Dir: opções</span>
           </div>
         </div>
       )}
 
-      {/* Barra Inferior: Presets de Câmera das 5 Torres Oficiais + Rotação 90° + Zoom */}
+      {/* Barra Inferior: Câmera por Bairro Industrial + Praça do Orquestrador */}
       <div className="absolute bottom-4 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#070912]/92 border border-zinc-800/90 backdrop-blur-md shadow-2xl">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090d16]/92 border border-zinc-800/90 backdrop-blur-md shadow-2xl">
           <button
             type="button"
             onClick={() => handleFocusPreset('overview')}
@@ -512,7 +558,7 @@ export function OrchestratorFactory3DView({
             }`}
           >
             <Compass className="w-3 h-3" />
-            Microcidade
+            Cidade Completa
           </button>
 
           {ORDERED_TOWER_IDS.map((towerId) => {
@@ -539,29 +585,25 @@ export function OrchestratorFactory3DView({
           })}
 
           <div className="h-4 w-px bg-zinc-800 mx-0.5" />
-
           <button
             type="button"
             onClick={() => engineRef.current?.rotateOrbit90()}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-zinc-200 hover:text-amber-300 hover:bg-zinc-800 transition"
-            title="Orbitar 90°"
           >
             <RotateCw className="w-3.5 h-3.5" />
             90°
           </button>
           <button
             type="button"
-            onClick={() => engineRef.current?.zoomStep(1.22)}
+            onClick={() => engineRef.current?.zoomStep(1.25)}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-            title="Afastar câmera"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
           <button
             type="button"
-            onClick={() => engineRef.current?.zoomStep(0.8)}
+            onClick={() => engineRef.current?.zoomStep(0.78)}
             className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-            title="Aproximar câmera"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>

@@ -2,75 +2,54 @@ import * as THREE from 'three';
 import type { HologramScreenMode } from './types';
 
 /**
- * Shaders GLSL Holográficos + Gerador de Interfaces Translúcidas para Telas de Contêineres
+ * Painéis Holográficos Industriais Ultra-Legíveis (v2 — ZERO estouramento de brilho!)
  *
- * Usa Fresnel dependente do ângulo de câmera + scanlines + pulso varredor +
- * AdditiveBlending com depthWrite: false para brilho limpo atrás de vidro tensionado.
+ * - Usa `NormalBlending` + `toneMapped: true` + fundo de vidro escuro de alto contraste
+ *   para que 100% dos textos, métricas, estilo, cenas e efeitos sejam perfeitamente legíveis.
+ * - Efeitos Fresnel e scanlines são calibrados com sutileza cinematográfica.
  */
 
-const HOLO_SCREEN_VERTEX = /* glsl */ `
+const CRISP_DISPLAY_VERTEX = /* glsl */ `
   varying vec2 vUv;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
-  uniform float uTime;
-  uniform float uGlitch;
-
   void main() {
     vUv = uv;
-    vec3 pos = position;
-    // Micro-oscilação holográfica sutil em vértices
-    float glitchWave = step(0.96, sin(uTime * 3.1 + pos.y * 8.0)) * uGlitch;
-    pos.x += sin(pos.y * 30.0 + uTime * 22.0) * 0.008 * glitchWave;
-
-    vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    vViewPos = -mvPos.xyz;
-    vNormalView = normalize(normalMatrix * normal);
-    gl_Position = projectionMatrix * mvPos;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `;
 
-const HOLO_SCREEN_FRAGMENT = /* glsl */ `
+const CRISP_DISPLAY_FRAGMENT = /* glsl */ `
   varying vec2 vUv;
-  varying vec3 vNormalView;
-  varying vec3 vViewPos;
 
   uniform sampler2D uMap;
   uniform vec3 uAccent;
   uniform float uTime;
   uniform float uOpacity;
-  uniform float uBoost;
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
 
-    // Scanlines verticais em movimento suave
-    float scan = sin(vUv.y * 190.0 - uTime * 5.0) * 0.08 + 0.92;
-    // Faixa de varredura luminosa subindo pela tela
-    float sweep = smoothstep(0.0, 0.07, abs(fract(vUv.y - uTime * 0.16) - 0.5));
-    float sweepGlow = (1.0 - sweep) * 0.32;
+    // Scanline ultra-sutil (3% — nunca atrapalha leitura!)
+    float scan = sin(vUv.y * 260.0 - uTime * 2.5) * 0.025 + 0.975;
 
-    // Borda luminosa da tela + Fresnel de ângulo
-    vec2 edge = smoothstep(vec2(0.0), vec2(0.045), vUv) * smoothstep(vec2(0.0), vec2(0.045), 1.0 - vUv);
-    float borderMask = 1.0 - edge.x * edge.y;
-    vec3 viewDir = normalize(vViewPos);
-    float fresnel = pow(1.0 - abs(dot(viewDir, normalize(vNormalView))), 1.8);
+    // Linha fina de varredura quase transparente
+    float sweep = 1.0 - smoothstep(0.0, 0.035, abs(fract(vUv.y - uTime * 0.11) - 0.5));
+    vec3 sweepTint = uAccent * (sweep * 0.09);
 
-    vec3 baseCol = mix(tex.rgb, uAccent * 1.4, borderMask * 0.7);
-    vec3 finalCol = (baseCol * scan + uAccent * (sweepGlow + fresnel * 0.45)) * uBoost;
+    // Moldura nítida na borda do painel
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.018), vUv) * smoothstep(vec2(0.0), vec2(0.018), 1.0 - vUv);
+    float border = 1.0 - edge.x * edge.y;
 
-    float alpha = clamp((tex.a * 0.82 + borderMask * 0.6 + sweepGlow * 0.35 + 0.14) * uOpacity, 0.0, 1.0);
-    gl_FragColor = vec4(finalCol, alpha);
+    vec3 col = mix(tex.rgb * scan + sweepTint, uAccent * 0.85, border * 0.75);
+    gl_FragColor = vec4(col, clamp(tex.a * uOpacity + border * 0.4, 0.0, 0.96));
   }
 `;
 
 const HOLO_VOLUME_VERTEX = /* glsl */ `
   varying vec3 vNormalView;
   varying vec3 vViewPos;
-  varying vec2 vUv;
   varying vec3 vLocalPos;
 
   void main() {
-    vUv = uv;
     vLocalPos = position;
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vViewPos = -mvPos.xyz;
@@ -82,7 +61,6 @@ const HOLO_VOLUME_VERTEX = /* glsl */ `
 const HOLO_VOLUME_FRAGMENT = /* glsl */ `
   varying vec3 vNormalView;
   varying vec3 vViewPos;
-  varying vec2 vUv;
   varying vec3 vLocalPos;
 
   uniform vec3 uColor;
@@ -92,12 +70,12 @@ const HOLO_VOLUME_FRAGMENT = /* glsl */ `
 
   void main() {
     vec3 viewDir = normalize(vViewPos);
-    float fresnel = pow(1.0 - abs(dot(viewDir, normalize(vNormalView))), 2.1);
-    float scan = sin(vLocalPos.y * 32.0 - uTime * uPulseSpeed) * 0.18 + 0.82;
-    float pulse = 0.85 + 0.15 * sin(uTime * uPulseSpeed * 0.65);
+    float fresnel = pow(1.0 - abs(dot(viewDir, normalize(vNormalView))), 2.2);
+    float scan = sin(vLocalPos.y * 28.0 - uTime * uPulseSpeed) * 0.1 + 0.9;
+    float pulse = 0.88 + 0.12 * sin(uTime * uPulseSpeed * 0.5);
 
-    vec3 col = uColor * (0.65 + fresnel * 1.9) * scan * pulse;
-    float alpha = clamp((0.18 + fresnel * 0.85) * uOpacity * scan, 0.0, 1.0);
+    vec3 col = uColor * (0.45 + fresnel * 0.95) * scan * pulse;
+    float alpha = clamp((0.12 + fresnel * 0.55) * uOpacity, 0.0, 0.85);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -118,13 +96,11 @@ const OPTICAL_FLOW_FRAGMENT = /* glsl */ `
   uniform float uActive;
 
   void main() {
-    // Pulsos de fibra óptica viajando continuamente pelos dutos da microcidade
-    float flow1 = smoothstep(0.0, 0.14, 1.0 - abs(fract(vUv.x * 3.0 - uTime * uSpeed) - 0.5) * 2.0);
-    float flow2 = smoothstep(0.0, 0.08, 1.0 - abs(fract(vUv.x * 7.0 - uTime * uSpeed * 1.45) - 0.5) * 2.0);
-    float core = smoothstep(0.0, 0.35, 1.0 - abs(vUv.y - 0.5) * 2.0);
-    float intensity = (0.28 + (flow1 * 0.9 + flow2 * 0.6) * (0.45 + uActive * 1.15)) * core;
-    vec3 col = uColor * (1.2 + intensity * 1.6);
-    float alpha = clamp(intensity * (0.45 + uActive * 0.55), 0.08, 0.98);
+    float flow = smoothstep(0.0, 0.18, 1.0 - abs(fract(vUv.x * 4.0 - uTime * uSpeed) - 0.5) * 2.0);
+    float core = smoothstep(0.0, 0.42, 1.0 - abs(vUv.y - 0.5) * 2.0);
+    float level = (0.18 + flow * (0.35 + uActive * 0.55)) * core;
+    vec3 col = uColor * (0.55 + level * 0.75);
+    float alpha = clamp(level * (0.4 + uActive * 0.42), 0.08, 0.85);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -165,8 +141,8 @@ export function createHologramController(): HologramUniformController {
 export function createHoloVolumeMaterial(
   controller: HologramUniformController,
   colorHex: number,
-  opacity = 0.72,
-  pulseSpeed = 4.0
+  opacity = 0.5,
+  pulseSpeed = 3.0
 ): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     vertexShader: HOLO_VOLUME_VERTEX,
@@ -181,7 +157,7 @@ export function createHoloVolumeMaterial(
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
-    toneMapped: false,
+    toneMapped: true,
   });
   controller.registerMaterial(mat);
   return mat;
@@ -190,8 +166,8 @@ export function createHoloVolumeMaterial(
 export function createOpticalFlowMaterial(
   controller: HologramUniformController,
   colorHex: number,
-  speed = 0.55,
-  active = 0.35
+  speed = 0.45,
+  active = 0.3
 ): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
     vertexShader: OPTICAL_FLOW_VERTEX,
@@ -203,17 +179,17 @@ export function createOpticalFlowMaterial(
       uActive: { value: active },
     },
     transparent: true,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.NormalBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
-    toneMapped: false,
+    toneMapped: true,
   });
   controller.registerMaterial(mat);
   return mat;
 }
 
 /**
- * Desenha uma interface holográfica técnica nítida (512x288) com dados reais da etapa/planejamento
+ * Desenha painel industrial 768×432 de altíssima nitidez e contraste (100% legível!)
  */
 export function drawHoloScreenCanvas(
   canvas: HTMLCanvasElement,
@@ -231,140 +207,124 @@ export function drawHoloScreenCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Fundo escuro translúcido de projeção
-  ctx.fillStyle = 'rgba(4, 9, 18, 0.78)';
+  // Fundo escuro fosco (garante contraste perfeito sobre qualquer ângulo da cena)
+  ctx.fillStyle = 'rgba(7, 11, 19, 0.94)';
   ctx.fillRect(0, 0, w, h);
 
-  // Grade milimetrada
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.10)';
+  // Grade técnica muito discreta
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
   ctx.lineWidth = 1;
-  for (let x = 0; x < w; x += 32) {
+  for (let x = 0; x < w; x += 48) {
     ctx.beginPath();
     ctx.moveTo(x, 0);
     ctx.lineTo(x, h);
     ctx.stroke();
   }
-  for (let y = 0; y < h; y += 32) {
+  for (let y = 0; y < h; y += 48) {
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.lineTo(w, y);
     ctx.stroke();
   }
 
-  // Cabeçalho técnico
+  // Cabeçalho limpo
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, w, 70);
   ctx.fillStyle = opts.accentCss;
-  ctx.globalAlpha = 0.2;
-  ctx.fillRect(0, 0, w, 46);
-  ctx.globalAlpha = 1;
+  ctx.fillRect(0, 68, w, 3);
+  ctx.fillRect(0, 0, 10, 70);
 
+  ctx.font = '800 26px monospace';
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, 44, w, 2);
+  ctx.fillText(opts.code.toUpperCase(), 26, 44);
 
-  ctx.font = '800 18px monospace';
-  ctx.fillStyle = opts.accentCss;
-  ctx.fillText(opts.code.toUpperCase(), 16, 29);
-
-  ctx.font = '800 20px Inter, system-ui, sans-serif';
+  ctx.font = '900 28px Inter, system-ui, sans-serif';
   ctx.fillStyle = '#f8fafc';
-  ctx.fillText(opts.title.slice(0, 26), 118, 29);
+  ctx.fillText(opts.title.slice(0, 28), 186, 45);
 
-  // Gráfico especializado por departamento na metade esquerda/inferior
+  // Visualização técnica moderada no terço médio (y = 88..210)
   if (opts.mode === 'audio') {
-    // Espectrograma / Waveform neural
     ctx.fillStyle = opts.accentCss;
-    for (let i = 0; i < 42; i++) {
-      const amp = 16 + Math.abs(Math.sin(i * 0.48) * Math.cos(i * 0.21)) * 84;
-      ctx.globalAlpha = 0.4 + (i % 3 === 0 ? 0.55 : 0.25);
-      ctx.fillRect(18 + i * 11.2, 130 - amp / 2, 7, amp);
+    for (let i = 0; i < 48; i++) {
+      const amp = 14 + Math.abs(Math.sin(i * 0.46) * Math.cos(i * 0.19)) * 84;
+      ctx.globalAlpha = 0.72;
+      ctx.fillRect(28 + i * 14.8, 150 - amp / 2, 9, amp);
     }
     ctx.globalAlpha = 1;
   } else if (opts.mode === 'blueprint') {
-    // Wireframe de arquitetura de cenas + cards de estilo/efeito
-    ctx.strokeStyle = opts.accentCss;
-    ctx.lineWidth = 1.5;
     for (let i = 0; i < 4; i++) {
-      const bx = 18 + i * 118;
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.12)';
-      ctx.fillRect(bx, 62, 106, 68);
-      ctx.strokeRect(bx, 62, 106, 68);
+      const bx = 28 + i * 180;
+      ctx.fillStyle = '#111b2d';
+      ctx.fillRect(bx, 90, 162, 108);
+      ctx.strokeStyle = opts.accentCss;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx, 90, 162, 108);
       ctx.fillStyle = '#e2e8f0';
-      ctx.font = '700 12px monospace';
-      ctx.fillText(`CENA 0${i + 1}`, bx + 10, 82);
+      ctx.font = '800 18px monospace';
+      ctx.fillText(`CENA 0${i + 1}`, bx + 14, 120);
       ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(bx + 10, 94, 84, 5);
-      ctx.fillStyle = 'rgba(245, 184, 0, 0.65)';
-      ctx.fillRect(bx + 10, 108, 56 + (i % 2) * 20, 5);
+      ctx.fillRect(bx + 14, 138, 126, 8);
+      ctx.fillStyle = '#64748b';
+      ctx.fillRect(bx + 14, 160, 88 + (i % 2) * 30, 8);
     }
   } else if (opts.mode === 'vfx') {
-    // Matriz GPU / Render Tiles
     for (let r = 0; r < 3; r++) {
       for (let col = 0; col < 6; col++) {
-        const active = (r * 6 + col) / 18 <= Math.max(0.18, opts.progressPct / 100);
-        ctx.fillStyle = active ? opts.accentCss : 'rgba(100, 116, 139, 0.25)';
-        ctx.globalAlpha = active ? 0.55 : 0.35;
-        ctx.fillRect(18 + col * 78, 62 + r * 34, 70, 26);
+        const active = (r * 6 + col) / 18 <= Math.max(0.2, opts.progressPct / 100);
+        ctx.fillStyle = active ? opts.accentCss : '#1e293b';
+        ctx.globalAlpha = active ? 0.78 : 0.6;
+        ctx.fillRect(28 + col * 120, 92 + r * 38, 108, 28);
       }
     }
     ctx.globalAlpha = 1;
   } else if (opts.mode === 'audit') {
-    // Medidor LUFS + Checklist determinístico
-    for (let i = 0; i < 5; i++) {
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.18)';
-      ctx.fillRect(18, 60 + i * 22, 230, 16);
+    for (let i = 0; i < 4; i++) {
+      ctx.fillStyle = '#14202e';
+      ctx.fillRect(28, 92 + i * 28, 420, 18);
       ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(18, 60 + i * 22, 140 + ((i * 29) % 85), 16);
+      ctx.fillRect(28, 92 + i * 28, 220 + ((i * 47) % 180), 18);
     }
     ctx.strokeStyle = opts.accentCss;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 6;
     ctx.beginPath();
-    ctx.arc(390, 115, 42, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (Math.max(15, opts.progressPct) / 100));
+    ctx.arc(610, 146, 52, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (Math.max(10, opts.progressPct) / 100));
     ctx.stroke();
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 22px monospace';
-    ctx.fillText(`${Math.round(opts.progressPct)}%`, 366, 123);
-  } else if (opts.mode === 'orchestrator') {
-    // Radar neural concêntrico da microcidade
-    ctx.strokeStyle = opts.accentCss;
-    ctx.lineWidth = 2;
-    for (let r = 20; r <= 76; r += 18) {
-      ctx.globalAlpha = 0.25 + (1 - r / 90) * 0.55;
-      ctx.beginPath();
-      ctx.arc(110, 152, r, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    // Barras de telemetria à direita
-    for (let i = 0; i < 5; i++) {
-      ctx.fillStyle = 'rgba(245, 184, 0, 0.2)';
-      ctx.fillRect(216, 70 + i * 32, 272, 18);
-      ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(216, 70 + i * 32, 90 + ((i * 53) % 175), 18);
-    }
+    ctx.font = '900 30px monospace';
+    ctx.fillText(`${Math.round(opts.progressPct)}%`, 574, 157);
   } else {
-    // Batch / Escala em lote
-    ctx.fillStyle = 'rgba(245, 184, 0, 0.14)';
-    ctx.fillRect(18, 62, w - 36, 54);
+    // Batch / Orchestrator
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(28, 92, w - 56, 92);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(28, 92, w - 56, 92);
     ctx.fillStyle = opts.accentCss;
-    ctx.fillRect(18, 108, ((w - 36) * Math.max(8, opts.progressPct)) / 100, 8);
-    ctx.font = '800 24px monospace';
+    ctx.fillRect(40, 152, ((w - 80) * Math.max(6, opts.progressPct)) / 100, 16);
     ctx.fillStyle = '#f8fafc';
-    ctx.fillText(`${Math.round(opts.progressPct)}%`, 30, 96);
+    ctx.font = '900 34px monospace';
+    ctx.fillText(`${Math.round(opts.progressPct)}% CONCLUÍDO`, 42, 136);
   }
 
-  // Linhas de telemetria reais na base
-  ctx.font = '700 15px monospace';
+  // Bloco de linhas de dados reais (tipografia grande e nítida!)
+  ctx.fillStyle = '#0c1220';
+  ctx.fillRect(24, 218, w - 48, 178);
+  ctx.strokeStyle = '#1e293b';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 218, w - 48, 178);
+
   const visibleLines = opts.lines.slice(0, 4);
-  const startY = opts.mode === 'orchestrator' ? 245 : 186;
   visibleLines.forEach((line, idx) => {
+    ctx.font = idx === 0 ? '800 24px monospace' : '700 22px monospace';
     ctx.fillStyle = idx === 0 ? '#f8fafc' : '#cbd5e1';
-    ctx.fillText(`> ${line.slice(0, 44)}`, 18, startY + idx * 24);
+    ctx.fillText(`> ${line.slice(0, 42)}`, 40, 256 + idx * 40);
   });
 
-  // Barra de progresso inferior
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-  ctx.fillRect(0, h - 10, w, 10);
+  // Barra inferior de progresso
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, h - 14, w, 14);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, h - 10, (w * Math.max(0, Math.min(100, opts.progressPct))) / 100, 10);
+  ctx.fillRect(0, h - 14, (w * Math.max(0, Math.min(100, opts.progressPct))) / 100, 14);
 }
 
 export interface HoloScreenHandle {
@@ -379,7 +339,6 @@ export interface HoloScreenHandle {
     accentHex: number;
     progressPct: number;
     lines: string[];
-    boost?: number;
   }) => void;
 }
 
@@ -396,8 +355,8 @@ export function createHoloScreenHandle(
   }
 ): HoloScreenHandle {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 288;
+  canvas.width = 768;
+  canvas.height = 432;
   drawHoloScreenCanvas(canvas, initial);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -405,21 +364,19 @@ export function createHoloScreenHandle(
   controller.registerTexture(texture);
 
   const material = new THREE.ShaderMaterial({
-    vertexShader: HOLO_SCREEN_VERTEX,
-    fragmentShader: HOLO_SCREEN_FRAGMENT,
+    vertexShader: CRISP_DISPLAY_VERTEX,
+    fragmentShader: CRISP_DISPLAY_FRAGMENT,
     uniforms: {
       uMap: { value: texture },
       uAccent: { value: new THREE.Color(initial.accentHex) },
       uTime: controller.uTime,
-      uOpacity: { value: 0.94 },
-      uBoost: { value: 1.25 },
-      uGlitch: { value: 0.55 },
+      uOpacity: { value: 0.96 },
     },
     transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-    toneMapped: false,
+    blending: THREE.NormalBlending,
+    depthWrite: true,
+    side: THREE.FrontSide,
+    toneMapped: true,
   });
   controller.registerMaterial(material);
 
@@ -431,9 +388,6 @@ export function createHoloScreenHandle(
       drawHoloScreenCanvas(canvas, opts);
       texture.needsUpdate = true;
       (material.uniforms.uAccent.value as THREE.Color).setHex(opts.accentHex);
-      if (typeof opts.boost === 'number') {
-        material.uniforms.uBoost.value = opts.boost;
-      }
     },
   };
 }
