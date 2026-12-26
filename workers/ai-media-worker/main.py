@@ -1,9 +1,11 @@
 import base64
 import gc
+import hashlib
 import io
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -29,7 +31,60 @@ os.environ["HF_HOME"] = HF_HOME
 _IMAGE_PIPES: dict = {}
 _VIDEO_PIPES: dict = {}
 _TTS_CACHE: dict = {}
+_XTTS_SPEAKER_LATENTS_CACHE: dict[str, tuple] = {}
+MAX_SPEAKER_LATENT_CACHE = 32
+_CUDA_OPT_CONFIGURED = False
 _GPU_LOCK = threading.Lock()
+
+
+def configure_cuda_optimizations() -> None:
+    global _CUDA_OPT_CONFIGURED
+    if _CUDA_OPT_CONFIGURED:
+        return
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.backends.cuda.matmul.allow_tf32 = True
+            torch.backends.cudnn.allow_tf32 = True
+        _CUDA_OPT_CONFIGURED = True
+    except Exception:
+        pass
+
+
+def _get_cached_speaker_latents(ref_key: str):
+    hit = _XTTS_SPEAKER_LATENTS_CACHE.pop(ref_key, None)
+    if hit is not None:
+        _XTTS_SPEAKER_LATENTS_CACHE[ref_key] = hit
+    return hit
+
+
+def _set_cached_speaker_latents(ref_key: str, latents: tuple) -> None:
+    if ref_key in _XTTS_SPEAKER_LATENTS_CACHE:
+        _XTTS_SPEAKER_LATENTS_CACHE.pop(ref_key, None)
+    elif len(_XTTS_SPEAKER_LATENTS_CACHE) >= MAX_SPEAKER_LATENT_CACHE:
+        oldest = next(iter(_XTTS_SPEAKER_LATENTS_CACHE))
+        _XTTS_SPEAKER_LATENTS_CACHE.pop(oldest, None)
+    _XTTS_SPEAKER_LATENTS_CACHE[ref_key] = latents
+
+
+def upload_bytes_to_signed_url(signed_url: str, data: bytes, content_type: str) -> None:
+    try:
+        req = urllib.request.Request(
+            signed_url,
+            data=data,
+            method="PUT",
+            headers={"Content-Type": content_type},
+        )
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            status = getattr(resp, "status", 200)
+            if status >= 400:
+                raise RuntimeError(f"HTTP {status}")
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Falha ao enviar mídia direto para o Storage: {exc}",
+        )
 
 
 class GpuVramManager:
@@ -144,10 +199,33 @@ def resolve_local_or_hf(local_subdir: str, hf_repo: str) -> tuple[str, bool]:
     local_dir = os.path.join(HF_HOME, local_subdir)
     try:
         if os.path.isdir(local_dir) and any(os.scandir(local_dir)):
+            if local_subdir.startswith("image/") and not os.path.isfile(os.path.join(local_dir, "model_index.json")):
+                return hf_repo, False
             return local_dir, True
     except Exception:
         pass
     return hf_repo, False
+
+
+def stage_gcs_model_to_tmp(gcs_dir: str, local_subdir: str) -> str:
+    tmp_dir = os.path.join("/tmp/local-models", local_subdir)
+    marker = os.path.join(tmp_dir, "model_index.json")
+    if os.path.isfile(marker):
+        return tmp_dir
+    t_stage = time.time()
+    os.makedirs(tmp_dir, exist_ok=True)
+    for root, dirs, files in os.walk(gcs_dir):
+        dirs[:] = [d for d in dirs if d != ".cache"]
+        rel = os.path.relpath(root, gcs_dir)
+        dst_root = tmp_dir if rel == "." else os.path.join(tmp_dir, rel)
+        os.makedirs(dst_root, exist_ok=True)
+        for fname in files:
+            src_f = os.path.join(root, fname)
+            dst_f = os.path.join(dst_root, fname)
+            if not os.path.isfile(dst_f):
+                shutil.copyfile(src_f, dst_f)
+    print(json.dumps({"event": "image_stage_tmp", "subdir": local_subdir, "elapsedSec": round(time.time() - t_stage, 2)}), flush=True)
+    return tmp_dir
 
 
 def get_image_pipeline(model_id: str):
@@ -183,18 +261,34 @@ def get_image_pipeline(model_id: str):
 
     est_vram = 18.0 if "flux" in hf_repo.lower() else 7.5
     if hf_repo not in _IMAGE_PIPES:
+        configure_cuda_optimizations()
         vram_manager.ensure_headroom(est_vram, protect_slot=("image", hf_repo))
         local_subdir = "image/sdxl-turbo" if "sdxl-turbo" in hf_repo else ""
         model_source, is_local = resolve_local_or_hf(local_subdir, hf_repo) if local_subdir else (hf_repo, False)
+        if is_local and local_subdir:
+            model_source = stage_gcs_model_to_tmp(model_source, local_subdir)
+        t_load_start = time.time()
         pipe = AutoPipelineForText2Image.from_pretrained(
             model_source,
             torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
             variant="fp16" if ("sdxl-turbo" in hf_repo and torch.cuda.is_available()) else None,
-            low_cpu_mem_usage=False,
+            low_cpu_mem_usage=True,
             cache_dir=HF_HOME,
             local_files_only=is_local,
         )
+        print(json.dumps({"event": "image_from_pretrained", "model": model_id, "isLocal": is_local, "elapsedSec": round(time.time() - t_load_start, 2)}), flush=True)
+        t_cuda_start = time.time()
         pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
+        print(json.dumps({"event": "image_to_cuda", "model": model_id, "elapsedSec": round(time.time() - t_cuda_start, 2)}), flush=True)
+        try:
+            if hasattr(pipe, "enable_vae_slicing"):
+                pipe.enable_vae_slicing()
+            if hasattr(pipe, "unet"):
+                from diffusers.models.attention_processor import AttnProcessor2_0
+
+                pipe.unet.set_attn_processor(AttnProcessor2_0())
+        except Exception:
+            pass
         _IMAGE_PIPES[hf_repo] = pipe
     vram_manager.touch("image", hf_repo, est_vram)
     return _IMAGE_PIPES[hf_repo], hf_repo
@@ -342,6 +436,8 @@ class TtsRequest(BaseModel):
     text: str
     voice: str = "xtts-v2"
     referenceAudioUrl: str | None = None
+    uploadSignedUrl: str | None = None
+    uploadContentType: str | None = None
     jobContext: dict | None = None
 
 
@@ -349,6 +445,9 @@ class ImageRequest(BaseModel):
     prompt: str
     model: str = "sdxl-turbo"
     aspectRatio: str = "9:16"
+    outputFormat: str = "png"
+    uploadSignedUrl: str | None = None
+    uploadContentType: str | None = None
     jobContext: dict | None = None
 
 
@@ -356,6 +455,8 @@ class VideoRequest(BaseModel):
     prompt: str
     model: str = "wan-2.2-5b"
     durationSec: float = 4.0
+    uploadSignedUrl: str | None = None
+    uploadContentType: str | None = None
     jobContext: dict | None = None
 
 
@@ -363,6 +464,8 @@ class LipSyncRequest(BaseModel):
     videoUrl: str
     audioUrl: str
     model: str = "latentsync-1.6"
+    uploadSignedUrl: str | None = None
+    uploadContentType: str | None = None
     jobContext: dict | None = None
 
 
@@ -371,6 +474,8 @@ class FaceSwapRequest(BaseModel):
     targetVideoUrl: str
     model: str = "facefusion-3"
     enhanceFace: bool = True
+    uploadSignedUrl: str | None = None
+    uploadContentType: str | None = None
     jobContext: dict | None = None
 
 
@@ -444,32 +549,89 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
     }
     speaker_name = speaker_map.get(req.voice, "Damien Black")
 
+    latent_cache_hit = False
     with tempfile.TemporaryDirectory() as tmpdir:
         out_wav = os.path.join(tmpdir, "out.wav")
-        ref_wav = None
-        if req.referenceAudioUrl:
-            ref_wav = os.path.join(tmpdir, "ref.wav")
-            urllib.request.urlretrieve(req.referenceAudioUrl, ref_wav)
+        ref_url = (req.referenceAudioUrl or "").strip()
+        ref_key = hashlib.sha1(ref_url.encode("utf-8")).hexdigest() if ref_url else ""
+        cached_latents = _get_cached_speaker_latents(ref_key) if ref_key else None
+
         with _GPU_LOCK:
             tts, model_name = get_tts_pipeline(req.voice)
             with torch.inference_mode():
-                if ref_wav:
-                    tts.tts_to_file(text=cleaned_text, speaker_wav=ref_wav, language="pt", split_sentences=True, file_path=out_wav)
+                if ref_url:
+                    xtts_model = getattr(getattr(tts, "synthesizer", None), "tts_model", None)
+                    can_fast_clone = bool(
+                        xtts_model is not None
+                        and hasattr(xtts_model, "get_conditioning_latents")
+                        and hasattr(xtts_model, "inference")
+                    )
+                    if can_fast_clone:
+                        if cached_latents is not None:
+                            gpt_cond_latent, speaker_embedding = cached_latents
+                            latent_cache_hit = True
+                        else:
+                            ref_wav = os.path.join(tmpdir, "ref.wav")
+                            urllib.request.urlretrieve(ref_url, ref_wav)
+                            gpt_cond_latent, speaker_embedding = xtts_model.get_conditioning_latents(audio_path=[ref_wav])
+                            _set_cached_speaker_latents(ref_key, (gpt_cond_latent, speaker_embedding))
+                        out = xtts_model.inference(
+                            text=cleaned_text,
+                            language="pt",
+                            gpt_cond_latent=gpt_cond_latent,
+                            speaker_embedding=speaker_embedding,
+                        )
+                        sf.write(out_wav, out["wav"], 24000)
+                    else:
+                        ref_wav = os.path.join(tmpdir, "ref.wav")
+                        urllib.request.urlretrieve(ref_url, ref_wav)
+                        tts.tts_to_file(text=cleaned_text, speaker_wav=ref_wav, language="pt", split_sentences=True, file_path=out_wav)
                 else:
                     tts.tts_to_file(text=cleaned_text, speaker=speaker_name, language="pt", split_sentences=True, file_path=out_wav)
         data, sr = sf.read(out_wav)
         duration_sec = round(len(data) / float(sr), 3)
         with open(out_wav, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("utf-8")
+            wav_bytes = f.read()
 
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
-    log_gpu_event("tts", req.voice, "coqui-xtts-v2", "completed", {"gpuSeconds": gpu_seconds, "durationSec": duration_sec, "hfRepo": model_name}, req.jobContext)
+    log_gpu_event(
+        "tts",
+        req.voice,
+        "coqui-xtts-v2",
+        "completed",
+        {
+            "gpuSeconds": gpu_seconds,
+            "durationSec": duration_sec,
+            "hfRepo": model_name,
+            "speakerEmbeddingCached": latent_cache_hit,
+            "uploadedDirect": bool(req.uploadSignedUrl),
+        },
+        req.jobContext,
+    )
 
+    if req.uploadSignedUrl:
+        used_mime = req.uploadContentType or "audio/wav"
+        upload_bytes_to_signed_url(req.uploadSignedUrl, wav_bytes, used_mime)
+        return {
+            "ok": True,
+            "engine": f"xtts-v2 ({speaker_name})",
+            "hfRepo": model_name,
+            "durationSec": duration_sec,
+            "speakerEmbeddingCached": latent_cache_hit,
+            "uploadedDirect": True,
+            "bytes": len(wav_bytes),
+            "contentType": used_mime,
+            "gpuModel": "nvidia-l4",
+            "gpuSeconds": gpu_seconds,
+        }
+
+    b64 = base64.b64encode(wav_bytes).decode("utf-8")
     return {
         "ok": True,
         "engine": f"xtts-v2 ({speaker_name})",
         "hfRepo": model_name,
         "durationSec": duration_sec,
+        "speakerEmbeddingCached": latent_cache_hit,
         "audioDataUrl": f"data:audio/wav;base64,{b64}",
         "gpuModel": "nvidia-l4",
         "gpuSeconds": gpu_seconds,
@@ -493,19 +655,51 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
             else:
                 image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
 
+    fmt = (req.outputFormat or "png").strip().lower()
     buf = io.BytesIO()
-    image.save(buf, format="PNG")
-    b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
-    gpu_seconds = round(max(0.1, time.time() - t0), 3)
-    log_gpu_event("image", req.model, "diffusers", "completed", {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo}, req.jobContext)
+    if fmt == "webp":
+        image.save(buf, format="WEBP", quality=90, method=4)
+        default_mime = "image/webp"
+    elif fmt in ("jpeg", "jpg"):
+        image.convert("RGB").save(buf, format="JPEG", quality=92, optimize=True)
+        default_mime = "image/jpeg"
+    else:
+        image.save(buf, format="PNG")
+        default_mime = "image/png"
 
+    raw_bytes = buf.getvalue()
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event(
+        "image",
+        req.model,
+        "diffusers",
+        "completed",
+        {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo, "outputFormat": fmt, "uploadedDirect": bool(req.uploadSignedUrl)},
+        req.jobContext,
+    )
+
+    if req.uploadSignedUrl:
+        used_mime = req.uploadContentType or default_mime
+        upload_bytes_to_signed_url(req.uploadSignedUrl, raw_bytes, used_mime)
+        return {
+            "ok": True,
+            "model": req.model,
+            "hfRepo": hf_repo,
+            "gpuModel": "nvidia-l4",
+            "gpuSeconds": gpu_seconds,
+            "uploadedDirect": True,
+            "bytes": len(raw_bytes),
+            "contentType": used_mime,
+        }
+
+    b64 = base64.b64encode(raw_bytes).decode("utf-8")
     return {
         "ok": True,
         "model": req.model,
         "hfRepo": hf_repo,
         "gpuModel": "nvidia-l4",
         "gpuSeconds": gpu_seconds,
-        "imageDataUrl": f"data:image/png;base64,{b64}",
+        "imageDataUrl": f"data:{default_mime};base64,{b64}",
     }
 
 
@@ -530,14 +724,30 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
     try:
         export_to_video(frames, out_path, fps=8)
         with open(out_path, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("utf-8")
+            video_bytes = f.read()
     finally:
         if os.path.exists(out_path):
             os.remove(out_path)
 
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
-    log_gpu_event("video", req.model, "diffusers-video", "completed", {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo}, req.jobContext)
+    log_gpu_event("video", req.model, "diffusers-video", "completed", {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo, "uploadedDirect": bool(req.uploadSignedUrl)}, req.jobContext)
 
+    if req.uploadSignedUrl:
+        used_mime = req.uploadContentType or "video/mp4"
+        upload_bytes_to_signed_url(req.uploadSignedUrl, video_bytes, used_mime)
+        return {
+            "ok": True,
+            "model": req.model,
+            "hfRepo": hf_repo,
+            "durationSec": req.durationSec,
+            "uploadedDirect": True,
+            "bytes": len(video_bytes),
+            "contentType": used_mime,
+            "gpuModel": "nvidia-l4",
+            "gpuSeconds": gpu_seconds,
+        }
+
+    b64 = base64.b64encode(video_bytes).decode("utf-8")
     return {
         "ok": True,
         "model": req.model,
@@ -568,14 +778,28 @@ def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=No
                 f"LipSync ({req.model})",
             )
         with open(out_video, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("utf-8")
+            video_bytes = f.read()
+
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    if req.uploadSignedUrl:
+        used_mime = req.uploadContentType or "video/mp4"
+        upload_bytes_to_signed_url(req.uploadSignedUrl, video_bytes, used_mime)
+        return {
+            "ok": True,
+            "model": req.model,
+            "uploadedDirect": True,
+            "bytes": len(video_bytes),
+            "contentType": used_mime,
+            "gpuModel": "nvidia-l4",
+            "gpuSeconds": gpu_seconds,
+        }
 
     return {
         "ok": True,
         "model": req.model,
-        "videoDataUrl": f"data:video/mp4;base64,{b64}",
+        "videoDataUrl": f"data:video/mp4;base64,{base64.b64encode(video_bytes).decode('utf-8')}",
         "gpuModel": "nvidia-l4",
-        "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "gpuSeconds": gpu_seconds,
     }
 
 
@@ -598,13 +822,28 @@ def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(de
                 f"FaceSwap ({req.model})",
             )
         with open(out_video, "rb") as f:
-            b64 = base64.b64encode(f.read()).decode("utf-8")
+            video_bytes = f.read()
+
+    gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    if req.uploadSignedUrl:
+        used_mime = req.uploadContentType or "video/mp4"
+        upload_bytes_to_signed_url(req.uploadSignedUrl, video_bytes, used_mime)
+        return {
+            "ok": True,
+            "model": req.model,
+            "enhanceFace": req.enhanceFace,
+            "uploadedDirect": True,
+            "bytes": len(video_bytes),
+            "contentType": used_mime,
+            "gpuModel": "nvidia-l4",
+            "gpuSeconds": gpu_seconds,
+        }
 
     return {
         "ok": True,
         "model": req.model,
         "enhanceFace": req.enhanceFace,
-        "videoDataUrl": f"data:video/mp4;base64,{b64}",
+        "videoDataUrl": f"data:video/mp4;base64,{base64.b64encode(video_bytes).decode('utf-8')}",
         "gpuModel": "nvidia-l4",
-        "gpuSeconds": round(max(0.1, time.time() - t0), 3),
+        "gpuSeconds": gpu_seconds,
     }

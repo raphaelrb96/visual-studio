@@ -6,6 +6,10 @@ export interface AiGpuUsage {
   gpuModel: 'nvidia-l4' | 'nvidia-a100' | (string & {});
   gpuSeconds: number;
   workerStage?: 'tts_audio' | 'generating_assets' | 'lipsync' | 'llm_planning' | 'llm_enrichment' | 'other';
+  workerService?: 'ai-llm-worker' | 'ai-media-worker' | 'ai-gpu-worker' | (string & {});
+  concurrencyFactor?: number;
+  cacheHit?: boolean;
+  prefixCachedTokens?: number;
 }
 
 export type AiWorkTopic =

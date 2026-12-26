@@ -1,15 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export VLLM_CACHE_ROOT="/tmp/vllm-cache"
+mkdir -p /tmp/vllm-cache
+
 MODEL_SOURCE="${LLM_MODEL:-Qwen/Qwen2.5-7B-Instruct-AWQ}"
 if [ -n "${MODEL_LOCAL_PATH:-}" ] && [ -d "${MODEL_LOCAL_PATH}" ] && [ -f "${MODEL_LOCAL_PATH}/config.json" ]; then
   MODEL_SOURCE="${MODEL_LOCAL_PATH}"
+  export HF_HUB_OFFLINE=1
+  export TRANSFORMERS_OFFLINE=1
   if [ "${PRELOAD_TO_TMPFS:-false}" = "true" ]; then
     echo "[ai-llm-worker] Preloading local weights into /tmp/vllm-model..."
     rm -rf /tmp/vllm-model
     cp -r "${MODEL_LOCAL_PATH}" /tmp/vllm-model
     MODEL_SOURCE="/tmp/vllm-model"
   fi
+else
+  export HF_HOME="/tmp/hf-cache"
+  mkdir -p /tmp/hf-cache
 fi
 
 echo "[ai-llm-worker] Starting vLLM model=${MODEL_SOURCE} quant=${QUANTIZATION:-none} load_format=${LOAD_FORMAT:-auto} prefix_cache=${ENABLE_PREFIX_CACHING:-true} lora=${ENABLE_LORA:-false}"

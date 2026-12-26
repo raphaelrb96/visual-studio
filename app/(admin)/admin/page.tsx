@@ -52,6 +52,14 @@ const QUICK_ACTIONS = [
 
 export default function AdminOperationalDashboardPage() {
   const [data, setData] = useState<OverviewPayload | null>(null);
+  const [cloudDiag, setCloudDiag] = useState<{
+    healthScorePct: number;
+    operationalCount: number;
+    totalServices: number;
+    totalCostBrl24h: number;
+    totalGpuSeconds24h: number;
+    errorRatePct: number;
+  } | null>(null);
   const [loading, setLoading] = useState(true);
   const [newTask, setNewTask] = useState('');
   const [savingGoals, setSavingGoals] = useState(false);
@@ -59,8 +67,15 @@ export default function AdminOperationalDashboardPage() {
   const load = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/overview');
-      if (res.ok) setData(await res.json());
+      const [overviewRes, diagRes] = await Promise.all([
+        fetch('/api/admin/overview'),
+        fetch('/api/admin/cloud-diagnostics', { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (overviewRes.ok) setData(await overviewRes.json());
+      if (diagRes?.ok) {
+        const diagJson = await diagRes.json();
+        if (diagJson?.summary) setCloudDiag(diagJson.summary);
+      }
     } finally {
       setLoading(false);
     }
@@ -179,6 +194,43 @@ export default function AdminOperationalDashboardPage() {
         </div>
       ) : data ? (
         <>
+          {/* Section 1.5: Diagnóstico Cloud & Custos 24h (Resumo Executivo no Dashboard Principal) */}
+          {cloudDiag && (
+            <div className="rounded-2xl border border-gold-500/30 bg-[#0d0d10] p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
+                <div>
+                  <p className="text-[10px] font-mono uppercase text-zinc-500">Saúde Cloud</p>
+                  <p className="text-lg font-black text-emerald-400">
+                    {cloudDiag.healthScorePct}%{' '}
+                    <span className="text-[11px] font-normal text-zinc-400">
+                      ({cloudDiag.operationalCount}/{cloudDiag.totalServices})
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-mono uppercase text-zinc-500">Custo IA & GPU (24h)</p>
+                  <p className="text-lg font-black text-gold-300">
+                    R$ {cloudDiag.totalCostBrl24h.toFixed(2)}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-mono uppercase text-zinc-500">Uso GPU L4 (24h)</p>
+                  <p className="text-lg font-black text-sky-400">{cloudDiag.totalGpuSeconds24h}s</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-mono uppercase text-zinc-500">Taxa de Erro (24h)</p>
+                  <p className="text-lg font-black text-white">{cloudDiag.errorRatePct}%</p>
+                </div>
+              </div>
+              <Link
+                href="/admin/cloud"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-gold-500 hover:bg-gold-400 text-black text-xs font-black shrink-0 transition"
+              >
+                Abrir Diagnóstico Cloud →
+              </Link>
+            </div>
+          )}
+
           {/* Section 2: Jobs Radar */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-xl border border-zinc-800 bg-[#111111]/85 p-4">

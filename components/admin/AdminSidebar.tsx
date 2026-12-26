@@ -118,6 +118,7 @@ const NAV_GROUPS = [
   {
     label: 'Governança & Sistema',
     items: [
+      { href: '/admin/cloud', label: 'Diagnóstico Cloud', icon: Activity, prefix: '/admin/cloud' },
       { href: '/admin/health', label: 'Saúde do Sistema', icon: HeartPulse, prefix: '/admin/health' },
       { href: '/admin/ledger', label: 'Data Ledger', icon: BookOpen, prefix: '/admin/ledger' },
       { href: '/admin/schema', label: 'Estrutura de Dados', icon: Braces, prefix: '/admin/schema' },

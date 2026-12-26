@@ -28,7 +28,8 @@ export function calculateAiCostUsd(params: {
   let gpuCost = 0;
   if (gpu && gpu.gpuSeconds > 0) {
     const rate = GPU_USD_PER_SECOND[gpu.gpuModel] ?? GPU_USD_PER_SECOND['nvidia-l4'];
-    gpuCost = gpu.gpuSeconds * rate;
+    const effectiveSeconds = gpu.gpuSeconds / Math.max(1, Number(gpu.concurrencyFactor || 1));
+    gpuCost = effectiveSeconds * rate;
   }
 
   if (!pricing) return Number(gpuCost.toFixed(6));
@@ -58,6 +59,16 @@ export function calculateAiCostUsd(params: {
   }
 
   return Number((tokenCost + mediaCost + gpuCost).toFixed(6));
+}
+
+export function estimateBaselineFp16CostUsd(params: {
+  gpuSeconds?: number;
+  concurrencyFactor?: number;
+}): number {
+  const sec = Number(params.gpuSeconds || 0);
+  if (sec <= 0) return 0;
+  // Baseline FP16 sem batching/vLLM era ~3.5x mais lento
+  return Number((sec * 3.5 * GPU_USD_PER_SECOND['nvidia-l4']).toFixed(6));
 }
 
 export function getBrlCostRange(

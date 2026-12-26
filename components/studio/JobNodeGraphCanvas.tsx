@@ -1281,7 +1281,7 @@ export function JobNodeGraphCanvas({
               }`}
             >
               <Box className="w-3.5 h-3.5" />
-              Fábrica 3D (Agentes)
+              Microcidade 3D
             </button>
           </div>
 
@@ -1354,6 +1354,14 @@ export function JobNodeGraphCanvas({
             jobTitle={jobTitle}
             executionMode={executionMode}
             liveLogs={liveLogs}
+            planning={{
+              jobId,
+              jobTitle,
+              brandId,
+              styleId: jobStyleId,
+              aspectRatio: jobAspectRatio,
+              narrationBrief: jobNarrationBrief,
+            }}
             onToggleExecutionMode={setExecutionMode}
             onSelectId={setSelectedSelectionId}
           />

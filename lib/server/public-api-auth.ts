@@ -21,6 +21,46 @@ export function hashApiKey(rawKey: string): string {
   return crypto.createHash('sha256').update(rawKey).digest('hex');
 }
 
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const apiKeyRateWindow = new Map<string, number[]>();
+
+export function resetApiKeyRateLimits(): void {
+  apiKeyRateWindow.clear();
+}
+
+export function checkApiKeyRateLimit(
+  keyId: string,
+  tier: ApiKeyContext['tier'],
+  customLimitPerMinute?: number
+): { allowed: boolean; limit: number; remaining: number; resetInSec: number } {
+  const defaultLimit =
+    tier === 'internal'
+      ? 1000
+      : tier === 'enterprise'
+        ? Number(process.env.API_V1_RPM_ENTERPRISE || 120)
+        : Number(process.env.API_V1_RPM_PRO || 30);
+  const limit = Math.max(1, Number(customLimitPerMinute || defaultLimit));
+  const now = Date.now();
+  const cutoff = now - RATE_LIMIT_WINDOW_MS;
+
+  const timestamps = (apiKeyRateWindow.get(keyId) || []).filter((ts) => ts > cutoff);
+  if (timestamps.length >= limit) {
+    apiKeyRateWindow.set(keyId, timestamps);
+    const oldest = timestamps[0] || now;
+    const resetInSec = Math.max(1, Math.ceil((oldest + RATE_LIMIT_WINDOW_MS - now) / 1000));
+    return { allowed: false, limit, remaining: 0, resetInSec };
+  }
+
+  timestamps.push(now);
+  apiKeyRateWindow.set(keyId, timestamps);
+  return {
+    allowed: true,
+    limit,
+    remaining: Math.max(0, limit - timestamps.length),
+    resetInSec: 60,
+  };
+}
+
 /**
  * Valida chaves de API externas/internas via `Authorization: Bearer vt_live_...` ou `x-api-key`.
  * Suporta também `x-worker-secret` para chamadas internas de serviço-a-serviço.
@@ -67,10 +107,21 @@ export async function requirePublicApiKey(request: Request): Promise<ApiKeyConte
 
   const doc = snap.docs[0];
   const data = doc.data() || {};
+  const tier = (data.tier as ApiKeyContext['tier']) || 'pro';
+  const customRpm =
+    typeof data.rateLimitPerMinute === 'number' ? data.rateLimitPerMinute : undefined;
+  const rl = checkApiKeyRateLimit(doc.id, tier, customRpm);
+  if (!rl.allowed) {
+    throw new PublicApiAuthError(
+      `Limite de requisições excedido (${rl.limit}/min). Tente novamente em ${rl.resetInSec}s.`,
+      429
+    );
+  }
+
   return {
     keyId: doc.id,
     ownerUid: String(data.ownerUid || ''),
-    tier: (data.tier as ApiKeyContext['tier']) || 'pro',
+    tier,
     scopes: Array.isArray(data.scopes) ? (data.scopes as string[]) : ['*'],
   };
 }

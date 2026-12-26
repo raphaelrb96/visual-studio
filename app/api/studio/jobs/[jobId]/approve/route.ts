@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
+import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
 
 export async function GET(
   req: NextRequest,
@@ -143,6 +144,24 @@ export async function POST(
       message: feedback ? `${nextStepMsg} — ${feedback}` : nextStepMsg,
       timestamp: now,
     });
+
+    if (decision === 'approved' && typeof data.fullNarration === 'string' && data.fullNarration.trim()) {
+      void recordTrainingSample({
+        taskKind: 'planning_general',
+        systemPrompt: 'Planejamento aprovado pelo usuário no checkpoint do Visual Studio.',
+        userPrompt: `Título: ${String(data.title || jobId)} | Estilo: ${String(data.styleId || 'neon-line')}`,
+        outputJson: {
+          title: String(data.title || jobId),
+          idea: String(data.idea || data.title || ''),
+          styleId: String(data.styleId || 'neon-line'),
+          fullNarration: String(data.fullNarration).trim(),
+        },
+        sourceModel: String(data.llmModel || 'human_curated'),
+        qualitySignal: 'human_approved',
+        qualityScore: 0.95,
+        metadata: { jobId, stage: currentGate.stage || data.status || 'checkpoint' },
+      }).catch(() => {});
+    }
 
     return NextResponse.json({ ok: true, approvalGate: updatedGate });
   } catch (err) {

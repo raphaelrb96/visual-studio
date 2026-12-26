@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
-import { saveGeneratedMediaToStorage } from '@/lib/server/storage-media-save';
+import {
+  createSignedMediaUploadTarget,
+  finalizeDirectUploadedMedia,
+  saveGeneratedMediaToStorage,
+} from '@/lib/server/storage-media-save';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
@@ -27,6 +31,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Motor de lip-sync indisponível no momento.' }, { status: 503 });
     }
 
+    const directTarget =
+      typeof createSignedMediaUploadTarget === 'function'
+        ? await createSignedMediaUploadTarget({
+            ownerUid,
+            brandId: body.brandId,
+            folder: 'lipsync',
+            extension: 'mp4',
+            contentType: 'video/mp4',
+          })
+        : null;
+
     const res = await fetch(`${gpuUrl}/lipsync/latentsync`, {
       method: 'POST',
       headers: {
@@ -37,20 +52,31 @@ export async function POST(request: Request) {
         videoUrl: body.videoUrl.trim(),
         audioUrl: body.audioUrl.trim(),
         model,
+        ...(directTarget
+          ? { uploadSignedUrl: directTarget.signedUrl, uploadContentType: 'video/mp4' }
+          : {}),
       }),
     });
 
     const json = (await res.json().catch(() => ({}))) as {
       ok?: boolean;
       videoDataUrl?: string;
+      uploadedDirect?: boolean;
       gpuSeconds?: number;
       detail?: string;
     };
     const gpuSeconds = Number(json.gpuSeconds || 0);
+    const usedDirect = Boolean(res.ok && json.uploadedDirect && directTarget);
 
     let outputUrl: string | null = null;
     let storagePath: string | null = null;
-    if (res.ok && json.videoDataUrl) {
+    if (usedDirect && directTarget) {
+      if (typeof finalizeDirectUploadedMedia === 'function') {
+        await finalizeDirectUploadedMedia(directTarget.storagePath);
+      }
+      outputUrl = directTarget.publicUrl;
+      storagePath = directTarget.storagePath;
+    } else if (res.ok && json.videoDataUrl) {
       const saved = await saveGeneratedMediaToStorage({
         ownerUid,
         brandId: body.brandId,
@@ -71,7 +97,12 @@ export async function POST(request: Request) {
       status: res.ok ? 'success' : 'error',
       latencyMs: Date.now() - startedAt,
       tokens: {},
-      gpu: { gpuModel: 'nvidia-l4', gpuSeconds, workerStage: 'lipsync' },
+      gpu: {
+        gpuModel: 'nvidia-l4',
+        gpuSeconds,
+        workerStage: 'lipsync',
+        workerService: 'ai-media-worker',
+      },
       inputSummary: body.videoUrl.trim().slice(0, 120),
       outputSummary: storagePath || (res.ok ? 'ok' : 'error'),
       ...(res.ok ? {} : { errorMessage: json.detail || `HTTP ${res.status}` }),
@@ -86,6 +117,19 @@ export async function POST(request: Request) {
     if (err instanceof PublicApiAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
+    void recordAiUsage({
+      provider: 'self_hosted_oss',
+      model,
+      category: 'video',
+      feature: 'api_v1_media_lipsync',
+      status: 'error',
+      latencyMs: Date.now() - startedAt,
+      tokens: {},
+      inputSummary: 'api_v1_media_lipsync',
+      outputSummary: 'exception',
+      errorMessage: err instanceof Error ? err.message : String(err),
+      triggeredBy: ownerUid,
+    });
     return NextResponse.json({ error: 'Erro ao processar lip-sync.' }, { status: 500 });
   }
 }

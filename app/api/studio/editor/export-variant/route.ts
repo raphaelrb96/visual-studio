@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
+import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
 import type { ExportVariantRecord, StudioTimelineProject } from '@/types/studio-timeline';
 
 export const runtime = 'nodejs';
@@ -117,6 +118,29 @@ export async function POST(req: NextRequest) {
           },
           { merge: true }
         );
+    }
+
+    if (Array.isArray(project.tracks) && project.tracks.length > 0) {
+      void recordTrainingSample({
+        taskKind: 'planning_scenes_batch',
+        systemPrompt: 'Estrutura de cenas exportada para MP4 no Super Editor.',
+        userPrompt: `Projeto: ${project.title || 'Sem título'} | Aspect: ${variant.aspectRatio} | FPS: ${variant.fps}`,
+        outputJson: {
+          scenes: project.tracks.slice(0, 12).map((t, idx) => ({
+            order: idx + 1,
+            title: String(t.name || `Faixa ${idx + 1}`),
+            act: 'demo',
+            effectId: 'cover-star',
+            spoken: String(t.name || ''),
+            onScreenText: String(project.title || '').slice(0, 28),
+            visualIntent: `Track ${t.kind || 'visual'}`,
+          })),
+        },
+        sourceModel: 'human_exported_editor',
+        qualitySignal: 'human_exported',
+        qualityScore: 1.0,
+        metadata: { variantId: variant.id, aspectRatio: variant.aspectRatio },
+      }).catch(() => {});
     }
 
     return NextResponse.json({

@@ -1,5 +1,7 @@
+import crypto from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
 import type { ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
 import type { JsonSchemaObject } from '@/lib/prompts/schemas/planning-schemas';
 import type { AiActivityCategory, AiGpuUsage } from '@/types/ai';
@@ -44,6 +46,34 @@ export interface UnifiedLlmJsonResult {
 
 const DEFAULT_SYSTEM_PROMPT =
   'Você é um assistente especialista do Visual Studio. Retorne APENAS JSON válido seguindo exatamente o schema solicitado, sem markdown e sem texto fora do JSON.';
+
+/**
+ * Seleciona deterministicamente (por hash do seedKey) se a requisição usa o adaptador
+ * LoRA fine-tuned (canary rollout) ou o modelo base.
+ */
+export function selectOssModelWithLoraCanary(params: {
+  baseModel: string;
+  enableLoraRollout?: boolean;
+  rolloutPct?: number;
+  loraModelName?: string;
+  seedKey?: string;
+}): { model: string; isLoraCanary: boolean; bucket: number } {
+  const hash = crypto
+    .createHash('sha1')
+    .update(String(params.seedKey || 'default'))
+    .digest();
+  const bucket = hash.readUInt16BE(0) % 100;
+  const pct = Math.max(0, Math.min(100, Number(params.rolloutPct ?? 0)));
+  const loraName = String(params.loraModelName || '').trim();
+
+  if (!params.enableLoraRollout || !loraName || pct <= 0) {
+    return { model: params.baseModel, isLoraCanary: false, bucket };
+  }
+  if (pct >= 100 || bucket < pct) {
+    return { model: loraName, isLoraCanary: true, bucket };
+  }
+  return { model: params.baseModel, isLoraCanary: false, bucket };
+}
 
 /**
  * Faz parsing resiliente de objetos JSON retornados por LLMs (remove fences ```json,
@@ -166,6 +196,9 @@ export async function callUnifiedLlmJson(
               gpuModel: 'nvidia-l4',
               gpuSeconds: result.gpuSeconds,
               workerStage: telemetry.workerStage || 'llm_enrichment',
+              workerService:
+                result.engineKind === 'vllm_openai' ? 'ai-llm-worker' : 'ai-gpu-worker',
+              prefixCachedTokens: result.usage.cachedTokens,
             },
           }
         : {}),
@@ -209,21 +242,50 @@ export async function callUnifiedLlmJson(
         : { type: 'json_object' };
 
       if (openAiBaseUrl) {
-        const res = await fetch(`${openAiBaseUrl}/chat/completions`, {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            model: modelUsed,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: prompt },
-            ],
-            temperature: temperature ?? 0.2,
-            max_tokens: maxTokensClamped,
-            response_format: responseFormat,
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
+        let activeOssModel = modelUsed;
+        let isLoraCanary = false;
+        if (target.hasDedicatedOssLlm && !modelOverride) {
+          try {
+            const flags = await getPlatformFeatureFlags();
+            const pick = selectOssModelWithLoraCanary({
+              baseModel: modelUsed,
+              enableLoraRollout: Boolean(flags.enableOssLoraRollout),
+              rolloutPct: Number(flags.ossLoraRolloutPct ?? 0),
+              loraModelName: String(flags.ossLoraModelName || 'vt-planner-v1'),
+              seedKey:
+                telemetry?.triggeredBy ||
+                String(jobContext?.jobId || jobContext?.planId || 'default'),
+            });
+            activeOssModel = pick.model;
+            isLoraCanary = pick.isLoraCanary;
+          } catch {
+            // mantém modelUsed base
+          }
+        }
+
+        const sendOpenAiChat = (selectedModel: string) =>
+          fetch(`${openAiBaseUrl}/chat/completions`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              model: selectedModel,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: prompt },
+              ],
+              temperature: temperature ?? 0.2,
+              max_tokens: maxTokensClamped,
+              response_format: responseFormat,
+            }),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+
+        let res = await sendOpenAiChat(activeOssModel);
+        if (isLoraCanary && (res.status === 400 || res.status === 404)) {
+          // Fallback automático para o modelo base caso o adaptador LoRA ainda não esteja carregado no vLLM
+          activeOssModel = modelUsed;
+          res = await sendOpenAiChat(modelUsed);
+        }
 
         const shouldFallbackLegacy =
           !target.hasDedicatedOssLlm &&

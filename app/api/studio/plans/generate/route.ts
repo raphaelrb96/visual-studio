@@ -17,6 +17,7 @@ import {
   runWithConcurrency,
 } from '@/lib/server/orchestration-utils';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
 import type { AiProviderProfile } from '@/types/ai';
 
 export const dynamic = 'force-dynamic';
@@ -723,6 +724,25 @@ ${spec.batchSlicesBlock}
       outputSummary: `${normalizedScenes.length}/${expectedSceneCount} cenas geradas · estilo ${lockedStyleId}`,
       triggeredBy: uid,
     });
+
+    if (target.llmKind === 'gemini' && normalizedScenes.length > 0 && lockedNarration) {
+      void recordTrainingSample({
+        taskKind: 'planning_general',
+        systemPrompt: stage1BuiltPrompt.slice(0, 8000),
+        userPrompt: `Ideia: ${idea} | Duração: ${targetDurationSec}s | Formato: ${normalizedAspect}`,
+        outputJson: {
+          title: lockedTitle,
+          idea: String(generalPlan.idea || idea).trim(),
+          styleId: lockedStyleId,
+          fullNarration: lockedNarration,
+        },
+        sourceModel: stage1CallModel,
+        qualitySignal: 'gemini_distillation',
+        qualityScore: 0.85,
+        schemaVersion: '5.4.0',
+        metadata: { sceneCount: normalizedScenes.length, durationSec: actualDurationSec },
+      }).catch(() => {});
+    }
 
     return {
       ok: true,

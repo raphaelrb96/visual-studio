@@ -11,7 +11,10 @@ param(
   [ValidateSet("all", "render", "llm", "media")][string]$Only = "all",
   [string]$LlmModel = "Qwen/Qwen2.5-7B-Instruct-AWQ",
   [string]$LlmQuantization = "awq_marlin",
-  [string]$LlmLoadFormat = "auto"
+  [string]$LlmLoadFormat = "auto",
+  [int]$MaxGpuInstances = 1,
+  [switch]$EnableLora,
+  [string]$LoraModules = "vt-planner-v1=/models-cache/loras/vt-planner-v1"
 )
 
 $ErrorActionPreference = "Stop"
@@ -71,6 +74,13 @@ if ($Only -eq "all" -or $Only -eq "llm") {
     "GUIDED_DECODING_BACKEND=xgrammar",
     "MAX_NUM_SEQS=16"
   )
+  if ($EnableLora) {
+    $llmEnvVars += "ENABLE_LORA=true"
+    $llmEnvVars += "MAX_LORA_RANK=32"
+    if (-not [string]::IsNullOrWhiteSpace($LoraModules)) {
+      $llmEnvVars += "LORA_MODULES=$LoraModules"
+    }
+  }
   if (-not [string]::IsNullOrWhiteSpace($HfToken)) {
     $llmEnvVars += "HF_TOKEN=$HfToken"
   }
@@ -92,7 +102,7 @@ if ($Only -eq "all" -or $Only -eq "llm") {
     "--concurrency", "16",
     "--timeout", "300",
     "--min-instances", "0",
-    "--max-instances", "2",
+    "--max-instances", "$MaxGpuInstances",
     "--cpu-boost",
     "--add-volume", "name=models-cache,type=cloud-storage,bucket=$ModelsBucket,readonly=true",
     "--add-volume-mount", "volume=models-cache,mount-path=/models-cache",
@@ -140,7 +150,7 @@ if ($Only -eq "all" -or $Only -eq "media") {
     "--concurrency", "2",
     "--timeout", "300",
     "--min-instances", "0",
-    "--max-instances", "2",
+    "--max-instances", "$MaxGpuInstances",
     "--cpu-boost",
     "--add-volume", "name=models-cache,type=cloud-storage,bucket=$ModelsBucket",
     "--add-volume-mount", "volume=models-cache,mount-path=/models-cache",

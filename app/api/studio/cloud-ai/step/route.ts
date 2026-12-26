@@ -10,6 +10,7 @@ import {
 } from '@/lib/studio-2d/motion-transitions';
 import { validateTextReadingDuration } from '@/lib/animated-text';
 import { resolveGeminiApiKey } from '@/lib/admin/ai-integrations';
+import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import {
   formatCompactCharactersForPrompt,
   formatCompactObjectsForPrompt,
@@ -18,7 +19,7 @@ import {
 
 const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
-async function callGeminiStepJson(prompt: string, model = DEFAULT_GEMINI_MODEL) {
+async function callGeminiStepJson(prompt: string, feature = 'cloud_ai_step', model = DEFAULT_GEMINI_MODEL) {
   const apiKey = (await resolveGeminiApiKey()) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY não configurada no Cofre do ADM nem no ambiente.');
@@ -28,34 +29,74 @@ async function callGeminiStepJson(prompt: string, model = DEFAULT_GEMINI_MODEL) 
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const t0 = Date.now();
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.7,
-        responseMimeType: 'application/json',
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.7,
+          responseMimeType: 'application/json',
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => '');
+      throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 280)}`);
+    }
+
+    const data = await res.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const usage = data?.usageMetadata || {};
+    const durationMs = Date.now() - t0;
+    const inputTokens = Number(usage.promptTokenCount || 0);
+    const outputTokens = Number(usage.candidatesTokenCount || 0);
+    const cachedTokens = Number(usage.cachedContentTokenCount || 0);
+    const tokensUsed = Number(usage.totalTokenCount || inputTokens + outputTokens);
+    const parsed = JSON.parse(rawText);
+
+    void recordAiUsage({
+      provider: 'gemini',
+      model,
+      category: 'text',
+      feature,
+      status: 'success',
+      latencyMs: durationMs,
+      tokens: {
+        input: inputTokens,
+        output: outputTokens,
+        cached: cachedTokens,
+        total: tokensUsed,
       },
-    }),
-  });
+      inputSummary: prompt.slice(0, 180),
+      outputSummary: rawText.slice(0, 180),
+    });
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 280)}`);
+    return {
+      parsed,
+      durationMs,
+      inputTokens,
+      outputTokens,
+      tokensUsed,
+      modelUsed: model,
+    };
+  } catch (err) {
+    void recordAiUsage({
+      provider: 'gemini',
+      model,
+      category: 'text',
+      feature,
+      status: 'error',
+      latencyMs: Date.now() - t0,
+      tokens: {},
+      inputSummary: prompt.slice(0, 180),
+      outputSummary: 'error',
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
   }
-
-  const data = await res.json();
-  const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-  const usage = data?.usageMetadata || {};
-  return {
-    parsed: JSON.parse(rawText),
-    durationMs: Date.now() - t0,
-    inputTokens: Number(usage.promptTokenCount || 0),
-    outputTokens: Number(usage.candidatesTokenCount || 0),
-    tokensUsed: Number(usage.totalTokenCount || 0),
-    modelUsed: model,
-  };
 }
 
 function clampStr(val: unknown, maxLen: number): string {
@@ -137,7 +178,7 @@ Retorne APENAS JSON:
   ]
 }`;
 
-      const res = await callGeminiStepJson(prompt);
+      const res = await callGeminiStepJson(prompt, `cloud_ai_step_${stepId}`);
       return NextResponse.json({
         ok: true,
         stepId,
@@ -198,7 +239,7 @@ Retorne APENAS JSON:
   "targetSlot": "hero|bg|card-1"
 }`);
 
-      const res = await callGeminiStepJson(prompt);
+      const res = await callGeminiStepJson(prompt, `cloud_ai_step_${stepId}`);
       return NextResponse.json({
         ok: true,
         stepId,
@@ -252,7 +293,7 @@ Retorne APENAS JSON:
   ]
 }`;
 
-      const res = await callGeminiStepJson(prompt);
+      const res = await callGeminiStepJson(prompt, `cloud_ai_step_${stepId}`);
       if (Array.isArray(res.parsed?.scenes)) {
         res.parsed.scenes = res.parsed.scenes.map((sc: any, idx: number) => ({
           ...sc,
@@ -325,7 +366,7 @@ Retorne APENAS JSON:
   ]
 }`;
 
-      const res = await callGeminiStepJson(prompt);
+      const res = await callGeminiStepJson(prompt, `cloud_ai_step_${stepId}`);
       return NextResponse.json({
         ok: true,
         stepId,
@@ -461,7 +502,7 @@ Retorne APENAS JSON:
   ]
 }`;
 
-      const res = await callGeminiStepJson(prompt);
+      const res = await callGeminiStepJson(prompt, `cloud_ai_step_${stepId}`);
       return NextResponse.json({
         ok: true,
         stepId,
@@ -507,7 +548,7 @@ Retorne APENAS JSON:
   ]
 }`;
 
-      const res = await callGeminiStepJson(prompt);
+      const res = await callGeminiStepJson(prompt, `cloud_ai_step_${stepId}`);
       return NextResponse.json({
         ok: true,
         stepId,

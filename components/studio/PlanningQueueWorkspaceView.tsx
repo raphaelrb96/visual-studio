@@ -1,14 +1,16 @@
 'use client';
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
+  Box,
   CheckCircle2,
   Clock,
   ExternalLink,
   FlaskConical,
+  List,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -16,6 +18,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import type { PlanningQueueItem } from '@/app/api/studio/plans/queue/route';
+import type { BatchVisualItem } from '@/lib/studio-3d/cyber-city/types';
+import { BatchCity3DView } from '@/components/studio/orchestrator/BatchCity3DView';
 
 interface PlanningBatchRecord {
   id: string;
@@ -41,8 +45,53 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
   const [batches, setBatches] = useState<PlanningBatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [paused, setPaused] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'city3d'>('list');
   const [processingBatchId, setProcessingBatchId] = useState<string | null>(null);
   const runningRef = useRef(false);
+
+  const flattenedBatchVisualItems = useMemo<{
+    items: BatchVisualItem[];
+    brandIdByBatchId: Record<string, string>;
+    title: string;
+  }>(() => {
+    const activeBatches = focusedBatchId
+      ? batches.filter((b) => b.id === focusedBatchId)
+      : batches;
+    const source = activeBatches.length > 0 ? activeBatches : batches;
+    const brandMap: Record<string, string> = {};
+    const items: BatchVisualItem[] = [];
+
+    source.forEach((batch) => {
+      brandMap[batch.id] = batch.brandId;
+      (batch.items || []).forEach((item, idx) => {
+        const pillar =
+          batch.variedPillars && batch.variedPillars.length > 0
+            ? batch.variedPillars[idx % batch.variedPillars.length]
+            : undefined;
+        items.push({
+          id: `${batch.id}::${item.index}`,
+          batchId: batch.id,
+          batchTitle: batch.title,
+          pillar,
+          index: item.index,
+          total: item.total,
+          label: item.label,
+          topic: item.topic,
+          status: item.status,
+          progressPct: item.progressPct,
+          currentStageLabel: item.currentStageLabel,
+          planId: item.planId,
+          errorMessage: item.errorMessage,
+        });
+      });
+    });
+
+    return {
+      items,
+      brandIdByBatchId: brandMap,
+      title: source.length === 1 ? source[0].title : `${source.length} Lotes Integrados`,
+    };
+  }, [batches, focusedBatchId]);
 
   const loadBatches = useCallback(async () => {
     if (!isAdmin && !user?.uid) return;
@@ -127,7 +176,34 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center p-1 rounded-xl bg-zinc-950 border border-zinc-800">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'list'
+                  ? 'bg-zinc-800 text-white'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" />
+              Lista
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('city3d')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'city3d'
+                  ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Box className="w-3.5 h-3.5" />
+              Microcidade 3D (Escala)
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => setPaused((p) => !p)}
@@ -162,6 +238,14 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
             Abra o Assistente de IA em Planejamentos e selecione 2 ou mais em <strong>Testes</strong> para iniciar uma fila automática.
           </p>
         </div>
+      ) : viewMode === 'city3d' ? (
+        <BatchCity3DView
+          batchTitle={flattenedBatchVisualItems.title}
+          items={flattenedBatchVisualItems.items}
+          brandIdByBatchId={flattenedBatchVisualItems.brandIdByBatchId}
+          isAdmin={isAdmin}
+          onRetryItem={(batchId, itemIndex) => void handleAction(batchId, 'retry_item', itemIndex)}
+        />
       ) : (
         <div className="space-y-5">
           {batches.map((batch) => {

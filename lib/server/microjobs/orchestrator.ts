@@ -18,6 +18,7 @@ import {
 } from '@/lib/prompts/schemas/planning-schemas';
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
 import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
+import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 
 const DEFAULT_OSS_IMAGE_MODEL = process.env.DEFAULT_OSS_IMAGE_MODEL || 'sdxl-turbo';
@@ -1842,6 +1843,21 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               : { imageUrl: cached.mediaUrl || null, promptUsed: assetPrompt },
           };
           break;
+        }
+
+        if (assetKind === 'video') {
+          try {
+            const flags = await getPlatformFeatureFlags();
+            if (flags.enableGenerativeVideoGpu === false) {
+              throw new Error(
+                'Geração de vídeo generativo em GPU (LTX/Wan) está desativada nas Feature Flags do ADM (enableGenerativeVideoGpu=false).'
+              );
+            }
+          } catch (flagErr) {
+            if (flagErr instanceof Error && flagErr.message.includes('enableGenerativeVideoGpu')) {
+              throw flagErr;
+            }
+          }
         }
 
         if (!target.gpuWorkerUrl) {

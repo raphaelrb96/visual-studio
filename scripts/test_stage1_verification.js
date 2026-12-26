@@ -270,6 +270,16 @@ async function main() {
   await runCheck('1.3c POST /api/studio/tts/preview usa cache LRU na 2a chamada', async () => {
     let edgeCalls = 0;
     const previewRoute = loadTsWithMocks('app/api/studio/tts/preview/route.ts', {
+      '@/app/lib/firebase-admin': {
+        adminDb: {
+          collection: () => ({
+            doc: () => ({
+              get: async () => ({ exists: false }),
+              set: async () => {},
+            }),
+          }),
+        },
+      },
       'node-edge-tts': {
         EdgeTTS: class {
           async ttsPromise(_text, outPath) {

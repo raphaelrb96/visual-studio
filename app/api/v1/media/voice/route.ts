@@ -5,7 +5,11 @@ import { EdgeTTS } from 'node-edge-tts';
 import { NextResponse } from 'next/server';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
-import { saveGeneratedMediaToStorage } from '@/lib/server/storage-media-save';
+import {
+  createSignedMediaUploadTarget,
+  finalizeDirectUploadedMedia,
+  saveGeneratedMediaToStorage,
+} from '@/lib/server/storage-media-save';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 export const dynamic = 'force-dynamic';
@@ -136,6 +140,17 @@ export async function POST(request: Request) {
     }
 
     model = 'xtts-v2';
+    const directTarget =
+      typeof createSignedMediaUploadTarget === 'function'
+        ? await createSignedMediaUploadTarget({
+            ownerUid,
+            brandId: body.brandId,
+            folder: 'audio',
+            extension: 'wav',
+            contentType: 'audio/wav',
+          })
+        : null;
+
     const res = await fetch(`${gpuUrl}/tts/generate`, {
       method: 'POST',
       headers: {
@@ -146,6 +161,9 @@ export async function POST(request: Request) {
         text: cleanText,
         voice: body.voice?.trim() || 'xtts-v2',
         referenceAudioUrl: body.referenceAudioUrl?.trim() || null,
+        ...(directTarget
+          ? { uploadSignedUrl: directTarget.signedUrl, uploadContentType: 'audio/wav' }
+          : {}),
       }),
     });
 
@@ -153,14 +171,22 @@ export async function POST(request: Request) {
       ok?: boolean;
       engine?: string;
       audioDataUrl?: string;
+      uploadedDirect?: boolean;
       gpuSeconds?: number;
       detail?: string;
     };
     const gpuSeconds = Number(json.gpuSeconds || 0);
+    const usedDirect = Boolean(res.ok && json.uploadedDirect && directTarget);
 
     let audioUrl: string | null = null;
     let storagePath: string | null = null;
-    if (res.ok && json.audioDataUrl) {
+    if (usedDirect && directTarget) {
+      if (typeof finalizeDirectUploadedMedia === 'function') {
+        await finalizeDirectUploadedMedia(directTarget.storagePath);
+      }
+      audioUrl = directTarget.publicUrl;
+      storagePath = directTarget.storagePath;
+    } else if (res.ok && json.audioDataUrl) {
       const isWav = json.audioDataUrl.startsWith('data:audio/wav');
       const saved = await saveGeneratedMediaToStorage({
         ownerUid,
@@ -182,7 +208,12 @@ export async function POST(request: Request) {
       status: res.ok ? 'success' : 'error',
       latencyMs: Date.now() - startedAt,
       tokens: {},
-      gpu: { gpuModel: 'nvidia-l4', gpuSeconds, workerStage: 'tts_audio' },
+      gpu: {
+        gpuModel: 'nvidia-l4',
+        gpuSeconds,
+        workerStage: 'tts_audio',
+        workerService: 'ai-media-worker',
+      },
       inputSummary: cleanText.slice(0, 120),
       outputSummary: storagePath || (res.ok ? 'ok' : 'error'),
       ...(res.ok ? {} : { errorMessage: json.detail || `HTTP ${res.status}` }),

@@ -3,6 +3,46 @@ import { appendLedgerEntry, DATA_LEDGER_COLLECTION } from '@/lib/ledger/appendLe
 import { getPlanById, type PlanId } from '@/src/config/plans';
 import type { LedgerActor } from '@/types/ledger';
 
+export const MEDIA_CREDIT_COSTS = {
+  voice_edge: 0,
+  image_sdxl: 0.2,
+  image_flux: 0.8,
+  voice_clone: 0.5,
+  full_video: 1,
+  lipsync: 2,
+  faceswap: 2,
+  video_ai_per_sec: 0.75,
+  video_ai_min: 3,
+} as const;
+
+export function estimateMediaCreditCost(params: {
+  kind: 'image' | 'voice_edge' | 'voice_clone' | 'video_ai' | 'lipsync' | 'faceswap' | 'full_video';
+  model?: string;
+  durationSec?: number;
+}): number {
+  switch (params.kind) {
+    case 'voice_edge':
+      return MEDIA_CREDIT_COSTS.voice_edge;
+    case 'image':
+      return String(params.model || '').toLowerCase().includes('flux')
+        ? MEDIA_CREDIT_COSTS.image_flux
+        : MEDIA_CREDIT_COSTS.image_sdxl;
+    case 'voice_clone':
+      return MEDIA_CREDIT_COSTS.voice_clone;
+    case 'full_video':
+      return MEDIA_CREDIT_COSTS.full_video;
+    case 'lipsync':
+      return MEDIA_CREDIT_COSTS.lipsync;
+    case 'faceswap':
+      return MEDIA_CREDIT_COSTS.faceswap;
+    case 'video_ai':
+      return Math.max(
+        MEDIA_CREDIT_COSTS.video_ai_min,
+        Math.ceil((params.durationSec || 4) * MEDIA_CREDIT_COSTS.video_ai_per_sec)
+      );
+  }
+}
+
 export class InsufficientCreditsError extends Error {
   public readonly status = 402;
   public readonly available: number;

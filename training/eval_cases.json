@@ -1,0 +1,86 @@
+[
+  {
+    "id": "eval_01_saas_15s",
+    "taskKind": "planning_general",
+    "systemPrompt": "Você é o Diretor Criativo do Visual Studio. Retorne apenas JSON válido.",
+    "userPrompt": "Crie planejamento de vídeo 15s (9:16) para SaaS B2B de automação financeira.",
+    "constraints": { "minWords": 25, "maxWords": 50, "requiredKeys": ["title", "idea", "styleId", "fullNarration"] }
+  },
+  {
+    "id": "eval_02_ecom_30s",
+    "taskKind": "planning_general",
+    "systemPrompt": "Você é o Diretor Criativo do Visual Studio. Retorne apenas JSON válido.",
+    "userPrompt": "Crie planejamento de vídeo 30s (9:16) para loja de tênis esportivos.",
+    "constraints": { "minWords": 55, "maxWords": 95, "requiredKeys": ["title", "idea", "styleId", "fullNarration"] }
+  },
+  {
+    "id": "eval_03_saude_60s",
+    "taskKind": "planning_general",
+    "systemPrompt": "Você é o Diretor Criativo do Visual Studio. Retorne apenas JSON válido.",
+    "userPrompt": "Crie planejamento de vídeo 60s (9:16) para clínica odontológica moderna.",
+    "constraints": { "minWords": 110, "maxWords": 180, "requiredKeys": ["title", "idea", "styleId", "fullNarration"] }
+  },
+  {
+    "id": "eval_04_financas_30s",
+    "taskKind": "planning_general",
+    "systemPrompt": "Você é o Diretor Criativo do Visual Studio. Retorne apenas JSON válido.",
+    "userPrompt": "Crie planejamento de vídeo 30s (16:9) sobre reserva de emergência.",
+    "constraints": { "minWords": 55, "maxWords": 95, "requiredKeys": ["title", "idea", "styleId", "fullNarration"] }
+  },
+  {
+    "id": "eval_05_educacao_30s",
+    "taskKind": "planning_scenes_batch",
+    "systemPrompt": "Você é o Diretor de Cenas do Visual Studio. Não repita effectId consecutivo.",
+    "userPrompt": "Gere 4 cenas para curso de inglês acelerado.",
+    "constraints": { "expectedScenes": 4, "validEffects": ["cover-star", "spotlight", "kinetic-kpi", "split-compare"], "maxHeadlineChars": 28 }
+  },
+  {
+    "id": "eval_06_gastronomia_15s",
+    "taskKind": "planning_scenes_batch",
+    "systemPrompt": "Você é o Diretor de Cenas do Visual Studio. Não repita effectId consecutivo.",
+    "userPrompt": "Gere 3 cenas para hamburgueria artesanal.",
+    "constraints": { "expectedScenes": 3, "validEffects": ["cover-star", "spotlight", "kinetic-kpi", "split-compare"], "maxHeadlineChars": 28 }
+  },
+  {
+    "id": "eval_07_saas_scenes_6",
+    "taskKind": "planning_scenes_batch",
+    "systemPrompt": "Você é o Diretor de Cenas do Visual Studio. Não repita effectId consecutivo.",
+    "userPrompt": "Gere 6 cenas para plataforma de CRM.",
+    "constraints": { "expectedScenes": 6, "validEffects": ["cover-star", "spotlight", "kinetic-kpi", "split-compare"], "maxHeadlineChars": 28 }
+  },
+  {
+    "id": "eval_08_ecom_scenes_4",
+    "taskKind": "planning_scenes_batch",
+    "systemPrompt": "Você é o Diretor de Cenas do Visual Studio. Não repita effectId consecutivo.",
+    "userPrompt": "Gere 4 cenas para oferta relâmpago de eletrônicos.",
+    "constraints": { "expectedScenes": 4, "validEffects": ["cover-star", "spotlight", "kinetic-kpi", "split-compare"], "maxHeadlineChars": 28 }
+  },
+  {
+    "id": "eval_09_hook_saas",
+    "taskKind": "granular_rewrite",
+    "systemPrompt": "Reescreva o gancho em 3 variações curtas em PT-BR.",
+    "userPrompt": "Texto original: Economize tempo na sua empresa hoje",
+    "constraints": { "minVariations": 3, "maxWordsPerVariation": 8 }
+  },
+  {
+    "id": "eval_10_hook_saude",
+    "taskKind": "granular_rewrite",
+    "systemPrompt": "Reescreva o gancho em 3 variações curtas em PT-BR.",
+    "userPrompt": "Texto original: Sorriso mais branco sem sensibilidade",
+    "constraints": { "minVariations": 3, "maxWordsPerVariation": 8 }
+  },
+  {
+    "id": "eval_11_hook_financas",
+    "taskKind": "granular_rewrite",
+    "systemPrompt": "Reescreva o gancho em 3 variações curtas em PT-BR.",
+    "userPrompt": "Texto original: Pare de pagar juros altos no cartão",
+    "constraints": { "minVariations": 3, "maxWordsPerVariation": 8 }
+  },
+  {
+    "id": "eval_12_hook_educacao",
+    "taskKind": "granular_rewrite",
+    "systemPrompt": "Reescreva o gancho em 3 variações curtas em PT-BR.",
+    "userPrompt": "Texto original: Aprenda programação prática em 12 semanas",
+    "constraints": { "minVariations": 3, "maxWordsPerVariation": 8 }
+  }
+]

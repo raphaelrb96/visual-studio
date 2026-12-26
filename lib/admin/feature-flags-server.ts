@@ -8,7 +8,13 @@ export interface PlatformFeatureFlags {
   enablePublicSignups: boolean;
   enableRenderQueueDispatch: boolean;
   maintenanceMode: boolean;
-  [key: string]: boolean | unknown;
+  enableGenerativeVideoGpu: boolean;
+  enableHeavyFluxImageGpu: boolean;
+  enableDirectSignedMediaUpload: boolean;
+  enableOssLoraRollout: boolean;
+  ossLoraRolloutPct: number;
+  ossLoraModelName: string;
+  [key: string]: boolean | number | string | unknown;
 }
 
 export const DEFAULT_PLATFORM_FEATURE_FLAGS: PlatformFeatureFlags = {
@@ -19,6 +25,12 @@ export const DEFAULT_PLATFORM_FEATURE_FLAGS: PlatformFeatureFlags = {
   enablePublicSignups: true,
   enableRenderQueueDispatch: true,
   maintenanceMode: false,
+  enableGenerativeVideoGpu: false,
+  enableHeavyFluxImageGpu: false,
+  enableDirectSignedMediaUpload: true,
+  enableOssLoraRollout: false,
+  ossLoraRolloutPct: 0,
+  ossLoraModelName: 'vt-planner-v1',
 };
 
 export const OFFICIAL_FLAGS_DOC = 'platform_config/feature_flags';
