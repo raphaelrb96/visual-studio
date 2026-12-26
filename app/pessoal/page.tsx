@@ -43,7 +43,7 @@ export default function PessoalPage() {
                   <ArrowRight className="w-4 h-4" />
                 </HardwareButton>
                 <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
-                  Sem mensalidade • Créditos não expiram
+                  Sem mensalidade • Pagamento único
                 </span>
               </div>
             </MotionReveal>
@@ -73,7 +73,7 @@ export default function PessoalPage() {
                 </h2>
               </div>
               <p className="font-mono text-[11px] text-zinc-400">
-                Créditos avulsos (one-off) nunca expiram na sua conta
+                Pagamento único, sem assinatura e sem compromisso
               </p>
             </div>
 
@@ -175,8 +175,8 @@ export default function PessoalPage() {
                 a: 'Nunca! Os pacotes Flash, Turbo e Combo são 100% pagamento único, sem nenhuma cobrança recorrente.',
               },
               {
-                q: 'Os créditos do Combo expiram?',
-                a: 'Não. Créditos avulsos (one-off) ficam salvos na sua conta sem data de validade para você usar quando quiser.',
+                q: 'Posso usar meu pacote quando precisar?',
+                a: 'Sim! Você escolhe o pacote avulso e utiliza os vídeos no seu tempo, sem pressa e sem cobrança mensal.',
               },
               {
                 q: 'Posso usar para fins comerciais também?',

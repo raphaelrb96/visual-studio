@@ -1719,7 +1719,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 MIN_GLOBAL_ASSETS > 0
                   ? `Meta mínima solicitada pelo usuário: pelo menos ${MIN_GLOBAL_ASSETS} ativos.`
                   : `Sem trava fixa de quantidade: gere apenas o que realmente eleva o resultado final (máximo 15).`,
-                `Use "${preferredAssetModel}" para image|environment|character|object|overlay e "${preferredVideoModel}" para video.`,
+                `Use "${target.llmModel}" (Motor de Planejamento & Modelagem) para environment|character|object, "${preferredAssetModel}" (Motor de Imagem) para image|overlay, e "${preferredVideoModel}" (Motor de Vídeo) para video.`,
                 `Retorne JSON contendo "assets": [{"label":"...","kind":"image|video|environment|character|object|overlay","model":"...","prompt":"..."}].`,
               ]
                 .filter(Boolean)
@@ -1747,7 +1747,13 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               : [];
             for (const item of rawList.slice(0, 15)) {
               const itemKind = String(item.kind || 'image').toLowerCase();
-              const enforcedModel = itemKind === 'video' ? preferredVideoModel : preferredAssetModel;
+              const isVideoKind = itemKind === 'video';
+              const isProceduralKind = ['environment', 'character', 'object'].includes(itemKind);
+              const enforcedModel = isVideoKind
+                ? preferredVideoModel
+                : isProceduralKind
+                  ? modelUsed
+                  : preferredAssetModel;
               plannedAssets.push({
                 label: String(item.label || `Ativo ${plannedAssets.length + 1}`),
                 kind: itemKind,
@@ -1772,9 +1778,14 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         };
         const spawnTasks = plannedAssets.map((asset, idx) => {
           const kindKey = String(asset.kind || 'image').toLowerCase();
-          const isVideo = kindKey === 'video';
+          const isVideoKind = kindKey === 'video';
+          const isProceduralKind = ['environment', 'character', 'object'].includes(kindKey);
           const kindLabel = KIND_LABEL_PT[kindKey] || 'Imagem';
-          const enforcedModel = isVideo ? preferredVideoModel : preferredAssetModel;
+          const enforcedModel = isVideoKind
+            ? preferredVideoModel
+            : isProceduralKind
+              ? modelUsed
+              : preferredAssetModel;
           return {
             taskId: `step_5_asset_item:${idx + 1}`,
             stepCode: 'step_5_asset_item' as MicrojobStepCode,
@@ -1804,9 +1815,17 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_5_asset_item': {
-        const assetKind = String(input.kind || 'image');
+        const assetKind = String(input.kind || 'image').toLowerCase();
+        const isProceduralAsset = ['environment', 'character', 'object'].includes(assetKind);
         const rawAssetIdea = String(input.prompt || input.label || '').trim();
-        const assetModel = String(input.model || (assetKind === 'video' ? 'wan-2.2-5b' : DEFAULT_OSS_IMAGE_MODEL));
+        const assetModel = String(
+          input.model ||
+            (assetKind === 'video'
+              ? 'wan-2.2-5b'
+              : isProceduralAsset
+                ? target.llmModel
+                : DEFAULT_OSS_IMAGE_MODEL)
+        );
         const styleId = String(jobData.styleId || 'neon-line');
         const aspectRatio = String(input.aspectRatio || jobData.aspectRatio || '9:16');
 
@@ -1827,20 +1846,239 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           // ignore
         }
 
+        const paletteHint = [
+          brandPrimary ? `primary color ${brandPrimary}` : '',
+          brandAccent ? `accent color ${brandAccent}` : '',
+        ]
+          .filter(Boolean)
+          .join(', ');
+
+        // Prompt limpo para difusão (sem tags [..] e sem nome da marca escrito para evitar texto/grade distorcida)
         const assetPrompt = [
-          `[BRAND VISUAL IDENTITY] Brand: "${brandName}" · Style: "${styleId}" · Aspect: ${aspectRatio}${brandPrimary ? ` · Primary Palette: ${brandPrimary}` : ''}${brandAccent ? ` · Accent Palette: ${brandAccent}` : ''}.`,
-          `[ASSET KIND] ${assetKind}${assetKind === 'character' || assetKind === 'object' ? ' (clean isolated subject, studio lighting, transparent-ready background)' : ''}.`,
-          `[CREATIVE IDEA] ${rawAssetIdea || 'Studio visual asset'}.`,
-          `[QUALITY] Ultra sharp, cohesive with brand palette, zero watermarks, zero distorted text.`,
+          rawAssetIdea || 'Cinematic studio visual artwork',
+          `Visual aesthetic: ${styleId.replace(/[-_]/g, ' ')}${paletteHint ? `, color palette ${paletteHint}` : ''}.`,
+          assetKind === 'character' || assetKind === 'object'
+            ? 'Single clean isolated subject, centered, studio lighting, solid neutral background.'
+            : 'Single cohesive full-bleed composition, dramatic studio lighting, depth of field.',
+          'Ultra sharp, photorealistic editorial quality, no text, no letters, no logos, no watermarks, no collage grid.',
         ].join(' ');
+
         const specHash = buildMediaCacheHash({
           kind: assetKind,
           model: assetModel,
           aspectRatio,
           prompt: assetPrompt,
           ownerScope: `${uid}:${brandId || 'default'}`,
-          outputFormat: assetKind === 'video' ? 'mp4' : 'webp',
+          outputFormat: assetKind === 'video' ? 'mp4' : isProceduralAsset ? 'json' : 'webp',
         });
+
+        // 0. Artefatos Procedurais em Código (Ambiente, Personagem, Objeto) → Template dedicado do Prompt Studio + LLM do Container 1
+        if (isProceduralAsset) {
+          const procLabelMap: Record<string, string> = {
+            environment: 'Ambiente / Cenário 2D/2.5D',
+            character: 'Personagem 2D',
+            object: 'Objeto 2D/3D',
+          };
+          const proceduralPromptKind =
+            assetKind === 'environment'
+              ? ('world_create_edit' as const)
+              : assetKind === 'character'
+                ? ('character_create_edit' as const)
+                : ('object_create_edit' as const);
+          const [catalogSnapshot, procOverride] = await Promise.all([
+            getLiveCloudCatalogSnapshot(),
+            getPromptTemplateOverride(proceduralPromptKind),
+          ]);
+          const builtProc = buildUniversalPrompt({
+            kind: proceduralPromptKind,
+            snapshot: catalogSnapshot,
+            override: procOverride,
+            params: {
+              uid,
+              brandId,
+              jobId,
+              title: String(jobData.title || jobId),
+              idea: rawAssetIdea || String(jobData.title || jobId),
+              styleId,
+              aspectRatio: aspectRatio as '9:16' | '16:9' | '1:1',
+              deliveryMode: 'internal_api',
+              instruction: [
+                `MODO MODELAGEM PROCEDURAL (${procLabelMap[assetKind] || assetKind}):`,
+                `Ideia do ativo: ${rawAssetIdea || String(jobData.title || jobId)}`,
+                `Estilo: ${styleId} · Proporção: ${aspectRatio}${paletteHint ? ` · Paleta da marca: ${paletteHint}` : ''}.`,
+                `Siga integralmente o template oficial "${proceduralPromptKind}" do Prompt Studio e retorne JSON válido e completo.`,
+              ].join('\n'),
+            },
+          });
+          const proceduralPrompt = builtProc.prompt;
+
+          const PROCEDURAL_SPEC_SCHEMA: Record<string, unknown> = {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              kind: { type: 'string' },
+              styleId: { type: 'string' },
+              summary: { type: 'string' },
+              palette: {
+                type: 'object',
+                properties: {
+                  skyTop: { type: 'string' },
+                  skyBottom: { type: 'string' },
+                  ground: { type: 'string' },
+                  accent: { type: 'string' },
+                  glow: { type: 'string' },
+                },
+                required: ['skyTop', 'skyBottom', 'ground', 'accent', 'glow'],
+              },
+              lighting: {
+                type: 'object',
+                properties: {
+                  keyLight: { type: 'string' },
+                  ambient: { type: 'string' },
+                  rimLight: { type: 'string' },
+                  shadowColor: { type: 'string' },
+                },
+                required: ['keyLight', 'ambient', 'rimLight', 'shadowColor'],
+              },
+              atmosphere: {
+                type: 'object',
+                properties: {
+                  mood: { type: 'string' },
+                  particles: { type: 'string' },
+                  fogDensity: { type: 'number' },
+                  stars: { type: 'boolean' },
+                },
+                required: ['mood', 'particles', 'fogDensity', 'stars'],
+              },
+              camera: {
+                type: 'object',
+                properties: {
+                  horizonY: { type: 'number' },
+                  depthOfField: { type: 'number' },
+                },
+                required: ['horizonY', 'depthOfField'],
+              },
+              layers: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    role: { type: 'string' },
+                    zIndex: { type: 'number' },
+                    shape: { type: 'string' },
+                    description: { type: 'string' },
+                  },
+                  required: ['id', 'role', 'zIndex', 'description'],
+                },
+              },
+              animationHints: {
+                type: 'array',
+                items: { type: 'string' },
+              },
+            },
+            required: ['name', 'kind', 'summary', 'palette', 'lighting', 'atmosphere', 'camera', 'layers'],
+          };
+
+          const llmProc = await callMicrojobLlmJson({
+            target,
+            model: assetModel,
+            prompt: proceduralPrompt,
+            stage: 'step_5_asset_item',
+            taskLabel: `MICROJOB · Modelagem Procedural (${assetKind})`,
+            jobId,
+            brandId,
+            uid,
+            jsonSchema: PROCEDURAL_SPEC_SCHEMA,
+            schemaName: 'microjob_procedural_asset_spec',
+          });
+          const proceduralSpec = (llmProc.parsedJson || {
+            name: String(input.label || assetKind),
+            kind: assetKind,
+            styleId,
+            summary: rawAssetIdea,
+            palette: {
+              skyTop: '#0b0e18',
+              skyBottom: '#161b2e',
+              ground: '#12141c',
+              accent: brandPrimary || '#F5B800',
+              glow: brandAccent || '#38bdf8',
+            },
+            lighting: { keyLight: 'warm-top-left', ambient: 'soft-studio', rimLight: brandPrimary || '#F5B800', shadowColor: '#070914' },
+            atmosphere: { mood: 'cinematic-studio', particles: 'floating-dust', fogDensity: 0.25, stars: true },
+            camera: { horizonY: 0.64, depthOfField: 0.35 },
+            layers: [],
+          }) as Record<string, unknown>;
+
+          // Persiste no histórico real de artefatos do subtrabalho (suporta múltiplos artefatos por subagente)
+          const prevArts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
+          for (const a of prevArts) a.isSelected = false;
+          const nextVer = prevArts.length + 1;
+          prevArts.push({
+            artifactId: `art_${node.taskId}_v${nextVer}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: 'manifest',
+            versionIndex: nextVer,
+            label: `${String(proceduralSpec.name || input.label || assetKind)} (v${nextVer})`,
+            isSelected: true,
+            createdAt: new Date().toISOString(),
+            durationMs: Date.now() - t0,
+            specs: {
+              tipo: assetKind,
+              modelo: llmProc.modelUsed,
+              camadas: `${Array.isArray(proceduralSpec.layers) ? proceduralSpec.layers.length : 0} camadas`,
+            },
+          });
+          node.artifacts = prevArts;
+
+          try {
+            await adminDb
+              .collection('users')
+              .doc(uid)
+              .collection('brands')
+              .doc(brandId)
+              .collection('assets')
+              .doc(`asset_${specHash.slice(0, 16)}`)
+              .set(
+                {
+                  id: `asset_${specHash.slice(0, 16)}`,
+                  scope: 'user_brand',
+                  reusable: true,
+                  format: 'procedural_code',
+                  kind: assetKind,
+                  category: assetKind,
+                  name: String(proceduralSpec.name || input.label || assetKind),
+                  model: llmProc.modelUsed,
+                  prompt: proceduralPrompt,
+                  proceduralSpec,
+                  specHash,
+                  createdByJobId: jobId,
+                  updatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              );
+          } catch (persistErr) {
+            console.warn('[step_5_asset_item] Aviso ao salvar ativo procedural na marca:', persistErr);
+          }
+
+          result = {
+            ok: true,
+            output: {
+              format: 'procedural_code',
+              kind: assetKind,
+              model: llmProc.modelUsed,
+              assetId: `asset_${specHash.slice(0, 16)}`,
+              proceduralSpec,
+            },
+            summaryLog: `Ativo procedural (${assetKind}) modelado em código com ${llmProc.modelUsed} e salvo na biblioteca da marca.`,
+            previewData: {
+              promptUsed: proceduralPrompt,
+            },
+          };
+          break;
+        }
 
         // 1. Reaproveitamento automático da biblioteca da marca (com trava anti-duplicidade no mesmo job)
         if (input.reuseBrandAssets !== false) {
@@ -2789,7 +3027,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     }
 
     // Injeta subnodes dinâmicos (Fan-out escalável) sem duplicar taskId
-    if (Array.isArray(result.spawnTasks) && result.spawnTasks.length > 0) {
+    if (Array.isArray(result.spawnTasks)) {
+      // Ao reexecutar um nó pai que ramifica subtrabalhos, substitui os filhos antigos pelos novos em `pending`
+      // para que a auto-execução sempre rode o plano atualizado com os modelos corretos.
+      if (node.stepCode === 'step_5_assets' || node.stepCode === 'step_6_enrich' || node.stepCode === 'step_8_render') {
+        graph.nodes = graph.nodes.filter((n) => n.parentTaskId !== targetTaskId);
+      }
       const existingIds = new Set(graph.nodes.map((n) => n.taskId));
       for (const st of result.spawnTasks) {
         if (!existingIds.has(st.taskId)) {

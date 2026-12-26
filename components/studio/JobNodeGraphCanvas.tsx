@@ -33,6 +33,7 @@ import {
   Network,
   Pause,
   Play,
+  X,
   RotateCcw,
   SlidersHorizontal,
   Sparkles,
@@ -300,7 +301,20 @@ function NeuralFlowViewport({
         proOptions={{ hideAttribution: true }}
         className="bg-[#050505]"
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1.2} color="#27272a" />
+        <Background
+          id="grid-minor"
+          variant={BackgroundVariant.Lines}
+          gap={12}
+          lineWidth={0.5}
+          color="#13131b"
+        />
+        <Background
+          id="grid-major"
+          variant={BackgroundVariant.Lines}
+          gap={60}
+          lineWidth={0.8}
+          color="#1c1c28"
+        />
         <MiniMap
           position="bottom-left"
           style={{
@@ -421,6 +435,13 @@ export function JobNodeGraphCanvas({
 
   // Modal de Prévia do Modelo Temporário
   const [previewingTempModel, setPreviewingTempModel] = useState<TempModelArtifact | null>(null);
+  const [fullscreenAssetPreview, setFullscreenAssetPreview] = useState<{
+    type: 'image' | 'video' | 'procedural';
+    url?: string;
+    svgMarkup?: string;
+    specJson?: string;
+    label: string;
+  } | null>(null);
 
   useEffect(() => {
     if (initialGraph && Array.isArray(initialGraph.nodes) && initialGraph.nodes.length > 0) {
@@ -546,11 +567,16 @@ export function JobNodeGraphCanvas({
     setVoiceSampleUrl(null);
     if (selectedNode?.stepCode === 'step_5_asset_item') {
       const kind = String(selectedNode.input?.kind || 'image').toLowerCase();
+      const isProcedural = ['environment', 'character', 'object'].includes(kind);
       setSelectedAssetModel(
         String(
           selectedNode.input?.model ||
             selectedNode.recommendedModel ||
-            (kind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell')
+            (kind === 'video'
+              ? selectedVideoAssetModel
+              : isProcedural
+                ? selectedLlmModel
+                : selectedAssetModel)
         )
       );
       setCustomAssetPrompt(String(selectedNode.input?.prompt || selectedNode.input?.label || ''));
@@ -946,26 +972,26 @@ export function JobNodeGraphCanvas({
         showSuccessToast(`Concluído: ${node.label}`);
       }
 
-      // Auto-execução obrigatória de subtrabalhos filhos: fora de Checkpoints, um nó pai nunca para deixando filhos pendentes
-      if (
-        options?.autoDrainChildren !== false &&
-        data.ok &&
-        data.graph &&
-        !node.parentTaskId
-      ) {
+      // Auto-execução obrigatória de subtrabalhos: fora de Checkpoints, executar um pai OU qualquer subtrabalho
+      // dispara automaticamente a fila de todos os filhos/irmãos pendentes da mesma etapa (respeitando Pausar).
+      if (options?.autoDrainChildren !== false && data.ok && data.graph) {
         let latestGraph: MicrojobGraphState = data.graph;
-        const pendingChildren = latestGraph.nodes.filter(
-          (child) => child.parentTaskId === node.taskId && child.status === 'pending'
+        const targetParentId = node.parentTaskId || node.taskId;
+        const pendingQueue = latestGraph.nodes.filter(
+          (candidate) =>
+            candidate.parentTaskId === targetParentId &&
+            candidate.taskId !== node.taskId &&
+            candidate.status === 'pending'
         );
-        if (pendingChildren.length > 0) {
+        if (pendingQueue.length > 0) {
           pauseRequestedRef.current = false;
           setIsPausePending(false);
-          for (const child of pendingChildren) {
+          for (const nextChild of pendingQueue) {
             if (pauseRequestedRef.current) {
               showSuccessToast('Execução pausada antes do próximo subtrabalho.');
               break;
             }
-            const childRes = await runSingleNode(child, {}, { autoDrainChildren: false });
+            const childRes = await runSingleNode(nextChild, {}, { autoDrainChildren: false });
             if (childRes.graph) {
               latestGraph = childRes.graph;
             }
@@ -1032,21 +1058,38 @@ export function JobNodeGraphCanvas({
   }
 
   const handleDeleteSubjob = async (parentTaskId: string, subId: string, kind: 'branch' | 'node') => {
+    const filteredNodes = graph.nodes.filter((n) => !(kind === 'node' && n.taskId === subId));
+    const remainingChildren = filteredNodes.filter((n) => n.parentTaskId === parentTaskId);
+
     const nextGraph: MicrojobGraphState = {
       ...graph,
-      nodes: graph.nodes
-        .filter((n) => !(kind === 'node' && n.taskId === subId))
-        .map((n) => {
-          if (n.taskId !== parentTaskId) return n;
-          if (kind === 'branch') {
-            return {
-              ...n,
-              agentBranches: (n.agentBranches || []).filter((b) => b.agentId !== subId),
-              artifacts: (n.artifacts || []).filter((a) => a.agentId !== subId),
-            };
-          }
-          return n;
-        }),
+      nodes: filteredNodes.map((n) => {
+        if (n.taskId !== parentTaskId) return n;
+        const nextBranches =
+          kind === 'branch'
+            ? (n.agentBranches || []).filter((b) => b.agentId !== subId)
+            : n.agentBranches || [];
+        const nextArtifacts =
+          kind === 'branch'
+            ? (n.artifacts || []).filter((a) => a.agentId !== subId)
+            : n.artifacts || [];
+
+        // Reversão inteligente de status: se o trabalho pai ficou sem subtrabalhos/artefatos
+        // ou se algum subtrabalho restante ainda está incompleto, volta o status de `done` para `pending`.
+        const hasAnySubOrArtifact =
+          nextBranches.length > 0 || nextArtifacts.length > 0 || remainingChildren.length > 0;
+        const hasIncompleteChild = remainingChildren.some((c) => c.status !== 'done');
+        const nextStatus: MicrojobNodeStatus =
+          n.status === 'done' && (!hasAnySubOrArtifact || hasIncompleteChild)
+            ? 'pending'
+            : n.status;
+
+        return {
+          ...n,
+          status: nextStatus,
+          ...(kind === 'branch' ? { agentBranches: nextBranches, artifacts: nextArtifacts } : {}),
+        };
+      }),
     };
     setGraph(nextGraph);
     if (selectedSelectionId === subId) {
@@ -1210,26 +1253,49 @@ export function JobNodeGraphCanvas({
       ).trim();
       const effectiveStyle = selectedStyleOverride === 'automatico' ? jobStyleId : selectedStyleOverride;
       const assetAspect = String(selectedNode.input?.aspectRatio || jobAspectRatio || '9:16');
+      const isProcedural = ['environment', 'character', 'object'].includes(assetKind);
       const inheritedModel = String(
         selectedNode.input?.model ||
           selectedNode.recommendedModel ||
-          (assetKind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell')
+          (assetKind === 'video'
+            ? selectedVideoAssetModel
+            : isProcedural
+              ? selectedLlmModel
+              : 'flux-1-schnell')
       );
-      const gpuPrompt = [
-        `[BRAND VISUAL IDENTITY] Brand: "${brandId || 'default'}" · Style: "${effectiveStyle}" · Aspect: ${assetAspect}`,
-        `[ASSET KIND] ${assetKind}${assetKind === 'character' || assetKind === 'object' ? ' (clean isolated subject, studio lighting, transparent-ready background)' : ''}`,
-        `[TARGET GPU MODEL] ${inheritedModel}`,
-        `[CREATIVE IDEA] ${rawAssetIdea}`,
-        `[QUALITY] Ultra sharp, cohesive with brand palette, zero watermarks, zero distorted text.`,
-      ].join('\n');
-      setLiveStudioPrompts([
-        {
-          kind: 'gpu_visual_prompt',
-          title: `Prompt Visual Pré-Moldado (GPU · ${inheritedModel})`,
-          content: gpuPrompt,
-        },
-      ]);
-      return;
+      if (isProcedural) {
+        const procPromptMeta =
+          assetKind === 'environment'
+            ? {
+                kind: 'world_create_edit',
+                title: `Ambiente 2D/2.5D (world_create_edit) · ${inheritedModel}`,
+              }
+            : assetKind === 'character'
+              ? {
+                  kind: 'character_create_edit',
+                  title: `Personagem 2D (character_create_edit) · ${inheritedModel}`,
+                }
+              : {
+                  kind: 'object_create_edit',
+                  title: `Objeto 2D/3D (object_create_edit) · ${inheritedModel}`,
+                };
+        targets.push(procPromptMeta);
+      } else {
+        const gpuPrompt = [
+          rawAssetIdea,
+          `Visual aesthetic: ${effectiveStyle.replace(/[-_]/g, ' ')} · Aspect: ${assetAspect}`,
+          `[TARGET GPU MODEL] ${inheritedModel}`,
+          `Single cohesive full-bleed composition, dramatic studio lighting, ultra sharp, no text, no letters, no logos, no watermarks, no collage grid.`,
+        ].join('\n');
+        setLiveStudioPrompts([
+          {
+            kind: 'gpu_visual_prompt',
+            title: `Prompt Visual Limpo (GPU · ${inheritedModel})`,
+            content: gpuPrompt,
+          },
+        ]);
+        return;
+      }
     } else {
       const singleMap: Record<string, { kind: string; title: string }> = {
         step_2_tts: {
@@ -1775,31 +1841,152 @@ export function JobNodeGraphCanvas({
                 </div>
               )}
 
-              {/* Prévia Visual Direta no Card do Subtrabalho (Etapa 5) */}
+              {/* Prévia Visual Direta no Card do Subtrabalho ou Artefato (Etapa 5) */}
               {selectedNode.stepCode === 'step_5_asset_item' &&
-                Boolean(
-                  (selectedNode.previewData as { imageUrl?: string; videoUrl?: string } | undefined)?.imageUrl ||
-                    (selectedNode.previewData as { imageUrl?: string; videoUrl?: string } | undefined)?.videoUrl
-                ) && (
-                  <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1.5">
-                    <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                      Prévia do Ativo Gerado
-                    </div>
-                    {(selectedNode.previewData as { videoUrl?: string } | undefined)?.videoUrl ? (
-                      <video
-                        controls
-                        src={String((selectedNode.previewData as { videoUrl?: string }).videoUrl)}
-                        className="w-full max-h-44 rounded-lg bg-black object-contain"
-                      />
-                    ) : (
-                      <img
-                        src={String((selectedNode.previewData as { imageUrl?: string }).imageUrl)}
-                        alt={selectedNode.label}
-                        className="w-full max-h-44 rounded-lg bg-black object-contain"
-                      />
-                    )}
-                  </div>
-                )}
+                (() => {
+                  const out = (selectedNode.output || {}) as {
+                    format?: string;
+                    proceduralSpec?: {
+                      name?: string;
+                      kind?: string;
+                      summary?: string;
+                      svgMarkup?: string;
+                      layers?: Array<{ id?: string; role?: string; zIndex?: number; description?: string }>;
+                    };
+                  };
+                  const pData = (selectedNode.previewData || {}) as {
+                    imageUrl?: string;
+                    videoUrl?: string;
+                  };
+                    const procSpec = out.proceduralSpec as {
+                      name?: string;
+                      kind?: string;
+                      summary?: string;
+                      svgMarkup?: string;
+                      palette?: { skyTop?: string; skyBottom?: string; ground?: string; accent?: string; glow?: string };
+                      lighting?: { keyLight?: string; ambient?: string; rimLight?: string; shadowColor?: string };
+                      atmosphere?: { mood?: string; particles?: string; fogDensity?: number; stars?: boolean };
+                      camera?: { horizonY?: number; depthOfField?: number };
+                      layers?: Array<{ id?: string; role?: string; zIndex?: number; shape?: string; description?: string }>;
+                    } | undefined;
+                  if (out.format === 'procedural_code' || procSpec) {
+                    const layers = Array.isArray(procSpec?.layers) ? procSpec.layers : [];
+                    const pal = procSpec?.palette || {};
+                    const skyTop = pal.skyTop || '#090d1a';
+                    const skyBottom = pal.skyBottom || '#172038';
+                    const ground = pal.ground || '#0f121b';
+                    const accent = pal.accent || '#F5B800';
+                    const glow = pal.glow || '#38bdf8';
+                    const horizonPct = Math.round(Math.min(0.82, Math.max(0.35, Number(procSpec?.camera?.horizonY ?? 0.62))) * 100);
+                    const hasStars = procSpec?.atmosphere?.stars !== false;
+                    const renderedStageSvg = `<svg viewBox="0 0 640 360" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${skyTop}"/><stop offset="100%" stop-color="${skyBottom}"/></linearGradient><radialGradient id="rimG" cx="50%" cy="${horizonPct}%" r="55%"><stop offset="0%" stop-color="${glow}" stop-opacity="0.38"/><stop offset="60%" stop-color="${accent}" stop-opacity="0.12"/><stop offset="100%" stop-color="${skyTop}" stop-opacity="0"/></radialGradient><linearGradient id="floorG" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${ground}"/><stop offset="100%" stop-color="#05060a"/></linearGradient></defs><rect width="640" height="360" fill="url(#skyG)"/>${hasStars ? '<circle cx="90" cy="48" r="1.4" fill="#fff" opacity="0.6"/><circle cx="180" cy="76" r="1" fill="#fff" opacity="0.5"/><circle cx="310" cy="34" r="1.6" fill="#fff" opacity="0.7"/><circle cx="445" cy="64" r="1.2" fill="#fff" opacity="0.5"/><circle cx="550" cy="42" r="1.5" fill="#fff" opacity="0.65"/><circle cx="240" cy="110" r="1" fill="#fff" opacity="0.4"/><circle cx="500" cy="108" r="1.1" fill="#fff" opacity="0.45"/>' : ''}<rect width="640" height="360" fill="url(#rimG)"/><rect x="0" y="${Math.round(3.6 * horizonPct)}" width="640" height="${360 - Math.round(3.6 * horizonPct)}" fill="url(#floorG)"/><line x1="0" y1="${Math.round(3.6 * horizonPct)}" x2="640" y2="${Math.round(3.6 * horizonPct)}" stroke="${accent}" stroke-opacity="0.55" stroke-width="1.5"/><ellipse cx="320" cy="${Math.round(3.6 * horizonPct) + 34}" rx="180" ry="22" fill="${accent}" fill-opacity="0.14"/></svg>`;
+                    return (
+                      <div className="p-2.5 rounded-xl bg-zinc-950 border border-emerald-500/30 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                            Prévia Procedural ({selectedNode.artifacts?.length || 1} artefato)
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFullscreenAssetPreview({
+                                type: 'procedural',
+                                svgMarkup: renderedStageSvg,
+                                specJson: JSON.stringify(procSpec || out, null, 2),
+                                label: procSpec?.name || selectedNode.label,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
+                          >
+                            <Maximize2 className="w-3 h-3" />
+                            Tela Cheia
+                          </button>
+                        </div>
+                        <div
+                          className="w-full h-36 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden flex items-center justify-center"
+                          dangerouslySetInnerHTML={{ __html: renderedStageSvg }}
+                        />
+                        {procSpec?.summary && (
+                          <p className="text-[11px] text-zinc-300 leading-snug">{procSpec.summary}</p>
+                        )}
+                        {layers.length > 0 && (
+                          <div className="space-y-1">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block">
+                              Camadas ({layers.length})
+                            </span>
+                            <div className="max-h-24 overflow-y-auto space-y-1">
+                              {layers.slice(0, 5).map((ly, i) => (
+                                <div
+                                  key={ly.id || i}
+                                  className="text-[10px] text-zinc-400 bg-zinc-900/70 px-2 py-1 rounded border border-zinc-800/70 truncate"
+                                >
+                                  <span className="text-amber-300 font-mono">z{ly.zIndex ?? i}</span> ·{' '}
+                                  <strong className="text-zinc-200">{ly.role || ly.id}</strong>
+                                  {ly.description ? ` — ${ly.description}` : ''}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                  if (pData.imageUrl || pData.videoUrl) {
+                    return (
+                      <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                            Prévia do Ativo Gerado
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (pData.videoUrl) {
+                                setFullscreenAssetPreview({
+                                  type: 'video',
+                                  url: String(pData.videoUrl),
+                                  label: selectedNode.label,
+                                });
+                              } else if (pData.imageUrl) {
+                                setFullscreenAssetPreview({
+                                  type: 'image',
+                                  url: String(pData.imageUrl),
+                                  label: selectedNode.label,
+                                });
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
+                            title="Abrir em Tela Cheia"
+                          >
+                            <Maximize2 className="w-3 h-3" />
+                            Tela Cheia
+                          </button>
+                        </div>
+                        {pData.videoUrl ? (
+                          <video
+                            controls
+                            src={String(pData.videoUrl)}
+                            className="w-full max-h-44 rounded-lg bg-black object-contain"
+                          />
+                        ) : (
+                          <img
+                            src={String(pData.imageUrl)}
+                            alt={selectedNode.label}
+                            onClick={() =>
+                              setFullscreenAssetPreview({
+                                type: 'image',
+                                url: String(pData.imageUrl),
+                                label: selectedNode.label,
+                              })
+                            }
+                            className="w-full max-h-44 rounded-lg bg-black object-contain cursor-zoom-in"
+                          />
+                        )}
+                      </div>
+                    );
+                  }
+                  return null;
+                })()}
 
               {/* Log resumido (compacto para priorizar a primeira dobra) */}
               {selectedNode.summaryLog && (
@@ -2297,14 +2484,22 @@ export function JobNodeGraphCanvas({
                         video: 'Vídeo Generativo',
                         image: 'Imagem Generativa',
                       };
+                      const isProcedural = ['environment', 'character', 'object'].includes(kindKey);
                       const inheritedModel = String(
                         selectedNode.input?.model ||
                           selectedNode.recommendedModel ||
-                          selectedAssetModel ||
-                          (kindKey === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell')
+                          (kindKey === 'video'
+                            ? selectedVideoAssetModel
+                            : isProcedural
+                              ? selectedLlmModel
+                              : selectedAssetModel || 'flux-1-schnell')
                       );
                       const modelList =
-                        kindKey === 'video' ? FALLBACK_VIDEO_MODELS : FALLBACK_IMAGE_MODELS;
+                        kindKey === 'video'
+                          ? FALLBACK_VIDEO_MODELS
+                          : isProcedural
+                            ? llmModelOptions
+                            : FALLBACK_IMAGE_MODELS;
                       const modelLabel =
                         modelList.find((m) => m.id === inheritedModel)?.label || inheritedModel;
                       return (
@@ -2355,7 +2550,7 @@ export function JobNodeGraphCanvas({
                     >
                       {selectedNode.stepCode === 'step_5_assets' && (
                         <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
-                          1. Planejamento (Motor & Modelo)
+                          1. Planejamento & Modelagem (Ambiente · Personagem · Objeto)
                         </div>
                       )}
                       <div className="grid grid-cols-2 gap-2">
@@ -2773,6 +2968,63 @@ export function JobNodeGraphCanvas({
           </div>
         )}
       </aside>
+
+      {/* Modal Tela Cheia para Prévia de Imagem/Vídeo de Ativo */}
+      {fullscreenAssetPreview && (
+        <div
+          className="fixed inset-0 z-[120] bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-6"
+          onClick={() => setFullscreenAssetPreview(null)}
+        >
+          <div
+            className="w-full max-w-5xl flex items-center justify-between mb-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <span className="text-sm font-bold text-white truncate pr-4">
+              {fullscreenAssetPreview.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => setFullscreenAssetPreview(null)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-xs font-semibold text-zinc-200"
+            >
+              <X className="w-4 h-4" />
+              Fechar
+            </button>
+          </div>
+          <div
+            className="w-full max-w-5xl max-h-[82vh] flex flex-col lg:flex-row gap-4 items-center justify-center overflow-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {fullscreenAssetPreview.type === 'video' && fullscreenAssetPreview.url ? (
+              <video
+                controls
+                autoPlay
+                src={fullscreenAssetPreview.url}
+                className="max-w-full max-h-[82vh] rounded-xl border border-zinc-800 bg-black"
+              />
+            ) : fullscreenAssetPreview.type === 'procedural' ? (
+              <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {fullscreenAssetPreview.svgMarkup &&
+                  fullscreenAssetPreview.svgMarkup.startsWith('<svg') && (
+                    <div
+                      className="min-h-[360px] max-h-[76vh] rounded-xl border border-zinc-800 bg-[#08080c] flex items-center justify-center p-4 overflow-hidden"
+                      dangerouslySetInnerHTML={{ __html: fullscreenAssetPreview.svgMarkup }}
+                    />
+                  )}
+                <pre className="max-h-[76vh] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-[11px] font-mono text-emerald-300 whitespace-pre-wrap">
+                  {fullscreenAssetPreview.specJson || '{}'}
+                </pre>
+              </div>
+            ) : (
+              <img
+                src={fullscreenAssetPreview.url}
+                alt={fullscreenAssetPreview.label}
+                className="max-w-full max-h-[82vh] rounded-xl border border-zinc-800 object-contain bg-black"
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modal Fullscreen de Prévia Real do Modelo Temporário */}
       <TempModelPreviewModal

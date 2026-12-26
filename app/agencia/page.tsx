@@ -24,12 +24,12 @@ export default function AgenciaPage() {
             <MotionReveal className="lg:col-span-6 space-y-5 text-left">
               <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-gold-400">
                 <span className="w-2 h-2 rounded-full bg-gold-400 shadow-[0_0_10px_rgba(212,175,55,0.9)] animate-pulse" />
-                <span>AGÊNCIA VÍDEO TURBO // RECORRÊNCIA MENSAL</span>
+                <span>Agência cinematográfica</span>
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.06]">
-                Vídeos prontos todo mês para sua empresa{' '}
-                <GoldMetallicText>vender todos os dias</GoldMetallicText>
+                Vídeos profissionais para sua empresa aumentar{' '}
+                <GoldMetallicText>retenção, engajamento e vendas</GoldMetallicText>
               </h1>
 
               <p className="text-sm sm:text-base text-zinc-400 leading-relaxed max-w-xl">
@@ -101,7 +101,7 @@ export default function AgenciaPage() {
                 </h2>
               </div>
               <p className="font-mono text-[11px] text-zinc-400">
-                Créditos recorrentes renovam a cada ciclo • Sem fidelidade
+                Produção mensal contínua • Sem fidelidade
               </p>
             </div>
 
@@ -139,8 +139,8 @@ export default function AgenciaPage() {
                 a: 'Logo após ativar o plano, você preenche um formulário rápido com objetivo, referências e agenda as datas exatas de entrega do mês.',
               },
               {
-                q: 'Os créditos mensais acumulam para o próximo mês?',
-                a: 'Os créditos recorrentes renovam e expiram a cada ciclo mensal. Caso compre pacotes avulsos (Flash, Turbo ou Combo), esses créditos extras nunca expiram.',
+                q: 'Como funciona a entrega dos vídeos todo mês?',
+                a: 'Você recebe a quantidade de vídeos do seu plano conforme as datas que agendar no mês. Caso precise de vídeos extras pontuais, pode contratar pacotes avulsos a qualquer momento.',
               },
               {
                 q: 'Existe multa de cancelamento?',

@@ -12,10 +12,13 @@ import {
   SCALABLE_SUBCORE_IDS,
 } from '@/components/studio/orchestrator/neural-layout';
 import {
+  AGENT_POD_D,
+  AGENT_POD_W,
+  ART_BOX_D,
+  ART_BOX_W,
+  CONTAINER_D,
   CONTAINER_H,
-  HEX_ART_R,
-  HEX_POD_R,
-  HEX_STAGE_R,
+  CONTAINER_W,
 } from './modular-container';
 import type { SkyscraperFloorSpec } from './space-environment';
 import {
@@ -258,13 +261,64 @@ export function buildSingleJobCityLayout(
   const synapseLinks: NeuralSynapseLink3D[] = [];
 
   const R_CORE_OCTAGON = 9.0;
-  const R_STAGE = 34.5;
-  const R_AGENT_BASE = 51.5;
-  const AGENT_ROW_STEP = 13.0;
-  const AGENT_COL_TANG_STEP = HEX_POD_R * Math.sqrt(3) + 1.4;
-  const ART_COL_TANG_STEP = HEX_ART_R * Math.sqrt(3) + 1.2;
+  // Espaçamento mínimo garantido (zero sobreposição de containers e zero linhas sob containers!)
+  const STAGE_MIN_ARC = CONTAINER_W + 9.0; // >= 9.0m de folga livre entre etapas vizinhas
+  const SUB_SLOT_ARC = AGENT_POD_W + 5.2;  // >= 5.2m de folga livre entre sub-agentes vizinhos
+  const ART_SLOT_ARC = ART_BOX_W + 4.4;    // >= 4.4m de folga livre entre módulos Data Center
 
-  let maxExtentRadius = 72;
+  // 1. Fatia angular proporcional à demanda de cada etapa (etapas com 5+ sub-trabalhos ganham mais arco!)
+  const weights = stageCols.map((col) => {
+    const nSub = col.agentSlots.length;
+    const nArt = col.allArtifacts.length;
+    const wSub = nSub > 0 ? (nSub * SUB_SLOT_ARC + 7.0) / STAGE_MIN_ARC : 1.0;
+    const wArt = nArt > 0 ? (nArt * ART_SLOT_ARC + 6.0) / (STAGE_MIN_ARC * 1.35) : 1.0;
+    return Math.max(1.0, wSub, wArt);
+  });
+  const totalWeight = Math.max(1, weights.reduce((acc, w) => acc + w, 0));
+
+  const wedges: Array<{ angle: number; wedgeAngle: number; nSub: number; nArt: number }> = [];
+  let cursorAngle = -Math.PI / 2;
+  stageCols.forEach((col, i) => {
+    const wedgeAngle = (weights[i] / totalWeight) * Math.PI * 2;
+    const centerAngle = cursorAngle + wedgeAngle * 0.5;
+    wedges.push({
+      angle: centerAngle,
+      wedgeAngle,
+      nSub: col.agentSlots.length,
+      nArt: col.allArtifacts.length,
+    });
+    cursorAngle += wedgeAngle;
+  });
+  // Alinha a Etapa 01 exatamente no Norte (-PI/2) girando o círculo inteiro pela metade da 1ª fatia
+  if (wedges.length > 0) {
+    const northShift = -Math.PI / 2 - wedges[0].angle;
+    for (const w of wedges) w.angle += northShift;
+  }
+
+  // 2. Raios dinâmicos em 3 anéis concêntricos desobstruídos (TODAS as linhas correm em corredores livres!)
+  let reqRStage = 46;
+  let reqRAgent = 74;
+  let reqRArt = 96;
+  for (const w of wedges) {
+    const safeW = Math.max(0.18, w.wedgeAngle);
+    reqRStage = Math.max(reqRStage, STAGE_MIN_ARC / safeW);
+    if (w.nSub > 0) {
+      reqRAgent = Math.max(reqRAgent, (w.nSub * SUB_SLOT_ARC + 7.0) / safeW);
+    }
+    if (w.nArt > 0) {
+      reqRArt = Math.max(reqRArt, (w.nArt * ART_SLOT_ARC + 6.0) / safeW);
+    }
+  }
+
+  const R_STAGE = Math.ceil(reqRStage);
+  const R_AGENT = Math.max(R_STAGE + 24, Math.ceil(reqRAgent));
+  const R_ART = Math.max(R_AGENT + 20, Math.ceil(reqRArt));
+
+  const STAGE_TRIM = CONTAINER_D / 2 + 0.35;
+  const AGENT_TRIM = AGENT_POD_D / 2 + 0.35;
+  const ART_TRIM = ART_BOX_D / 2 + 0.35;
+
+  let maxExtentRadius = R_AGENT + AGENT_POD_D + 12;
   const maxExtentHeight = CONTAINER_H + 4;
 
   const makeTrimmedLinkEndpoint = (
@@ -286,16 +340,11 @@ export function buildSingleJobCityLayout(
     };
   };
 
-  const totalStages = Math.max(1, stageCols.length);
-  const sectorAngle = (Math.PI * 2) / totalStages;
-
   stageCols.forEach((col, colIdx) => {
-    // EXATA MESMA FÓRMULA ANGULAR DA ABA 2D "FLUXO" (`x -> X`, `y -> Z`)!
-    const angle = -Math.PI / 2 + (colIdx / totalStages) * Math.PI * 2;
+    const wedge = wedges[colIdx];
+    const angle = wedge.angle;
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
-    const perpX = -sinA;
-    const perpZ = cosA;
 
     const stageX = cosA * R_STAGE;
     const stageZ = sinA * R_STAGE;
@@ -385,7 +434,7 @@ export function buildSingleJobCityLayout(
       useDetailedLod: true,
     });
 
-    // Conexão Sináptica Retilínea Nível 0 -> Nível 1 (Centro do Octógono -> Container da Etapa)
+    // Conexão Sináptica Retilínea Nível 0 -> Nível 1 (corredor 100% livre!)
     const coreEdge = resolveSynapseStatusAndHex(col.node.status, isStageSelected, false);
     const coreSeg = makeTrimmedLinkEndpoint(
       0,
@@ -393,7 +442,7 @@ export function buildSingleJobCityLayout(
       stageX,
       stageZ,
       R_CORE_OCTAGON,
-      HEX_STAGE_R + 0.25
+      STAGE_TRIM
     );
 
     synapseLinks.push({
@@ -406,25 +455,24 @@ export function buildSingleJobCityLayout(
       animatedPulse: coreEdge.pulse,
     });
 
-    // ── NÍVEL 2 PLANO NO MESMO ANDAR: SUBTRABALHOS (ZERO EMPILHAMENTO DE CONTAINERS INTERNOS!) ──
+    // ── NÍVEL 2 EM ARCO ÚNICO DESOBSTRUÍDO: SUBTRABALHOS COM FOLGA >= 5.2m E ZERO LINHAS SOB CONTAINERS! ──
+    const agentPosMap = new Map<string, { x: number; z: number; angle: number }>();
     if (col.agentSlots.length > 0) {
-      const maxColsPerRow = Math.max(
-        1,
-        Math.min(3, Math.floor((R_AGENT_BASE * sectorAngle * 0.92) / AGENT_COL_TANG_STEP))
-      );
-      const totalRows = Math.ceil(col.agentSlots.length / maxColsPerRow);
+      const nSub = col.agentSlots.length;
+      const maxUsableWedge = Math.max(0.01, wedge.wedgeAngle - 5.5 / R_AGENT);
+      const subAngleStep =
+        nSub <= 1 ? 0 : Math.min(maxUsableWedge / nSub, (SUB_SLOT_ARC + 1.8) / R_AGENT);
 
       col.agentSlots.forEach((slot, slotIdx) => {
-        const rowIdx = Math.floor(slotIdx / maxColsPerRow);
-        const colInRow = slotIdx % maxColsPerRow;
-        const itemsInRow = Math.min(maxColsPerRow, col.agentSlots.length - rowIdx * maxColsPerRow);
-        const tangOffset = (colInRow - (itemsInRow - 1) / 2) * AGENT_COL_TANG_STEP;
-        const currentR = R_AGENT_BASE + rowIdx * AGENT_ROW_STEP;
+        const subAngle = angle + (slotIdx - (nSub - 1) / 2) * subAngleStep;
+        const subCos = Math.cos(subAngle);
+        const subSin = Math.sin(subAngle);
+        const agentX = subCos * R_AGENT;
+        const agentZ = subSin * R_AGENT;
+        const agentRotY = Math.atan2(-subCos, -subSin);
 
-        const agentX = cosA * currentR + perpX * tangOffset;
-        const agentZ = sinA * currentR + perpZ * tangOffset;
-
-        maxExtentRadius = Math.max(maxExtentRadius, Math.hypot(agentX, agentZ) + HEX_POD_R + 5);
+        agentPosMap.set(slot.id, { x: agentX, z: agentZ, angle: subAngle });
+        maxExtentRadius = Math.max(maxExtentRadius, R_AGENT + AGENT_POD_D + 12);
 
         const isAgentSelected = selectedSelectionId === slot.id;
         const hasOfficialChild = slot.artifacts.some((a) => a.isSelected);
@@ -460,12 +508,13 @@ export function buildSingleJobCityLayout(
         bucketSlots[col.towerId].push({
           spec: agentPodSpec,
           position: [agentX, 0, agentZ],
-          rotationY: inwardRotY,
+          rotationY: agentRotY,
           floorIndex: 0,
           columnIndex: slotIdx,
           useDetailedLod: true,
         });
 
+        // Linha reta em leque limpo saindo da traseira da Etapa até a frente do Sub-Agente
         const agEdge = resolveSynapseStatusAndHex(
           slot.branch.status,
           isAgentSelected,
@@ -476,8 +525,8 @@ export function buildSingleJobCityLayout(
           stageZ,
           agentX,
           agentZ,
-          HEX_STAGE_R + 0.25,
-          HEX_POD_R + 0.25
+          STAGE_TRIM + 0.5,
+          AGENT_TRIM + 0.5
         );
         synapseLinks.push({
           id: `syn-ag-${col.taskId}-${slot.id}`,
@@ -490,17 +539,27 @@ export function buildSingleJobCityLayout(
         });
       });
 
-      // ── NÍVEL 3 PLANO NO MESMO ANDAR: MÓDULOS DATA CENTER DE ARTEFATOS ──
+      // ── NÍVEL 3 EM ARCO ÚNICO DESOBSTRUÍDO: MÓDULOS DATA CENTER DE ARTEFATOS ──
       if (col.allArtifacts.length > 0) {
-        const artRadius = R_AGENT_BASE + totalRows * AGENT_ROW_STEP + 1.5;
+        const nArt = col.allArtifacts.length;
+        const maxUsableArtWedge = Math.max(0.01, wedge.wedgeAngle - 4.5 / R_ART);
+        const artAngleStep =
+          nArt <= 1 ? 0 : Math.min(maxUsableArtWedge / nArt, (ART_SLOT_ARC + 1.4) / R_ART);
 
         col.allArtifacts.forEach((art, artIdx) => {
-          const artTang = (artIdx - (col.allArtifacts.length - 1) / 2) * ART_COL_TANG_STEP;
-          const artX = cosA * artRadius + perpX * artTang;
-          const artZ = sinA * artRadius + perpZ * artTang;
+          const parentPos = agentPosMap.get(art.agentId);
+          const artAngle =
+            nArt === 1 && parentPos
+              ? parentPos.angle
+              : angle + (artIdx - (nArt - 1) / 2) * artAngleStep;
+          const artCos = Math.cos(artAngle);
+          const artSin = Math.sin(artAngle);
+          const artX = artCos * R_ART;
+          const artZ = artSin * R_ART;
+          const artRotY = Math.atan2(-artCos, -artSin);
           const isArtSelected = selectedSelectionId === art.artifactId;
 
-          maxExtentRadius = Math.max(maxExtentRadius, Math.hypot(artX, artZ) + HEX_ART_R + 5);
+          maxExtentRadius = Math.max(maxExtentRadius, R_ART + ART_BOX_D + 12);
 
           const detailMetric = art.durationSec
             ? `${art.durationSec}s`
@@ -522,17 +581,19 @@ export function buildSingleJobCityLayout(
             isOfficial: art.isSelected,
             isSelected: isArtSelected,
             position: [artX, 0, artZ],
-            rotationY: inwardRotY,
+            rotationY: artRotY,
           });
 
+          const sourceX = parentPos ? parentPos.x : cosA * R_AGENT;
+          const sourceZ = parentPos ? parentPos.z : sinA * R_AGENT;
           const artEdge = resolveSynapseStatusAndHex('done', isArtSelected, art.isSelected);
           const artSeg = makeTrimmedLinkEndpoint(
-            cosA * R_AGENT_BASE,
-            sinA * R_AGENT_BASE,
+            sourceX,
+            sourceZ,
             artX,
             artZ,
-            HEX_POD_R + 0.25,
-            HEX_ART_R + 0.25
+            AGENT_TRIM + 0.4,
+            ART_TRIM + 0.4
           );
           synapseLinks.push({
             id: `syn-art-${col.taskId}-${art.artifactId}`,
@@ -687,9 +748,9 @@ export function buildBatchScaleCityLayout(
           id: `syn-batch-${towerId}-col-${col}`,
           from: [Math.cos(colAngle) * 9.4, 0.14, Math.sin(colAngle) * 9.4],
           to: [
-            px - Math.cos(colAngle) * (HEX_STAGE_R + 0.25),
+            px - Math.cos(colAngle) * (CONTAINER_D / 2 + 0.35),
             0.14,
-            pz - Math.sin(colAngle) * (HEX_STAGE_R + 0.25),
+            pz - Math.sin(colAngle) * (CONTAINER_D / 2 + 0.35),
           ],
           variant: 'core',
           colorHex: edge.hex,

@@ -29,12 +29,12 @@ export function InteractiveOnboarding() {
             <div>
               <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-gold-400 mb-3">
                 <span className="w-2 h-2 rounded-full bg-gold-400 shadow-[0_0_10px_rgba(212,175,55,0.9)] animate-pulse" />
-                <span>ESTÚDIO DE PRODUÇÃO // VÍDEO TURBO</span>
+                <span>Engenharia Visual</span>
               </div>
 
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white leading-[1.06]">
-                Seus vídeos prontos com{' '}
-                <GoldMetallicText>qualidade de estúdio</GoldMetallicText>, em minutos.
+                Seus vídeos prontos com rapidez e com{' '}
+                <GoldMetallicText>qualidade cinematográfica</GoldMetallicText>
               </h1>
 
               <p className="mt-4 text-xs sm:text-sm text-zinc-400 font-mono uppercase tracking-[0.16em]">

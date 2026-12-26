@@ -69,7 +69,7 @@ export function BatchCity3DView({
   const [hovered, setHovered] = useState<{ meta: PickableMeta; x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuEventPayload | null>(null);
   const [activePreset, setActivePreset] = useState<CameraPresetId | 'top_down'>('overview');
-  const [qualityTier, setQualityTier] = useState<CityQualityTier>('high');
+  const [qualityTier, setQualityTier] = useState<CityQualityTier>('medium');
   const [navConfig, setNavConfig] = useState<NavigationConfig>({
     ...DEFAULT_NAVIGATION_CONFIG,
     mode: navigationMode,
@@ -131,7 +131,7 @@ export function BatchCity3DView({
           setQualityTier(stats.qualityTier);
         },
       },
-      'high'
+      'medium'
     );
     engineRef.current = engine;
     if (navigationMode === 'first_person') {

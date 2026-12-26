@@ -287,6 +287,44 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
   const now = node.finishedAt || node.startedAt || new Date().toISOString();
   const nature = STEP_EXECUTION_META[node.stepCode]?.nature || 'code';
 
+  if (node.stepCode === 'step_5_asset_item' && node.status === 'done') {
+    const subOut = (node.output || {}) as Record<string, unknown>;
+    const subPrev = (node.previewData || {}) as Record<string, unknown>;
+    const subKindKey = String(node.input?.kind || subOut.kind || 'image').toLowerCase();
+    const isProcedural =
+      subOut.format === 'procedural_code' || ['environment', 'character', 'object'].includes(subKindKey);
+    const videoUrl = typeof subPrev.videoUrl === 'string' ? subPrev.videoUrl : undefined;
+    const imageUrl = typeof subPrev.imageUrl === 'string' ? subPrev.imageUrl : undefined;
+    const artModel = String(subOut.model || node.input?.model || node.recommendedModel || '');
+    return {
+      branches: [],
+      artifacts: [
+        {
+          artifactId: `art_${node.taskId}`,
+          agentId: node.taskId,
+          parentTaskId: node.taskId,
+          stepCode: node.stepCode,
+          kind: videoUrl ? 'video' : imageUrl ? 'image' : 'manifest',
+          versionIndex: 1,
+          label: isProcedural
+            ? `Código (${subKindKey}) · ${artModel || 'LLM'}`
+            : videoUrl
+              ? `Vídeo IA · ${artModel || 'GPU'}`
+              : `Imagem IA · ${artModel || 'GPU'}`,
+          isSelected: true,
+          createdAt: now,
+          durationMs: node.durationMs,
+          specs: {
+            tipo: subKindKey,
+            modelo: artModel || (isProcedural ? 'LLM' : 'GPU'),
+          },
+          ...(imageUrl ? { imageUrl } : {}),
+          ...(videoUrl ? { videoUrl } : {}),
+        },
+      ],
+    };
+  }
+
   if (node.stepCode === 'step_2_tts' && typeof p.audioUrl === 'string' && p.audioUrl) {
     const engineStr = String(p.voiceEngine || 'Edge TTS Neural');
     const voiceStr = String(p.voice || 'pt-BR-AntonioNeural');
@@ -579,7 +617,41 @@ export function buildNeuralGenealogyGraph(params: {
     for (const sub of dynamicSubtasks) {
       if (typeof sub.durationMs === 'number' && sub.durationMs > 0) totalExecutionMs += sub.durationMs;
       const subResolved = resolveEffectiveBranchesAndArtifacts(sub);
-      const subArts = subResolved.artifacts;
+      const subArts = [...subResolved.artifacts];
+      if (subArts.length === 0 && sub.status === 'done') {
+        const subOut = (sub.output || {}) as Record<string, unknown>;
+        const subPrev = (sub.previewData || {}) as Record<string, unknown>;
+        const subKindKey = String(sub.input?.kind || subOut.kind || 'image').toLowerCase();
+        const isProcedural =
+          subOut.format === 'procedural_code' || ['environment', 'character', 'object'].includes(subKindKey);
+        const videoUrl = typeof subPrev.videoUrl === 'string' ? subPrev.videoUrl : undefined;
+        const imageUrl = typeof subPrev.imageUrl === 'string' ? subPrev.imageUrl : undefined;
+        const artModel = String(subOut.model || sub.input?.model || sub.recommendedModel || '');
+        if (sub.stepCode === 'step_5_asset_item') {
+          subArts.push({
+            artifactId: `art_${sub.taskId}`,
+            agentId: sub.taskId,
+            parentTaskId: sub.taskId,
+            stepCode: sub.stepCode,
+            kind: videoUrl ? 'video' : imageUrl ? 'image' : 'manifest',
+            versionIndex: 1,
+            label: isProcedural
+              ? `Código (${subKindKey}) · ${artModel || 'LLM'}`
+              : videoUrl
+                ? `Vídeo IA · ${artModel || 'GPU'}`
+                : `Imagem IA · ${artModel || 'GPU'}`,
+            isSelected: true,
+            createdAt: sub.finishedAt || sub.startedAt || new Date().toISOString(),
+            durationMs: sub.durationMs,
+            specs: {
+              tipo: subKindKey,
+              modelo: artModel || (isProcedural ? 'LLM' : 'GPU'),
+            },
+            ...(imageUrl ? { imageUrl } : {}),
+            ...(videoUrl ? { videoUrl } : {}),
+          });
+        }
+      }
       const artsRowW =
         subArts.length > 0
           ? subArts.length * ARTIFACT_W + (subArts.length - 1) * ARTIFACT_GAP
@@ -695,26 +767,44 @@ export function buildNeuralGenealogyGraph(params: {
     } satisfies CoreNodeData,
   });
 
-  // ── NÍVEIS 1, 2 e 3: LAYOUT GALÁXIA RADIAL 360° AO REDOR DO NÚCLEO OCTOGONAL ──
-  const STAGE_MIN_ARC_GAP = 140;
-  const R_STAGE = Math.max(
-    820,
-    Math.ceil((columns.length * (STAGE_CARD_W + STAGE_MIN_ARC_GAP)) / (2 * Math.PI))
+  // ── NÍVEIS 1, 2 e 3: LAYOUT GALÁXIA RADIAL 360° PONDERADO (IDÊNTICO À BASE 3D) ──
+  // Etapas leves ficam agrupadas de forma compacta na metade superior/laterais;
+  // etapas pesadas (com muitos subtrabalhos, como Etapas 5 e 6) recebem fatias angulares amplas
+  // com raio moderado e subtrabalhos distribuídos em arco limpo, sem exagerar na distância.
+  const stageWeights = columns.map((col) =>
+    col.agentSlots.length >= 3 ? Math.max(2.6, col.agentSlots.length * 0.72) : Math.max(1, col.agentSlots.length * 0.45 + 0.85)
   );
-  const R_AGENT = R_STAGE + 480;
-  const R_ARTIFACT = R_AGENT + 380;
+  const totalWeight = stageWeights.reduce((acc, w) => acc + w, 0) || 1;
+  const stageAngles: Array<{ center: number; slice: number }> = [];
+  let angleCursor = -Math.PI / 2 - ((stageWeights[0] / totalWeight) * Math.PI * 2) / 2;
+  for (let i = 0; i < columns.length; i++) {
+    const slice = (stageWeights[i] / totalWeight) * Math.PI * 2;
+    stageAngles.push({ center: angleCursor + slice / 2, slice });
+    angleCursor += slice;
+  }
+
+  const R_STAGE_LIGHT = 860;
+  const R_STAGE_HEAVY = 1140;
+  const AGENT_ARC_STEP = AGENT_CARD_W + 54;
 
   columns.forEach((col, colIdx) => {
     const meta = STEP_EXECUTION_META[col.node.stepCode];
-    const angle = -Math.PI / 2 + (colIdx / Math.max(1, columns.length)) * Math.PI * 2;
+    const { center: angle, slice: sliceAngle } = stageAngles[colIdx];
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
-    // Vetor tangencial perpendicular ao raio para espalhar agentes/artefatos sem sobreposição
-    const perpX = -sinA;
-    const perpY = cosA;
 
-    const stageCenterX = cosA * R_STAGE;
-    const stageCenterY = sinA * R_STAGE;
+    const isHeavyStage = col.agentSlots.length >= 3;
+    const baseStageR = isHeavyStage ? R_STAGE_HEAVY : R_STAGE_LIGHT;
+    const usableArcAngle = Math.max(0.22, sliceAngle * 0.88);
+    const neededArcLen = Math.max(0, col.agentSlots.length - 1) * AGENT_ARC_STEP;
+    const minAgentRForArc =
+      col.agentSlots.length > 1 ? Math.ceil(neededArcLen / usableArcAngle) : baseStageR + 440;
+    const agentR = Math.max(baseStageR + 440, Math.min(2200, minAgentRForArc));
+    const stageR = isHeavyStage ? Math.max(baseStageR, agentR - 500) : baseStageR;
+    const artifactR = agentR + 340;
+
+    const stageCenterX = cosA * stageR;
+    const stageCenterY = sinA * stageR;
     const stageX = Math.round(stageCenterX - STAGE_CARD_W / 2);
     const stageY = Math.round(stageCenterY - 105);
     const isStageSelected = selectedSelectionId === col.taskId;
@@ -763,27 +853,20 @@ export function buildNeuralGenealogyGraph(params: {
       },
     });
 
-    // Galhos de Agentes irradiando para fora em múltiplos anéis dentro do setor angular da Etapa (ZERO colisão!)
+    // Galhos de Subtrabalhos em ARCO CIRCULAR LIMPO dentro da fatia angular ponderada (idêntico à Base 3D)
     if (col.agentSlots.length > 0) {
-      const sectorAngle = (Math.PI * 2) / Math.max(1, columns.length);
-      const agentStep = AGENT_CARD_W + 44;
-      const ringStep = 250;
-      const maxColsInSector = Math.max(
-        1,
-        Math.min(3, Math.floor((R_AGENT * sectorAngle * 0.86) / agentStep))
-      );
+      const slotCount = col.agentSlots.length;
+      const deltaAngle =
+        slotCount > 1 ? Math.min(usableArcAngle / (slotCount - 1), AGENT_ARC_STEP / Math.max(1, agentR)) : 0;
 
       col.agentSlots.forEach((slot, slotIdx) => {
-        const ringIdx = Math.floor(slotIdx / maxColsInSector);
-        const colInRing = slotIdx % maxColsInSector;
-        const itemsInThisRing = Math.min(
-          maxColsInSector,
-          col.agentSlots.length - ringIdx * maxColsInSector
-        );
-        const currentR = R_AGENT + ringIdx * ringStep;
-        const tangOffset = (colInRing - (itemsInThisRing - 1) / 2) * agentStep;
-        const slotCenterX = cosA * currentR + perpX * tangOffset;
-        const slotCenterY = sinA * currentR + perpY * tangOffset;
+        const slotAngle = angle + (slotIdx - (slotCount - 1) / 2) * deltaAngle;
+        const slotCos = Math.cos(slotAngle);
+        const slotSin = Math.sin(slotAngle);
+        const slotPerpX = -slotSin;
+        const slotPerpY = slotCos;
+        const slotCenterX = slotCos * agentR;
+        const slotCenterY = slotSin * agentR;
         const agentCardX = Math.round(slotCenterX - AGENT_CARD_W / 2);
         const agentCardY = Math.round(slotCenterY - 90);
         const isAgentSelected = selectedSelectionId === slot.id;
@@ -830,18 +913,16 @@ export function buildNeuralGenealogyGraph(params: {
           },
         });
 
-        // Artefatos Digitais irradiando para fora a partir do seu Agente (sem invadir o setor vizinho)
+        // Artefatos Digitais irradiando em linha reta radial logo atrás do seu Subtrabalho
         if (slot.artifacts.length > 0) {
-          const artStep = ARTIFACT_W + 36;
-          const totalRings = Math.ceil(col.agentSlots.length / maxColsInSector);
-          const artBaseR = R_AGENT + totalRings * ringStep + 180 + ringIdx * 190;
-          const baseArtX = cosA * artBaseR + perpX * tangOffset;
-          const baseArtY = sinA * artBaseR + perpY * tangOffset;
+          const artStep = ARTIFACT_W + 32;
+          const baseArtX = slotCos * artifactR;
+          const baseArtY = slotSin * artifactR;
 
           slot.artifacts.forEach((art, artIdx) => {
             const artTangOffset = (artIdx - (slot.artifacts.length - 1) / 2) * artStep;
-            const artX = Math.round(baseArtX + perpX * artTangOffset - ARTIFACT_W / 2);
-            const artY = Math.round(baseArtY + perpY * artTangOffset - 75);
+            const artX = Math.round(baseArtX + slotPerpX * artTangOffset - ARTIFACT_W / 2);
+            const artY = Math.round(baseArtY + slotPerpY * artTangOffset - 75);
             const isArtSelected = selectedSelectionId === art.artifactId;
             rfNodes.push({
               id: art.artifactId,

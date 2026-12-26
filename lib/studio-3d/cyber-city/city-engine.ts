@@ -186,8 +186,9 @@ export class CyberCityEngine {
   // Navegação Híbrida: Base 3D (Orbital) + Virtual (1ª Pessoa Jogo)
   private navConfig: NavigationConfig = { ...DEFAULT_NAVIGATION_CONFIG };
   private hasInitializedFirstPersonPos = false;
-  private readonly savedOrbitalPos = new THREE.Vector3(0, 15.2, 54);
-  private readonly savedOrbitalTarget = new THREE.Vector3(0, 3.0, -4);
+  private readonly savedOrbitalPos = new THREE.Vector3(0, 62, 112);
+  private readonly savedOrbitalTarget = new THREE.Vector3(0, 1.5, 0);
+  private lastHoverRaycastMs = 0;
   private fpYaw = 0;
   private fpPitch = -0.04;
   private readonly fpVelocity = new THREE.Vector3();
@@ -233,7 +234,7 @@ export class CyberCityEngine {
   constructor(
     hostEl: HTMLElement,
     callbacks: CyberCityEngineCallbacks,
-    initialQuality: CityQualityTier = 'high'
+    initialQuality: CityQualityTier = 'medium'
   ) {
     this.hostEl = hostEl;
     this.callbacks = callbacks;
@@ -265,6 +266,8 @@ export class CyberCityEngine {
     this.renderer.toneMappingExposure = 0.78;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    this.renderer.shadowMap.needsUpdate = true;
 
     hostEl.innerHTML = '';
     hostEl.appendChild(this.renderer.domElement);
@@ -316,27 +319,31 @@ export class CyberCityEngine {
     const outputPass = new OutputPass();
     this.composer.addPass(outputPass);
 
-    // 6. OrbitControls para a aba "Base 3D"
+    // 6. OrbitControls leve e intuitivo:
+    //    Botão Esquerdo = Mover p/ cima, baixo, esquerda e direita (`screenSpacePanning = true`)
+    //    Botão Direito  = Girar câmera (arrastar p/ baixo sobe; arrastar p/ esquerda vai p/ direita)
+    //    Scroll         = Ir exclusivamente para frente e para trás (`zoomToCursor = false`)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
-    this.controls.dampingFactor = 0.065;
+    this.controls.dampingFactor = 0.12;
     this.controls.enableRotate = true;
     this.controls.enableZoom = true;
     this.controls.enablePan = true;
-    this.controls.zoomSpeed = 1.35;
-    this.controls.rotateSpeed = 0.85;
-    this.controls.panSpeed = 0.95;
-    this.controls.zoomToCursor = true;
+    this.controls.screenSpacePanning = true;
+    this.controls.zoomSpeed = 1.55;
+    this.controls.rotateSpeed = 1.05;
+    this.controls.panSpeed = 1.25;
+    this.controls.zoomToCursor = false;
     this.controls.mouseButtons = {
-      LEFT: THREE.MOUSE.ROTATE,
+      LEFT: THREE.MOUSE.PAN,
       MIDDLE: THREE.MOUSE.DOLLY,
-      RIGHT: THREE.MOUSE.PAN,
+      RIGHT: THREE.MOUSE.ROTATE,
     };
     this.controls.target.copy(this.savedOrbitalTarget);
     this.controls.maxPolarAngle = Math.PI / 2.04;
-    this.controls.minPolarAngle = 0.28;
+    this.controls.minPolarAngle = 0.06;
     this.controls.minDistance = 4.0;
-    this.controls.maxDistance = 68;
+    this.controls.maxDistance = 175;
     this.controls.addEventListener('start', () => {
       this.camTransition.active = false;
     });
@@ -443,8 +450,8 @@ export class CyberCityEngine {
 
   private resolveTargetDpr(): number {
     const raw = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-    if (this.qualityTier === 'high') return Math.min(2, raw);
-    if (this.qualityTier === 'medium') return Math.min(1.5, raw);
+    if (this.qualityTier === 'high') return Math.min(1.5, raw);
+    if (this.qualityTier === 'medium') return Math.min(1.25, raw);
     return 1;
   }
 
@@ -456,7 +463,7 @@ export class CyberCityEngine {
     const keyLight = new THREE.DirectionalLight(0xdbe5f4, 0.62);
     keyLight.position.set(68, 128, 76);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.left = -125;
     keyLight.shadow.camera.right = 125;
     keyLight.shadow.camera.top = 125;
@@ -508,7 +515,7 @@ export class CyberCityEngine {
         side: THREE.DoubleSide,
       })
     );
-    for (const r of [34.5, 51.5, 66.0]) {
+    for (const r of [46.0, 74.0, 96.0]) {
       const ring = new THREE.Mesh(
         this.trackGeo(new THREE.RingGeometry(r - 0.14, r + 0.14, 96)),
         guideMat
@@ -793,16 +800,25 @@ export class CyberCityEngine {
         ? buildSingleJobCityLayout(snapshot)
         : buildBatchScaleCityLayout(snapshot);
 
+    const prevSkyscraper = this.isSkyscraperMode;
     this.isSkyscraperMode = snapshot.mode === 'batch_scale' && layout.skyscraperFloors.length > 1;
     this.spaceEnv.ensureBounds(layout.maxExtentRadius, layout.maxExtentHeight);
     this.spaceEnv.setSkyscraperFloors(layout.skyscraperFloors);
+    // Sem teto na visão de detalhes de 1 trabalho (Base 3D) para ver de longe; teto ativo no universo do edifício em lote!
+    this.spaceEnv.setOverheadVisible(this.isSkyscraperMode || this.navConfig.mode === 'first_person');
     if (this.floorDeckGroup) {
       const floorScale = Math.max(1.0, (this.spaceEnv.halfWidth * 2 + 6) / this.baseHallSize);
       this.floorDeckGroup.scale.set(floorScale, 1, floorScale);
     }
     this.controls.maxDistance = this.isSkyscraperMode
-      ? 240
-      : Math.min(68, this.spaceEnv.halfWidth * 0.82);
+      ? 360
+      : Math.max(215, this.spaceEnv.halfWidth * 1.65);
+    if (this.isSkyscraperMode && !prevSkyscraper && this.navConfig.mode === 'orbital') {
+      this.camera.position.set(155, 84, 195);
+      this.controls.target.set(0, 42, 0);
+      this.controls.update();
+    }
+    this.renderer.shadowMap.needsUpdate = true;
 
     // 1. Atualiza estado visual do Orquestrador Singleton
     if (snapshot.mode === 'single_job') {
@@ -1364,13 +1380,13 @@ export class CyberCityEngine {
 
     if (preset === 'overview') {
       if (this.isSkyscraperMode) {
-        // Vista externa monumental do Arranha-Céu de andares empilhados no modo Lote!
-        this.camTransition.targetPos.set(145, 78, 185);
-        this.camTransition.targetLook.set(0, 36, 0);
+        // Universo externo do Edifício/Arranha-Céu de longe (com teto e cobertura previstos!)
+        this.camTransition.targetPos.set(155, 84, 195);
+        this.camTransition.targetLook.set(0, 42, 0);
       } else {
-        // Visão panorâmica interna dentro do andar compacto (estritamente abaixo do teto de 18m!)
-        this.camTransition.targetPos.set(0, 15.2, 54);
-        this.camTransition.targetLook.set(0, 3.0, -4);
+        // Trabalho específico sem teto: visão aberta ampla de longe sobre todo o pavimento
+        this.camTransition.targetPos.set(0, 62, 112);
+        this.camTransition.targetLook.set(0, 1.5, 0);
       }
       this.camTransition.active = true;
       return;
@@ -1391,15 +1407,14 @@ export class CyberCityEngine {
   }
 
   /**
-   * Vista Superior Interna (estritamente abaixo da laje do teto de 18m!)
+   * Vista Superior Aberta (Planta Neural 1:1 sem teto no trabalho individual!)
    */
   public focusTopDownNeuralBlueprint(): void {
     if (this.navConfig.mode === 'first_person') {
       this.setNavigationMode('orbital');
     }
-    const safeY = this.spaceEnv.ceilingHeight - 1.6;
-    this.camTransition.targetPos.set(0, safeY, 22);
-    this.camTransition.targetLook.set(0, 1.5, -4);
+    this.camTransition.targetPos.set(0, 152, 12);
+    this.camTransition.targetLook.set(0, 0, 0);
     this.camTransition.active = true;
   }
 
@@ -1517,6 +1532,10 @@ export class CyberCityEngine {
     }
 
     if (this.isDraggingPointer) return;
+    const nowMs = performance.now();
+    if (nowMs - this.lastHoverRaycastMs < 55) return;
+    this.lastHoverRaycastMs = nowMs;
+
     const rect = this.renderer.domElement.getBoundingClientRect();
     const meta = this.pickAtClientPoint(e.clientX, e.clientY);
     if (meta) {
@@ -1601,10 +1620,12 @@ export class CyberCityEngine {
     const elapsed = this.clock.getElapsedTime();
 
     this.holo.update(elapsed);
-    this.spaceEnv.setOverheadVisible(true);
+    // Sem teto na Base 3D de trabalho específico (para ver de longe); teto ativo no Virtual e no Universo do Edifício em Lote!
+    this.spaceEnv.setOverheadVisible(this.isSkyscraperMode || this.navConfig.mode === 'first_person');
     this.spaceEnv.update(elapsed);
 
-    const playerPos = this.navConfig.mode === 'first_person' ? this.camera.position : null;
+    // Passa a posição da câmera em ambos os modos: permite interação de 4ª parede ao caminhar (Virtual) ou dar zoom próximo (Base 3D)
+    const playerPos = this.camera.position;
     this.orchestratorRobot.update(
       delta,
       elapsed,
@@ -1648,24 +1669,23 @@ export class CyberCityEngine {
       }
       this.controls.update();
 
-      // TRAVA RÍGIDA DE CÂMERA NO ANDAR: no trabalho individual o zoom out NUNCA ultrapassa o teto (18m) nem as paredes!
+      // Em trabalho específico (sem teto): permite zoom out amplo até 145m de altura mantendo foco no pavimento
       if (!this.isSkyscraperMode) {
-        const limitX = this.spaceEnv.halfWidth - 5;
-        const limitZ = this.spaceEnv.halfDepth - 5;
-        const limitY = this.spaceEnv.ceilingHeight - 1.5;
+        const limitX = this.spaceEnv.halfWidth + 24;
+        const limitZ = this.spaceEnv.halfDepth + 24;
         this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -limitX, limitX);
         this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -limitZ, limitZ);
-        this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 1.8, limitY);
-        this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -limitX + 10, limitX - 10);
-        this.controls.target.z = THREE.MathUtils.clamp(this.controls.target.z, -limitZ + 10, limitZ - 10);
-        this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, 0.5, limitY - 2);
+        this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 2.0, 185);
+        this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -this.spaceEnv.halfWidth, this.spaceEnv.halfWidth);
+        this.controls.target.z = THREE.MathUtils.clamp(this.controls.target.z, -this.spaceEnv.halfDepth, this.spaceEnv.halfDepth);
+        this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, 0, 120);
       }
     }
 
-    if (this.qualityTier === 'low') {
-      this.renderer.render(this.scene, this.camera);
-    } else {
+    if (this.qualityTier === 'high') {
       this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
     }
 
     this.fpsAccumTime += delta;

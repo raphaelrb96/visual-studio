@@ -263,6 +263,37 @@ export function buildOrbitalSpaceEnvironment(
     if (floors.length <= 1) return;
 
     const bSize = baseFloorWidth * currentScaleXZ;
+
+    // UNIVERSO EXTERNO DO EDIFÍCIO (Praça asfaltada + horizonte industrial + cobertura/teto do arranha-céu!)
+    const plazaGeo = new THREE.PlaneGeometry(bSize * 4.5, bSize * 4.5);
+    const plazaMesh = new THREE.Mesh(plazaGeo, pbr.asphaltRoadMat);
+    plazaMesh.rotation.x = -Math.PI / 2;
+    plazaMesh.position.y = -0.35;
+    plazaMesh.receiveShadow = true;
+    skyscraperGroup.add(plazaMesh);
+
+    // Prédios industriais distantes sutis no horizonte para compor o universo urbano do arranha-céu
+    const horizonMat = new THREE.MeshStandardMaterial({
+      color: 0x101520,
+      roughness: 0.92,
+      metalness: 0.15,
+    });
+    const horizonGeo = new THREE.BoxGeometry(44, 1, 44);
+    skyscraperDisposables.push(plazaGeo, horizonMat, horizonGeo);
+    const horizonCoords: Array<[number, number, number]> = [
+      [-230, 85, -210],
+      [220, 110, -195],
+      [-245, 70, 165],
+      [240, 95, 185],
+      [0, 125, -260],
+    ];
+    for (const [hx, hh, hz] of horizonCoords) {
+      const b = new THREE.Mesh(horizonGeo, horizonMat);
+      b.scale.y = hh;
+      b.position.set(hx, hh / 2 - 0.35, hz);
+      skyscraperGroup.add(b);
+    }
+
     const slabGeo = new THREE.BoxGeometry(bSize + 3.2, 1.4, bSize + 3.2);
     const wallBandGeo = new THREE.BoxGeometry(bSize + 1.4, BUILDING_FLOOR_HEIGHT - 6.0, bSize + 1.4);
     const glassBandGeo = new THREE.BoxGeometry(bSize + 1.8, 5.2, bSize + 1.8);
@@ -332,6 +363,21 @@ export function buildOrbitalSpaceEnvironment(
 
       skyscraperGroup.add(floorGrp);
     });
+
+    // TETO / COBERTURA MONUMENTAL NO TOPO DO ARRANHA-CÉU (Simula o edifício fechado com teto previsto!)
+    const topY = floors.length * BUILDING_FLOOR_STEP_Y;
+    const roofCapGeo = new THREE.BoxGeometry(bSize + 4.4, 2.4, bSize + 4.4);
+    const penthouseGeo = new THREE.BoxGeometry(bSize * 0.42, 7.5, bSize * 0.42);
+    const antennaGeo = new THREE.CylinderGeometry(0.45, 0.9, 26, 8);
+    skyscraperDisposables.push(roofCapGeo, penthouseGeo, antennaGeo);
+
+    const roofCap = new THREE.Mesh(roofCapGeo, pbr.rusticCementWallMat);
+    roofCap.position.y = topY + 1.2;
+    const penthouse = new THREE.Mesh(penthouseGeo, pbr.heavySteelBeam);
+    penthouse.position.y = topY + 6.1;
+    const antenna = new THREE.Mesh(antennaGeo, pbr.titaniumHighlight);
+    antenna.position.y = topY + 22.5;
+    skyscraperGroup.add(roofCap, penthouse, antenna);
   };
 
   return {

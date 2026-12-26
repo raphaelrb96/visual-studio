@@ -422,14 +422,14 @@ export function drawVerticalStatusTvCanvas(
 
   const subHint =
     opts.status === 'running'
-      ? 'Cérebro neural processando em tempo real...'
+      ? 'Robô agente transmitindo em tempo real...'
       : opts.status === 'done'
         ? 'Etapa validada e sincronizada no núcleo.'
         : opts.status === 'waiting_approval'
           ? 'Pronto para revisão no painel lateral.'
           : opts.status === 'error'
             ? 'Falha detectada — clique p/ diagnosticar.'
-            : 'Núcleo em prontidão aguardando disparo.';
+            : 'Agente em repouso aguardando disparo.';
 
   ctx.font = '600 24px monospace';
   ctx.fillStyle = '#94a3b8';
@@ -441,7 +441,7 @@ export function drawVerticalStatusTvCanvas(
 
   ctx.font = '700 22px monospace';
   ctx.fillStyle = '#64748b';
-  ctx.fillText('LINK DIRETO CÉREBRO ⇄ TELÃO', 235, 920);
+  ctx.fillText('SINAL TELEPÁTICO ROBÔ ⇄ TELÃO', 215, 920);
 }
 
 function mapStatusToShaderMode(status: MicrojobNodeStatus): number {

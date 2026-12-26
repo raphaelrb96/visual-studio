@@ -86,7 +86,7 @@ export function OrchestratorFactory3DView({
   const [activePreset, setActivePreset] = useState<CameraPresetId | 'top_down'>('overview');
   const [logsDrawerOpen, setLogsDrawerOpen] = useState(false);
   const [planningDrawerOpen, setPlanningDrawerOpen] = useState(false);
-  const [qualityTier, setQualityTier] = useState<CityQualityTier>('high');
+  const [qualityTier, setQualityTier] = useState<CityQualityTier>('medium');
   const [navConfig, setNavConfig] = useState<NavigationConfig>({
     ...DEFAULT_NAVIGATION_CONFIG,
     mode: navigationMode,
@@ -170,7 +170,7 @@ export function OrchestratorFactory3DView({
           setQualityTier(stats.qualityTier);
         },
       },
-      'high'
+      'medium'
     );
 
     engineRef.current = engine;
@@ -327,8 +327,8 @@ export function OrchestratorFactory3DView({
         <div className="pointer-events-auto flex items-center gap-2">
           <span className="hidden md:inline-flex items-center px-2.5 py-1.5 rounded-xl bg-[#090d16]/85 border border-zinc-800/80 text-[10px] font-mono text-zinc-400">
             {isVirtualMode
-              ? 'WASD/Setas = Caminhar · Botão direito = Opções'
-              : 'Botão direito no container = Opções'}
+              ? 'WASD/Setas = Caminhar · Botão dir. = Opções'
+              : 'Esq. = Cima/Baixo/Lados · Dir. = Girar · Scroll = Frente/Trás'}
           </span>
           <button
             type="button"

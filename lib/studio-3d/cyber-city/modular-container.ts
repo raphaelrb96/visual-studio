@@ -31,38 +31,33 @@ import {
 import type { SharedOfficePropsPool } from './office-props';
 
 /**
- * CONTAINERS HEXAGONAIS DE VIDRO EMPILHÁVEIS (MURO / COLMEIA 3D)
+ * CONTAINERS RETANGULARES DE VIDRO LIMPOS (APENAS 4 COLUNAS DE CANTO + 2 TELÕES LED NO FUNDO!)
  *
- * - Formato Hexagonal Regular (6 pilares nos vértices, 6 lados iguais `lado = R`).
- * - As 2 paredes do fundo formam um V panorâmico de 120° totalmente coberto de ponta a ponta
- *   por 2 TELÕES ULTRA HD VERTICAIS FULL-SCREEN com bordas sofisticadas:
- *     • Telão Esquerdo: Logs reais & telemetria de execução.
- *     • Telão Direito: Animação viva de status (Executando / Aguardando / Concluído).
- * - As demais 4 paredes são 100% vidro cristalino transparente (com acesso frontal aberto).
- * - No centro: Cérebro Artificial Futurista em Cápsula de Vidro conectado por cabos neurais aos 2 telões!
- * - Containers concluídos (`status === 'done'`): 6 pilares + borda da placa superior ficam VERDES!
+ * - Estrutura retangular sem excesso de colunas: máxima clareza e legibilidade total das telas!
+ * - Parede do fundo (`-Z`): 2 Telões Ultra HD planos lado a lado com bordas sofisticadas
+ *   (Esquerdo = Logs reais · Direito = Feedback animado 60 FPS).
+ * - Demais paredes: vidro cristalino transparente (frente `+Z` com portal aberto p/ entrar a pé).
+ * - Containers concluídos (`status === 'done'`): 4 pilares + borda superior ficam VERDES!
+ * - No centro: Robô Amigável Interativo (estados: trabalho/telepatia, repouso, interação 4ª parede).
  */
 
-export const HEX_STAGE_R = 6.8;
-export const HEX_STAGE_H = 8.4;
-export const HEX_STAGE_STACK_Y = 8.55;
+export const CONTAINER_W = 12.6;
+export const CONTAINER_H = 8.2;
+export const CONTAINER_D = 9.6;
+export const CONTAINER_STACK_STEP_Y = 8.4;
 
-export const HEX_POD_R = 5.4;
-export const HEX_POD_H = 7.2;
-export const HEX_POD_STACK_Y = 7.35;
+export const AGENT_POD_W = 9.8;
+export const AGENT_POD_H = 7.0;
+export const AGENT_POD_D = 8.0;
 
-export const HEX_ART_R = 4.1;
-export const HEX_ART_H = 5.4;
-export const HEX_ART_STACK_Y = 5.55;
+export const ART_BOX_W = 6.2;
+export const ART_BOX_H = 5.4;
+export const ART_BOX_D = 6.2;
 
-// Aliases mantidos para compatibilidade com layout
-export const CONTAINER_W = HEX_STAGE_R * 2;
-export const CONTAINER_H = HEX_STAGE_H;
-export const CONTAINER_D = HEX_STAGE_R * 2;
-export const CONTAINER_STACK_STEP_Y = HEX_STAGE_STACK_Y;
-export const AGENT_POD_W = HEX_POD_R * 2;
-export const AGENT_POD_H = HEX_POD_H;
-export const AGENT_POD_D = HEX_POD_R * 2;
+// Aliases mantidos para compatibilidade
+export const HEX_STAGE_R = CONTAINER_W / 2;
+export const HEX_POD_R = AGENT_POD_W / 2;
+export const HEX_ART_R = ART_BOX_W / 2;
 
 export interface ContainerCollisionBox {
   centerX: number;
@@ -77,72 +72,79 @@ export interface ContainerCollisionBox {
   deskHalfD: number;
 }
 
-interface HexGeometrySet {
+interface RectContainerGeoSet {
   baseSlab: THREE.BufferGeometry;
   floorDeck: THREE.BufferGeometry;
-  topPlate: THREE.BufferGeometry;
-  topRimBorder: THREE.BufferGeometry;
+  topBorderFB: THREE.BufferGeometry;
+  topBorderLR: THREE.BufferGeometry;
+  roofGlass: THREE.BufferGeometry;
   cornerPillar: THREE.BufferGeometry;
-  glassWall: THREE.BufferGeometry;
-  tvBackPanel: THREE.BufferGeometry;
+  sideGlass: THREE.BufferGeometry;
+  frontWingGlass: THREE.BufferGeometry;
+  frontTopGlass: THREE.BufferGeometry;
+  tvBackWall: THREE.BufferGeometry;
   tvBezelH: THREE.BufferGeometry;
   tvBezelV: THREE.BufferGeometry;
   tvScreenPlane: THREE.BufferGeometry;
   signFrame: THREE.BufferGeometry;
   signFace: THREE.BufferGeometry;
-  cableConduit: THREE.BufferGeometry;
 }
 
 export class SharedContainerGeometryPool {
   private readonly geos: THREE.BufferGeometry[] = [];
 
-  public readonly stageHex: HexGeometrySet;
-  public readonly podHex: HexGeometrySet;
-  public readonly artHex: HexGeometrySet;
+  public readonly stageRect: RectContainerGeoSet;
+  public readonly podRect: RectContainerGeoSet;
+  public readonly artRect: RectContainerGeoSet;
 
-  // InstancedMesh Hexagonal para empilhamento massivo em Lote
-  public readonly instHexBase: THREE.BufferGeometry;
-  public readonly instHexTopRim: THREE.BufferGeometry;
-  public readonly instHexPillar: THREE.BufferGeometry;
-  public readonly instHexGlass: THREE.BufferGeometry;
+  // InstancedMesh Retangular para Lote
+  public readonly instBase: THREE.BufferGeometry;
+  public readonly instPillar: THREE.BufferGeometry;
+  public readonly instGlass: THREE.BufferGeometry;
 
   constructor() {
-    this.stageHex = this.buildHexSet(HEX_STAGE_R, HEX_STAGE_H, 0.36);
-    this.podHex = this.buildHexSet(HEX_POD_R, HEX_POD_H, 0.32);
-    this.artHex = this.buildHexSet(HEX_ART_R, HEX_ART_H, 0.26);
+    this.stageRect = this.buildRectSet(CONTAINER_W, CONTAINER_H, CONTAINER_D, 0.38, 3.6, 3.8);
+    this.podRect = this.buildRectSet(AGENT_POD_W, AGENT_POD_H, AGENT_POD_D, 0.34, 3.0, 3.5);
+    this.artRect = this.buildRectSet(ART_BOX_W, ART_BOX_H, ART_BOX_D, 0.28, 2.6, 3.2);
 
-    // InstancedMesh hexagonal para lotes massivos
-    this.instHexBase = this.track(new THREE.CylinderGeometry(HEX_STAGE_R, HEX_STAGE_R, 0.34, 6));
-    this.instHexTopRim = this.track(new THREE.TorusGeometry(HEX_STAGE_R - 0.08, 0.16, 8, 6));
-    this.instHexPillar = this.track(new THREE.CylinderGeometry(0.24, 0.24, HEX_STAGE_H - 0.2, 6));
-    this.instHexGlass = this.track(
-      new THREE.CylinderGeometry(HEX_STAGE_R - 0.2, HEX_STAGE_R - 0.2, HEX_STAGE_H - 0.65, 6, 1, true)
+    this.instBase = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.34, CONTAINER_D, 2, 0.05));
+    this.instPillar = this.track(new RoundedBoxGeometry(0.38, CONTAINER_H - 0.2, 0.38, 2, 0.05));
+    this.instGlass = this.track(
+      new THREE.BoxGeometry(CONTAINER_W - 0.5, CONTAINER_H - 0.7, CONTAINER_D - 0.5)
     );
   }
 
-  private buildHexSet(R: number, H: number, pillarThick: number): HexGeometrySet {
-    const sideW = R; // Em hexágono regular, cada lado tem comprimento exato = R
-    const innerH = H - 0.64;
-    const tvW = sideW - pillarThick * 1.15;
-    const tvH = innerH - 0.16;
-    const bezel = 0.22;
+  private buildRectSet(
+    W: number,
+    H: number,
+    D: number,
+    colThick: number,
+    doorW: number,
+    doorH: number
+  ): RectContainerGeoSet {
+    const innerH = H - 0.68;
+    const wingW = Math.max(0.6, (W - colThick * 2 - doorW) / 2);
+    // 2 Telões planos lado a lado cobrindo a parede traseira inteira com pequena folga central
+    const tvW = (W - colThick * 2 - 0.36) / 2;
+    const tvH = innerH - 0.2;
+    const bezel = 0.18;
 
     return {
-      baseSlab: this.track(new THREE.CylinderGeometry(R, R + 0.12, 0.34, 6)),
-      floorDeck: this.track(new THREE.CylinderGeometry(R - 0.22, R - 0.22, 0.06, 6)),
-      topPlate: this.track(new THREE.CylinderGeometry(R - 0.24, R - 0.24, 0.14, 6)),
-      topRimBorder: this.track(new THREE.TorusGeometry(R - 0.06, 0.18, 8, 6)),
-      cornerPillar: this.track(
-        new THREE.CylinderGeometry(pillarThick * 0.56, pillarThick * 0.56, H - 0.12, 6)
-      ),
-      glassWall: this.track(new THREE.PlaneGeometry(sideW - pillarThick * 1.1, innerH)),
-      tvBackPanel: this.track(new THREE.BoxGeometry(tvW, tvH, 0.18)),
-      tvBezelH: this.track(new RoundedBoxGeometry(tvW + 0.04, bezel, 0.26, 2, 0.03)),
-      tvBezelV: this.track(new RoundedBoxGeometry(bezel, tvH, 0.26, 2, 0.03)),
+      baseSlab: this.track(new RoundedBoxGeometry(W, 0.34, D, 2, 0.05)),
+      floorDeck: this.track(new THREE.BoxGeometry(W - 0.48, 0.06, D - 0.48)),
+      topBorderFB: this.track(new RoundedBoxGeometry(W, 0.34, 0.38, 2, 0.04)),
+      topBorderLR: this.track(new RoundedBoxGeometry(0.38, 0.34, D - 0.38, 2, 0.04)),
+      roofGlass: this.track(new THREE.PlaneGeometry(W - 0.64, D - 0.64)),
+      cornerPillar: this.track(new RoundedBoxGeometry(colThick, H - 0.14, colThick, 2, 0.05)),
+      sideGlass: this.track(new THREE.PlaneGeometry(D - colThick * 2, innerH)),
+      frontWingGlass: this.track(new THREE.PlaneGeometry(wingW, innerH)),
+      frontTopGlass: this.track(new THREE.PlaneGeometry(doorW, Math.max(0.4, innerH - doorH))),
+      tvBackWall: this.track(new THREE.BoxGeometry(tvW, tvH, 0.16)),
+      tvBezelH: this.track(new RoundedBoxGeometry(tvW + 0.04, bezel, 0.24, 2, 0.03)),
+      tvBezelV: this.track(new RoundedBoxGeometry(bezel, tvH, 0.24, 2, 0.03)),
       tvScreenPlane: this.track(new THREE.PlaneGeometry(tvW - bezel * 2, tvH - bezel * 2)),
-      signFrame: this.track(new RoundedBoxGeometry(sideW * 0.88, 0.96, 0.18, 2, 0.04)),
-      signFace: this.track(new THREE.PlaneGeometry(sideW * 0.84, 0.84)),
-      cableConduit: this.track(new THREE.BoxGeometry(0.16, 0.06, R * 0.72)),
+      signFrame: this.track(new RoundedBoxGeometry(W * 0.68, 0.96, 0.18, 2, 0.04)),
+      signFace: this.track(new THREE.PlaneGeometry(W * 0.65, 0.84)),
     };
   }
 
@@ -155,20 +157,6 @@ export class SharedContainerGeometryPool {
     for (const g of this.geos) g.dispose();
     this.geos.length = 0;
   }
-}
-
-/**
- * Calcula os 6 vértices e centros de face de um hexágono regular orientado com:
- * - Vértice 0 em `(0, -R)` (fundo central — encontro dos 2 Telões Verticais em V de 120°!)
- * - Vértice 3 em `(0, +R)` (frente central — portal de entrada aberto!)
- */
-function computeHexVertices(R: number): Array<[number, number]> {
-  const verts: Array<[number, number]> = [];
-  for (let i = 0; i < 6; i++) {
-    const ang = (i * Math.PI) / 3;
-    verts.push([Math.sin(ang) * R, -Math.cos(ang) * R]);
-  }
-  return verts;
 }
 
 export interface ModularContainerHandle {
@@ -187,7 +175,7 @@ export interface ModularContainerHandle {
 }
 
 /**
- * CONTAINER HEXAGONAL DE VIDRO EMPILHÁVEL COM 2 TELÕES LED FULL-SCREEN NO FUNDO + CÉREBRO EM CÁPSULA
+ * CONTAINER RETANGULAR DE VIDRO (4 COLUNAS DE CANTO + 2 TELÕES PLANOS NO FUNDO + ROBÔ AMIGÁVEL)
  */
 export function createModularGlassContainer(
   initialSpec: ContainerSlotSpec,
@@ -219,25 +207,22 @@ export function createModularGlassContainer(
   let spec = initialSpec;
   const isPod = spec.nodeTier === 'specialist_agent';
 
-  const R = isPod ? HEX_POD_R : HEX_STAGE_R;
-  const H = isPod ? HEX_POD_H : HEX_STAGE_H;
-  const hexGeo = isPod ? containerPool.podHex : containerPool.stageHex;
+  const W = isPod ? AGENT_POD_W : CONTAINER_W;
+  const H = isPod ? AGENT_POD_H : CONTAINER_H;
+  const D = isPod ? AGENT_POD_D : CONTAINER_D;
+  const colThick = isPod ? 0.34 : 0.38;
+  const doorW = isPod ? 3.0 : 3.6;
+  const doorH = isPod ? 3.5 : 3.8;
+  const rectGeo = isPod ? containerPool.podRect : containerPool.stageRect;
   const floorY = 0.36;
   const innerCenterY = H / 2;
 
   const statusHex = STATUS_VISUAL_HEX[spec.status];
   const statusCss = STATUS_VISUAL_CSS[spec.status];
   const accentColor = spec.status === 'pending' ? spec.accentHex : statusHex;
+  const isDoneInitial = spec.status === 'done';
 
-  const cableGlowMat = new THREE.MeshStandardMaterial({
-    color: statusHex,
-    emissive: statusHex,
-    emissiveIntensity: spec.status === 'running' ? 0.95 : 0.4,
-    roughness: 0.3,
-    toneMapped: true,
-  });
-
-  const selectRimMat = new THREE.MeshStandardMaterial({
+  const selectFrameMat = new THREE.MeshStandardMaterial({
     color: 0xf5b800,
     emissive: 0xf5b800,
     emissiveIntensity: 0.95,
@@ -245,60 +230,63 @@ export function createModularGlassContainer(
     toneMapped: true,
   });
 
-  // ── 1. ESTRUTURA HEXAGONAL EMPILHÁVEL (6 PILARES + BORDA SUPERIOR VERDES QUANDO `done`!) ──
+  // ── 1. ESTRUTURA RETANGULAR LIMPA (APENAS 4 COLUNAS DE CANTO + BORDA SUPERIOR VERDE SE `done`) ──
   const structureGroup = new THREE.Group();
   root.add(structureGroup);
 
-  const baseSlab = new THREE.Mesh(hexGeo.baseSlab, pbr.heavySteelBeam);
+  const baseSlab = new THREE.Mesh(rectGeo.baseSlab, pbr.heavySteelBeam);
   baseSlab.position.y = 0.17;
   baseSlab.receiveShadow = true;
   structureGroup.add(baseSlab);
 
-  const floorDeck = new THREE.Mesh(hexGeo.floorDeck, pbr.industrialDeckGrate);
+  const floorDeck = new THREE.Mesh(rectGeo.floorDeck, pbr.industrialDeckGrate);
   floorDeck.position.y = floorY;
   floorDeck.receiveShadow = true;
   structureGroup.add(floorDeck);
 
-  // Placa de teto translúcida no miolo + Borda Hexagonal Superior (fica VERDE quando `status === 'done'`!)
-  const topPlate = new THREE.Mesh(hexGeo.topPlate, pbr.tensionGlass);
-  topPlate.position.y = H - 0.1;
-  root.add(topPlate);
+  // 4 Vigas da borda superior (ficam VERDES quando `status === 'done'`)
+  const topBeams: THREE.Mesh[] = [];
+  const roofY = H - 0.17;
+  const topMatInit = isDoneInitial ? pbr.doneGreenTopTrimMat : pbr.heavySteelBeam;
 
-  const isDoneInitial = spec.status === 'done';
-  const topRimBorder = new THREE.Mesh(
-    hexGeo.topRimBorder,
-    isDoneInitial ? pbr.doneGreenTopTrimMat : pbr.heavySteelBeam
-  );
-  topRimBorder.rotation.x = Math.PI / 2;
-  // Alinha os vértices do Torus(6) aos vértices do Cylinder(6) (em `(sin, -cos)`)
-  topRimBorder.rotation.z = Math.PI / 2;
-  topRimBorder.position.y = H - 0.12;
-  structureGroup.add(topRimBorder);
+  const tbF = new THREE.Mesh(rectGeo.topBorderFB, topMatInit);
+  tbF.position.set(0, roofY, D / 2 - 0.19);
+  const tbB = new THREE.Mesh(rectGeo.topBorderFB, topMatInit);
+  tbB.position.set(0, roofY, -(D / 2 - 0.19));
+  const tbL = new THREE.Mesh(rectGeo.topBorderLR, topMatInit);
+  tbL.position.set(-(W / 2 - 0.19), roofY, 0);
+  const tbR = new THREE.Mesh(rectGeo.topBorderLR, topMatInit);
+  tbR.position.set(W / 2 - 0.19, roofY, 0);
+  topBeams.push(tbF, tbB, tbL, tbR);
+  structureGroup.add(tbF, tbB, tbL, tbR);
 
-  const selectRim = new THREE.Mesh(hexGeo.topRimBorder, selectRimMat);
-  selectRim.rotation.x = Math.PI / 2;
-  selectRim.rotation.z = Math.PI / 2;
-  selectRim.scale.setScalar(1.03);
-  selectRim.position.y = H - 0.02;
-  selectRim.visible = spec.isSelected;
-  root.add(selectRim);
+  // Teto transparente cristalino
+  const roofGlass = new THREE.Mesh(rectGeo.roofGlass, pbr.tensionGlass);
+  roofGlass.rotation.x = -Math.PI / 2;
+  roofGlass.position.y = roofY + 0.04;
+  root.add(roofGlass);
 
-  // 6 Pilares de canto nos vértices do hexágono (ficam VERDES quando `status === 'done'`!)
-  const verts = computeHexVertices(R);
+  // APENAS 4 PILARES DE CANTO (ficam VERDES quando `status === 'done'`)
   const cornerPillars: THREE.Mesh[] = [];
-  for (let i = 0; i < 6; i++) {
-    const [vx, vz] = verts[i];
-    const pillar = new THREE.Mesh(
-      hexGeo.cornerPillar,
-      isDoneInitial ? pbr.doneGreenPillarMat : pbr.heavySteelBeam
-    );
-    pillar.position.set(vx, H / 2, vz);
-    pillar.castShadow = true;
-    structureGroup.add(pillar);
-    cornerPillars.push(pillar);
+  const colMatInit = isDoneInitial ? pbr.doneGreenPillarMat : pbr.heavySteelBeam;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const col = new THREE.Mesh(rectGeo.cornerPillar, colMatInit);
+      col.position.set(sx * (W / 2 - colThick / 2), H / 2, sz * (D / 2 - colThick / 2));
+      col.castShadow = true;
+      structureGroup.add(col);
+      cornerPillars.push(col);
+    }
   }
 
-  // ── 2. OS 2 TELÕES ULTRA HD VERTICAIS FULL-SCREEN NAS 2 PAREDES DO FUNDO (FACES 5 E 0) ──
+  // Moldura discreta de seleção
+  const selectBar = new THREE.Mesh(rectGeo.topBorderFB, selectFrameMat);
+  selectBar.scale.set(1.02, 0.45, 0.5);
+  selectBar.position.set(0, H + 0.06, D / 2 - 0.05);
+  selectBar.visible = spec.isSelected;
+  root.add(selectBar);
+
+  // ── 2. PAREDE DO FUNDO (`-Z`): 2 TELÕES ULTRA HD PLANOS LADO A LADO (100% LEGÍVEIS!) ──
   const logsScreen: VerticalLogsScreenHandle = createVerticalLogsScreenHandle(holo, {
     mode: spec.screenMode,
     code: spec.code,
@@ -319,65 +307,59 @@ export function createModularGlassContainer(
     progressPct: spec.progressPct,
   });
 
-  const buildFullScreenWallTv = (
-    vA: [number, number],
-    vB: [number, number],
-    screenMat: THREE.Material
-  ) => {
-    const mx = (vA[0] + vB[0]) / 2;
-    const mz = (vA[1] + vB[1]) / 2;
-    const wallGroup = new THREE.Group();
-    wallGroup.position.set(mx, innerCenterY, mz);
-    // Face +Z do telão aponta diretamente para o centro do hexágono!
-    wallGroup.lookAt(0, innerCenterY, 0);
+  const tvW = (W - colThick * 2 - 0.36) / 2;
+  const tvH = H - 0.88;
+  const backWallZ = -(D / 2 - 0.16);
 
-    const tvH = H - 0.8;
-    const tvW = R - (isPod ? 0.32 : 0.36) * 1.15;
+  const mountFlatBackTv = (offsetX: number, screenMat: THREE.Material) => {
+    const grp = new THREE.Group();
+    grp.position.set(offsetX, innerCenterY, backWallZ);
 
-    // Painel traseiro opaco escuro sofisticado (NÃO transparente nestes 2 lados!)
-    const backPanel = new THREE.Mesh(hexGeo.tvBackPanel, pbr.starkArmorObsidian);
-    backPanel.position.z = -0.06;
-    backPanel.castShadow = true;
-    wallGroup.add(backPanel);
+    const back = new THREE.Mesh(rectGeo.tvBackWall, pbr.starkArmorObsidian);
+    back.position.z = -0.05;
+    back.castShadow = true;
 
-    // Moldura / Borda Chanfrada Sofisticada de 4 lados ao redor da Super TV Vertical
-    const bezelTop = new THREE.Mesh(hexGeo.tvBezelH, pbr.gunmetalArmor);
-    bezelTop.position.set(0, tvH / 2 - 0.11, 0.04);
-    const bezelBot = new THREE.Mesh(hexGeo.tvBezelH, pbr.gunmetalArmor);
-    bezelBot.position.set(0, -(tvH / 2 - 0.11), 0.04);
-    const bezelL = new THREE.Mesh(hexGeo.tvBezelV, pbr.gunmetalArmor);
-    bezelL.position.set(-(tvW / 2 - 0.11), 0, 0.04);
-    const bezelR = new THREE.Mesh(hexGeo.tvBezelV, pbr.gunmetalArmor);
-    bezelR.position.set(tvW / 2 - 0.11, 0, 0.04);
-    wallGroup.add(bezelTop, bezelBot, bezelL, bezelR);
+    const bTop = new THREE.Mesh(rectGeo.tvBezelH, pbr.gunmetalArmor);
+    bTop.position.set(0, tvH / 2 - 0.09, 0.04);
+    const bBot = new THREE.Mesh(rectGeo.tvBezelH, pbr.gunmetalArmor);
+    bBot.position.set(0, -(tvH / 2 - 0.09), 0.04);
+    const bL = new THREE.Mesh(rectGeo.tvBezelV, pbr.gunmetalArmor);
+    bL.position.set(-(tvW / 2 - 0.09), 0, 0.04);
+    const bR = new THREE.Mesh(rectGeo.tvBezelV, pbr.gunmetalArmor);
+    bR.position.set(tvW / 2 - 0.09, 0, 0.04);
 
-    // Tela LED Ultra HD de ponta a ponta
-    const screenMesh = new THREE.Mesh(hexGeo.tvScreenPlane, screenMat);
-    screenMesh.position.z = 0.085;
-    wallGroup.add(screenMesh);
+    const face = new THREE.Mesh(rectGeo.tvScreenPlane, screenMat);
+    face.position.z = 0.085;
 
-    structureGroup.add(wallGroup);
+    grp.add(back, bTop, bBot, bL, bR, face);
+    structureGroup.add(grp);
   };
 
-  // Parede Traseira Esquerda (v5 -> v0): TELÃO DE LOGS REAIS
-  buildFullScreenWallTv(verts[5], verts[0], logsScreen.material);
-  // Parede Traseira Direita (v0 -> v1): TELÃO ANIMADO DE STATUS (Executando / Aguardando)
-  buildFullScreenWallTv(verts[0], verts[1], statusTv.material);
+  // Telão Esquerdo: Logs Reais · Telão Direito: Animação 60 FPS de Feedback
+  mountFlatBackTv(-(tvW / 2 + 0.08), logsScreen.material);
+  mountFlatBackTv(tvW / 2 + 0.08, statusTv.material);
 
-  // ── 3. AS OUTRAS 4 PAREDES DO HEXÁGONO: VIDRO CRISTALINO TRANSPARENTE (PORTAL FRONTAL ABERTO!) ──
-  // Faces 1 (dir) e 4 (esq) = vidro total; Face 2 (frente dir) = vidro total; Face 3 (frente esq) = PORTA ABERTA p/ entrar a pé!
-  for (const faceIdx of [1, 2, 4]) {
-    const vA = verts[faceIdx];
-    const vB = verts[(faceIdx + 1) % 6];
-    const mx = (vA[0] + vB[0]) / 2;
-    const mz = (vA[1] + vB[1]) / 2;
-    const glass = new THREE.Mesh(hexGeo.glassWall, pbr.tensionGlass);
-    glass.position.set(mx, innerCenterY, mz);
-    glass.lookAt(0, innerCenterY, 0);
-    root.add(glass);
-  }
+  // ── 3. LATERAIS & FRENTE EM VIDRO CRISTALINO SEM COLUNAS INTERMEDIÁRIAS (PORTA FRONTAL ABERTA) ──
+  const leftGlass = new THREE.Mesh(rectGeo.sideGlass, pbr.tensionGlass);
+  leftGlass.rotation.y = Math.PI / 2;
+  leftGlass.position.set(-(W / 2 - 0.14), innerCenterY, 0);
+  const rightGlass = new THREE.Mesh(rectGeo.sideGlass, pbr.tensionGlass);
+  rightGlass.rotation.y = Math.PI / 2;
+  rightGlass.position.set(W / 2 - 0.14, innerCenterY, 0);
 
-  // Placa de identificação montada acima da borda frontal (sem tampar o vidro!)
+  const wingW = Math.max(0.6, (W - colThick * 2 - doorW) / 2);
+  const wingX = doorW / 2 + wingW / 2;
+  const frontGlassL = new THREE.Mesh(rectGeo.frontWingGlass, pbr.tensionGlass);
+  frontGlassL.position.set(-wingX, innerCenterY, D / 2 - 0.14);
+  const frontGlassR = new THREE.Mesh(rectGeo.frontWingGlass, pbr.tensionGlass);
+  frontGlassR.position.set(wingX, innerCenterY, D / 2 - 0.14);
+
+  const innerH = H - 0.68;
+  const topTransom = new THREE.Mesh(rectGeo.frontTopGlass, pbr.tensionGlass);
+  topTransom.position.set(0, floorY + doorH + Math.max(0.4, innerH - doorH) / 2, D / 2 - 0.14);
+  root.add(leftGlass, rightGlass, frontGlassL, frontGlassR, topTransom);
+
+  // Placa de identificação superior (acima da moldura, zero obstrução!)
   const buildFasciaSub = (s: ContainerSlotSpec) =>
     s.floorLabel ? `${s.floorLabel} · ${s.subtitle}` : s.subtitle;
 
@@ -397,59 +379,45 @@ export function createModularGlassContainer(
     toneMapped: true,
   });
 
-  const signY = H + 0.42;
-  const signFrame = new THREE.Mesh(hexGeo.signFrame, pbr.heavySteelBeam);
-  signFrame.position.set(0, signY, R * 0.82);
-  const signFaceF = new THREE.Mesh(hexGeo.signFace, signMat);
-  signFaceF.position.set(0, signY, R * 0.82 + 0.1);
+  const signY = H + 0.48;
+  const signFrame = new THREE.Mesh(rectGeo.signFrame, pbr.heavySteelBeam);
+  signFrame.position.set(0, signY, D / 2 - 0.08);
+  const signFaceF = new THREE.Mesh(rectGeo.signFace, signMat);
+  signFaceF.position.set(0, signY, D / 2 + 0.02);
   const signFaceB = signFaceF.clone();
   signFaceB.rotation.y = Math.PI;
-  signFaceB.position.z = R * 0.82 - 0.1;
+  signFaceB.position.z = D / 2 - 0.18;
   structureGroup.add(signFrame, signFaceF, signFaceB);
 
-  // ── 4. CÉREBRO FUTURISTA ARTIFICIAL EM CÁPSULA DE VIDRO CONECTADO AOS 2 TELÕES! ──
-  let stageBrain: StageAgentRobotHandle | null = null;
-  let specialistBrain: SubAgentRobotHandle | null = null;
+  // ── 4. ROBÔ AMIGÁVEL INTERATIVO (3 ESTADOS: TRABALHO/TELEPATIA · REPOUSO · INTERAÇÃO 4ª PAREDE) ──
+  // Posicionado no centro do container com `root.rotation.y = Math.PI`:
+  // -> No estado `trabalho`, olha para `-Z` (de frente para os 2 telões) com braços erguidos + telepatia!
+  // -> No estado `repouso`, gira 180° para `+Z` (de costas para os 2 telões)!
+  // -> No estado `interacao`, olha direto para a câmera do usuário e acena!
+  let stageRobot: StageAgentRobotHandle | null = null;
+  let specialistRobot: SubAgentRobotHandle | null = null;
 
   if (isPod) {
-    specialistBrain = createSubAgentRobot(spec.status, pbr, robotPool, assets);
-    specialistBrain.root.position.set(0, floorY, 0.35);
-    root.add(specialistBrain.root);
+    specialistRobot = createSubAgentRobot(spec.status, pbr, robotPool, assets);
+    specialistRobot.root.position.set(0, floorY, 0.55);
+    specialistRobot.root.rotation.y = Math.PI;
+    root.add(specialistRobot.root);
   } else {
-    stageBrain = createStageAgentRobot(
+    stageRobot = createStageAgentRobot(
       { archetype: spec.robotArchetype, status: spec.status },
       pbr,
       robotPool,
       assets
     );
-    stageBrain.root.position.set(0, floorY, 0.45);
-    root.add(stageBrain.root);
-  }
-
-  // 2 Cabos ópticos de fibra ligando a cápsula do Cérebro diretamente às bases dos 2 Telões Verticais!
-  const leftTvMidX = (verts[5][0] + verts[0][0]) / 2;
-  const leftTvMidZ = (verts[5][1] + verts[0][1]) / 2;
-  const rightTvMidX = (verts[0][0] + verts[1][0]) / 2;
-  const rightTvMidZ = (verts[0][1] + verts[1][1]) / 2;
-
-  for (const [tx, tz] of [
-    [leftTvMidX * 0.88, leftTvMidZ * 0.88],
-    [rightTvMidX * 0.88, rightTvMidZ * 0.88],
-  ]) {
-    const startX = 0;
-    const startZ = isPod ? 0.35 : 0.45;
-    const midX = (startX + tx) / 2;
-    const midZ = (startZ + tz) / 2;
-    const cable = new THREE.Mesh(hexGeo.cableConduit, cableGlowMat);
-    cable.position.set(midX, floorY + 0.04, midZ);
-    cable.rotation.y = Math.atan2(tx - startX, tz - startZ);
-    root.add(cable);
+    stageRobot.root.position.set(0, floorY, 0.75);
+    stageRobot.root.rotation.y = Math.PI;
+    root.add(stageRobot.root);
   }
 
   // Metadados de seleção & entrada em 1ª pessoa
   const sinR = Math.sin(rotationY);
   const cosR = Math.cos(rotationY);
-  const walkEntryDist = R + 1.4;
+  const walkEntryDist = D / 2 + 1.2;
   const walkInPosition: [number, number, number] = [
     worldPosition[0] + sinR * walkEntryDist,
     worldPosition[1] + 2.15,
@@ -457,7 +425,7 @@ export function createModularGlassContainer(
   ];
   const walkInLookAt: [number, number, number] = [
     worldPosition[0] - sinR * 2.0,
-    worldPosition[1] + 2.8,
+    worldPosition[1] + 2.6,
     worldPosition[2] - cosR * 2.0,
   ];
 
@@ -484,20 +452,20 @@ export function createModularGlassContainer(
     walkInLookAt,
   };
   registerPickable(structureGroup, containerMeta);
-  if (stageBrain) registerPickable(stageBrain.root, containerMeta);
-  if (specialistBrain) registerPickable(specialistBrain.root, containerMeta);
+  if (stageRobot) registerPickable(stageRobot.root, containerMeta);
+  if (specialistRobot) registerPickable(specialistRobot.root, containerMeta);
 
   const collisionBox: ContainerCollisionBox = {
     centerX: worldPosition[0],
     centerZ: worldPosition[2],
     rotationY,
-    halfW: R * 0.86,
-    halfD: R * 0.9,
-    doorHalfW: 2.8,
+    halfW: W / 2,
+    halfD: D / 2,
+    doorHalfW: doorW / 2 - 0.25,
     deskLocalX: 0,
-    deskLocalZ: 0.4,
-    deskHalfW: 1.05,
-    deskHalfD: 1.05,
+    deskLocalZ: 0.65,
+    deskHalfW: 0.85,
+    deskHalfD: 0.85,
   };
 
   return {
@@ -518,17 +486,15 @@ export function createModularGlassContainer(
       const nextCss = STATUS_VISUAL_CSS[next.status];
       const isDone = next.status === 'done';
 
-      selectRim.visible = next.isSelected;
-      cableGlowMat.color.setHex(nextHex);
-      cableGlowMat.emissive.setHex(nextHex);
-      stageBrain?.setStatusColor(nextHex);
-      specialistBrain?.setStatusColor(nextHex);
+      selectBar.visible = next.isSelected;
+      stageRobot?.setStatusColor(nextHex);
+      specialistRobot?.setStatusColor(nextHex);
 
-      // Atualiza cor VERDE nos 6 pilares e na borda superior quando concluído!
-      const targetPillarMat = isDone ? pbr.doneGreenPillarMat : pbr.heavySteelBeam;
-      const targetTopMat = isDone ? pbr.doneGreenTopTrimMat : pbr.heavySteelBeam;
-      topRimBorder.material = targetTopMat;
-      for (const p of cornerPillars) p.material = targetPillarMat;
+      // Pilares e borda superior VERDES nos containers concluídos!
+      const pMat = isDone ? pbr.doneGreenPillarMat : pbr.heavySteelBeam;
+      const tMat = isDone ? pbr.doneGreenTopTrimMat : pbr.heavySteelBeam;
+      for (const p of cornerPillars) p.material = pMat;
+      for (const tb of topBeams) tb.material = tMat;
 
       const nextLinesKey = next.screenLines.join('|');
       if (
@@ -571,16 +537,13 @@ export function createModularGlassContainer(
       }
     },
     update(deltaSec, elapsedSec, phase, playerWorldPos) {
-      stageBrain?.update(deltaSec, elapsedSec, spec.status, phase, playerWorldPos);
-      specialistBrain?.update(deltaSec, elapsedSec, spec.status, phase, playerWorldPos);
-      cableGlowMat.emissiveIntensity =
-        spec.status === 'running' ? 0.85 + Math.sin(elapsedSec * 5.0 + phase) * 0.25 : 0.35;
+      stageRobot?.update(deltaSec, elapsedSec, spec.status, phase, playerWorldPos);
+      specialistRobot?.update(deltaSec, elapsedSec, spec.status, phase, playerWorldPos);
     },
     dispose() {
-      stageBrain?.dispose();
-      specialistBrain?.dispose();
-      cableGlowMat.dispose();
-      selectRimMat.dispose();
+      stageRobot?.dispose();
+      specialistRobot?.dispose();
+      selectFrameMat.dispose();
       signMat.dispose();
       signTex.dispose();
     },
@@ -596,8 +559,7 @@ export interface StandaloneArtifactOctagonHandle {
 }
 
 /**
- * CONTAINER HEXAGONAL EMPILHÁVEL DE ARTEFATO DATA CENTER (BARRIL / RACK BLADE / COFRE)
- * - Também em formato hexagonal de vidro empilhável com pilares e borda superior VERDES!
+ * CONTAINER RETANGULAR COMPACTO DE ARTEFATO DATA CENTER (4 PILARES VERDES + BARRIL / BLADE / COFRE)
  */
 export function createStandaloneArtifactOctagon(
   initialSpec: StandaloneArtifactOctagonSpec,
@@ -613,51 +575,56 @@ export function createStandaloneArtifactOctagon(
   const root = new THREE.Group();
   let spec = initialSpec;
 
-  const R = HEX_ART_R;
-  const H = HEX_ART_H;
-  const hexGeo = containerPool.artHex;
+  const W = ART_BOX_W;
+  const H = ART_BOX_H;
+  const D = ART_BOX_D;
+  const colThick = 0.28;
+  const rectGeo = containerPool.artRect;
 
   const resolveCss = (s: StandaloneArtifactOctagonSpec) =>
     s.isSelected ? '#f5b800' : s.isOfficial ? '#10b981' : '#38bdf8';
 
-  const baseSlab = new THREE.Mesh(hexGeo.baseSlab, pbr.heavySteelBeam);
+  const baseSlab = new THREE.Mesh(rectGeo.baseSlab, pbr.heavySteelBeam);
   baseSlab.position.y = 0.17;
   baseSlab.receiveShadow = true;
   root.add(baseSlab);
 
-  const floorDeck = new THREE.Mesh(hexGeo.floorDeck, pbr.industrialDeckGrate);
+  const floorDeck = new THREE.Mesh(rectGeo.floorDeck, pbr.industrialDeckGrate);
   floorDeck.position.y = 0.36;
   root.add(floorDeck);
 
-  // Artefato já foi gerado/concluído -> Pilares e Borda Superior VERDES!
-  const topRim = new THREE.Mesh(hexGeo.topRimBorder, pbr.doneGreenTopTrimMat);
-  topRim.rotation.x = Math.PI / 2;
-  topRim.rotation.z = Math.PI / 2;
-  topRim.position.y = H - 0.12;
-  root.add(topRim);
+  // 4 Pilares & Borda Superior VERDES (artefato concluído!)
+  const roofY = H - 0.17;
+  const tbF = new THREE.Mesh(rectGeo.topBorderFB, pbr.doneGreenTopTrimMat);
+  tbF.position.set(0, roofY, D / 2 - 0.18);
+  const tbB = tbF.clone();
+  tbB.position.z = -(D / 2 - 0.18);
+  const tbL = new THREE.Mesh(rectGeo.topBorderLR, pbr.doneGreenTopTrimMat);
+  tbL.position.set(-(W / 2 - 0.18), roofY, 0);
+  const tbR = tbL.clone();
+  tbR.position.x = W / 2 - 0.18;
+  root.add(tbF, tbB, tbL, tbR);
 
-  const verts = computeHexVertices(R);
-  for (let i = 0; i < 6; i++) {
-    const [vx, vz] = verts[i];
-    const col = new THREE.Mesh(hexGeo.cornerPillar, pbr.doneGreenPillarMat);
-    col.position.set(vx, H / 2, vz);
-    col.castShadow = true;
-    root.add(col);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const col = new THREE.Mesh(rectGeo.cornerPillar, pbr.doneGreenPillarMat);
+      col.position.set(sx * (W / 2 - colThick / 2), H / 2, sz * (D / 2 - colThick / 2));
+      col.castShadow = true;
+      root.add(col);
+    }
   }
 
-  // Paredes cristalinas de vidro no container hexagonal do Data Center (frente aberta p/ inspeção)
-  for (const faceIdx of [0, 1, 2, 4, 5]) {
-    const vA = verts[faceIdx];
-    const vB = verts[(faceIdx + 1) % 6];
-    const mx = (vA[0] + vB[0]) / 2;
-    const mz = (vA[1] + vB[1]) / 2;
-    const glass = new THREE.Mesh(hexGeo.glassWall, pbr.tensionGlass);
-    glass.position.set(mx, H / 2, mz);
-    glass.lookAt(0, H / 2, 0);
-    root.add(glass);
-  }
+  // Paredes cristalinas de vidro
+  const leftG = new THREE.Mesh(rectGeo.sideGlass, pbr.tensionGlass);
+  leftG.rotation.y = Math.PI / 2;
+  leftG.position.set(-(W / 2 - 0.12), H / 2, 0);
+  const rightG = leftG.clone();
+  rightG.position.x = W / 2 - 0.12;
+  const backG = new THREE.Mesh(rectGeo.sideGlass, pbr.tensionGlass);
+  backG.position.set(0, H / 2, -(D / 2 - 0.12));
+  root.add(leftG, rightG, backG);
 
-  // Módulo Data Center de Alta Tecnologia (Barril Criogênico / Gabinete Blade NVMe / Cofre)
+  // Módulo Data Center de Alta Tecnologia
   const artHandle: Artifact3DHandle = createArtifact3DObject(
     {
       family: spec.family,
@@ -672,7 +639,6 @@ export function createStandaloneArtifactOctagon(
   artHandle.root.position.y = 0.38;
   root.add(artHandle.root);
 
-  // Placa frontal superior
   let signTex = pbr.createIndustrialSignTexture(
     spec.isOfficial ? '★ DATA CENTER OFICIAL' : 'MÓDULO DATA CENTER',
     spec.label,
@@ -688,10 +654,10 @@ export function createStandaloneArtifactOctagon(
     roughness: 0.88,
     toneMapped: true,
   });
-  const signFrame = new THREE.Mesh(hexGeo.signFrame, pbr.heavySteelBeam);
-  signFrame.position.set(0, H + 0.36, R * 0.82);
-  const signFace = new THREE.Mesh(hexGeo.signFace, signMat);
-  signFace.position.set(0, H + 0.36, R * 0.82 + 0.1);
+  const signFrame = new THREE.Mesh(rectGeo.signFrame, pbr.heavySteelBeam);
+  signFrame.position.set(0, H + 0.42, D / 2 - 0.08);
+  const signFace = new THREE.Mesh(rectGeo.signFace, signMat);
+  signFace.position.set(0, H + 0.42, D / 2 + 0.02);
   root.add(signFrame, signFace);
 
   const sinR = Math.sin(spec.rotationY);
@@ -707,9 +673,9 @@ export function createStandaloneArtifactOctagon(
     badge: spec.isOfficial ? 'OFICIAL' : 'DATA CENTER',
     worldPosition: [spec.position[0], spec.position[1] + H * 0.5, spec.position[2]],
     walkInPosition: [
-      spec.position[0] + sinR * (R + 2.2),
+      spec.position[0] + sinR * (D / 2 + 2.4),
       spec.position[1] + 2.15,
-      spec.position[2] + cosR * (R + 2.2),
+      spec.position[2] + cosR * (D / 2 + 2.4),
     ],
     walkInLookAt: [spec.position[0], spec.position[1] + 2.0, spec.position[2]],
   });
@@ -764,7 +730,7 @@ export interface InstancedBatchStackHandle {
 }
 
 /**
- * EMPILHAMENTO HEXAGONAL EM LOTE VIA InstancedMesh (MURO 3D COM PILARES & BORDA VERDES PARA `done`)
+ * INSTANCED MESH RETANGULAR DE VIDRO (4 PILARES VERDES PARA `done`)
  */
 export function createInstancedBatchStack(
   entries: InstancedBatchContainerEntry[],
@@ -774,8 +740,8 @@ export function createInstancedBatchStack(
   const root = new THREE.Group();
   const count = Math.max(1, entries.length);
 
-  const baseInst = new THREE.InstancedMesh(pool.instHexBase, pbr.heavySteelBeam, count);
-  const glassInst = new THREE.InstancedMesh(pool.instHexGlass, pbr.tensionGlass, count);
+  const baseInst = new THREE.InstancedMesh(pool.instBase, pbr.heavySteelBeam, count);
+  const glassInst = new THREE.InstancedMesh(pool.instGlass, pbr.tensionGlass, count);
 
   const pillarColorMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -783,16 +749,23 @@ export function createInstancedBatchStack(
     roughness: 0.42,
     toneMapped: true,
   });
-  const topRimInst = new THREE.InstancedMesh(pool.instHexTopRim, pillarColorMat, count);
-  const pillarInst = new THREE.InstancedMesh(pool.instHexPillar, pillarColorMat, count * 6);
+  const pillarInst = new THREE.InstancedMesh(pool.instPillar, pillarColorMat, count * 4);
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const metaList: PickableMeta[] = [];
-  const verts = computeHexVertices(HEX_STAGE_R);
 
   const applyAll = (list: InstancedBatchContainerEntry[]) => {
     metaList.length = 0;
+    const halfX = CONTAINER_W / 2 - 0.2;
+    const halfZ = CONTAINER_D / 2 - 0.2;
+    const corners: Array<[number, number]> = [
+      [-halfX, -halfZ],
+      [halfX, -halfZ],
+      [-halfX, halfZ],
+      [halfX, halfZ],
+    ];
+
     list.forEach((entry, i) => {
       const { position, rotationY, spec } = entry;
       const sin = Math.sin(rotationY);
@@ -804,7 +777,7 @@ export function createInstancedBatchStack(
       dummy.updateMatrix();
       baseInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(position.x, position.y + HEX_STAGE_H / 2, position.z);
+      dummy.position.set(position.x, position.y + CONTAINER_H / 2, position.z);
       dummy.updateMatrix();
       glassInst.setMatrixAt(i, dummy.matrix);
 
@@ -815,20 +788,13 @@ export function createInstancedBatchStack(
           : 0x243044;
       color.setHex(trimHex);
 
-      dummy.position.set(position.x, position.y + HEX_STAGE_H - 0.12, position.z);
-      dummy.rotation.set(Math.PI / 2, 0, Math.PI / 2 - rotationY);
-      dummy.updateMatrix();
-      topRimInst.setMatrixAt(i, dummy.matrix);
-      topRimInst.setColorAt(i, color);
-
-      dummy.rotation.set(0, rotationY, 0);
-      verts.forEach(([lx, lz], vi) => {
+      corners.forEach(([lx, lz], ci) => {
         const wx = position.x + lx * cos + lz * sin;
         const wz = position.z - lx * sin + lz * cos;
-        dummy.position.set(wx, position.y + HEX_STAGE_H / 2, wz);
+        dummy.position.set(wx, position.y + CONTAINER_H / 2, wz);
         dummy.updateMatrix();
-        pillarInst.setMatrixAt(i * 6 + vi, dummy.matrix);
-        pillarInst.setColorAt(i * 6 + vi, color);
+        pillarInst.setMatrixAt(i * 4 + ci, dummy.matrix);
+        pillarInst.setColorAt(i * 4 + ci, color);
       });
 
       metaList.push({
@@ -843,11 +809,11 @@ export function createInstancedBatchStack(
         batchId: spec.batchId,
         itemIndex: spec.itemIndex,
         planId: spec.planId,
-        worldPosition: [position.x, position.y + HEX_STAGE_H * 0.45, position.z],
+        worldPosition: [position.x, position.y + CONTAINER_H * 0.45, position.z],
         walkInPosition: [
-          position.x + sin * (HEX_STAGE_R + 2.2),
+          position.x + sin * (CONTAINER_D / 2 + 2.4),
           position.y + 2.15,
-          position.z + cos * (HEX_STAGE_R + 2.2),
+          position.z + cos * (CONTAINER_D / 2 + 2.4),
         ],
         walkInLookAt: [position.x, position.y + 2.4, position.z],
       });
@@ -855,14 +821,12 @@ export function createInstancedBatchStack(
 
     baseInst.instanceMatrix.needsUpdate = true;
     glassInst.instanceMatrix.needsUpdate = true;
-    topRimInst.instanceMatrix.needsUpdate = true;
     pillarInst.instanceMatrix.needsUpdate = true;
-    if (topRimInst.instanceColor) topRimInst.instanceColor.needsUpdate = true;
     if (pillarInst.instanceColor) pillarInst.instanceColor.needsUpdate = true;
   };
 
   applyAll(entries);
-  root.add(baseInst, glassInst, topRimInst, pillarInst);
+  root.add(baseInst, glassInst, pillarInst);
 
   return {
     root,
@@ -878,7 +842,6 @@ export function createInstancedBatchStack(
       pillarColorMat.dispose();
       baseInst.dispose();
       glassInst.dispose();
-      topRimInst.dispose();
       pillarInst.dispose();
     },
   };
