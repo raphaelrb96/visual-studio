@@ -3,9 +3,11 @@ FROM vllm/vllm-openai:v0.7.3
 
 WORKDIR /app
 COPY start.sh /app/start.sh
-RUN sed -i 's/\r$//' /app/start.sh && chmod +x /app/start.sh
+COPY vt_logging_middleware.py /app/vt_logging_middleware.py
+RUN sed -i 's/\r$//' /app/start.sh /app/vt_logging_middleware.py && chmod +x /app/start.sh
 
 ENV PORT=8080 \
+    PYTHONPATH=/app \
     HF_HOME=/models-cache \
     LLM_MODEL=Qwen/Qwen2.5-7B-Instruct-AWQ \
     MODEL_LOCAL_PATH=/models-cache/llm/qwen2.5-7b-instruct-awq \

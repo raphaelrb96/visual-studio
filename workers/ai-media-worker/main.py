@@ -730,63 +730,69 @@ def tts_fish(req: TtsRequest, x_worker_secret: str | None = Header(default=None)
         assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("tts", req.voice, "coqui-xtts-v2", "started", {"textLength": len(cleaned_text), "hasReferenceAudio": bool(req.referenceAudioUrl)}, req.jobContext)
-    import torch
-    import soundfile as sf
+    try:
+        import torch
+        import soundfile as sf
 
-    speaker_map = {
-        "xtts-damien": "Damien Black",
-        "xtts-claribel": "Claribel Dervla",
-        "xtts-andrew": "Andrew Chipper",
-        "xtts-gracie": "Gracie Wise",
-        "fish-speech-1.5": "Damien Black",
-        "xtts-v2": "Damien Black",
-    }
-    speaker_name = speaker_map.get(req.voice, "Damien Black")
+        speaker_map = {
+            "xtts-damien": "Damien Black",
+            "xtts-claribel": "Claribel Dervla",
+            "xtts-andrew": "Andrew Chipper",
+            "xtts-gracie": "Gracie Wise",
+            "fish-speech-1.5": "Damien Black",
+            "xtts-v2": "Damien Black",
+        }
+        speaker_name = speaker_map.get(req.voice, "Damien Black")
 
-    latent_cache_hit = False
-    with tempfile.TemporaryDirectory() as tmpdir:
-        out_wav = os.path.join(tmpdir, "out.wav")
-        ref_key = hashlib.sha1(ref_url.encode("utf-8")).hexdigest() if ref_url else ""
-        cached_latents = _get_cached_speaker_latents(ref_key) if ref_key else None
+        latent_cache_hit = False
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_wav = os.path.join(tmpdir, "out.wav")
+            ref_key = hashlib.sha1(ref_url.encode("utf-8")).hexdigest() if ref_url else ""
+            cached_latents = _get_cached_speaker_latents(ref_key) if ref_key else None
 
-        with _GPU_LOCK:
-            tts, model_name = get_tts_pipeline(req.voice)
-            with torch.inference_mode():
-                if ref_url:
-                    xtts_model = getattr(getattr(tts, "synthesizer", None), "tts_model", None)
-                    can_fast_clone = bool(
-                        xtts_model is not None
-                        and hasattr(xtts_model, "get_conditioning_latents")
-                        and hasattr(xtts_model, "inference")
-                    )
-                    if can_fast_clone:
-                        if cached_latents is not None:
-                            gpt_cond_latent, speaker_embedding = cached_latents
-                            latent_cache_hit = True
+            with _GPU_LOCK:
+                tts, model_name = get_tts_pipeline(req.voice)
+                with torch.inference_mode():
+                    if ref_url:
+                        xtts_model = getattr(getattr(tts, "synthesizer", None), "tts_model", None)
+                        can_fast_clone = bool(
+                            xtts_model is not None
+                            and hasattr(xtts_model, "get_conditioning_latents")
+                            and hasattr(xtts_model, "inference")
+                        )
+                        if can_fast_clone:
+                            if cached_latents is not None:
+                                gpt_cond_latent, speaker_embedding = cached_latents
+                                latent_cache_hit = True
+                            else:
+                                safe_ref_url = assert_safe_public_url(ref_url, "referenceAudioUrl")
+                                ref_wav = os.path.join(tmpdir, "ref.wav")
+                                urllib.request.urlretrieve(safe_ref_url, ref_wav)
+                                gpt_cond_latent, speaker_embedding = xtts_model.get_conditioning_latents(audio_path=[ref_wav])
+                                _set_cached_speaker_latents(ref_key, (gpt_cond_latent, speaker_embedding))
+                            out = xtts_model.inference(
+                                text=cleaned_text,
+                                language="pt",
+                                gpt_cond_latent=gpt_cond_latent,
+                                speaker_embedding=speaker_embedding,
+                            )
+                            sf.write(out_wav, out["wav"], 24000)
                         else:
                             safe_ref_url = assert_safe_public_url(ref_url, "referenceAudioUrl")
                             ref_wav = os.path.join(tmpdir, "ref.wav")
                             urllib.request.urlretrieve(safe_ref_url, ref_wav)
-                            gpt_cond_latent, speaker_embedding = xtts_model.get_conditioning_latents(audio_path=[ref_wav])
-                            _set_cached_speaker_latents(ref_key, (gpt_cond_latent, speaker_embedding))
-                        out = xtts_model.inference(
-                            text=cleaned_text,
-                            language="pt",
-                            gpt_cond_latent=gpt_cond_latent,
-                            speaker_embedding=speaker_embedding,
-                        )
-                        sf.write(out_wav, out["wav"], 24000)
+                            tts.tts_to_file(text=cleaned_text, speaker_wav=ref_wav, language="pt", split_sentences=True, file_path=out_wav)
                     else:
-                        safe_ref_url = assert_safe_public_url(ref_url, "referenceAudioUrl")
-                        ref_wav = os.path.join(tmpdir, "ref.wav")
-                        urllib.request.urlretrieve(safe_ref_url, ref_wav)
-                        tts.tts_to_file(text=cleaned_text, speaker_wav=ref_wav, language="pt", split_sentences=True, file_path=out_wav)
-                else:
-                    tts.tts_to_file(text=cleaned_text, speaker=speaker_name, language="pt", split_sentences=True, file_path=out_wav)
-        data, sr = sf.read(out_wav)
-        duration_sec = round(len(data) / float(sr), 3)
-        with open(out_wav, "rb") as f:
-            wav_bytes = f.read()
+                        tts.tts_to_file(text=cleaned_text, speaker=speaker_name, language="pt", split_sentences=True, file_path=out_wav)
+            data, sr = sf.read(out_wav)
+            duration_sec = round(len(data) / float(sr), 3)
+            with open(out_wav, "rb") as f:
+                wav_bytes = f.read()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_gpu_event("tts", req.voice, "coqui-xtts-v2", "error", {"error": str(exc)[:300], "gpuSeconds": round(max(0.0, time.time() - t0), 3)}, req.jobContext)
+        raise
 
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
     log_gpu_event(
@@ -840,17 +846,23 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
         assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("image", req.model, "diffusers", "started", {"aspectRatio": req.aspectRatio}, req.jobContext)
-    import torch
+    try:
+        import torch
 
-    with _GPU_LOCK:
-        pipe, hf_repo = get_image_pipeline(req.model)
-        width, height = (768, 1344) if req.aspectRatio == "9:16" else (1344, 768) if req.aspectRatio == "16:9" else (1024, 1024)
-        with torch.inference_mode():
-            if "sdxl-turbo" in hf_repo:
-                width, height = (512, 896) if req.aspectRatio == "9:16" else (896, 512) if req.aspectRatio == "16:9" else (512, 512)
-                image = pipe(prompt=req.prompt, num_inference_steps=4, guidance_scale=0.0, width=width, height=height).images[0]
-            else:
-                image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
+        with _GPU_LOCK:
+            pipe, hf_repo = get_image_pipeline(req.model)
+            width, height = (768, 1344) if req.aspectRatio == "9:16" else (1344, 768) if req.aspectRatio == "16:9" else (1024, 1024)
+            with torch.inference_mode():
+                if "sdxl-turbo" in hf_repo:
+                    width, height = (512, 896) if req.aspectRatio == "9:16" else (896, 512) if req.aspectRatio == "16:9" else (512, 512)
+                    image = pipe(prompt=req.prompt, num_inference_steps=4, guidance_scale=0.0, width=width, height=height).images[0]
+                else:
+                    image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_gpu_event("image", req.model, "diffusers", "error", {"error": str(exc)[:300], "gpuSeconds": round(max(0.0, time.time() - t0), 3)}, req.jobContext)
+        raise
 
     fmt = (req.outputFormat or "webp").strip().lower()
     buf = io.BytesIO()
@@ -907,26 +919,32 @@ def generate_video(req: VideoRequest, x_worker_secret: str | None = Header(defau
         assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
     log_gpu_event("video", req.model, "diffusers-video", "started", {"durationSec": req.durationSec}, req.jobContext)
-    import torch
-    from diffusers.utils import export_to_video
-
-    num_frames = max(16, min(65, int(req.durationSec * 8)))
-    with _GPU_LOCK:
-        pipe, hf_repo = get_video_pipeline(req.model)
-        with torch.inference_mode():
-            output = pipe(prompt=req.prompt, num_frames=num_frames, num_inference_steps=20)
-        frames = list(output.frames[0])
-        del output
-
-    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
-        out_path = tmp.name
     try:
-        export_to_video(frames, out_path, fps=8)
-        with open(out_path, "rb") as f:
-            video_bytes = f.read()
-    finally:
-        if os.path.exists(out_path):
-            os.remove(out_path)
+        import torch
+        from diffusers.utils import export_to_video
+
+        num_frames = max(16, min(65, int(req.durationSec * 8)))
+        with _GPU_LOCK:
+            pipe, hf_repo = get_video_pipeline(req.model)
+            with torch.inference_mode():
+                output = pipe(prompt=req.prompt, num_frames=num_frames, num_inference_steps=20)
+            frames = list(output.frames[0])
+            del output
+
+        with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+            out_path = tmp.name
+        try:
+            export_to_video(frames, out_path, fps=8)
+            with open(out_path, "rb") as f:
+                video_bytes = f.read()
+        finally:
+            if os.path.exists(out_path):
+                os.remove(out_path)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_gpu_event("video", req.model, "diffusers-video", "error", {"error": str(exc)[:300], "gpuSeconds": round(max(0.0, time.time() - t0), 3)}, req.jobContext)
+        raise
 
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
     log_gpu_event("video", req.model, "diffusers-video", "completed", {"gpuSeconds": gpu_seconds, "hfRepo": hf_repo, "uploadedDirect": bool(req.uploadSignedUrl)}, req.jobContext)
@@ -964,26 +982,33 @@ def lipsync(req: LipSyncRequest, x_worker_secret: str | None = Header(default=No
     if req.uploadSignedUrl:
         assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
-    log_gpu_event("lipsync", req.model, "latentsync-cli", "started")
-    safe_video_url = assert_safe_public_url(req.videoUrl, "videoUrl")
-    safe_audio_url = assert_safe_public_url(req.audioUrl, "audioUrl")
-    with tempfile.TemporaryDirectory() as tmpdir:
-        in_video = os.path.join(tmpdir, "in.mp4")
-        in_audio = os.path.join(tmpdir, "in.wav")
-        out_video = os.path.join(tmpdir, "out.mp4")
-        urllib.request.urlretrieve(safe_video_url, in_video)
-        urllib.request.urlretrieve(safe_audio_url, in_audio)
-        with _GPU_LOCK:
-            vram_manager.evict_all()
-            run_external_media_cmd(
-                "LATENTSYNC_CMD",
-                {"video": in_video, "audio": in_audio, "output": out_video, "model": req.model},
-                f"LipSync ({req.model})",
-            )
-        with open(out_video, "rb") as f:
-            video_bytes = f.read()
+    log_gpu_event("lipsync", req.model, "latentsync-cli", "started", None, req.jobContext)
+    try:
+        safe_video_url = assert_safe_public_url(req.videoUrl, "videoUrl")
+        safe_audio_url = assert_safe_public_url(req.audioUrl, "audioUrl")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            in_video = os.path.join(tmpdir, "in.mp4")
+            in_audio = os.path.join(tmpdir, "in.wav")
+            out_video = os.path.join(tmpdir, "out.mp4")
+            urllib.request.urlretrieve(safe_video_url, in_video)
+            urllib.request.urlretrieve(safe_audio_url, in_audio)
+            with _GPU_LOCK:
+                vram_manager.evict_all()
+                run_external_media_cmd(
+                    "LATENTSYNC_CMD",
+                    {"video": in_video, "audio": in_audio, "output": out_video, "model": req.model},
+                    f"LipSync ({req.model})",
+                )
+            with open(out_video, "rb") as f:
+                video_bytes = f.read()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_gpu_event("lipsync", req.model, "latentsync-cli", "error", {"error": str(exc)[:300], "gpuSeconds": round(max(0.0, time.time() - t0), 3)}, req.jobContext)
+        raise
 
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event("lipsync", req.model, "latentsync-cli", "completed", {"gpuSeconds": gpu_seconds, "uploadedDirect": bool(req.uploadSignedUrl)}, req.jobContext)
     if req.uploadSignedUrl:
         used_mime = req.uploadContentType or "video/mp4"
         upload_bytes_to_signed_url(req.uploadSignedUrl, video_bytes, used_mime)
@@ -1012,26 +1037,33 @@ def faceswap_video(req: FaceSwapRequest, x_worker_secret: str | None = Header(de
     if req.uploadSignedUrl:
         assert_safe_public_url(req.uploadSignedUrl, "uploadSignedUrl", allow_local_env="ALLOW_LOCAL_SIGNED_URL")
     t0 = time.time()
-    log_gpu_event("faceswap", req.model, "facefusion-cli", "started", {"enhanceFace": req.enhanceFace})
-    safe_face_url = assert_safe_public_url(req.sourceFaceUrl, "sourceFaceUrl")
-    safe_target_url = assert_safe_public_url(req.targetVideoUrl, "targetVideoUrl")
-    with tempfile.TemporaryDirectory() as tmpdir:
-        src_face = os.path.join(tmpdir, "face.png")
-        tgt_video = os.path.join(tmpdir, "target.mp4")
-        out_video = os.path.join(tmpdir, "out.mp4")
-        urllib.request.urlretrieve(safe_face_url, src_face)
-        urllib.request.urlretrieve(safe_target_url, tgt_video)
-        with _GPU_LOCK:
-            vram_manager.evict_all()
-            run_external_media_cmd(
-                "FACEFUSION_CMD",
-                {"face": src_face, "video": tgt_video, "output": out_video, "model": req.model},
-                f"FaceSwap ({req.model})",
-            )
-        with open(out_video, "rb") as f:
-            video_bytes = f.read()
+    log_gpu_event("faceswap", req.model, "facefusion-cli", "started", {"enhanceFace": req.enhanceFace}, req.jobContext)
+    try:
+        safe_face_url = assert_safe_public_url(req.sourceFaceUrl, "sourceFaceUrl")
+        safe_target_url = assert_safe_public_url(req.targetVideoUrl, "targetVideoUrl")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            src_face = os.path.join(tmpdir, "face.png")
+            tgt_video = os.path.join(tmpdir, "target.mp4")
+            out_video = os.path.join(tmpdir, "out.mp4")
+            urllib.request.urlretrieve(safe_face_url, src_face)
+            urllib.request.urlretrieve(safe_target_url, tgt_video)
+            with _GPU_LOCK:
+                vram_manager.evict_all()
+                run_external_media_cmd(
+                    "FACEFUSION_CMD",
+                    {"face": src_face, "video": tgt_video, "output": out_video, "model": req.model},
+                    f"FaceSwap ({req.model})",
+                )
+            with open(out_video, "rb") as f:
+                video_bytes = f.read()
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_gpu_event("faceswap", req.model, "facefusion-cli", "error", {"error": str(exc)[:300], "gpuSeconds": round(max(0.0, time.time() - t0), 3)}, req.jobContext)
+        raise
 
     gpu_seconds = round(max(0.1, time.time() - t0), 3)
+    log_gpu_event("faceswap", req.model, "facefusion-cli", "completed", {"gpuSeconds": gpu_seconds, "enhanceFace": req.enhanceFace, "uploadedDirect": bool(req.uploadSignedUrl)}, req.jobContext)
     if req.uploadSignedUrl:
         used_mime = req.uploadContentType or "video/mp4"
         upload_bytes_to_signed_url(req.uploadSignedUrl, video_bytes, used_mime)

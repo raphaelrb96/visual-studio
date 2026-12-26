@@ -1,7 +1,4 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { EdgeTTS } from 'node-edge-tts';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 import { NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { PublicApiAuthError, requirePublicApiKey } from '@/lib/server/public-api-auth';
@@ -132,86 +129,68 @@ export async function POST(request: Request) {
       }
     }
 
-    // Ramo CPU (Edge TTS — custo $0 GPU) para qualquer síntese padrão sem clonagem
+    // Ramo CPU (Edge TTS resiliente no servidor Next.js — custo $0 GPU) para qualquer síntese padrão sem clonagem
     if (!requiresGpuVoice) {
       model = 'edge-tts';
       const edgeVoice = pickEdgePtBrVoice(body.voice);
       const safeEdgeText = sanitizeEdgeTtsText(cleanText);
-      const tmpMp3 = path.join(
-        os.tmpdir(),
-        `vt_v1_tts_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp3`
-      );
-      let usedVoice = edgeVoice;
-      try {
-        try {
-          const tts = new EdgeTTS({ voice: edgeVoice, lang: 'pt-BR' });
-          await tts.ttsPromise(safeEdgeText, tmpMp3);
-        } catch (edgeErr) {
-          usedVoice = 'pt-BR-AntonioNeural';
-          const ultraClean =
-            safeEdgeText.replace(/[^\p{L}\p{N}\s.,!?;:()\-]/gu, ' ').replace(/\s+/g, ' ').trim() ||
-            'Narração do vídeo.';
-          const retryTts = new EdgeTTS({ voice: usedVoice, lang: 'pt-BR' });
-          try {
-            await retryTts.ttsPromise(ultraClean, tmpMp3);
-          } catch {
-            throw edgeErr;
-          }
-        }
+      const synth = await synthesizeEdgeTtsResilient({
+        text: safeEdgeText,
+        voice: edgeVoice,
+        lang: 'pt-BR',
+        jobContext: { stage: 'api_v1_media_voice', brandId },
+      });
+      const usedVoice = synth.voiceUsed;
+      const dataUrl = `data:audio/mpeg;base64,${synth.audioBuffer.toString('base64')}`;
+      const saved = await saveGeneratedMediaToStorage({
+        ownerUid,
+        brandId: body.brandId,
+        folder: 'audio',
+        extension: 'mp3',
+        contentType: 'audio/mpeg',
+        dataUrl,
+      });
 
-        const mp3Buf = fs.readFileSync(tmpMp3);
-        const dataUrl = `data:audio/mpeg;base64,${mp3Buf.toString('base64')}`;
-        const saved = await saveGeneratedMediaToStorage({
-          ownerUid,
-          brandId: body.brandId,
-          folder: 'audio',
-          extension: 'mp3',
-          contentType: 'audio/mpeg',
-          dataUrl,
-        });
+      await adminDb
+        .collection('ai_media_cache')
+        .doc(specHash)
+        .set(
+          {
+            specHash,
+            kind: 'voice',
+            model: 'edge-tts',
+            ownerUid,
+            brandId,
+            mediaUrl: saved.publicUrl,
+            storagePath: saved.storagePath,
+            gpuSeconds: 0,
+            createdAt: new Date().toISOString(),
+          },
+          { merge: true }
+        )
+        .catch(() => {});
 
-        await adminDb
-          .collection('ai_media_cache')
-          .doc(specHash)
-          .set(
-            {
-              specHash,
-              kind: 'voice',
-              model: 'edge-tts',
-              ownerUid,
-              brandId,
-              mediaUrl: saved.publicUrl,
-              storagePath: saved.storagePath,
-              gpuSeconds: 0,
-              createdAt: new Date().toISOString(),
-            },
-            { merge: true }
-          )
-          .catch(() => {});
+      await recordAiUsage({
+        provider: 'self_hosted_oss',
+        model: 'edge-tts',
+        category: 'other',
+        feature: 'api_v1_media_voice',
+        status: 'success',
+        latencyMs: Date.now() - startedAt,
+        tokens: {},
+        inputSummary: cleanText.slice(0, 120),
+        outputSummary: `${saved.storagePath} endpoint=${synth.endpointUsed}`,
+        triggeredBy: ownerUid,
+      });
 
-        await recordAiUsage({
-          provider: 'self_hosted_oss',
-          model: 'edge-tts',
-          category: 'other',
-          feature: 'api_v1_media_voice',
-          status: 'success',
-          latencyMs: Date.now() - startedAt,
-          tokens: {},
-          inputSummary: cleanText.slice(0, 120),
-          outputSummary: saved.storagePath,
-          triggeredBy: ownerUid,
-        });
-
-        return NextResponse.json({
-          ok: true,
-          audioUrl: saved.publicUrl,
-          storagePath: saved.storagePath,
-          engine: `edge-tts (${usedVoice})`,
-          gpuSeconds: 0,
-        });
-      } finally {
-        fs.unlink(tmpMp3, () => {});
-      }
+      return NextResponse.json({
+        ok: true,
+        audioUrl: saved.publicUrl,
+        storagePath: saved.storagePath,
+        engine: `edge-tts (${usedVoice})`,
+        endpointUsed: synth.endpointUsed,
+        gpuSeconds: 0,
+      });
     }
 
     // Ramo GPU (XTTS-v2 — clonagem de voz ou perfil GPU explícito)

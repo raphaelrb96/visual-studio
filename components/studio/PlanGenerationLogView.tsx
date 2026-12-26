@@ -17,6 +17,8 @@ import { useAuth } from '@/app/lib/AuthContext';
 import { getPlannedJobById } from '@/lib/planning-db';
 
 interface GenerationLogEntry {
+  seq?: number;
+  stage?: string;
   atIso?: string;
   elapsedSec?: number;
   message?: string;
@@ -49,6 +51,9 @@ export default function PlanGenerationLogView({ scope = 'user' }: { scope?: 'use
   const backHref = isAdmin ? '/admin/planning' : '/planning';
   const logs: GenerationLogEntry[] = Array.isArray(plan?.generationLogs)
     ? (plan.generationLogs as GenerationLogEntry[])
+        .map((entry, idx) => ({ entry, idx }))
+        .sort((a, b) => (a.entry.seq ?? a.idx) - (b.entry.seq ?? b.idx))
+        .map((item) => item.entry)
     : [];
   const scenesCount = Array.isArray(plan?.beats)
     ? plan.beats.length

@@ -12,8 +12,35 @@ const execFileAsync = promisify(execFile);
 const PORT = Number(process.env.PORT || 8080);
 const SHARED_SECRET = process.env.WORKER_SHARED_SECRET || '';
 const STARTED_AT = Date.now();
+const SERVICE_NAME = process.env.K_SERVICE || 'render-worker';
+const REVISION_NAME = process.env.K_REVISION || 'local';
 let activeJobs = 0;
 let cachedFfmpegVersion = 'unknown';
+
+function logRenderEvent(action, status, extra = {}) {
+  try {
+    const jobId = extra.jobId ? ` jobId=${extra.jobId}` : '';
+    const dur = extra.durationSec !== undefined ? ` em ${extra.durationSec}s` : '';
+    const size = extra.sizeBytes !== undefined ? ` · ${Math.round(extra.sizeBytes / 1024)}KB` : '';
+    const errPart = extra.error ? ` · ${String(extra.error).slice(0, 220)}` : '';
+    const record = {
+      severity: status === 'error' ? 'ERROR' : 'INFO',
+      event: 'render_worker_job',
+      worker: 'render-worker',
+      service: SERVICE_NAME,
+      revision: REVISION_NAME,
+      action,
+      status,
+      activeJobs,
+      message: `[render-worker · ${action}] ${status}${jobId}${dur}${size}${errPart}`,
+      timestamp: new Date().toISOString(),
+      ...extra,
+    };
+    console.log(JSON.stringify(record));
+  } catch {
+    // never crash worker on logging
+  }
+}
 
 execFileAsync('ffmpeg', ['-version'], { timeout: 4000 })
   .then(({ stdout }) => {
@@ -178,6 +205,7 @@ async function runRenderPipeline(payload) {
   const size = aspectRatio === '16:9' ? '1280x720' : aspectRatio === '1:1' ? '1080x1080' : '720x1280';
 
   activeJobs += 1;
+  logRenderEvent('render_async', 'started', { jobId: jobId || null, aspectRatio, size });
   try {
     await sendTelemetry(telemetryCallbackUrl, {
       uid,
@@ -211,6 +239,13 @@ async function runRenderPipeline(payload) {
     ]);
 
     const stat = await fs.stat(outMp4);
+    const durationSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+    logRenderEvent('render_async', 'completed', {
+      jobId: jobId || null,
+      aspectRatio,
+      sizeBytes: stat.size,
+      durationSec,
+    });
     await sendTelemetry(telemetryCallbackUrl, {
       uid,
       brandId,
@@ -221,6 +256,12 @@ async function runRenderPipeline(payload) {
       durationMs: Date.now() - t0,
     });
   } catch (err) {
+    logRenderEvent('render_async', 'error', {
+      jobId: jobId || null,
+      aspectRatio,
+      durationSec: Number(((Date.now() - t0) / 1000).toFixed(2)),
+      error: err?.message || 'falha desconhecida',
+    });
     await sendTelemetry(telemetryCallbackUrl, {
       uid,
       brandId,
@@ -288,7 +329,15 @@ const server = http.createServer(async (req, res) => {
     const audioPath = path.join(tmpDir, 'narration.audio');
     const size = aspectRatio === '16:9' ? '1280x720' : aspectRatio === '1:1' ? '1080x1080' : '720x1280';
 
+    const syncT0 = Date.now();
     activeJobs += 1;
+    logRenderEvent('render_sync', 'started', {
+      jobId,
+      aspectRatio,
+      size,
+      hasAudioUrl: Boolean(safeAudioUrl),
+      hasSignedUpload: Boolean(safeVideoPut),
+    });
     try {
       let hasAudio = false;
       if (safeAudioUrl) {
@@ -357,6 +406,13 @@ const server = http.createServer(async (req, res) => {
             signal: AbortSignal.timeout(30_000),
           }).catch(() => {});
         }
+        logRenderEvent('render_sync', 'completed', {
+          jobId,
+          hasAudio,
+          sizeBytes: mp4Buf.byteLength,
+          uploadedDirect: true,
+          durationSec: Number(((Date.now() - syncT0) / 1000).toFixed(2)),
+        });
         res.writeHead(200);
         res.end(
           JSON.stringify({
@@ -371,6 +427,13 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
+      logRenderEvent('render_sync', 'completed', {
+        jobId,
+        hasAudio,
+        sizeBytes: mp4Buf.byteLength,
+        uploadedDirect: false,
+        durationSec: Number(((Date.now() - syncT0) / 1000).toFixed(2)),
+      });
       res.writeHead(200);
       res.end(
         JSON.stringify({
@@ -384,6 +447,11 @@ const server = http.createServer(async (req, res) => {
         })
       );
     } catch (err) {
+      logRenderEvent('render_sync', 'error', {
+        jobId,
+        durationSec: Number(((Date.now() - syncT0) / 1000).toFixed(2)),
+        error: err?.message || 'Erro ao renderizar MP4.',
+      });
       res.writeHead(500);
       res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro ao renderizar MP4.' }));
     } finally {
@@ -400,9 +468,14 @@ const server = http.createServer(async (req, res) => {
       await assertSafePublicUrl(payload.telemetryCallbackUrl, 'telemetryCallbackUrl');
     }
 
+    logRenderEvent('render_async', 'accepted', {
+      jobId: payload.jobId || null,
+      aspectRatio: payload.aspectRatio || '9:16',
+    });
+
     // Executa pipeline em background e responde 202 imediatamente
     runRenderPipeline(payload).catch((err) =>
-      console.error('[render-worker] pipeline error:', err)
+      logRenderEvent('render_async', 'error', { jobId: payload.jobId || null, error: err?.message || String(err) })
     );
 
     res.writeHead(202);
@@ -421,6 +494,14 @@ const server = http.createServer(async (req, res) => {
   res.end(JSON.stringify({ error: 'Not found' }));
   } catch (err) {
     const code = Number(err?.statusCode) || 500;
+    if (req.url !== '/health' && code >= 400) {
+      logRenderEvent('http_request', 'error', {
+        method: req.method,
+        path: req.url,
+        statusCode: code,
+        error: err?.message || 'Internal worker error',
+      });
+    }
     if (!res.headersSent) {
       res.writeHead(code);
     }
@@ -429,5 +510,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`[render-worker] listening on :${PORT}`);
+  logRenderEvent('startup', 'ready', { port: PORT, ffmpegVersion: cachedFfmpegVersion });
 });

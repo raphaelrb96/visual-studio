@@ -203,6 +203,19 @@ async function main() {
 
     try {
       const voiceRoute = loadTsWithMocks('app/api/v1/media/voice/route.ts', {
+        '@/lib/server/edge-tts-resilient': {
+          synthesizeEdgeTtsResilient: async (opts) => {
+            edgeCallCount++;
+            return {
+              audioBuffer: Buffer.from('ID3_MOCK_MP3'),
+              subtitles: [],
+              endpointUsed: 'api.msedgeservices.com',
+              voiceUsed: opts?.voice || 'pt-BR-AntonioNeural',
+              latencyMs: 120,
+              fallbackUsed: false,
+            };
+          },
+        },
         'node-edge-tts': {
           EdgeTTS: class {
             async ttsPromise(_text, outPath) {

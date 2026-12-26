@@ -366,12 +366,15 @@ export default function VideoPlanningPage() {
     const unsub = onSnapshot(planDocRef, (snap: { exists: () => boolean; data: () => unknown }) => {
       if (!snap.exists()) return;
       const data = snap.data() as {
-        generationLogs?: Array<{ atIso?: string; elapsedSec?: number; message?: string }>;
+        generationLogs?: Array<{ seq?: number; atIso?: string; elapsedSec?: number; message?: string }>;
       };
       if (Array.isArray(data.generationLogs) && data.generationLogs.length > 0) {
+        const orderedLogs = data.generationLogs
+          .map((entry, idx) => ({ entry, idx }))
+          .sort((a, b) => (a.entry.seq ?? a.idx) - (b.entry.seq ?? b.idx));
         setProcessLogs(
-          data.generationLogs.map((entry, idx) => ({
-            id: `fslog_${idx}`,
+          orderedLogs.map(({ entry }, idx) => ({
+            id: `fslog_${entry.seq ?? idx}`,
             time: entry.atIso ? new Date(entry.atIso).toLocaleTimeString() : `${entry.elapsedSec ?? 0}s`,
             level: (entry.message || '').toLowerCase().includes('concluíd') ? 'success' : 'info',
             message: `${entry.message || ''}${entry.elapsedSec !== undefined ? ` (${entry.elapsedSec}s)` : ''}`,
@@ -580,15 +583,17 @@ export default function VideoPlanningPage() {
       if (plan.styleId) setSelectedStyleId(plan.styleId);
       if (plan.title) setBrandOrTopic(plan.title);
 
-      const cleanIdea = plan.idea || '';
+      const fullNarrationText = (plan.fullNarration || '').trim();
+      const cleanIdea = (plan.idea || '').trim();
       const beatsFallback =
-        !cleanIdea && plan.beats && plan.beats.length > 0
-          ? plan.beats.map((b) => b.spoken || '').filter(Boolean).join(' ')
+        plan.beats && plan.beats.length > 0
+          ? plan.beats.map((b) => b.spoken || '').filter(Boolean).join(' ').trim()
           : '';
-      const richIdea = cleanIdea || beatsFallback || plan.generatedPrompt || '';
-      if (richIdea) {
-        setAutoSummary(richIdea);
-        setMainMessage(richIdea);
+      const preferredNarration =
+        fullNarrationText || beatsFallback || cleanIdea || plan.generatedPrompt || '';
+      if (preferredNarration) {
+        setMainMessage(preferredNarration);
+        setAutoSummary(preferredNarration);
       }
 
       const rawBrief = (plan.rawDoc?.brief as Record<string, unknown> | undefined) || {};
@@ -1162,12 +1167,56 @@ export default function VideoPlanningPage() {
             aspectRatio,
             fps: parseInt(fps, 10) || 30,
             includeBgm,
+            streamProgress: true,
             attachments: selectedAttachments,
           })
         ),
       });
-      const data = await res.json();
-      if (!res.ok) {
+      let data: { plan?: Record<string, unknown>; planId?: string; error?: string } = {};
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/x-ndjson') && res.body) {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            try {
+              const evt = JSON.parse(trimmed) as {
+                type?: string;
+                seq?: number;
+                elapsedSec?: number;
+                text?: string;
+                plan?: Record<string, unknown>;
+                planId?: string;
+                error?: string;
+              };
+              if (evt.type === 'progress' && evt.text) {
+                const level = evt.text.toLowerCase().includes('concluíd') ? 'success' : 'info';
+                pushProcessLog(
+                  level,
+                  `${evt.text}${typeof evt.elapsedSec === 'number' ? ` (${evt.elapsedSec}s)` : ''}`
+                );
+              } else if (evt.type === 'done') {
+                data = { plan: evt.plan, planId: evt.planId };
+              } else if (evt.type === 'error') {
+                data = { error: evt.error };
+              }
+            } catch {
+              // ignora linha malformada
+            }
+          }
+        }
+      } else {
+        data = await res.json();
+      }
+      if (!res.ok || data.error) {
         alert(data?.error || 'Não foi possível gerar com IA.');
         return;
       }
@@ -1183,7 +1232,7 @@ export default function VideoPlanningPage() {
         setSelectedStyleId(plan.styleId.trim());
       }
       if (typeof plan.captionThemeId === 'string' && plan.captionThemeId.trim()) {
-        setCaptionThemeId(plan.captionThemeId.trim());
+        setCaptionThemeId(plan.captionThemeId.trim() as CaptionThemeId);
       }
       if (typeof plan.typography === 'string' && plan.typography.trim()) {
         setTypography(plan.typography.trim());

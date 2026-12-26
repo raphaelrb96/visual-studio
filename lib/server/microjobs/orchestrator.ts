@@ -2,7 +2,14 @@ import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { EdgeTTS } from 'node-edge-tts';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
+import {
+  countNarrationWords,
+  detectNarrationRepetition,
+  isTruncatedFragment,
+  mergeNarrationContinuation,
+  trimNarrationAtSentenceBoundary,
+} from '@/lib/server/narration-guard';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
 import { signStoragePath } from '@/lib/server/favorite-audio-resolver';
@@ -13,6 +20,7 @@ import { buildUniversalPrompt, type UniversalPromptKind } from '@/lib/prompts/un
 import {
   MICROJOB_BGM_SELECTION_JSON_SCHEMA,
   MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
+  NARRATION_CONTINUATION_JSON_SCHEMA,
   NARRATION_EXPAND_JSON_SCHEMA,
   type JsonSchemaObject,
 } from '@/lib/prompts/schemas/planning-schemas';
@@ -859,8 +867,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           throw new Error('Texto de narração vazio. Preencha a mensagem principal ou o roteiro das cenas no planejamento.');
         }
 
-        // Rede de segurança: se o planejamento pediu ex. 60s/90s mas o roteiro veio muito curto (ex. 30 palavras = 12s),
-        // expande automaticamente em tempo de execução para atingir a duração alvo em áudio contínuo sem cortes!
+        // A Etapa 2 (TTS) respeita SEMPRE o roteiro planejado por padrão (nunca chama LLM de expansão automaticamente).
+        // A continuação/expansão só ocorre se o usuário/chamador pedir explicitamente `input.autoExpandNarration === true`.
         const jobProdCfg = (jobData.production_config || {}) as Record<string, unknown>;
         const targetVideoDurationSec = Math.max(
           0,
@@ -873,69 +881,97 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               0
           )
         );
+        const allowAutoExpandNarration = input.autoExpandNarration === true;
         if (!hasExplicitUserText && targetVideoDurationSec >= 15) {
           const minTargetWords = Math.round(targetVideoDurationSec * 2.3);
           const maxTargetWords = Math.round(targetVideoDurationSec * 2.7);
           const thresholdWords = Math.round(targetVideoDurationSec * 1.85);
-          let curWords = ttsText.split(/\s+/).filter(Boolean).length;
-          const targetParagraphs = Math.max(3, Math.round(targetVideoDurationSec / 15));
+          const initialWords = countNarrationWords(ttsText);
 
-          for (let pass = 1; pass <= 2 && curWords < thresholdWords; pass++) {
-            try {
+          if (!allowAutoExpandNarration) {
+            if (initialWords < thresholdWords) {
               await jobRef.set(
                 {
                   logs: admin.firestore.FieldValue.arrayUnion(
-                    `[Etapa 2 · Auto-Expansão ${pass}/2] Roteiro veio curto (${curWords} palavras para vídeo de ${targetVideoDurationSec}s). Expandindo narração contínua para ${minTargetWords}–${maxTargetWords} palavras...`
+                    `[Etapa 2 · Escopo Travado] Sintetizando exatamente o roteiro planejado (${initialWords} palavras · ~${Math.round(initialWords / 2.5)}s; meta do plano: ${targetVideoDurationSec}s). Expansão automática desativada por padrão.`
                   ),
                 },
                 { merge: true }
               );
-              const expPrompt = await buildStudioPromptForStep('narration_expand', {
-                uid,
-                brandId,
-                jobId,
-                title: String(jobData.title || jobId),
-                styleId: String(jobData.styleId || 'neon-line'),
-                instruction: [
-                  `Este vídeo foi solicitado com duração de ${targetVideoDurationSec} SEGUNDOS.`,
-                  `O texto atual tem apenas ${curWords} palavras (~${Math.round(curWords / 2.5)}s), muito abaixo dos ${targetVideoDurationSec}s pedidos.`,
-                  `Reescreva e EXPANDA para UM ÚNICO TEXTO CONTÍNUO EM PT-BR (sem títulos, sem marcações de cena) com NO MÍNIMO ${minTargetWords} e NO MÁXIMO ${maxTargetWords} PALAVRAS em ${targetParagraphs} parágrafos fluidos.`,
-                  `Texto atual: "${ttsText}"`,
-                  `Responda SOMENTE JSON válido: {"fullNarration":"<texto completo contínuo>"}`,
-                ].join('\n'),
-              });
-              const expOut = await callMicrojobLlmJson({
-                target,
-                model: effectiveLlmModel,
-                prompt: expPrompt,
-                stage: 'step_2_tts_expand',
-                taskLabel: `MICROJOB · Expansão de Narração (${targetVideoDurationSec}s)`,
-                jobId,
-                brandId,
-                uid,
-                jsonSchema: NARRATION_EXPAND_JSON_SCHEMA,
-                schemaName: 'narration_expand',
-              });
-              const nextText = String(expOut.parsedJson?.fullNarration || '').trim();
-              const nextWords = nextText.split(/\s+/).filter(Boolean).length;
-              if (nextWords > curWords) {
-                ttsText = nextText.slice(0, 8000);
-                curWords = nextWords;
-              }
-            } catch (expErr) {
-              console.warn('[step_2_tts] Aviso ao auto-expandir narração curta:', expErr);
-              break;
             }
-          }
+          } else {
+            // Somente quando explicitamente solicitado via input.autoExpandNarration === true
+            const initRep = detectNarrationRepetition(ttsText);
+            if (initRep.isRepetitive && countNarrationWords(initRep.deduplicatedText) >= 15) {
+              ttsText = initRep.deduplicatedText;
+            }
+            const maxTargetWordsHard = Math.round(maxTargetWords * 1.25);
+            if (countNarrationWords(ttsText) > maxTargetWordsHard) {
+              ttsText = trimNarrationAtSentenceBoundary(ttsText, maxTargetWords);
+            }
 
-          // Salva o texto expandido e a duração alvo no job para manter a Etapa 3 e a prévia sincronizadas
-          await jobRef.set(
-            {
-              fullNarration: ttsText,
-              durationSec: targetVideoDurationSec,
-            },
-            { merge: true }
-          );
+            let curWords = countNarrationWords(ttsText);
+            for (let pass = 1; pass <= 3 && curWords < thresholdWords; pass++) {
+              try {
+                const missingWords = Math.max(25, Math.round((minTargetWords + maxTargetWords) / 2 - curWords));
+                await jobRef.set(
+                  {
+                    logs: admin.firestore.FieldValue.arrayUnion(
+                      `[Etapa 2 · Continuação Solicitada ${pass}/3] Roteiro curto (${curWords}/${minTargetWords} palavras para ${targetVideoDurationSec}s). Acrescentando ~${missingWords} palavras inéditas...`
+                    ),
+                  },
+                  { merge: true }
+                );
+                const expPrompt = [
+                  `Você é roteirista sênior em PT-BR.`,
+                  `O vídeo precisa de ${targetVideoDurationSec}s contínuos (~${minTargetWords} a ${maxTargetWords} palavras no total).`,
+                  `Já temos ${curWords} palavras. Escreva APENAS a CONTINUAÇÃO INÉDITA (~${missingWords} palavras novas) sem repetir NENHUMA frase já escrita.`,
+                  `Final atual do texto: "${ttsText.slice(-450)}"`,
+                  `Responda SOMENTE JSON válido: {"continuation":"<apenas os próximos parágrafos inéditos>"}`,
+                ].join('\n');
+                const expOut = await callMicrojobLlmJson({
+                  target,
+                  model: effectiveLlmModel,
+                  prompt: expPrompt,
+                  stage: 'step_2_tts_expand',
+                  taskLabel: `MICROJOB · Continuação de Narração (${pass}/3 · ${targetVideoDurationSec}s)`,
+                  jobId,
+                  brandId,
+                  uid,
+                  jsonSchema: NARRATION_CONTINUATION_JSON_SCHEMA,
+                  schemaName: 'narration_continuation',
+                });
+                const contText = String(expOut.parsedJson?.continuation || expOut.parsedJson?.fullNarration || '').trim();
+                if (!contText) break;
+                let merged = mergeNarrationContinuation(ttsText, contText);
+                const repCheck = detectNarrationRepetition(merged);
+                if (repCheck.isRepetitive && countNarrationWords(repCheck.deduplicatedText) > curWords) {
+                  merged = repCheck.deduplicatedText;
+                }
+                if (countNarrationWords(merged) > maxTargetWordsHard) {
+                  merged = trimNarrationAtSentenceBoundary(merged, maxTargetWords);
+                }
+                const nextWords = countNarrationWords(merged);
+                if (nextWords <= curWords) break;
+                ttsText = merged.slice(0, 8000);
+                curWords = nextWords;
+              } catch (expErr) {
+                console.warn('[step_2_tts] Aviso ao continuar narração curta:', expErr);
+                break;
+              }
+            }
+            if (isTruncatedFragment(ttsText)) {
+              ttsText = `${ttsText}.`;
+            }
+
+            await jobRef.set(
+              {
+                fullNarration: ttsText,
+                durationSec: targetVideoDurationSec,
+              },
+              { merge: true }
+            );
+          }
         }
         const requestedVoiceLib = String(input.voiceLib || '').trim();
         const requestedVoiceRaw = String(input.voice || jobData.voice || 'pt-BR-AntonioNeural').trim();
@@ -963,37 +999,15 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               ? 'pt-BR-FranciscaNeural'
               : 'pt-BR-AntonioNeural';
           const edgeRate = speedToEdgeRate(speedStr);
-          // Sanitiza o texto para o payload SSML/XML do Edge TTS (evita WebSocket code 1007)
-          const safeEdgeText = ttsText
-            .replace(/[\u0000-\u001F\u007F]/g, ' ')
-            .replace(/[<>&]/g, (ch) => (ch === '&' ? ' e ' : ' '))
-            .replace(/[\uD800-\uDFFF]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim() || 'Narração do vídeo.';
-          const tmpMp3 = path.join(os.tmpdir(), `vt_tts_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp3`);
-          try {
-            const ttsEngine = new EdgeTTS({
-              voice: edgeVoice,
-              lang: 'pt-BR',
-              ...(edgeRate !== 'default' ? { rate: edgeRate } : {}),
-            });
-            await ttsEngine.ttsPromise(safeEdgeText, tmpMp3);
-          } catch (edgeErr) {
-            // Retry automático com voz garantida (AntonioNeural) e rate padrão
-            const ultraCleanText = safeEdgeText.replace(/[^\p{L}\p{N}\s.,!?;:()\-]/gu, ' ').replace(/\s+/g, ' ').trim() || 'Narração do vídeo.';
-            const retryEngine = new EdgeTTS({
-              voice: 'pt-BR-AntonioNeural',
-              lang: 'pt-BR',
-            });
-            try {
-              await retryEngine.ttsPromise(ultraCleanText, tmpMp3);
-            } catch {
-              throw edgeErr;
-            }
-          }
-          const mp3Buf = fs.readFileSync(tmpMp3);
-          fs.unlink(tmpMp3, () => {});
-          const dataUrl = `data:audio/mpeg;base64,${mp3Buf.toString('base64')}`;
+          const synth = await synthesizeEdgeTtsResilient({
+            text: ttsText,
+            voice: edgeVoice,
+            lang: 'pt-BR',
+            rate: edgeRate !== 'default' ? edgeRate : 'default',
+            jobContext: { stage: 'step_2_tts', jobId, brandId },
+          });
+          const usedVoice = synth.voiceUsed;
+          const dataUrl = `data:audio/mpeg;base64,${synth.audioBuffer.toString('base64')}`;
           const uploadedAudioUrl = await uploadDataUrlToStorage(
             dataUrl,
             `users/${uid}/brands/${brandId}/jobs/${jobId}/narration_${Date.now()}.mp3`
@@ -1006,17 +1020,20 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           result = {
             ok: true,
             output: {
-              voiceEngine: `edge-tts (${edgeVoice})`,
-              voice: edgeVoice,
+              voiceEngine: `edge-tts (${usedVoice})`,
+              voice: usedVoice,
+              endpointUsed: synth.endpointUsed,
+              fallbackUsed: synth.fallbackUsed,
               speed: speedStr,
               durationSec: estimatedDurSec,
               audioUrl: uploadedAudioUrl,
               narrationText: ttsText,
             },
-            summaryLog: `Narração Neural PT-BR gerada via Edge TTS (${edgeVoice} · ${speedStr} · ~${estimatedDurSec}s) e salva no Storage.`,
+            summaryLog: `Narração Neural PT-BR gerada no servidor Next.js via Edge TTS (${usedVoice} · ${synth.endpointUsed} · ${speedStr} · ~${estimatedDurSec}s · ${(synth.latencyMs / 1000).toFixed(1)}s) e salva no Storage.`,
             previewData: {
-              voiceEngine: `edge-tts (${edgeVoice})`,
-              voice: edgeVoice,
+              voiceEngine: `edge-tts (${usedVoice})`,
+              voice: usedVoice,
+              endpointUsed: synth.endpointUsed,
               speed: speedStr,
               durationSec: estimatedDurSec,
               audioUrl: uploadedAudioUrl,

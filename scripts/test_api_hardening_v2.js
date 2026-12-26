@@ -561,7 +561,17 @@ async function main() {
       stdio: 'ignore',
     });
     try {
-      await new Promise((r) => setTimeout(r, 450));
+      let ready = false;
+      for (let i = 0; i < 20; i++) {
+        try {
+          const ping = await fetch(`http://127.0.0.1:${testPort}/health`);
+          if (ping.ok) { ready = true; break; }
+        } catch {
+          // retry until server binds
+        }
+        await new Promise((r) => setTimeout(r, 150));
+      }
+      assert.ok(ready, 'render-worker não subiu a tempo para teste');
       const badJsonRes = await fetch(`http://127.0.0.1:${testPort}/render/sync`, {
         method: 'POST',
         headers: { 'x-worker-secret': 'test_sec_123', 'Content-Type': 'application/json' },
@@ -690,7 +700,7 @@ async function main() {
 
     const voiceSrc = fs.readFileSync(path.join(ROOT, 'app/api/v1/media/voice/route.ts'), 'utf8');
     assert.ok(voiceSrc.includes('cache_hit:${specHash.slice(0, 12)}'));
-    assert.ok(voiceSrc.includes("model: 'edge-tts',\n              ownerUid"));
+    assert.ok(/model:\s*'edge-tts',\s*ownerUid/.test(voiceSrc), 'ai_media_cache deve gravar model edge-tts e ownerUid');
   });
 
   // 16. url-safety.ts bloqueia IPv6 com colchetes [::1] e [::ffff:169.254.169.254]

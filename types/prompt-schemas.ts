@@ -354,13 +354,13 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
       "onScreenText": "TEXTO CURTO DE ALTO IMPACTO (MÁX 5 PALAVRAS)",
       "visualIntent": "Descrição cinematográfica clara do enquadramento, foco visual, ação e composição da cena",
       "variablesOverride": {
-        "headline": "Manchete curta <= 28 caracteres",
-        "subtitle": "Subtítulo complementar <= 48 caracteres",
-        "badge": "Etiqueta curta <= 16 caracteres",
+        "headline": "Preencha TODAS as variáveis de texto/metric/list declaradas em Vars() do effectId escolhido respeitando min..max caracteres",
+        "subtitle": "Subtítulo complementar dentro do limite min..max",
+        "badge": "Etiqueta curta dentro do limite min..max",
         "items": ["Item 1", "Item 2", "Item 3"]
       },
       "slotAssignments": {
-        "hero": "brandRoute:<path> ou publicSearch:<query_especifica_em_ingles>"
+        "hero": "Preencha TODOS os slots de tipo image/video/media/element_3d/world/character declarados em Vars() do effectId usando brandRoute:<path> ou publicSearch:<query_em_ingles>"
       }
     }
   ]
@@ -814,7 +814,7 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     label: 'Schema JSON · Lote de Cenas (Etapa 2)',
     desc: 'Injeta a tipagem oficial do array de cenas planejadas (`scenes[]`) com efeito, mundo, personagens, objetos, transições, câmera, falas e slots.',
     commands:
-      '- Retorne **APENAS JSON válido** contendo o objeto raiz `{ "scenes": [...] }`.\n- Garanta **100% de cobertura de `effectId` ativos** do catálogo sem repetir o mesmo efeito em cenas consecutivas.\n- Mantenha `startSec` e `endSec` contínuos respeitando a cadência fixa e preencha `variablesOverride` + `slotAssignments` coerentes com a fala.',
+      '- Retorne **APENAS JSON válido** contendo o objeto raiz `{ "scenes": [...] }`.\n- **LEI DO TEMPO MÍNIMO DO EFEITO (OBRIGATÓRIA)**: antes de definir `startSec` e `endSec` de cada cena, consulte o tempo mínimo (`min Xs`) do `effectId` escolhido no catálogo. **NUNCA** coloque um efeito com tempo mínimo maior que a duração da cena (ex.: efeito de 8s em cena de 2s = catástrofe visual). Sempre defina `endSec - startSec >= tempo mínimo do efeito` ou escolha um efeito compatível com a duração desejada.\n- **PREENCHIMENTO 100% OBRIGATÓRIO DE VARIÁVEIS (SEM EXCEÇÃO)**: cada efeito no catálogo lista `Vars(N): chave[tipo min..max c]`. Preencha **TODAS** as variáveis declaradas do `effectId` escolhido — variáveis de `text`/`metric`/`list` em `variablesOverride` respeitando rigorosamente `min..max` caracteres, e variáveis de `image`/`video`/`media`/`element_3d`/`world`/`character` em `slotAssignments` (ou `worldId`/`characterIds`). Nenhuma variável pode ficar vazia ou passar batido.\n- Garanta **100% de cobertura de `effectId` ativos** do catálogo sem repetir o mesmo efeito em cenas consecutivas.\n- Mantenha `startSec` e `endSec` contínuos sem lacunas.',
   },
   worker_job: {
     kind: 'worker_job',

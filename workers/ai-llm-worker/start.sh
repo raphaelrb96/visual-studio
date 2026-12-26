@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PYTHONPATH="/app:${PYTHONPATH:-}"
 export VLLM_CACHE_ROOT="/tmp/vllm-cache"
 mkdir -p /tmp/vllm-cache
 
@@ -20,7 +21,17 @@ else
   mkdir -p /tmp/hf-cache
 fi
 
-echo "[ai-llm-worker] Starting vLLM model=${MODEL_SOURCE} quant=${QUANTIZATION:-none} load_format=${LOAD_FORMAT:-auto} prefix_cache=${ENABLE_PREFIX_CACHING:-true} lora=${ENABLE_LORA:-false}"
+printf '{"severity":"INFO","event":"worker_startup","worker":"ai-llm-worker","service":"%s","revision":"%s","model":"%s","quantization":"%s","prefixCache":%s,"lora":%s,"message":"[ai-llm-worker] Iniciando vLLM (%s) quant=%s prefix_cache=%s lora=%s"}\n' \
+  "${K_SERVICE:-ai-llm-worker}" \
+  "${K_REVISION:-local}" \
+  "${MODEL_SOURCE}" \
+  "${QUANTIZATION:-none}" \
+  "${ENABLE_PREFIX_CACHING:-true}" \
+  "${ENABLE_LORA:-false}" \
+  "${MODEL_SOURCE}" \
+  "${QUANTIZATION:-none}" \
+  "${ENABLE_PREFIX_CACHING:-true}" \
+  "${ENABLE_LORA:-false}"
 
 ARGS=(
   --model "$MODEL_SOURCE"
@@ -31,6 +42,7 @@ ARGS=(
   --gpu-memory-utilization "${GPU_MEMORY_UTILIZATION:-0.90}"
   --max-num-seqs "${MAX_NUM_SEQS:-16}"
   --guided-decoding-backend "${GUIDED_DECODING_BACKEND:-xgrammar}"
+  --middleware vt_logging_middleware.StructuredJobLogMiddleware
   --dtype auto
 )
 

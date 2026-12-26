@@ -32,6 +32,25 @@ export interface UnifiedPlanGenerateInput {
 }
 
 /**
+ * Detecta duração explícita mencionada no texto do usuário (ex.: "90 segundos", "2 minutos", "120s", "5 min").
+ * Retorna fallbackSec se não encontrar uma duração válida (10s a 600s).
+ */
+export function detectDurationFromText(text: string, fallbackSec: number): number {
+  const clean = String(text || '');
+  const minMatch = clean.match(/\b(\d+(?:[.,]\d+)?)\s*(?:minuto|minutos|min|m)\b/i);
+  if (minMatch) {
+    const mins = parseFloat(minMatch[1].replace(',', '.'));
+    if (mins >= 0.25 && mins <= 10) return Math.round(mins * 60);
+  }
+  const secMatch = clean.match(/\b(\d{2,3})\s*(?:segundo|segundos|seg|s)\b/i);
+  if (secMatch) {
+    const secs = parseInt(secMatch[1], 10);
+    if (secs >= 10 && secs <= 600) return secs;
+  }
+  return fallbackSec;
+}
+
+/**
  * Helper único de frontend para montar o payload de /api/studio/plans/generate.
  * Garante 100% de consistência de duração, contagem de palavras e sceneDurationSec
  * entre o modal NewPlanAiDrawer, o editor /create e o PlanningWorkspaceView.

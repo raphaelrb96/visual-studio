@@ -5,12 +5,19 @@ import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
 import { buildUniversalPrompt, PROMPT_KIND_REGISTRY } from '@/lib/prompts/universal-prompt-engine';
 import {
-  NARRATION_EXPAND_JSON_SCHEMA,
+  NARRATION_CONTINUATION_JSON_SCHEMA,
   STAGE1_GENERAL_PLAN_JSON_SCHEMA,
   STAGE2_SCENES_BATCH_JSON_SCHEMA,
   type JsonSchemaObject,
 } from '@/lib/prompts/schemas/planning-schemas';
 import { callUnifiedLlmJson, safeParseJsonObject } from '@/lib/server/oss-llm-client';
+import {
+  countNarrationWords,
+  detectNarrationRepetition,
+  isTruncatedFragment,
+  mergeNarrationContinuation,
+  trimNarrationAtSentenceBoundary,
+} from '@/lib/server/narration-guard';
 import {
   clampHeadlineText,
   enforceNoConsecutiveEffectRepeats,
@@ -43,6 +50,9 @@ async function callLlmJson(args: {
   target: ResolvedProviderTarget;
   modelOverride?: string;
   maxNewTokens: number;
+  temperature?: number;
+  frequencyPenalty?: number;
+  presencePenalty?: number;
   jsonSchema?: JsonSchemaObject;
   schemaName?: string;
   attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
@@ -68,7 +78,9 @@ async function callLlmJson(args: {
     schemaName: args.schemaName,
     attachments: args.attachments,
     jobContext: args.jobContext,
-    temperature: args.target.llmKind === 'gemini' ? 0.9 : 0.2,
+    temperature: args.temperature ?? (args.target.llmKind === 'gemini' ? 0.9 : 0.35),
+    frequencyPenalty: args.frequencyPenalty,
+    presencePenalty: args.presencePenalty,
   });
 
   return {
@@ -101,6 +113,7 @@ export async function POST(req: NextRequest) {
       selectedEffectIds?: string[];
       durationSec?: number;
       sceneDurationSec?: number;
+      minScenes?: number;
       aspectRatio?: string;
       fps?: number;
       includeBgm?: boolean;
@@ -129,8 +142,27 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const executeGeneration = async (emit?: (msg: string) => void) => {
-    const generationLogs: Array<{ atIso: string; elapsedSec: number; message: string }> = [];
+    type GenerationLogStage =
+      | 'init'
+      | 'stage1'
+      | 'narration_expand'
+      | 'stage2_init'
+      | 'stage2_batch'
+      | 'saving'
+      | 'done'
+      | 'error';
+
+    interface GenerationLogEntry {
+      seq: number;
+      atIso: string;
+      elapsedSec: number;
+      stage: GenerationLogStage;
+      message: string;
+      batchIndex?: number;
+      batchTotal?: number;
+      sceneRange?: string;
+    }
+
     const logColName = body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans';
     const livePlanDocRef =
       body.planId && body.uid && body.brandId
@@ -143,27 +175,70 @@ export async function POST(req: NextRequest) {
             .doc(String(body.planId))
         : null;
 
-    const logStep = (msg: string) => {
-      generationLogs.push({
-        atIso: new Date().toISOString(),
-        elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
-        message: msg,
-      });
-      emit?.(msg);
-      if (livePlanDocRef) {
-        void livePlanDocRef
-          .set(
+    let currentStageLabel = 'Conectando ao motor de IA...';
+    let completedBatchCount = 0;
+    let totalBatchCount = 0;
+
+    const executeGeneration = async (emit?: (evt: Record<string, unknown>) => void) => {
+    const generationLogs: GenerationLogEntry[] = [];
+    let logSeq = 0;
+    let logWriteChain: Promise<void> = Promise.resolve();
+
+    const enqueueLogsFlush = () => {
+      if (!livePlanDocRef) return;
+      const snapshotLogs = [...generationLogs];
+      logWriteChain = logWriteChain
+        .then(() =>
+          livePlanDocRef.set(
             {
               generationStatus: 'generating',
-              generationLogs: [...generationLogs],
+              generationLogs: snapshotLogs,
               updatedAt: admin.firestore.FieldValue.serverTimestamp(),
             },
             { merge: true }
           )
-          .catch(() => {});
-      }
+        )
+        .then(() => undefined)
+        .catch(() => undefined);
     };
-    logStep('Conectando ao motor de IA e carregando catálogo vivo da plataforma...');
+
+    const logStep = (
+      msg: string,
+      meta?: {
+        stage?: GenerationLogStage;
+        batchIndex?: number;
+        batchTotal?: number;
+        sceneRange?: string;
+      }
+    ) => {
+      logSeq += 1;
+      const elapsedSec = Number(((Date.now() - startedAt) / 1000).toFixed(1));
+      const stage: GenerationLogStage = meta?.stage || 'init';
+      currentStageLabel = msg;
+      const entry: GenerationLogEntry = {
+        seq: logSeq,
+        atIso: new Date().toISOString(),
+        elapsedSec,
+        stage,
+        message: msg,
+        ...(meta?.batchIndex !== undefined ? { batchIndex: meta.batchIndex } : {}),
+        ...(meta?.batchTotal !== undefined ? { batchTotal: meta.batchTotal } : {}),
+        ...(meta?.sceneRange ? { sceneRange: meta.sceneRange } : {}),
+      };
+      generationLogs.push(entry);
+      emit?.({
+        type: 'progress',
+        seq: entry.seq,
+        elapsedSec: entry.elapsedSec,
+        stage: entry.stage,
+        text: entry.message,
+        ...(entry.batchIndex !== undefined ? { batchIndex: entry.batchIndex } : {}),
+        ...(entry.batchTotal !== undefined ? { batchTotal: entry.batchTotal } : {}),
+        ...(entry.sceneRange ? { sceneRange: entry.sceneRange } : {}),
+      });
+      enqueueLogsFlush();
+    };
+    logStep('Conectando ao motor de IA e carregando catálogo vivo da plataforma...', { stage: 'init' });
 
     const target = await resolveAiProviderTarget({
       profile: providerProfile,
@@ -176,7 +251,11 @@ export async function POST(req: NextRequest) {
     const minNarrationWords = Math.max(12, Math.round(targetDurationSec * 2.3));
     const maxNarrationWords = Math.max(20, Math.round(targetDurationSec * 2.7));
     const targetSceneSec = Math.max(1, Number(body.sceneDurationSec || 5));
-    const minSceneCount = Math.max(1, Math.min(90, Math.round(targetDurationSec / targetSceneSec)));
+    const requestedMinScenes = Math.max(0, Math.min(90, Number(body.minScenes) || 0));
+    const minSceneCount = Math.max(
+      1,
+      Math.min(90, Math.max(Math.round(targetDurationSec / targetSceneSec), requestedMinScenes))
+    );
     const normalizedAspect: '9:16' | '16:9' | '1:1' =
       body.aspectRatio?.includes('16:9')
         ? '16:9'
@@ -244,8 +323,11 @@ export async function POST(req: NextRequest) {
           ? `Você é o Diretor Criativo do Video Turbo (Etapa 1: Planejamento Geral · SEM CENAS).
 Ideia do usuário: "${idea}".
 ${body.objective ? `Objetivo: ${body.objective}.` : ''}
+${body.narrationTone ? `Tom da narração: ${body.narrationTone}.` : ''}
+${body.bgmType ? `Trilha sonora preferida: ${body.bgmType}.` : ''}
 Duração alvo: ${targetDurationSec}s (mínimo ${minSceneCount} cenas) · Proporção: ${normalizedAspect}.
-OBRIGATÓRIO PARA NARRAÇÃO CONTÍNUA: O campo "fullNarration" será gravado como UM ÚNICO ÁUDIO CONTÍNUO SEM CORTES do início ao fim do vídeo. Escreva "fullNarration" em PT-BR fluido com ENTRE ${minNarrationWords} E ${maxNarrationWords} PALAVRAS (~2.5 palavras/segundo) para bater próximo de ${targetDurationSec}s reais. NUNCA escreva frases curtas ou picotadas.
+OBRIGATÓRIO PARA NARRAÇÃO CONTÍNUA: O campo "fullNarration" será gravado como UM ÚNICO ÁUDIO CONTÍNUO SEM CORTES do início ao fim do vídeo. Escreva "fullNarration" em PT-BR fluido com ENTRE ${minNarrationWords} E ${maxNarrationWords} PALAVRAS (~2.5 palavras/segundo) para bater próximo de ${targetDurationSec}s reais.
+PROGRESSÃO OBRIGATÓRIA SEM REPETIÇÃO: Gancho → Erro/Dor → Virada/Método → Exemplo Prático Real → Prova/Benefício → Chamada Final (CTA). PROIBIDO repetir frases, estruturas ou parágrafos — cada frase deve trazer informação nova.
 Estilos disponíveis: ${snapshot.styles.slice(0, 18).map((s) => s.id).join(', ')}.
 ${body.styleId && body.styleId !== 'automatico' ? `Estilo preferido pelo usuário: ${body.styleId}.` : 'PROIBIDO escolher cinematic-3d por padrão — escolha um estilo criativo coerente.'}
 
@@ -253,12 +335,18 @@ NÃO gere "scenes" nesta etapa. Retorne APENAS JSON válido (sem markdown, sem c
 ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
           : `${stage1Built.prompt}\n\n${body.promptText ? `### CONTEXTO ADICIONAL DO USUÁRIO\n${body.promptText}` : ''}`;
 
-      logStep(`Etapa 1/2 · Gerando Planejamento Geral (briefing, narrativa contínua de ~${minNarrationWords}-${maxNarrationWords} palavras e estilo) com ${body.llmModel || target.llmModel}...`);
+      logStep(
+        `Etapa 1/2 · Gerando Planejamento Geral (briefing, narrativa contínua de ~${minNarrationWords}-${maxNarrationWords} palavras e estilo) com ${body.llmModel || target.llmModel}...`,
+        { stage: 'stage1' }
+      );
       const stage1Call = await callLlmJson({
         prompt: stage1Prompt,
         target,
         modelOverride: body.llmModel,
-        maxNewTokens: Math.max(1600, Math.round(maxNarrationWords * 5)),
+        maxNewTokens: Math.max(1400, Math.min(3200, Math.round(maxNarrationWords * 4.5) + 600)),
+        temperature: target.llmKind === 'gemini' ? 0.9 : 0.45,
+        frequencyPenalty: 0.45,
+        presencePenalty: 0.25,
         jsonSchema: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
         schemaName: 'planning_general',
         attachments: body.attachments,
@@ -287,36 +375,68 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
         throw new Error('A Etapa 1 (Planejamento Geral) não retornou JSON válido. Tente novamente.');
       }
 
-      // Garante que a narração contínua tenha palavras suficientes para preencher a duração alvo do vídeo (até 2 passadas)
+      // Guarda anti-repetição + teto de duração + continuação incremental (nunca reescreve tudo nem silencia erros)
       let currentNarration = String(generalPlan.fullNarration || '').trim();
-      let currentWordCount = currentNarration.split(/\s+/).filter(Boolean).length;
-      const requiredMinWords = Math.round(minNarrationWords * 0.85);
-      const targetParagraphs = Math.max(3, Math.round(targetDurationSec / 15));
+      const requiredMinWords = Math.round(minNarrationWords * 0.88);
+      const hardMaxWords = Math.round(maxNarrationWords * 1.22);
 
-      for (let pass = 1; pass <= 2 && targetDurationSec >= 15 && currentWordCount < requiredMinWords; pass++) {
+      // Passo A: Detecta e limpa loops de repetição (ex.: Qwen 7B repetindo o mesmo bloco)
+      const initialRep = detectNarrationRepetition(currentNarration);
+      if (initialRep.isRepetitive && countNarrationWords(initialRep.deduplicatedText) >= 15) {
+        const beforeWords = countNarrationWords(currentNarration);
+        currentNarration = initialRep.deduplicatedText;
+        const afterWords = countNarrationWords(currentNarration);
+        logStep(
+          `Guarda anti-repetição: removidas frases repetidas na Etapa 1 (${beforeWords} → ${afterWords} palavras únicas).`,
+          { stage: 'narration_expand' }
+        );
+      }
+
+      // Passo B: Apara excesso no limite de frase (nunca corta palavra ao meio)
+      if (countNarrationWords(currentNarration) > hardMaxWords) {
+        const beforeWords = countNarrationWords(currentNarration);
+        currentNarration = trimNarrationAtSentenceBoundary(currentNarration, maxNarrationWords);
+        logStep(
+          `Guarda de duração: narração ajustada ao limite de ${targetDurationSec}s (${beforeWords} → ${countNarrationWords(currentNarration)} palavras).`,
+          { stage: 'narration_expand' }
+        );
+      }
+
+      let currentWordCount = countNarrationWords(currentNarration);
+
+      // Passo C: Continuação incremental (até 3 passadas) apenas adicionando parágrafos inéditos
+      for (let pass = 1; pass <= 3 && targetDurationSec >= 15 && currentWordCount < requiredMinWords; pass++) {
         try {
+          const missingWords = Math.max(
+            25,
+            Math.round((minNarrationWords + maxNarrationWords) / 2 - currentWordCount)
+          );
+          const isFinalPass = pass === 3 || missingWords <= 90;
           logStep(
-            `Narração curta (${currentWordCount}/${minNarrationWords} palavras para ${targetDurationSec}s). Passada ${pass}/2: expandindo em ${targetParagraphs} parágrafos contínuos...`
+            `Narração curta (${currentWordCount}/${minNarrationWords} palavras para ${targetDurationSec}s). Continuação ${pass}/3: acrescentando ~${missingWords} palavras inéditas...`,
+            { stage: 'narration_expand' }
           );
           const expandCall = await callLlmJson({
             prompt: [
               `Você é roteirista sênior de vídeos em PT-BR.`,
-              `O vídeo precisa durar ${targetDurationSec} SEGUNDOS de narração contínua sem cortes.`,
-              `O rascunho atual tem APENAS ${currentWordCount} palavras (~${Math.round(currentWordCount / 2.5)}s), o que é MUITO CURTO.`,
-              `Reescreva e EXPANDA a narração abaixo para UM ÚNICO TEXTO CONTÍNUO DE LOCUÇÃO EM PT-BR com NO MÍNIMO ${minNarrationWords} PALAVRAS e NO MÁXIMO ${maxNarrationWords} PALAVRAS.`,
-              `Estruture fluidamente em ${targetParagraphs} parágrafos falados (~38 palavras por parágrafo, unidos sem títulos e sem marcações de cena): gancho forte, problema real do público, virada/solução com detalhes práticos, exemplos concretos passo a passo, prova de resultado e chamada final.`,
-              `Ideia do vídeo: "${idea}"`,
-              `Rascunho atual: "${currentNarration}"`,
-              `Responda SOMENTE JSON válido: {"fullNarration":"<texto completo contínuo com ${minNarrationWords} a ${maxNarrationWords} palavras>"}`,
+              `O vídeo precisa de ${targetDurationSec}s de narração contínua (${minNarrationWords}–${maxNarrationWords} palavras no total).`,
+              `Já existem ${currentWordCount} palavras. Escreva APENAS a CONTINUAÇÃO INÉDITA com cerca de ${missingWords} palavras novas.`,
+              `PROIBIDO reescrever ou repetir qualquer frase já dita. Avance diretamente para ${isFinalPass ? 'exemplos práticos novos, prova de resultado e chamada final (CTA)' : 'novos detalhes práticos, erro comum do público e como a solução funciona na prática'}.`,
+              `Ideia central do vídeo: "${idea}"`,
+              `Final do texto já escrito (continue daqui): "${currentNarration.slice(-450)}"`,
+              `Responda SOMENTE JSON válido: {"continuation":"<apenas o texto inédito de continuação>"}`,
             ].join('\n'),
             target,
             modelOverride: body.llmModel,
-            maxNewTokens: Math.max(1200, Math.round(maxNarrationWords * 5)),
-            jsonSchema: NARRATION_EXPAND_JSON_SCHEMA,
-            schemaName: 'narration_expand',
+            maxNewTokens: Math.max(400, Math.min(1800, Math.round(missingWords * 3.5))),
+            temperature: target.llmKind === 'gemini' ? 0.85 : 0.55,
+            frequencyPenalty: 0.55,
+            presencePenalty: 0.35,
+            jsonSchema: NARRATION_CONTINUATION_JSON_SCHEMA,
+            schemaName: 'narration_continuation',
             jobContext: {
               stage: 'stage_1_narration_expand',
-              taskLabel: `ETAPA 1 · Expansão de Narração Contínua (${pass}/2)`,
+              taskLabel: `ETAPA 1 · Continuação de Narração (${pass}/3)`,
               planId: body.planId || undefined,
               brandId,
             },
@@ -326,18 +446,55 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
           stage1OutputTokens += expandCall.usage?.candidatesTokenCount || 0;
           stage1CachedTokens += expandCall.usage?.cachedTokenCount || 0;
           const expandedParsed = safeParseJsonObject(expandCall.rawText);
-          const expandedText = String(expandedParsed?.fullNarration || '').trim();
-          const expandedCount = expandedText.split(/\s+/).filter(Boolean).length;
-          if (expandedCount > currentWordCount) {
-            currentNarration = expandedText;
-            currentWordCount = expandedCount;
-            generalPlan.fullNarration = expandedText;
+          const contText = String(expandedParsed?.continuation || expandedParsed?.fullNarration || '').trim();
+          if (!contText) {
+            logStep(
+              `Aviso: continuação automática ${pass}/3 retornou vazia; seguindo com ${currentWordCount} palavras.`,
+              { stage: 'narration_expand' }
+            );
+            break;
           }
-        } catch {
+          let merged = mergeNarrationContinuation(currentNarration, contText);
+          const postRep = detectNarrationRepetition(merged);
+          if (postRep.isRepetitive && countNarrationWords(postRep.deduplicatedText) > currentWordCount) {
+            merged = postRep.deduplicatedText;
+          }
+          if (countNarrationWords(merged) > hardMaxWords) {
+            merged = trimNarrationAtSentenceBoundary(merged, maxNarrationWords);
+          }
+          const nextCount = countNarrationWords(merged);
+          if (nextCount > currentWordCount) {
+            currentNarration = merged;
+            currentWordCount = nextCount;
+          } else {
+            break;
+          }
+        } catch (expandErr) {
+          const msg = expandErr instanceof Error ? expandErr.message : String(expandErr);
+          logStep(
+            `Aviso: continuação automática ${pass}/3 interrompida (${msg.slice(0, 120)}); seguindo com ${currentWordCount} palavras.`,
+            { stage: 'narration_expand' }
+          );
           break;
         }
       }
-      logStep(`Etapa 1 concluída! Título: "${String(generalPlan.title || body.title || 'Planejamento')}" · Narração: ${currentWordCount} palavras (~${Math.round(currentWordCount / 2.5)}s).`);
+
+      // Passo D: Garante finalização limpa sem fragmento truncado
+      if (isTruncatedFragment(currentNarration)) {
+        const cleanCut = trimNarrationAtSentenceBoundary(currentNarration, Math.max(20, currentWordCount - 1));
+        if (countNarrationWords(cleanCut) >= currentWordCount * 0.7) {
+          currentNarration = cleanCut;
+        } else {
+          currentNarration = `${currentNarration}.`;
+        }
+        currentWordCount = countNarrationWords(currentNarration);
+      }
+
+      generalPlan.fullNarration = currentNarration;
+      logStep(
+        `Etapa 1 concluída! Título: "${String(generalPlan.title || body.title || 'Planejamento')}" · Narração: ${currentWordCount} palavras (~${Math.round(currentWordCount / 2.5)}s).`,
+        { stage: 'stage1' }
+      );
     }
 
     const lockedTitle = String(generalPlan.title || body.title || idea.slice(0, 60) || 'Planejamento IA').trim();
@@ -399,8 +556,14 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
     });
 
     const validEffectIds = prunedSnapshot.effects.map((e) => String(e.id || '')).filter(Boolean);
+    const effectsWithMinDur = prunedSnapshot.effects
+      .filter((e) => Boolean(e.id))
+      .map((e) => {
+        const dur = Number(e.durationSec || e.minDurationSec || 4);
+        return `${String(e.id)} (min ${dur}s)`;
+      });
     const compactSceneCatalog = [
-      `Efeitos válidos: ${validEffectIds.join(', ')}`,
+      `Efeitos válidos (com tempo mínimo obrigatório): ${effectsWithMinDur.join(', ')}`,
       `Ambientes válidos: ${prunedSnapshot.worlds.map((w) => w.id).join(', ')}`,
       `Personagens válidos: ${prunedSnapshot.characters.map((c) => c.id).join(', ')}`,
       `Objetos válidos: ${prunedSnapshot.objects.map((o) => o.id).join(', ')}`,
@@ -429,7 +592,7 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
             `Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · cadência fixa de ${targetSceneSec}s/cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final` : ''}).`,
             `Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}".`,
             compactSceneCatalog,
-            `REGRAS: use apenas IDs válidos do catálogo, varie os efeitos sem repetição consecutiva, preserve EXATAMENTE os trechos de "spoken" fornecidos em cada cena e retorne APENAS JSON válido no formato {"scenes":[...]}.`,
+            `REGRAS: 1) ANALISE PRIMEIRO todos os efeitos visuais e seu tempo mínimo (min Xs) antes de escolher o efeito e definir o tempo da cena (startSec/endSec) — NUNCA empurre um efeito de 6s–8s em uma cena de 2s–3s (catástrofe visual); escolha efeitos compatíveis com a duração da cena ou estenda endSec - startSec >= tempo mínimo do efeito. 2) Use apenas IDs válidos do catálogo, varie os efeitos sem repetição consecutiva, preserve EXATAMENTE os trechos de "spoken" fornecidos em cada cena e retorne APENAS JSON válido no formato {"scenes":[...]}.`,
             `Formato exato de cada item em "scenes": { "order": 1, "title": "Título curto", "act": "hook|tension|demo|proof|climax|cta", "sceneSpeed": "normal|fast|slow", "effectId": "id_valido", "worldId": "", "characterIds": [], "propIds": [], "sfxRoles": ["whoosh"], "cameraMove": "dolly-in|pan-right|ken-burns|static", "transitionIn": "cross-zoom|whip-pan|fade-black", "spoken": "trecho falado", "onScreenText": "TEXTO CURTO", "visualIntent": "Descrição visual" }`,
           ].join('\n\n')
         : stage2BaseBuilt.systemPrompt;
@@ -451,11 +614,28 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       };
     });
 
+    totalBatchCount = totalBatches;
+    completedBatchCount = 0;
+    const completedBatchMeta = new Map<number, { startOrder: number; endOrder: number }>();
+    let nextBatchToLog = 1;
+
     logStep(
-      `Etapa 2/2 · Gerando Plano de Cenas em ${totalBatches} lote(s) paralelo(s) (concorrência ${batchConcurrency})...`
+      `Etapa 2/2 · Gerando Plano de Cenas (${expectedSceneCount} cenas) em ${totalBatches} lote(s) paralelo(s) (concorrência ${batchConcurrency})...`,
+      { stage: 'stage2_init', batchTotal: totalBatches }
     );
 
     const runBatchSpec = async (spec: (typeof batchSpecs)[number]) => {
+      emit?.({
+        type: 'batch_update',
+        elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+        batchIndex: spec.batchIndex,
+        batchTotal: totalBatches,
+        sceneRange: `${spec.startOrder}-${spec.endOrder}`,
+        status: 'running',
+        completedBatches: completedBatchCount,
+        totalBatches,
+      });
+
       const batchInstruction = `### LOTE ${spec.batchIndex}/${totalBatches} (CENAS ${spec.startOrder} A ${spec.endOrder})
 - **FALAS TRAVADAS DESTE LOTE (USE EXATAMENTE ESTES TRECHOS EM "spoken" — NÃO INVENTE NEM REPITA)**:
 ${spec.batchSlicesBlock}
@@ -481,6 +661,9 @@ ${spec.batchSlicesBlock}
             target,
             modelOverride: body.llmModel,
             maxNewTokens: Math.min(2200, spec.batchCount * 220),
+            temperature: target.llmKind === 'gemini' ? 0.7 : 0.25,
+            frequencyPenalty: 0.25,
+            presencePenalty: 0.1,
             jsonSchema: STAGE2_SCENES_BATCH_JSON_SCHEMA,
             schemaName: 'planning_scenes_batch',
             jobContext: {
@@ -538,9 +721,34 @@ ${spec.batchSlicesBlock}
         });
       }
 
-      logStep(
-        `Lote ${spec.batchIndex}/${totalBatches} concluído (Cenas ${spec.startOrder}–${spec.endOrder}).`
-      );
+      completedBatchCount += 1;
+      emit?.({
+        type: 'batch_update',
+        elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+        batchIndex: spec.batchIndex,
+        batchTotal: totalBatches,
+        sceneRange: `${spec.startOrder}-${spec.endOrder}`,
+        status: 'done',
+        completedBatches: completedBatchCount,
+        totalBatches,
+      });
+
+      // Libera logStep estritamente na ordem crescente 1, 2, ..., totalBatches
+      completedBatchMeta.set(spec.batchIndex, { startOrder: spec.startOrder, endOrder: spec.endOrder });
+      while (completedBatchMeta.has(nextBatchToLog)) {
+        const meta = completedBatchMeta.get(nextBatchToLog)!;
+        completedBatchMeta.delete(nextBatchToLog);
+        logStep(
+          `Lote ${nextBatchToLog}/${totalBatches} concluído (Cenas ${meta.startOrder}–${meta.endOrder}).`,
+          {
+            stage: 'stage2_batch',
+            batchIndex: nextBatchToLog,
+            batchTotal: totalBatches,
+            sceneRange: `${meta.startOrder}-${meta.endOrder}`,
+          }
+        );
+        nextBatchToLog += 1;
+      }
       return { batchScenes, inTok, outTok, cacheTok, gpuSec };
     };
 
@@ -647,7 +855,7 @@ ${spec.batchSlicesBlock}
       userId: uid,
       brandId,
       title: lockedTitle,
-      idea: String(generalPlan.idea || idea).trim(),
+      idea: String(idea || generalPlan.idea || '').trim(),
       styleId: lockedStyleId,
       modelId: generalPlan.modelId || body.modelId || null,
       captionThemeId: String(generalPlan.captionThemeId || 'hormozi-pop'),
@@ -689,12 +897,14 @@ ${spec.batchSlicesBlock}
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
       generatedPrompt: stage1BuiltPrompt,
       generationLogs,
+      generationStatus: 'ready',
       status: 'ready',
       sourceCollection: colName,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
 
-    logStep(`Salvando planejamento completo (${normalizedScenes.length} cenas) na nuvem...`);
+    logStep(`Salvando planejamento completo (${normalizedScenes.length} cenas) na nuvem...`, { stage: 'saving' });
+    await logWriteChain;
     let savedId = body.planId?.trim() || '';
     if (savedId) {
       await colRef.doc(savedId).set(payload, { merge: true });
@@ -801,16 +1011,34 @@ ${spec.batchSlicesBlock}
           };
           const heartbeatTimer = setInterval(() => {
             try {
-              send({ type: 'heartbeat', ts: Date.now() });
+              send({
+                type: 'heartbeat',
+                ts: Date.now(),
+                elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+                currentStage: currentStageLabel,
+                completedBatches: completedBatchCount,
+                totalBatches: totalBatchCount,
+              });
             } catch {
               // ignore if stream already closed
             }
           }, 15_000);
           try {
-            const finalResult = await executeGeneration((text) => send({ type: 'progress', text }));
+            const finalResult = await executeGeneration((evt) => send(evt));
             send({ type: 'done', ...finalResult });
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Erro interno ao gerar planejamento.';
+            if (livePlanDocRef) {
+              await livePlanDocRef
+                .set(
+                  {
+                    generationStatus: 'error',
+                    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+                  },
+                  { merge: true }
+                )
+                .catch(() => {});
+            }
             send({ type: 'error', error: msg });
           } finally {
             clearInterval(heartbeatTimer);

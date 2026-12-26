@@ -1,0 +1,721 @@
+{
+  "auditedAtIso": "2026-12-26T04:30:09.446Z",
+  "totalEffects": 64,
+  "totalVariablesMapped": 136,
+  "totalSfxCues": 202,
+  "effectsWithoutSfx": 0,
+  "report": [
+    {
+      "id": "assembly-pipeline-flow",
+      "durationSec": 2.4,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "backdrop-word",
+      "durationSec": 4.9,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "chat-bubble-dialogue",
+      "durationSec": 6.4,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "code-typewriter-card",
+      "durationSec": 5.4,
+      "sfxCount": 3,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "bg[media]"
+      ]
+    },
+    {
+      "id": "comment-box",
+      "durationSec": 4.6,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "countdown-urgency",
+      "durationSec": 4.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "cover-star",
+      "durationSec": 3.4,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "daily-30min-routine-dial",
+      "durationSec": 6.1,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "dataviz-axis-break",
+      "durationSec": 2.2,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "doc-red-highlight-wipe",
+      "durationSec": 4.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "exploded-teardown-layers",
+      "durationSec": 5.1,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "forensic-circle-loupe",
+      "durationSec": 4.4,
+      "sfxCount": 3,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "glass-widgets",
+      "durationSec": 4.4,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "growth-chart-confetti",
+      "durationSec": 6.1,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "huge-strike",
+      "durationSec": 3.8,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-01-orbit",
+      "durationSec": 6.1,
+      "sfxCount": 6,
+      "variablesCount": 4,
+      "mediaSlotsCount": 4,
+      "variables": [
+        "bg[media]",
+        "card-3[media]",
+        "card-2[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "ig-02-ui-world",
+      "durationSec": 6.9,
+      "sfxCount": 8,
+      "variablesCount": 4,
+      "mediaSlotsCount": 4,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-3[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "ig-03-frame-break",
+      "durationSec": 4.2,
+      "sfxCount": 3,
+      "variablesCount": 3,
+      "mediaSlotsCount": 3,
+      "variables": [
+        "bg[media]",
+        "sticker[image]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-04-digital-zoom",
+      "durationSec": 3.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-05-phone-mockup",
+      "durationSec": 4.9,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-06-checklist",
+      "durationSec": 6.4,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-07-headline-wall",
+      "durationSec": 3.4,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-08-zoom-through-cut",
+      "durationSec": 3.2,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-09-chart-grow",
+      "durationSec": 6.4,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-10-pull-back-reveal",
+      "durationSec": 6.1,
+      "sfxCount": 3,
+      "variablesCount": 5,
+      "mediaSlotsCount": 5,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-3[media]",
+        "card-2[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "ig-11-paper-cut",
+      "durationSec": 4.1,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-12-doodle-boil",
+      "durationSec": 3.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-13-glass-type",
+      "durationSec": 5.4,
+      "sfxCount": 2,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "ig-14-number-cards-flip",
+      "durationSec": 4.6,
+      "sfxCount": 4,
+      "variablesCount": 4,
+      "mediaSlotsCount": 4,
+      "variables": [
+        "bg[media]",
+        "card-3[media]",
+        "card-2[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "ig-15-follow-cta-pill",
+      "durationSec": 3.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "keynote-bento-snap",
+      "durationSec": 2.5,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "kinetic-hook-text",
+      "durationSec": 5.4,
+      "sfxCount": 4,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "bg[media]"
+      ]
+    },
+    {
+      "id": "led-sign",
+      "durationSec": 3.4,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "lineup",
+      "durationSec": 4.6,
+      "sfxCount": 3,
+      "variablesCount": 4,
+      "mediaSlotsCount": 4,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-3[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "live-notification-stack",
+      "durationSec": 6.4,
+      "sfxCount": 3,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "locked-on",
+      "durationSec": 3.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "manga-panel-burst",
+      "durationSec": 2,
+      "sfxCount": 3,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "map-route-pin",
+      "durationSec": 4.9,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "metric-ring-burst",
+      "durationSec": 4.6,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "moody",
+      "durationSec": 5.4,
+      "sfxCount": 2,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "orbit",
+      "durationSec": 5.9,
+      "sfxCount": 5,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "phone-fan",
+      "durationSec": 4.4,
+      "sfxCount": 3,
+      "variablesCount": 4,
+      "mediaSlotsCount": 4,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-3[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "pix-split-flow-pipeline",
+      "durationSec": 6.1,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "place-in-grid",
+      "durationSec": 5.9,
+      "sfxCount": 4,
+      "variablesCount": 5,
+      "mediaSlotsCount": 5,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-3[media]",
+        "card-2[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "rabbit-hole",
+      "durationSec": 4.9,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "radar-sweep-telemetry",
+      "durationSec": 5.1,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "reject-stamp",
+      "durationSec": 3,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "search-bar-typing",
+      "durationSec": 6.1,
+      "sfxCount": 3,
+      "variablesCount": 3,
+      "mediaSlotsCount": 3,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-2[media]"
+      ]
+    },
+    {
+      "id": "six-channel-radar-hub",
+      "durationSec": 6.1,
+      "sfxCount": 9,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "split-headline",
+      "durationSec": 3.2,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "spotlight",
+      "durationSec": 4.1,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "spreadsheet-formula-race",
+      "durationSec": 2.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "stage-2d-character-story",
+      "durationSec": 5.4,
+      "sfxCount": 2,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "bg[media]"
+      ]
+    },
+    {
+      "id": "stage-3d-world-camera",
+      "durationSec": 5.4,
+      "sfxCount": 2,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "swipe",
+      "durationSec": 3.4,
+      "sfxCount": 2,
+      "variablesCount": 3,
+      "mediaSlotsCount": 3,
+      "variables": [
+        "bg[media]",
+        "hero[media]",
+        "card-1[media]"
+      ]
+    },
+    {
+      "id": "tap",
+      "durationSec": 3.4,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "tape-label",
+      "durationSec": 3.2,
+      "sfxCount": 2,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "text-flash-manifesto",
+      "durationSec": 2.6,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "three-col-sync-clock",
+      "durationSec": 3,
+      "sfxCount": 4,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "todo",
+      "durationSec": 5.9,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 2,
+      "variables": [
+        "bg[media]",
+        "hero[media]"
+      ]
+    },
+    {
+      "id": "topic-cascade-list",
+      "durationSec": 5.4,
+      "sfxCount": 5,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "bg[media]"
+      ]
+    },
+    {
+      "id": "transit-route-network",
+      "durationSec": 2.2,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "whiteboard-stroke-draw",
+      "durationSec": 2.3,
+      "sfxCount": 3,
+      "variablesCount": 2,
+      "mediaSlotsCount": 0,
+      "variables": [
+        "subtitle[text 5..28c]",
+        "headline[text 5..28c]"
+      ]
+    },
+    {
+      "id": "xray-scan-curtain",
+      "durationSec": 2.2,
+      "sfxCount": 2,
+      "variablesCount": 1,
+      "mediaSlotsCount": 1,
+      "variables": [
+        "hero[media]"
+      ]
+    }
+  ]
+}

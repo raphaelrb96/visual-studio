@@ -244,11 +244,43 @@ export function formatSnapshotEffects(snapshot: LiveCloudCatalogSnapshot): strin
     .map((fx) => {
       const id = String(fx.id);
       const cat = String(fx.category || 'motion');
-      const dur = Number(fx.durationSec || 5);
-      const when = String(fx.whenToUse || fx.description || '').slice(0, 72);
+      const dur = Number(fx.minDurationSec || fx.durationSec || 4);
+      const when = String(fx.whenToUse || fx.description || '').slice(0, 68);
       const audioObj = (fx.audio && typeof fx.audio === 'object' ? fx.audio : null) as Record<string, unknown> | null;
-      const sfxCount = Array.isArray(audioObj?.sfxCues) ? audioObj.sfxCues.length : 0;
-      return `- \`${id}\` [${cat} · ${dur}s · ${sfxCount} SFX] — ${when}`;
+      const sfxCount =
+        typeof fx.sfxCount === 'number'
+          ? fx.sfxCount
+          : Array.isArray(audioObj?.sfxCues)
+            ? audioObj.sfxCues.length
+            : 0;
+
+      // Formata todas as variáveis mapeadas com tipo + min/max caracteres
+      const mappedVars = Array.isArray(fx.mappedVariables)
+        ? (fx.mappedVariables as Array<Record<string, unknown>>)
+        : [];
+      let varTokens: string[] = [];
+      if (mappedVars.length > 0) {
+        varTokens = mappedVars.map((v) => {
+          const key = String(v.key || '');
+          const type = String(v.type || 'text');
+          const minC = Number(v.minChars || 0);
+          const maxC = Number(v.maxChars || 0);
+          return maxC > 0 ? `${key}[${type} ${minC}..${maxC}c]` : `${key}[${type}]`;
+        });
+      } else if (fx.variablesSchema && typeof fx.variablesSchema === 'object') {
+        varTokens = Object.entries(fx.variablesSchema as Record<string, Record<string, unknown>>).map(
+          ([key, meta]) => {
+            const type = String(meta?.type || 'text');
+            const minC = Number(meta?.minChars || 0);
+            const maxC = Number(meta?.maxChars || 0);
+            return maxC > 0 ? `${key}[${type} ${minC}..${maxC}c]` : `${key}[${type}]`;
+          }
+        );
+      }
+
+      const varsSummary =
+        varTokens.length > 0 ? ` | Vars(${varTokens.length}): ${varTokens.join(', ')}` : '';
+      return `- \`${id}\` [${cat} · min ${dur}s · ${sfxCount} SFX]${varsSummary} — ${when}`;
     })
     .join('\n');
 }

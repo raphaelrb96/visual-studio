@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Select from '@/components/ui/Select';
 import {
@@ -21,7 +21,10 @@ import {
 } from 'lucide-react';
 
 import type { AiProviderProfile } from '@/types/ai';
-import { buildUnifiedPlanGeneratePayload } from '@/lib/studio/plan-generation-client';
+import {
+  buildUnifiedPlanGeneratePayload,
+  detectDurationFromText,
+} from '@/lib/studio/plan-generation-client';
 
 export type AiAssistantTaskType =
   | 'planning'
@@ -155,6 +158,15 @@ interface ChatMessage {
   role: 'assistant' | 'user';
   text: string;
   tags?: string[];
+  seq?: number;
+  elapsedSec?: number;
+}
+
+interface Stage2BatchStatus {
+  batchIndex: number;
+  batchTotal: number;
+  sceneRange: string;
+  status: 'queued' | 'running' | 'done';
 }
 
 interface NewPlanAiDrawerProps {
@@ -314,6 +326,10 @@ export function NewPlanAiDrawer({
 
   const [llmModel, setLlmModel] = useState<string>(taskSpec.ossModels[0]?.id || 'qwen2.5-7b-instruct');
   const [loading, setLoading] = useState(false);
+  const [liveElapsedSec, setLiveElapsedSec] = useState(0);
+  const [liveStageText, setLiveStageText] = useState('');
+  const [stage2Batches, setStage2Batches] = useState<Stage2BatchStatus[]>([]);
+  const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -321,6 +337,20 @@ export function NewPlanAiDrawer({
       text: `Olá! Me conte sua ideia para o novo vídeo${brandName ? ` da marca ${brandName}` : ''}. Vou estruturar a narrativa completa, escolher o estilo visual e montar todas as cenas automaticamente para você.`,
     },
   ]);
+
+  useEffect(() => {
+    if (!loading) return;
+    const t0 = Date.now();
+    setLiveElapsedSec(0);
+    const id = setInterval(() => {
+      setLiveElapsedSec(Math.floor((Date.now() - t0) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [loading]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, stage2Batches]);
 
   useEffect(() => {
     if (!availableModels.some((m) => m.id === llmModel)) {
@@ -382,11 +412,17 @@ export function NewPlanAiDrawer({
       ? Math.max(2, Math.min(200, parsedTopics.length > 0 ? parsedTopics.length : Number(massCount) || 30))
       : Math.max(1, Math.min(5, Number(testCount) || 1));
 
+    const selectedDurNum = Number(durationSec) || 30;
+    const effectiveDurationSec =
+      selectedDurNum === 30 ? detectDurationFromText(idea, selectedDurNum) : selectedDurNum;
+    const minWordsTarget = Math.max(15, Math.round(effectiveDurationSec * 2.3));
+    const maxWordsTarget = Math.max(25, Math.round(effectiveDurationSec * 2.7));
+
     const styleLabel = styleOptions.find((s) => s.value === visualStyleId)?.label;
     const modelLabel = videoModelOptions.find((m) => m.value === videoModelId)?.label;
     const userPrefTags = [
       aspectRatio,
-      `Mín. ${durationSec}s`,
+      `Mín. ${effectiveDurationSec}s`,
       resolvedMinScenes ? `Mín. ${resolvedMinScenes} cenas` : null,
       objective !== 'automatico' ? objective : null,
       visualStyleId !== 'automatico' && styleLabel ? `Estilo: ${styleLabel}` : null,
@@ -400,53 +436,25 @@ export function NewPlanAiDrawer({
 
     setInput('');
     setLoading(true);
+    setStage2Batches([]);
+    setLiveStageText('Enviando solicitação ao servidor...');
     setMessages((prev) => [
       ...prev,
       { id: `u_${Date.now()}`, role: 'user', text: idea, tags: userPrefTags },
-      {
-        id: `s1_${Date.now()}`,
-        role: 'assistant',
-        text: massMode
-          ? `Perfeito! Criando lote em massa com ${totalTests} planejamentos (${parsedTopics.length > 0 ? `${parsedTopics.length} assuntos informados` : 'pauta variada automática'})...`
-          : totalTests > 1
-            ? `Perfeito! Iniciando geração de ${totalTests} testes variando ${testPillars.join(', ') || 'abordagem criativa'}...`
-            : 'Perfeito! Estou analisando sua ideia, consultando o catálogo da marca e escrevendo a narrativa completa sem cortes...',
-      },
+      ...(massMode || totalTests > 1
+        ? [
+            {
+              id: `s1_${Date.now()}`,
+              role: 'assistant' as const,
+              text: massMode
+                ? `Criando lote em massa com ${totalTests} planejamentos (${parsedTopics.length > 0 ? `${parsedTopics.length} assuntos informados` : 'pauta variada automática'})...`
+                : `Iniciando fila de ${totalTests} testes variando ${testPillars.join(', ') || 'abordagem criativa'}...`,
+            },
+          ]
+        : []),
     ]);
 
-    const t1 = setTimeout(() => {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `s2_${Date.now()}`,
-          role: 'assistant',
-          text: 'Estruturando o storyboard cena por cena, escolhendo estilo visual, efeitos e efeitos sonoros sincronizados...',
-        },
-      ]);
-    }, 3200);
-
     try {
-      // Detecta duração explícita na ideia do usuário (ex.: "90 segundos", "3 minutos", "300s") se o seletor estiver no padrão 30s
-      const detectDurationFromText = (text: string, fallbackSec: number): number => {
-        const minMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(?:minuto|minutos|min)\b/i);
-        if (minMatch) {
-          const mins = parseFloat(minMatch[1].replace(',', '.'));
-          if (mins >= 0.25 && mins <= 15) return Math.round(mins * 60);
-        }
-        const secMatch = text.match(/\b(\d{2,3})\s*(?:segundo|segundos|seg|s)\b/i);
-        if (secMatch) {
-          const secs = parseInt(secMatch[1], 10);
-          if (secs >= 10 && secs <= 900) return secs;
-        }
-        return fallbackSec;
-      };
-
-      const selectedDurNum = Number(durationSec) || 30;
-      const effectiveDurationSec =
-        selectedDurNum === 30 ? detectDurationFromText(idea, selectedDurNum) : selectedDurNum;
-      const minWordsTarget = Math.max(15, Math.round(effectiveDurationSec * 2.3));
-      const maxWordsTarget = Math.max(25, Math.round(effectiveDurationSec * 2.7));
-
       // Não duplicar o Prompt Universal aqui — /api/studio/plans/generate já monta o Stage 1 oficial com contagem exata de palavras
       const conciseUserContext = `${prefsPromptBlock}\n- Duração alvo obrigatória: ${effectiveDurationSec}s (${minWordsTarget} a ${maxWordsTarget} palavras contínuas em fullNarration)\n\n### IDEIA E OBSERVAÇÕES DO USUÁRIO\n${idea}`;
 
@@ -483,7 +491,6 @@ export function NewPlanAiDrawer({
             },
           }),
         });
-        clearTimeout(t1);
         const queueData = await queueRes.json().catch(() => ({}));
         if (!queueRes.ok || !queueData?.batchId) {
           setMessages((prev) => [
@@ -541,9 +548,8 @@ export function NewPlanAiDrawer({
           })
         ),
       });
-      clearTimeout(t1);
-
       let data: { planId?: string; error?: string } = {};
+      const runBatchSeqBase = Date.now();
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/x-ndjson') && res.body) {
         const reader = res.body.getReader();
@@ -559,12 +565,82 @@ export function NewPlanAiDrawer({
             const trimmed = line.trim();
             if (!trimmed) continue;
             try {
-              const evt = JSON.parse(trimmed) as { type?: string; text?: string; planId?: string; error?: string };
+              const evt = JSON.parse(trimmed) as {
+                type?: string;
+                text?: string;
+                seq?: number;
+                elapsedSec?: number;
+                currentStage?: string;
+                batchIndex?: number;
+                batchTotal?: number;
+                sceneRange?: string;
+                status?: 'running' | 'done';
+                planId?: string;
+                error?: string;
+              };
               if (evt.type === 'progress' && evt.text) {
-                setMessages((prev) => [
-                  ...prev,
-                  { id: `p_${Date.now()}_${Math.random()}`, role: 'assistant', text: evt.text! },
-                ]);
+                const msgSeq = typeof evt.seq === 'number' ? evt.seq : undefined;
+                const msgId = msgSeq !== undefined ? `p_${runBatchSeqBase}_${msgSeq}` : `p_${Date.now()}_${Math.random()}`;
+                setLiveStageText(evt.text);
+                if (typeof evt.elapsedSec === 'number') {
+                  setLiveElapsedSec(Math.max(0, Math.round(evt.elapsedSec)));
+                }
+                setMessages((prev) => {
+                  if (msgSeq !== undefined && prev.some((m) => m.id === msgId)) return prev;
+                  const next: ChatMessage[] = [
+                    ...prev,
+                    {
+                      id: msgId,
+                      role: 'assistant',
+                      text: evt.text!,
+                      seq: msgSeq,
+                      elapsedSec: evt.elapsedSec,
+                    },
+                  ];
+                  return next.sort((a, b) => {
+                    if (a.seq !== undefined && b.seq !== undefined) return a.seq - b.seq;
+                    return 0;
+                  });
+                });
+              } else if (evt.type === 'batch_update' && typeof evt.batchIndex === 'number' && typeof evt.batchTotal === 'number') {
+                const total = evt.batchTotal;
+                const idx = evt.batchIndex;
+                const range = evt.sceneRange || '';
+                const nextStatus = evt.status === 'done' ? 'done' : 'running';
+                if (typeof evt.elapsedSec === 'number') {
+                  setLiveElapsedSec(Math.max(0, Math.round(evt.elapsedSec)));
+                }
+                setStage2Batches((prev) => {
+                  const byIdx = new Map<number, Stage2BatchStatus>();
+                  if (prev.length === total) {
+                    prev.forEach((b) => byIdx.set(b.batchIndex, b));
+                  } else {
+                    for (let i = 1; i <= total; i++) {
+                      byIdx.set(i, {
+                        batchIndex: i,
+                        batchTotal: total,
+                        sceneRange: '',
+                        status: 'queued',
+                      });
+                    }
+                    prev.forEach((b) => byIdx.set(b.batchIndex, b));
+                  }
+                  const existing = byIdx.get(idx);
+                  byIdx.set(idx, {
+                    batchIndex: idx,
+                    batchTotal: total,
+                    sceneRange: range || existing?.sceneRange || '',
+                    status: existing?.status === 'done' ? 'done' : nextStatus,
+                  });
+                  return Array.from(byIdx.values()).sort((a, b) => a.batchIndex - b.batchIndex);
+                });
+              } else if (evt.type === 'heartbeat') {
+                if (typeof evt.elapsedSec === 'number') {
+                  setLiveElapsedSec(Math.max(0, Math.round(evt.elapsedSec)));
+                }
+                if (evt.currentStage) {
+                  setLiveStageText(`${evt.currentStage} · GPU processando...`);
+                }
               } else if (evt.type === 'done') {
                 data = { planId: evt.planId };
               } else if (evt.type === 'error') {
@@ -607,7 +683,6 @@ export function NewPlanAiDrawer({
         router.push(`${basePath}/${encodeURIComponent(savedPlanId)}?brand=${encodeURIComponent(brandId)}`);
       }, 650);
     } catch {
-      clearTimeout(t1);
       setMessages((prev) => [
         ...prev,
         {
@@ -729,7 +804,14 @@ export function NewPlanAiDrawer({
                         : 'bg-zinc-900 border border-zinc-800 text-zinc-200 rounded-bl-sm'
                     }`}
                   >
-                    <div>{m.text}</div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>{m.text}</div>
+                      {typeof m.elapsedSec === 'number' && (
+                        <span className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-800 text-[9px] font-mono text-gold-300 shrink-0 mt-0.5">
+                          +{m.elapsedSec}s
+                        </span>
+                      )}
+                    </div>
                     {m.tags && m.tags.length > 0 && (
                       <div className="flex flex-wrap gap-1 mt-2 pt-2 border-t border-black/15">
                         {m.tags.map((tag) => (
@@ -750,12 +832,48 @@ export function NewPlanAiDrawer({
                   )}
                 </div>
               ))}
-              {loading && (
-                <div className="flex items-center gap-2 text-xs text-gold-400 pl-9">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Processando com {llmModel}...</span>
+              {stage2Batches.length > 0 && (
+                <div className="ml-9 p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-gold-300 font-bold uppercase tracking-wider">
+                      Lotes da Etapa 2 (ordenados)
+                    </span>
+                    <span className="text-zinc-400">
+                      {stage2Batches.filter((b) => b.status === 'done').length}/{stage2Batches.length} concluídos
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {stage2Batches.map((b) => (
+                      <span
+                        key={b.batchIndex}
+                        title={b.sceneRange ? `Cenas ${b.sceneRange}` : `Lote ${b.batchIndex}`}
+                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
+                          b.status === 'done'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : b.status === 'running'
+                              ? 'bg-gold-500/15 border-gold-400/50 text-gold-200 animate-pulse'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                        }`}
+                      >
+                        Lote {b.batchIndex}
+                        {b.sceneRange ? ` (${b.sceneRange})` : ''}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               )}
+              {loading && (
+                <div className="flex items-center gap-2 text-xs text-gold-400 pl-9">
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                  <span className="truncate">
+                    {liveStageText || `Processando com ${llmModel}...`}
+                  </span>
+                  <span className="px-1.5 py-0.5 rounded bg-gold-500/10 border border-gold-500/30 text-[10px] font-mono text-gold-300 shrink-0">
+                    +{liveElapsedSec}s
+                  </span>
+                </div>
+              )}
+              <div ref={messagesEndRef} />
             </div>
 
             {/* Rodapé com Preferências & Testes Expansíveis + Input + Motor/Modelo */}

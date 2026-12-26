@@ -100,6 +100,49 @@ export function TempModelPreviewModal({
   const bgmAudioRef = useRef<HTMLAudioElement | null>(null);
   const lastFrameTsRef = useRef<number | null>(null);
   const firedSfxKeysRef = useRef<Set<string>>(new Set());
+  const activeSfxAudiosRef = useRef<Set<HTMLAudioElement>>(new Set());
+  const sfxStopTimersRef = useRef<Set<number>>(new Set());
+
+  const stopAllSfx = useCallback(() => {
+    sfxStopTimersRef.current.forEach((tId) => window.clearTimeout(tId));
+    sfxStopTimersRef.current.clear();
+    activeSfxAudiosRef.current.forEach((a) => {
+      try {
+        a.pause();
+        a.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    });
+    activeSfxAudiosRef.current.clear();
+  }, []);
+
+  const playBoundedSfx = useCallback((url: string, volume: number, maxDurationSec: number) => {
+    try {
+      const audio = new Audio(url);
+      audio.volume = Math.max(0.05, Math.min(1, volume));
+      activeSfxAudiosRef.current.add(audio);
+      const cleanup = () => {
+        try {
+          audio.pause();
+          audio.currentTime = 0;
+        } catch {
+          // ignore
+        }
+        activeSfxAudiosRef.current.delete(audio);
+      };
+      audio.addEventListener('ended', cleanup, { once: true });
+      const boundedMs = Math.max(250, Math.round(Math.min(2.5, maxDurationSec) * 1000));
+      const timerId = window.setTimeout(() => {
+        sfxStopTimersRef.current.delete(timerId);
+        cleanup();
+      }, boundedMs);
+      sfxStopTimersRef.current.add(timerId);
+      audio.play().catch(cleanup);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   useEffect(() => {
     if (!open || !tempModel) return;
@@ -343,17 +386,26 @@ export function TempModelPreviewModal({
           globalAudioByRole[(cue.sfxRole || '').toLowerCase()] ||
           null;
         if (asset?.url) {
-          try {
-            const audio = new Audio(asset.url);
-            audio.volume = Math.max(0.05, Math.min(1, Number(cue.vol ?? 0.5)));
-            audio.play().catch(() => {});
-          } catch {
-            // ignore
-          }
+          const remainingSceneSec = Math.max(0.3, sc.durationSec - offset);
+          const maxDur = Math.min(
+            remainingSceneSec,
+            Number(cue.maxDurationSec || 1.5)
+          );
+          playBoundedSfx(asset.url, Number(cue.vol ?? 0.5), maxDur);
         }
       }
     });
-  }, [open, isPlaying, loadingCatalog, activeSceneInfo, effectById, globalAudioById, globalAudioByRole]);
+  }, [open, isPlaying, loadingCatalog, activeSceneInfo, effectById, globalAudioById, globalAudioByRole, playBoundedSfx]);
+
+  // Para todos os SFX ativos ao pausar, fechar o modal ou desmontar
+  useEffect(() => {
+    if (!open || !isPlaying) {
+      stopAllSfx();
+    }
+    return () => {
+      if (!open) stopAllSfx();
+    };
+  }, [open, isPlaying, stopAllSfx]);
 
   // Sincroniza áudio da Narração (Etapa 2) e da Trilha Sonora (Etapa 3)
   useEffect(() => {
@@ -397,6 +449,7 @@ export function TempModelPreviewModal({
   const handleSeek = useCallback((sec: number) => {
     const clamped = Math.max(0, Math.min(totalDurationSec, sec));
     firedSfxKeysRef.current.clear();
+    stopAllSfx();
     setCurrentTimeSec(clamped);
     if (voiceAudioRef.current && Number.isFinite(voiceAudioRef.current.duration)) {
       voiceAudioRef.current.currentTime = Math.min(clamped, voiceAudioRef.current.duration);
@@ -674,13 +727,7 @@ export function TempModelPreviewModal({
                 onTriggerSfx={(sfxAssetId) => {
                   const asset = globalAudioById[sfxAssetId] || globalAudioByRole[sfxAssetId.toLowerCase()];
                   if (asset?.url) {
-                    try {
-                      const audio = new Audio(asset.url);
-                      audio.volume = 0.5;
-                      audio.play().catch(() => {});
-                    } catch {
-                      // ignore
-                    }
+                    playBoundedSfx(asset.url, 0.5, 1.5);
                   }
                 }}
               />

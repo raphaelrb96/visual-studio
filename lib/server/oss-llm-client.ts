@@ -13,6 +13,8 @@ export interface UnifiedLlmJsonParams {
   modelOverride?: string;
   maxNewTokens?: number;
   temperature?: number;
+  frequencyPenalty?: number;
+  presencePenalty?: number;
   jsonSchema?: JsonSchemaObject;
   schemaName?: string;
   timeoutMs?: number;
@@ -154,6 +156,8 @@ export async function callUnifiedLlmJson(
     modelOverride,
     maxNewTokens = 1024,
     temperature,
+    frequencyPenalty,
+    presencePenalty,
     jsonSchema,
     schemaName = 'visual_studio_response',
     timeoutMs = 270_000,
@@ -281,6 +285,19 @@ export async function callUnifiedLlmJson(
           selectedModel: string,
           formatOverride?: Record<string, unknown>
         ) => {
+          const vtContextPayload = {
+            ...(jobContext || {}),
+            ...(telemetry?.feature ? { feature: telemetry.feature } : {}),
+            ...(telemetry?.workerStage ? { workerStage: telemetry.workerStage } : {}),
+            ...(telemetry?.jobId ? { jobId: telemetry.jobId } : {}),
+            ...(telemetry?.planId ? { planId: telemetry.planId } : {}),
+            schemaName: jsonSchema ? schemaName : 'json_object',
+            modelRequested: selectedModel,
+          };
+          const reqHeaders: Record<string, string> = {
+            ...headers,
+            'x-vt-job-context': Buffer.from(JSON.stringify(vtContextPayload), 'utf8').toString('base64'),
+          };
           const retryDelaysMs = [2000, 5000];
           let lastErr: unknown = null;
           for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
@@ -288,7 +305,7 @@ export async function callUnifiedLlmJson(
             try {
               const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
                 method: 'POST',
-                headers,
+                headers: reqHeaders,
                 body: JSON.stringify({
                   model: selectedModel,
                   messages: [
@@ -296,6 +313,8 @@ export async function callUnifiedLlmJson(
                     { role: 'user', content: prompt },
                   ],
                   temperature: temperature ?? 0.2,
+                  frequency_penalty: frequencyPenalty ?? 0.35,
+                  presence_penalty: presencePenalty ?? 0.15,
                   max_tokens: maxTokensClamped,
                   response_format: formatOverride || responseFormat,
                 }),

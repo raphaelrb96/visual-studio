@@ -67,6 +67,14 @@ export const NARRATION_EXPAND_JSON_SCHEMA: JsonSchemaObject = {
   required: ['fullNarration'],
 };
 
+export const NARRATION_CONTINUATION_JSON_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    continuation: { type: 'string' },
+  },
+  required: ['continuation'],
+};
+
 export const STAGE2_SCENES_BATCH_JSON_SCHEMA: JsonSchemaObject = {
   type: 'object',
   properties: {
@@ -165,6 +173,7 @@ export const GUIDED_JSON_SCHEMAS = {
   planning_general: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
   cloud_orchestrator_blueprint: CLOUD_ORCHESTRATOR_BLUEPRINT_JSON_SCHEMA,
   narration_expand: NARRATION_EXPAND_JSON_SCHEMA,
+  narration_continuation: NARRATION_CONTINUATION_JSON_SCHEMA,
   planning_scenes_batch: STAGE2_SCENES_BATCH_JSON_SCHEMA,
   stage4_enrichment: STAGE4_ENRICHMENT_JSON_SCHEMA,
   granular_rewrite: GRANULAR_REWRITE_JSON_SCHEMA,
