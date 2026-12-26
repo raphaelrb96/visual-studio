@@ -308,6 +308,25 @@ asyncio.run(run())
       orchSrc.includes('synthesizeEdgeTtsResilient('),
       'step_2_tts deve usar synthesizeEdgeTtsResilient (DNS fallback + Bing failover)'
     );
+
+    // Garante que nenhuma rota/serviço importa 'node-edge-tts' diretamente (exceto edge-tts-resilient.ts)
+    const walkTs = (dir) => {
+      const out = [];
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) out.push(...walkTs(full));
+        else if (/\.(ts|tsx)$/.test(entry.name)) out.push(full);
+      }
+      return out;
+    };
+    const directEdgeImports = [...walkTs(path.join(ROOT, 'app')), ...walkTs(path.join(ROOT, 'lib'))]
+      .filter((f) => !f.endsWith('edge-tts-resilient.ts'))
+      .filter((f) => /from\s+['"]node-edge-tts['"]/.test(fs.readFileSync(f, 'utf8')));
+    assert.deepStrictEqual(
+      directEdgeImports,
+      [],
+      `Rotas ainda importando node-edge-tts direto: ${directEdgeImports.join(', ')}`
+    );
   });
 
   console.log(`\nTEST_PLANNING_NARRATION_AND_LOGS_OK: ${passed} checks passaram com 100% de sucesso.`);

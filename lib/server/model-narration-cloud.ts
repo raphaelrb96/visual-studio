@@ -3,7 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { execFileSync } from 'child_process';
-import { EdgeTTS } from 'node-edge-tts';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import {
   buildFallbackSyncedWords,
@@ -93,47 +93,36 @@ async function synthesizeAndUploadSceneNarration(params: {
   const tempSub = `${tempMp3}.json`;
 
   try {
-    const tts = new EdgeTTS({
+    const synth = await synthesizeEdgeTtsResilient({
+      text,
       voice,
       lang: 'pt-BR',
       rate: '+4%',
       saveSubtitles: true,
-      timeout: 15000,
+      outputPath: tempMp3,
+      jobContext: { stage: 'model_narration_cloud', modelId: safeModelId },
     });
-    await tts.ttsPromise(text, tempMp3);
 
-    if (!fs.existsSync(tempMp3) || fs.statSync(tempMp3).size < 400) {
+    if (synth.audioBuffer.byteLength < 400) {
       throw new Error(`Falha ao sintetizar áudio MP3 para ${modelId} cena ${sceneOrder}`);
     }
 
-    const audioBuffer = fs.readFileSync(tempMp3);
-    let words: SyncedWordTiming[] = [];
-    if (fs.existsSync(tempSub)) {
-      try {
-        const parsed = JSON.parse(fs.readFileSync(tempSub, 'utf8')) as Array<{
-          part?: string;
-          start?: number;
-          end?: number;
-        }>;
-        words = parsed.reduce<SyncedWordTiming[]>((acc, item) => {
-          const word = String(item.part || '').trim();
-          if (!word) return acc;
-          const startSec = Number(((Number(item.start) || 0) / 1000).toFixed(3));
-          const endSec = Math.max(startSec + 0.06, Number(((Number(item.end) || 0) / 1000).toFixed(3)));
-          const visemeTrack = extractPtBrVisemes(word);
-          acc.push({
-            word,
-            startSec,
-            endSec,
-            viseme: visemeTrack[0] || 'aa',
-            visemeTrack,
-          });
-          return acc;
-        }, []);
-      } catch {
-        words = [];
-      }
-    }
+    const audioBuffer = synth.audioBuffer;
+    const words: SyncedWordTiming[] = synth.subtitles.reduce<SyncedWordTiming[]>((acc, item) => {
+      const word = String(item.part || '').trim();
+      if (!word) return acc;
+      const startSec = Number(((Number(item.start) || 0) / 1000).toFixed(3));
+      const endSec = Math.max(startSec + 0.06, Number(((Number(item.end) || 0) / 1000).toFixed(3)));
+      const visemeTrack = extractPtBrVisemes(word);
+      acc.push({
+        word,
+        startSec,
+        endSec,
+        viseme: visemeTrack[0] || 'aa',
+        visemeTrack,
+      });
+      return acc;
+    }, []);
 
     const fb = buildFallbackSyncedWords(text);
     const finalWords = words.length > 0 ? words : fb.words;

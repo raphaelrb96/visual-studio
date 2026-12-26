@@ -17,6 +17,34 @@ export type CityMode = 'single_job' | 'batch_scale';
 
 export type CityQualityTier = 'high' | 'medium' | 'low';
 
+export type NavigationMode = 'orbital' | 'first_person';
+
+export interface NavigationConfig {
+  mode: NavigationMode;
+  /** Velocidade de caminhada em m/s (Shift = 1.85x corrida) */
+  walkSpeed: number;
+  /** Multiplicador de sensibilidade do olhar com o mouse */
+  lookSensitivity: number;
+  /** Altura dos olhos da câmera em metros no modo caminhada */
+  eyeHeight: number;
+  /** Campo de visão (FOV em graus) */
+  fov: number;
+  /** Colisão inteligente (permite passar pelas portas abertas, bloqueia mesas e paredes externas) */
+  collisionsEnabled: boolean;
+  /** Permite voo vertical livre com Espaço/E (subir) e Q/C (descer) */
+  freeFlyVertical: boolean;
+}
+
+export const DEFAULT_NAVIGATION_CONFIG: NavigationConfig = {
+  mode: 'orbital',
+  walkSpeed: 16,
+  lookSensitivity: 1.0,
+  eyeHeight: 2.15,
+  fov: 56,
+  collisionsEnabled: true,
+  freeFlyVertical: false,
+};
+
 export type RobotArchetype = 'planning' | 'ai' | 'code' | 'human';
 
 export type ArtifactFamily =
@@ -44,92 +72,93 @@ export interface DistrictDefinition {
   accentCss: string;
   /** Única exceção não-duplicável: o Orquestrador é Singleton absoluto */
   scalable: boolean;
-  /** Coordenada central do bairro/praça na planta da cidade industrial (1 unidade = 1 metro) */
+  /** Coordenada de referência do setor radial na megaestrutura industrial (1u = 1 metro) */
   position: [number, number, number];
-  /** Dimensões da quadra pavimentada do bairro [larguraX, profundidadeZ] */
+  /** Dimensões de referência [larguraX, profundidadeZ] */
   lotSize: [number, number];
-  /** Offset de câmera e alvo para enquadramento cinematográfico do bairro */
+  /** Offset de câmera e alvo para enquadramento cinematográfico do setor */
   cameraOffset: [number, number, number];
   cameraTargetOffset: [number, number, number];
 }
 
 /**
- * Planta Urbanística da Cidade Industrial Futurista (Escala Real: 1u = 1 metro)
- *
- * - Praça Central: Orquestrador Tony Stark (~2.4m de altura humanoide).
- * - 4 Bairros Industriais ao redor, separados por avenidas largas de asfalto (asphalt_04):
- *   cada prédio/contêiner industrial tem ~12.5m × 11.5m (~5× maior que o Orquestrador!).
+ * Setores Radiais da Megaestrutura Industrial Neural (1u = 1 metro)
+ * Alinhados 1:1 com os ângulos do Fluxo 2D:
+ * - Norte / Topo: Arquitetura & Inicialização (Etapas 01..02)
+ * - Leste / Direita: Trilha, Modelo & Ativos IA (Etapas 03..05)
+ * - Sul / Base: Enriquecimento, Validação & Render (Etapas 06..08)
+ * - Oeste / Esquerda: Polish, Revisão & Entrega MP4 (Etapas 09..11)
  */
 export const TOWER_DEFINITIONS: Record<TowerId, DistrictDefinition> = {
   orchestrator: {
     id: 'orchestrator',
-    name: 'Cápsula Central',
-    shortName: 'Cápsula Central',
+    name: 'Núcleo Orquestrador',
+    shortName: 'Núcleo Central',
     code: 'CORE-00',
-    description: 'Cápsula de Vidro Central (Singleton) — Robô Orquestrador comandando todos os setores.',
-    accentHex: 0xd9a01b,
-    accentCss: '#e5b324',
+    description: 'Cápsula Octogonal Central (Singleton) — Robô Orquestrador conectado radialmente a todas as etapas.',
+    accentHex: 0xf5b800,
+    accentCss: '#f5b800',
     scalable: false,
     position: [0, 0, 0],
     lotSize: [24, 24],
-    cameraOffset: [0, 6.2, 17.5],
-    cameraTargetOffset: [0, 3.8, 0],
+    cameraOffset: [0, 9.5, 22],
+    cameraTargetOffset: [0, 3.2, 0],
   },
   architecture_planning: {
     id: 'architecture_planning',
-    name: 'Arquitetura & Planejamento',
-    shortName: 'Arquitetura & Planej.',
-    code: 'SETOR-01',
-    description: 'Setor de Arquitetura do Vídeo: estilo visual, roteiro, cenas e efeitos escolhidos.',
+    name: 'Arquitetura & Inicialização',
+    shortName: 'Inicialização & Voz',
+    code: 'ALA-NORTE',
+    description: 'Setor Norte do Fluxo Neural: Manifesto inicial, arquitetura do vídeo e síntese de narração.',
     accentHex: 0x38bdf8,
     accentCss: '#38bdf8',
     scalable: true,
-    position: [-58, 0, -34],
-    lotSize: [82, 20],
-    cameraOffset: [0, 14, 34],
-    cameraTargetOffset: [0, 4.5, 0],
+    position: [12, 0, -42],
+    lotSize: [52, 24],
+    cameraOffset: [0, 26, 46],
+    cameraTargetOffset: [6, 3.5, -8],
   },
   audio_soundtrack: {
     id: 'audio_soundtrack',
-    name: 'Áudio & Trilha Sonora',
-    shortName: 'Áudio & Trilha',
-    code: 'SETOR-02',
-    description: 'Setor de Síntese Vocal Neural (TTS), curadoria de trilha sonora (BGM) e checkpoint sonoro.',
+    name: 'Trilha & Modelo Base',
+    shortName: 'Trilha & Modelo',
+    code: 'ALA-NORDESTE',
+    description: 'Setor Nordeste do Fluxo Neural: Curadoria de Trilha Sonora (BGM), Modelo Temporário e Checkpoint.',
     accentHex: 0xa855f7,
     accentCss: '#a855f7',
     scalable: true,
-    position: [-58, 0, 34],
-    lotSize: [82, 20],
-    cameraOffset: [0, 14, 34],
-    cameraTargetOffset: [0, 4.5, 0],
+    position: [44, 0, -10],
+    lotSize: [52, 24],
+    cameraOffset: [34, 26, 36],
+    cameraTargetOffset: [6, 3.5, -4],
   },
   scenes_vfx: {
     id: 'scenes_vfx',
-    name: 'Cenas & Efeitos Visuais',
-    shortName: 'Cenas & Efeitos',
-    code: 'SETOR-03',
-    description: 'Setor de GPU: modelo de cenas, geração de ativos IA, direção VFX e render farm.',
+    name: 'Ativos IA, Cenas & Render',
+    shortName: 'Cenas & Ativos IA',
+    code: 'ALA-SUL',
+    description: 'Setor Sul/Sudeste do Fluxo Neural: Geração assimétrica de ativos IA, enriquecimento VFX e renderização.',
     accentHex: 0x06b6d4,
     accentCss: '#06b6d4',
     scalable: true,
-    position: [58, 0, -34],
-    lotSize: [82, 20],
-    cameraOffset: [0, 16, 44],
-    cameraTargetOffset: [0, 4.5, 0],
+    position: [10, 0, 44],
+    lotSize: [64, 26],
+    cameraOffset: [16, 30, 52],
+    cameraTargetOffset: [4, 3.5, 6],
   },
   inspection_finish: {
     id: 'inspection_finish',
-    name: 'Inspeção & Acabamento',
-    shortName: 'Inspeção & Acab.',
-    code: 'SETOR-04',
-    description: 'Setor de Auditoria Determinística, polish cinematográfico, QA e masterização MP4 (-14 LUFS).',
+    name: 'Auditoria, Polish & MP4',
+    shortName: 'Polish & Entrega',
+    code: 'ALA-OESTE',
+    description: 'Setor Oeste do Fluxo Neural: Validação determinística, polish cinematográfico e masterização MP4.',
     accentHex: 0x10b981,
     accentCss: '#10b981',
     scalable: true,
-    position: [58, 0, 34],
-    lotSize: [82, 20],
-    cameraOffset: [0, 16, 44],
-    cameraTargetOffset: [0, 4.5, 0],
+    position: [-44, 0, -4],
+    lotSize: [52, 24],
+    cameraOffset: [-36, 26, 40],
+    cameraTargetOffset: [-4, 3.5, -2],
   },
 };
 
@@ -143,7 +172,7 @@ export const ORDERED_TOWER_IDS: TowerId[] = [
 
 export const STATUS_VISUAL_HEX: Record<MicrojobNodeStatus, number> = {
   done: 0x10b981,
-  running: 0xe5a910,
+  running: 0xf5b800,
   waiting_approval: 0x38bdf8,
   error: 0xf43f5e,
   pending: 0x475569,
@@ -205,6 +234,8 @@ export interface ContainerSlotSpec {
   id: string;
   selectionId: string;
   towerId: DepartmentTowerId;
+  /** Nível do nó na árvore neural radial: Etapa (Anel 1) ou Agente Especialista (Anel 2 assimétrico) */
+  nodeTier?: 'stage' | 'specialist_agent';
   code: string;
   title: string;
   subtitle: string;
@@ -218,12 +249,43 @@ export interface ContainerSlotSpec {
   screenLines: string[];
   subAgents: ContainerSubAgentSpec[];
   artifacts: ContainerArtifactSpec[];
-  /** Índice vertical do andar (0 no trabalho individual; 0..N-1 no modo lote/múltiplos trabalhos) */
+  /** Índice vertical do andar (0 no trabalho individual; 0..N-1 no modo lote) */
   floorLabel?: string;
   batchId?: string;
   batchTitle?: string;
   itemIndex?: number;
   planId?: string | null;
+}
+
+/**
+ * Nó de Nível 3 na Árvore Neural 3D: Pedestal Octogonal de Artefato Digital (espelhando o octógono do Fluxo 2D)
+ */
+export interface StandaloneArtifactOctagonSpec {
+  id: string;
+  selectionId: string;
+  towerId: DepartmentTowerId;
+  label: string;
+  subtitle: string;
+  metaLine: string;
+  family: ArtifactFamily;
+  kind: string;
+  isOfficial: boolean;
+  isSelected: boolean;
+  position: [number, number, number];
+  rotationY: number;
+}
+
+/**
+ * Conexão Sináptica Retilínea 3D no Piso da Fábrica (espelhando NeuralSynapseEdge do Fluxo 2D)
+ */
+export interface NeuralSynapseLink3D {
+  id: string;
+  from: [number, number, number];
+  to: [number, number, number];
+  variant: 'core' | 'agent' | 'artifact';
+  colorHex: number;
+  status: MicrojobNodeStatus | 'active_focus' | 'official';
+  animatedPulse: boolean;
 }
 
 export interface BatchVisualItem {
@@ -255,8 +317,12 @@ export interface PickableMeta {
   batchId?: string;
   itemIndex?: number;
   planId?: string | null;
-  /** Ponto 3D exato do objeto para a ação "Focar Câmera neste Contêiner" do menu de contexto */
+  /** Ponto 3D exato do objeto para focar ou entrar em 1ª pessoa */
   worldPosition?: [number, number, number];
+  /** Posição de entrada a pé (em frente à porta/console) no Modo Jogo 1ª Pessoa */
+  walkInPosition?: [number, number, number];
+  /** Ponto para onde o jogador olha ao entrar em 1ª Pessoa */
+  walkInLookAt?: [number, number, number];
 }
 
 export interface ContextMenuEventPayload {

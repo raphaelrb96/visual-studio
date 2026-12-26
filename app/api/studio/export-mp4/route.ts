@@ -4,7 +4,7 @@ import { promisify } from 'util';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { EdgeTTS } from 'node-edge-tts';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 
 // Polyfill defensivo para resolver incompatibilidade do Webpack com bufferutil
 try {
@@ -73,9 +73,14 @@ export async function POST(req: NextRequest) {
           thalita: 'pt-BR-ThalitaNeural',
         };
         const selectedVoice = voiceMap[voiceId.toLowerCase()] || 'pt-BR-AntonioNeural';
-        const tts = new EdgeTTS({ voice: selectedVoice });
-        await tts.ttsPromise(narrationText.slice(0, 1200), ttsAudioPath);
-        if (fs.existsSync(ttsAudioPath) && fs.statSync(ttsAudioPath).size > 200) {
+        const synth = await synthesizeEdgeTtsResilient({
+          text: narrationText.slice(0, 1200),
+          voice: selectedVoice,
+          lang: 'pt-BR',
+          outputPath: ttsAudioPath,
+          jobContext: { stage: 'studio_export_mp4', jobId },
+        });
+        if (synth.audioBuffer.byteLength > 200 && fs.existsSync(ttsAudioPath)) {
           hasCleanTts = true;
         }
       } catch (ttsErr) {

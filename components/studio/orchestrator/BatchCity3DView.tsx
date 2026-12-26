@@ -8,7 +8,9 @@ import {
   Cpu,
   Crosshair,
   ExternalLink,
+  Footprints,
   Layers,
+  LayoutGrid,
   Loader2,
   RotateCcw,
   RotateCw,
@@ -18,6 +20,7 @@ import {
 } from 'lucide-react';
 import { CyberCityEngine } from '@/lib/studio-3d/cyber-city/city-engine';
 import {
+  DEFAULT_NAVIGATION_CONFIG,
   ORDERED_TOWER_IDS,
   STATUS_VISUAL_CSS,
   TOWER_DEFINITIONS,
@@ -26,14 +29,19 @@ import {
   type CityQualityTier,
   type CityTelemetryStats,
   type ContextMenuEventPayload,
+  type NavigationConfig,
+  type NavigationMode,
   type PickableMeta,
 } from '@/lib/studio-3d/cyber-city/types';
+import { NavigationFloatingPanel } from './NavigationFloatingPanel';
 
 export interface BatchCity3DViewProps {
   batchTitle: string;
   items: BatchVisualItem[];
+  navigationMode?: NavigationMode;
   brandIdByBatchId?: Record<string, string>;
   isAdmin?: boolean;
+  onNavigationModeChange?: (mode: NavigationMode) => void;
   onRetryItem?: (batchId: string, itemIndex: number) => void;
 }
 
@@ -43,26 +51,30 @@ const QUALITY_LABELS: Record<CityQualityTier, string> = {
   low: 'Performance',
 };
 
-/**
- * MODO MÚLTIPLOS TRABALHOS / LOTE EM MASSA:
- * Empilha verticalmente os galpões-contêineres industriais (1 andar = 1 planejamento no Setor 01;
- * 1 andar = 1 trabalho nos demais bairros) ao redor do Orquestrador Tony Stark ÚNICO.
- */
 export function BatchCity3DView({
   batchTitle,
   items,
+  navigationMode = 'orbital',
   brandIdByBatchId = {},
   isAdmin = false,
+  onNavigationModeChange,
   onRetryItem,
 }: BatchCity3DViewProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CyberCityEngine | null>(null);
+  const onNavModeRef = useRef(onNavigationModeChange);
+  onNavModeRef.current = onNavigationModeChange;
 
   const [selectedItemId, setSelectedItemId] = useState<string>('');
   const [hovered, setHovered] = useState<{ meta: PickableMeta; x: number; y: number } | null>(null);
   const [contextMenu, setContextMenu] = useState<ContextMenuEventPayload | null>(null);
-  const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
+  const [activePreset, setActivePreset] = useState<CameraPresetId | 'top_down'>('overview');
   const [qualityTier, setQualityTier] = useState<CityQualityTier>('high');
+  const [navConfig, setNavConfig] = useState<NavigationConfig>({
+    ...DEFAULT_NAVIGATION_CONFIG,
+    mode: navigationMode,
+  });
+  const [isPointerLocked, setIsPointerLocked] = useState(false);
   const [telemetry, setTelemetry] = useState<CityTelemetryStats>({
     fps: 60,
     drawCalls: 0,
@@ -109,6 +121,11 @@ export function BatchCity3DView({
           setContextMenu(payload);
         },
         onHover: (hoverState) => setHovered(hoverState),
+        onPointerLockChange: (locked) => setIsPointerLocked(locked),
+        onNavigationModeChange: (mode) => {
+          setNavConfig((prev) => (prev.mode === mode ? prev : { ...prev, mode }));
+          onNavModeRef.current?.(mode);
+        },
         onTelemetry: (stats) => {
           setTelemetry(stats);
           setQualityTier(stats.qualityTier);
@@ -117,12 +134,25 @@ export function BatchCity3DView({
       'high'
     );
     engineRef.current = engine;
+    if (navigationMode === 'first_person') {
+      engine.setNavigationMode('first_person');
+    }
 
     return () => {
       engine.dispose();
       engineRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (engine.getNavigationConfig().mode !== navigationMode) {
+      engine.setNavigationMode(navigationMode);
+    }
+    setNavConfig((prev) => (prev.mode === navigationMode ? prev : { ...prev, mode: navigationMode }));
+  }, [navigationMode]);
 
   useEffect(() => {
     engineRef.current?.syncSnapshot({
@@ -132,6 +162,11 @@ export function BatchCity3DView({
       selectedItemId,
     });
   }, [batchTitle, items, selectedItemId]);
+
+  const handleUpdateNavConfig = (patch: Partial<NavigationConfig>) => {
+    setNavConfig((prev) => ({ ...prev, ...patch }));
+    engineRef.current?.updateNavigationConfig(patch);
+  };
 
   const handleFocusPreset = (preset: CameraPresetId) => {
     setContextMenu(null);
@@ -148,6 +183,7 @@ export function BatchCity3DView({
 
   const editorBase = isAdmin ? '/admin/create' : '/create';
   const planBase = isAdmin ? '/admin/planning' : '/planning';
+  const isVirtualMode = navConfig.mode === 'first_person';
 
   return (
     <div
@@ -158,12 +194,24 @@ export function BatchCity3DView({
     >
       <div ref={mountRef} className="w-full h-full" />
 
+      {isVirtualMode && (
+        <NavigationFloatingPanel
+          config={navConfig}
+          isPointerLocked={isPointerLocked}
+          onChangeConfig={handleUpdateNavConfig}
+          onRequestPointerLock={() => engineRef.current?.requestFpsPointerLock()}
+          onRespawnAtCore={() =>
+            engineRef.current?.enterFirstPersonAt([0, navConfig.eyeHeight, 21.5], [0, 2.3, 0])
+          }
+        />
+      )}
+
       {/* HUD Superior */}
       <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
         <div className="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-xl bg-[#090d16]/90 border border-zinc-800/90 backdrop-blur-md text-[11px]">
           <span className="inline-flex items-center gap-1.5 font-black text-amber-300">
             <Layers className="w-3.5 h-3.5" />
-            Empilhamento Fabril em Lote · {items.length} Andares
+            Escala em Lote · {items.length} Andares
           </span>
           <span className="text-zinc-600">|</span>
           <span className="text-amber-300 font-mono">{statsSummary.running} rodando</span>
@@ -175,7 +223,7 @@ export function BatchCity3DView({
           {!telemetry.assetsLoaded && (
             <span className="inline-flex items-center gap-1 text-[10px] font-mono text-sky-300 ml-1">
               <Loader2 className="w-3 h-3 animate-spin" />
-              GLB...
+              HDRI...
             </span>
           )}
         </div>
@@ -194,15 +242,15 @@ export function BatchCity3DView({
         </button>
       </div>
 
-      {/* MENU DE CONTEXTO FÍSICO COM BOTÃO DIREITO NO ANDAR/CONTÊINER */}
+      {/* MENU DE CONTEXTO FÍSICO */}
       {contextMenu && (
         <div
           style={{
-            left: Math.min(contextMenu.x + 6, (mountRef.current?.clientWidth || 800) - 250),
-            top: Math.min(contextMenu.y + 6, 460),
+            left: Math.min(contextMenu.x + 6, (mountRef.current?.clientWidth || 800) - 260),
+            top: Math.min(contextMenu.y + 6, 440),
           }}
           onClick={(e) => e.stopPropagation()}
-          className="absolute z-40 w-60 rounded-xl border border-zinc-700/90 bg-[#0b101b]/96 backdrop-blur-xl shadow-2xl overflow-hidden text-xs"
+          className="absolute z-40 w-64 rounded-xl border border-zinc-700/90 bg-[#0b101b]/96 backdrop-blur-xl shadow-2xl overflow-hidden text-xs"
         >
           <div className="px-3 py-2 border-b border-zinc-800 bg-zinc-900/80">
             <div className="font-black text-white truncate">{contextMenu.meta.label}</div>
@@ -216,10 +264,29 @@ export function BatchCity3DView({
             <button
               type="button"
               onClick={() => {
+                if (contextMenu.meta.walkInPosition && contextMenu.meta.walkInLookAt) {
+                  engineRef.current?.enterFirstPersonAt(
+                    contextMenu.meta.walkInPosition,
+                    contextMenu.meta.walkInLookAt
+                  );
+                } else {
+                  engineRef.current?.setNavigationMode('first_person');
+                }
+                setContextMenu(null);
+              }}
+              className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-amber-300 hover:bg-amber-500/15 font-bold"
+            >
+              <Footprints className="w-3.5 h-3.5" />
+              <span>Entrar aqui no Modo Virtual</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 if (contextMenu.meta.worldPosition) {
                   engineRef.current?.focusWorldPoint(
                     contextMenu.meta.worldPosition,
-                    contextMenu.meta.kind === 'orchestrator' ? 7.5 : 24
+                    contextMenu.meta.kind === 'orchestrator' ? 14 : 24
                   );
                 }
                 setContextMenu(null);
@@ -240,7 +307,7 @@ export function BatchCity3DView({
                 className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-zinc-200 hover:bg-zinc-800"
               >
                 <Layers className="w-3.5 h-3.5 text-sky-400" />
-                <span>Abrir detalhes do contêiner</span>
+                <span>Abrir detalhes do container</span>
               </button>
             )}
 
@@ -344,7 +411,7 @@ export function BatchCity3DView({
                   className="w-full justify-center px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-100 text-[11px] font-bold inline-flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-                  Reexecutar Contêiner
+                  Reexecutar Container
                 </button>
               )}
             </div>
@@ -353,7 +420,7 @@ export function BatchCity3DView({
       )}
 
       {/* Tooltip Hover */}
-      {hovered && !contextMenu && (
+      {hovered && !contextMenu && !isPointerLocked && (
         <div
           style={{ left: hovered.x + 14, top: hovered.y + 14 }}
           className="pointer-events-none absolute z-30 px-3 py-2 rounded-xl bg-[#080c14]/95 border border-zinc-700 backdrop-blur-md shadow-2xl max-w-[270px]"
@@ -379,7 +446,7 @@ export function BatchCity3DView({
         </div>
       )}
 
-      {/* Barra Inferior: Navegação pelos 4 Bairros + Praça do Orquestrador */}
+      {/* Barra Inferior */}
       <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#090d16]/92 border border-zinc-800/90 backdrop-blur-md shadow-2xl">
         <button
           type="button"
@@ -391,8 +458,26 @@ export function BatchCity3DView({
           }`}
         >
           <Compass className="w-3 h-3" />
-          Fábrica Completa
+          Visão Geral
         </button>
+
+        {!isVirtualMode && (
+          <button
+            type="button"
+            onClick={() => {
+              setActivePreset('top_down');
+              engineRef.current?.focusTopDownNeuralBlueprint();
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+              activePreset === 'top_down'
+                ? 'text-zinc-950 bg-sky-400 border-sky-300'
+                : 'text-sky-300 bg-sky-500/10 hover:bg-sky-500/20 border-sky-500/30'
+            }`}
+          >
+            <LayoutGrid className="w-3 h-3" />
+            Planta Superior
+          </button>
+        )}
 
         {ORDERED_TOWER_IDS.map((towerId) => {
           const def = TOWER_DEFINITIONS[towerId];
@@ -426,20 +511,24 @@ export function BatchCity3DView({
           <RotateCw className="w-3.5 h-3.5" />
           90°
         </button>
-        <button
-          type="button"
-          onClick={() => engineRef.current?.zoomStep(1.25)}
-          className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-        >
-          <ZoomOut className="w-3.5 h-3.5" />
-        </button>
-        <button
-          type="button"
-          onClick={() => engineRef.current?.zoomStep(0.78)}
-          className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
-        >
-          <ZoomIn className="w-3.5 h-3.5" />
-        </button>
+        {!isVirtualMode && (
+          <>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.zoomStep(1.25)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => engineRef.current?.zoomStep(0.78)}
+              className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

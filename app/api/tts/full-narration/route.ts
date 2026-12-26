@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { EdgeTTS } from 'node-edge-tts';
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 
 // Polyfill defensivo para resolver incompatibilidade do Webpack com bufferutil
 try {
@@ -48,44 +45,29 @@ export async function POST(req: NextRequest) {
     };
     const selectedVoice = voiceMap[voiceParam] || 'pt-BR-AntonioNeural';
 
-    const tempFileName = `full_tts_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.mp3`;
-    const tempFilePath = path.join(os.tmpdir(), tempFileName);
-
     let audioDataUrl = '';
     let wordTimestamps: Array<{ word: string; startSec: number; endSec: number; emphasis: boolean }> = [];
     const words = fullText.split(/\s+/).filter((w) => w.length > 0);
 
     try {
-      const tts = new EdgeTTS({ voice: selectedVoice, saveSubtitles: true });
-      await tts.ttsPromise(fullText.slice(0, 3000), tempFilePath);
+      const synth = await synthesizeEdgeTtsResilient({
+        text: fullText.slice(0, 3000),
+        voice: selectedVoice,
+        lang: 'pt-BR',
+        saveSubtitles: true,
+        jobContext: { stage: 'tts_full_narration' },
+      });
 
-      if (fs.existsSync(tempFilePath)) {
-        const audioBuffer = fs.readFileSync(tempFilePath);
-        const base64Audio = audioBuffer.toString('base64');
-        audioDataUrl = `data:audio/mpeg;base64,${base64Audio}`;
-        fs.unlink(tempFilePath, () => {});
-
-        // Extrai os timestamps reais com precisão de milissegundos gerados pelo Edge-TTS
-        const jsonPath = tempFilePath + '.json';
-        if (fs.existsSync(jsonPath)) {
-          try {
-            const rawJson = fs.readFileSync(jsonPath, 'utf-8');
-            const rawSubtitles = JSON.parse(rawJson);
-            if (Array.isArray(rawSubtitles)) {
-              wordTimestamps = rawSubtitles
-                .map((cue: any) => ({
-                  word: String(cue.part || '').trim(),
-                  startSec: Number((cue.start / 1000).toFixed(2)),
-                  endSec: Number((cue.end / 1000).toFixed(2)),
-                  emphasis: String(cue.part || '').length > 7 || /[!%?]/.test(String(cue.part || '')),
-                }))
-                .filter((w) => w.word.length > 0);
-            }
-            fs.unlink(jsonPath, () => {});
-          } catch (e) {
-            console.warn('Aviso ao processar JSON de legendas do Edge-TTS:', e);
-          }
-        }
+      audioDataUrl = `data:audio/mpeg;base64,${synth.audioBuffer.toString('base64')}`;
+      if (synth.subtitles.length > 0) {
+        wordTimestamps = synth.subtitles
+          .map((cue) => ({
+            word: String(cue.part || '').trim(),
+            startSec: Number((cue.start / 1000).toFixed(2)),
+            endSec: Number((cue.end / 1000).toFixed(2)),
+            emphasis: String(cue.part || '').length > 7 || /[!%?]/.test(String(cue.part || '')),
+          }))
+          .filter((w) => w.word.length > 0);
       }
     } catch (ttsErr) {
       console.warn('Aviso no motor neural Edge-TTS, aplicando cálculo acústico procedural:', ttsErr);

@@ -312,6 +312,19 @@ async function main() {
           }),
         },
       },
+      '@/lib/server/edge-tts-resilient': {
+        synthesizeEdgeTtsResilient: async (opts) => {
+          edgeCalls++;
+          return {
+            audioBuffer: Buffer.from('ID3_PREVIEW'),
+            subtitles: [],
+            endpointUsed: 'api.msedgeservices.com',
+            voiceUsed: opts?.voice || 'pt-BR-AntonioNeural',
+            latencyMs: 95,
+            fallbackUsed: false,
+          };
+        },
+      },
       'node-edge-tts': {
         EdgeTTS: class {
           async ttsPromise(_text, outPath) {

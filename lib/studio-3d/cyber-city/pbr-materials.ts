@@ -1,12 +1,11 @@
 import * as THREE from 'three';
 
 /**
- * Biblioteca PBR Realista (v2 — Texturas Fotográficas 1K Poly Haven CC0 + Armadura Tony Stark)
+ * Biblioteca PBR Cinematográfica v4 — Cimento Rústico Industrial + Pilares Verdes + Brilho Calibrado
  *
- * - Usa mapas fotográficos reais (`diff.jpg` sRGB + `nor.jpg` + `arm.jpg` AO/Roughness/Metalness)
- *   para asfalto das avenidas, concreto brutalista dos bairros e aço corrugado dos galpões.
- * - Elimina excesso de brilho: placas e superfícies são calibradas com `toneMapped: true` e
- *   emissive baixo para 100% de legibilidade.
+ * - Paredes da megaestrutura em CIMENTO RÚSTICO fotográfico (`concrete_panels` com normalScale alto e roughness 0.94).
+ * - Materiais estruturais de conclusão (`doneGreenPillarMat`) em verde esmeralda metálico para pilares e borda do teto.
+ * - Calibração de brilho confortável (sem ofuscamento nem reflexos brancos agressivos).
  */
 
 const TEX_BASE = '/3d/cyber-city/textures';
@@ -20,10 +19,13 @@ export class CyberPbrLibrary {
   // Superfícies industriais fotográficas (Poly Haven CC0)
   public readonly asphaltRoadMat: THREE.MeshStandardMaterial;
   public readonly concreteDistrictMat: THREE.MeshStandardMaterial;
+  public readonly rusticCementWallMat: THREE.MeshStandardMaterial;
   public readonly corrugatedWallMat: THREE.MeshStandardMaterial;
 
-  // Aço estrutural, vidro arquitetônico e materiais da armadura Tony Stark
+  // Aço estrutural, vidro cristalino e acabamentos dos containers hexagonais
   public readonly heavySteelBeam: THREE.MeshStandardMaterial;
+  public readonly doneGreenPillarMat: THREE.MeshStandardMaterial;
+  public readonly doneGreenTopTrimMat: THREE.MeshStandardMaterial;
   public readonly gunmetalArmor: THREE.MeshStandardMaterial;
   public readonly titaniumHighlight: THREE.MeshStandardMaterial;
   public readonly starkArmorObsidian: THREE.MeshPhysicalMaterial;
@@ -32,133 +34,187 @@ export class CyberPbrLibrary {
   public readonly industrialDeckGrate: THREE.MeshStandardMaterial;
   public readonly rubberJointMat: THREE.MeshStandardMaterial;
   public readonly tensionGlass: THREE.MeshPhysicalMaterial;
+  public readonly brainCapsuleGlass: THREE.MeshPhysicalMaterial;
   public readonly opticalConduitShell: THREE.MeshStandardMaterial;
   public readonly hazardStripeMat: THREE.MeshStandardMaterial;
 
   constructor(maxAnisotropy = 8) {
     this.maxAnisotropy = Math.min(16, Math.max(1, maxAnisotropy));
 
-    // 1. Asfalto noturno escuro realista (alto contraste para atmosfera industrial)
+    // 1. Asfalto escuro fosco
     this.asphaltRoadMat = this.loadPolyHavenPbr('asphalt_04', {
-      repeat: [22, 22],
-      tint: 0x333a47,
-      roughness: 0.8,
-      metalness: 0.08,
-      normalScale: 1.0,
-      envMapIntensity: 0.65,
-    });
-
-    // 2. Placas de concreto arquitetônico escuro para os 4 bairros e praça central
-    this.concreteDistrictMat = this.loadPolyHavenPbr('concrete_panels', {
-      repeat: [8, 6],
-      tint: 0x323946,
+      repeat: [24, 24],
+      tint: 0x262b34,
       roughness: 0.88,
       metalness: 0.05,
-      normalScale: 0.95,
-      envMapIntensity: 0.55,
+      normalScale: 1.0,
+      envMapIntensity: 0.35,
     });
 
-    // 3. Chapa metálica corrugada escura para paredes laterais/traseiras dos galpões
+    // 2. Piso de concreto industrial escuro fosco (confortável aos olhos)
+    this.concreteDistrictMat = this.loadPolyHavenPbr('concrete_panels', {
+      repeat: [16, 16],
+      tint: 0x2a2f38,
+      roughness: 0.92,
+      metalness: 0.04,
+      normalScale: 1.05,
+      envMapIntensity: 0.32,
+    });
+
+    // 3. PAREDES DA FÁBRICA EM CIMENTO RÚSTICO BRUTALISTA (textura fotográfica de concreto bruto!)
+    this.rusticCementWallMat = this.loadPolyHavenPbr('concrete_panels', {
+      repeat: [14, 6],
+      tint: 0x454a52,
+      roughness: 0.96,
+      metalness: 0.03,
+      normalScale: 1.55,
+      envMapIntensity: 0.28,
+    });
+
+    // 4. Chapa metálica escura para detalhes técnicos/portões
     this.corrugatedWallMat = this.loadPolyHavenPbr('box_profile_metal_sheet', {
-      repeat: [3, 2],
-      tint: 0x2c3442,
-      roughness: 0.68,
-      metalness: 0.72,
-      normalScale: 1.1,
-      envMapIntensity: 0.75,
+      repeat: [4, 2],
+      tint: 0x252b36,
+      roughness: 0.74,
+      metalness: 0.62,
+      normalScale: 1.0,
+      envMapIntensity: 0.45,
     });
 
-    // 4. Vigas e telhados de aço estrutural escuro fosco (zero reflexo branco estourado!)
+    // 5. Vigas e pilares de aço estrutural escuro fosco
     this.heavySteelBeam = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x121620,
-        metalness: 0.58,
-        roughness: 0.72,
-        envMapIntensity: 0.55,
+        color: 0x161b26,
+        metalness: 0.52,
+        roughness: 0.68,
+        envMapIntensity: 0.42,
+      })
+    );
+
+    // 6. PILARES & BORDA DA PLACA SUPERIOR VERDES (Containers concluídos / executados!)
+    this.doneGreenPillarMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x10b981,
+        emissive: 0x059669,
+        emissiveIntensity: 0.42,
+        metalness: 0.55,
+        roughness: 0.36,
+        envMapIntensity: 0.65,
+        toneMapped: true,
+      })
+    );
+
+    this.doneGreenTopTrimMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.58,
+        metalness: 0.42,
+        roughness: 0.3,
+        envMapIntensity: 0.7,
+        toneMapped: true,
       })
     );
 
     this.gunmetalArmor = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x262f3e,
-        metalness: 0.84,
-        roughness: 0.36,
-        envMapIntensity: 1.05,
+        color: 0x222a38,
+        metalness: 0.78,
+        roughness: 0.4,
+        envMapIntensity: 0.68,
       })
     );
 
     this.titaniumHighlight = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x64748b,
-        metalness: 0.9,
-        roughness: 0.28,
-        envMapIntensity: 1.15,
+        color: 0x566478,
+        metalness: 0.85,
+        roughness: 0.34,
+        envMapIntensity: 0.75,
       })
     );
 
-    // 5. Armadura Tony Stark (Obsidian Clearcoat + Brushed Aerospace Gold)
+    // Acabamentos nobres para o Cérebro Orquestrador & Cápsulas
     this.starkArmorObsidian = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x1e2433,
-        metalness: 0.92,
-        roughness: 0.2,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.08,
-        envMapIntensity: 1.45,
+        color: 0x181e2b,
+        metalness: 0.86,
+        roughness: 0.28,
+        clearcoat: 0.7,
+        clearcoatRoughness: 0.16,
+        envMapIntensity: 0.85,
       })
     );
 
     this.starkArmorGold = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0xd49c1e,
-        metalness: 0.95,
-        roughness: 0.2,
-        clearcoat: 0.85,
-        clearcoatRoughness: 0.1,
-        envMapIntensity: 1.5,
+        color: 0xc9941c,
+        metalness: 0.9,
+        roughness: 0.26,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.15,
+        envMapIntensity: 0.9,
       })
     );
 
     this.starkJointCarbon = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x0e121a,
-        metalness: 0.78,
-        roughness: 0.48,
-        envMapIntensity: 0.8,
+        color: 0x0f131c,
+        metalness: 0.72,
+        roughness: 0.54,
+        envMapIntensity: 0.5,
       })
     );
 
-    // 6. Piso interno industrial de aço escuro
+    // Piso interno dos hexágonos
     this.industrialDeckGrate = this.loadPolyHavenPbr('concrete_panels', {
-      repeat: [3, 2],
-      tint: 0x2a3140,
-      roughness: 0.62,
-      metalness: 0.45,
-      normalScale: 0.85,
-      envMapIntensity: 0.85,
+      repeat: [2, 2],
+      tint: 0x252b38,
+      roughness: 0.78,
+      metalness: 0.32,
+      normalScale: 0.8,
+      envMapIntensity: 0.45,
     });
 
     this.rubberJointMat = this.trackMat(
       new THREE.MeshStandardMaterial({
-        color: 0x0b0e14,
-        metalness: 0.15,
-        roughness: 0.84,
+        color: 0x0c0f16,
+        metalness: 0.12,
+        roughness: 0.88,
       })
     );
 
-    // 7. Vidro arquitetônico cristalino 360° (transparente nos 4 lados do pavilhão, sem reflexo ofuscante)
+    // Vidro arquitetônico cristalino espelhado (máxima transparência e zero clarão branco)
     this.tensionGlass = this.trackMat(
       new THREE.MeshPhysicalMaterial({
-        color: 0x9cc9ea,
-        metalness: 0.04,
-        roughness: 0.08,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.12,
-        ior: 1.48,
-        reflectivity: 0.6,
-        envMapIntensity: 0.55,
+        color: 0xcbe4fa,
+        metalness: 0.06,
+        roughness: 0.12,
+        clearcoat: 0.28,
+        clearcoatRoughness: 0.18,
+        ior: 1.46,
+        reflectivity: 0.48,
+        envMapIntensity: 0.45,
         transparent: true,
-        opacity: 0.13,
+        opacity: 0.045,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      })
+    );
+
+    // Vidro óptico da cápsula do cérebro artificial
+    this.brainCapsuleGlass = this.trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0xa5d8ff,
+        metalness: 0.08,
+        roughness: 0.08,
+        clearcoat: 0.6,
+        clearcoatRoughness: 0.1,
+        ior: 1.5,
+        reflectivity: 0.7,
+        envMapIntensity: 0.65,
+        transparent: true,
+        opacity: 0.14,
         depthWrite: false,
         side: THREE.DoubleSide,
       })
@@ -167,8 +223,8 @@ export class CyberPbrLibrary {
     this.opticalConduitShell = this.trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x151a24,
-        metalness: 0.78,
-        roughness: 0.45,
+        metalness: 0.72,
+        roughness: 0.52,
       })
     );
 
@@ -232,7 +288,7 @@ export class CyberPbrLibrary {
     const ctx = c.getContext('2d')!;
     ctx.fillStyle = '#14171f';
     ctx.fillRect(0, 0, 256, 64);
-    ctx.fillStyle = '#b48212';
+    ctx.fillStyle = '#9c7212';
     for (let x = -64; x < 320; x += 48) {
       ctx.beginPath();
       ctx.moveTo(x, 64);
@@ -251,19 +307,16 @@ export class CyberPbrLibrary {
     return this.trackMat(
       new THREE.MeshStandardMaterial({
         map: tex,
-        roughness: 0.72,
-        metalness: 0.15,
+        roughness: 0.78,
+        metalness: 0.12,
       })
     );
   }
 
-  /**
-   * Material emissivo calibrado (controlado! Só ultrapassa 1.45 quando realmente desejado para bloom sutil)
-   */
   public createEmissiveMaterial(
     colorHex: number,
-    intensity = 1.15,
-    roughness = 0.25
+    intensity = 0.85,
+    roughness = 0.28
   ): THREE.MeshStandardMaterial {
     return this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -278,8 +331,7 @@ export class CyberPbrLibrary {
   }
 
   /**
-   * Placa Arquitetônica Industrial 100% LEGÍVEL (Zero estouramento de brilho!)
-   * Fundo chumbo fosco, tipografia nítida 1024×256, sem halo ofuscante.
+   * Placa Arquitetônica Industrial 100% Legível com contraste confortável
    */
   public createIndustrialSignTexture(
     code: string,
@@ -292,27 +344,22 @@ export class CyberPbrLibrary {
     c.height = 256;
     const ctx = c.getContext('2d')!;
 
-    // Fundo escuro sólido industrial de alto contraste
-    ctx.fillStyle = '#0a0e16';
+    ctx.fillStyle = '#090d14';
     ctx.fillRect(0, 0, c.width, c.height);
 
-    // Moldura fina discreta
     ctx.strokeStyle = '#243044';
     ctx.lineWidth = 6;
     ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
 
-    // Faixa lateral limpa de cor do setor
     ctx.fillStyle = accentCss;
     ctx.fillRect(24, 28, 16, 200);
 
-    // Código do setor
     ctx.font = '800 34px monospace';
     ctx.fillStyle = accentCss;
     ctx.fillText(code.toUpperCase(), 64, 72);
 
-    // Título grande ultra-legível
-    ctx.font = '900 56px Inter, system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#f1f5f9';
+    ctx.font = '900 54px Inter, system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
     ctx.fillText(title.toUpperCase().slice(0, 28), 64, 152);
 
     if (subtitle) {

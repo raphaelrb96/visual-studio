@@ -3,8 +3,12 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { CyberPbrLibrary } from './pbr-materials';
 
 /**
- * CONSOLES TÉCNICOS FUTURISTAS E MONITORES DE ALTA RESOLUÇÃO (1024×512)
- * Ambiente 100% operacional de jogo/fábrica futurista (sem plantas, abajures ou sofás irrelevantes).
+ * ESTAÇÕES DE COMPUTADOR FUTURISTAS COM FRENTE E VERSO REAIS (1024×512)
+ *
+ * - As telas luminosas apontam SEMPRE para `+Z` local (onde ficam o teclado, o touchpad
+ *   holográfico e o tapete tático do operador), enquanto a carcaça metálica escura fica em `-Z`.
+ * - Assim o Robô NPC posicionado em `z = +0.66` com `rotation.y = Math.PI` fica SEMPRE
+ *   NA FRENTE DO COMPUTADOR olhando diretamente para as telas e digitando no teclado!
  */
 
 export class SharedOfficePropsPool {
@@ -16,31 +20,48 @@ export class SharedOfficePropsPool {
   public readonly deskPedestal: THREE.BufferGeometry;
   public readonly deskPad: THREE.BufferGeometry;
   public readonly deskKeyboard: THREE.BufferGeometry;
+  public readonly operatorFloorMat: THREE.BufferGeometry;
   public readonly monitorPole: THREE.BufferGeometry;
-  public readonly monitorCenter: THREE.BufferGeometry;
-  public readonly monitorSide: THREE.BufferGeometry;
+  public readonly monitorCenterBack: THREE.BufferGeometry;
+  public readonly monitorCenterFace: THREE.BufferGeometry;
+  public readonly monitorSideBack: THREE.BufferGeometry;
+  public readonly monitorSideFace: THREE.BufferGeometry;
 
   public readonly consoleMat: THREE.MeshStandardMaterial;
   public readonly accentTrimMat: THREE.MeshStandardMaterial;
   public readonly tealPadMat: THREE.MeshStandardMaterial;
+  public readonly operatorMatSurface: THREE.MeshStandardMaterial;
 
   constructor() {
-    this.deskTop = this.trackGeo(new RoundedBoxGeometry(4.0, 0.16, 1.55, 3, 0.06));
-    this.deskPedestal = this.trackGeo(new RoundedBoxGeometry(0.7, 0.72, 1.2, 2, 0.05));
-    this.deskPad = this.trackGeo(new RoundedBoxGeometry(2.2, 0.04, 1.05, 2, 0.02));
-    this.deskKeyboard = this.trackGeo(new RoundedBoxGeometry(0.62, 0.05, 0.34, 2, 0.015));
-    this.monitorPole = this.trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 0.95, 8));
-    this.monitorCenter = this.trackGeo(new RoundedBoxGeometry(2.1, 1.1, 0.08, 2, 0.02));
-    this.monitorSide = this.trackGeo(new RoundedBoxGeometry(1.2, 0.72, 0.07, 2, 0.02));
+    this.deskTop = this.trackGeo(new RoundedBoxGeometry(4.2, 0.14, 1.38, 3, 0.05));
+    this.deskPedestal = this.trackGeo(new RoundedBoxGeometry(0.64, 0.78, 1.12, 2, 0.05));
+    this.deskPad = this.trackGeo(new RoundedBoxGeometry(2.05, 0.03, 0.88, 2, 0.015));
+    this.deskKeyboard = this.trackGeo(new RoundedBoxGeometry(0.58, 0.04, 0.28, 2, 0.012));
+    this.operatorFloorMat = this.trackGeo(new RoundedBoxGeometry(1.75, 0.025, 1.15, 2, 0.01));
+
+    this.monitorPole = this.trackGeo(new THREE.CylinderGeometry(0.048, 0.058, 0.92, 10));
+    this.monitorCenterBack = this.trackGeo(new RoundedBoxGeometry(2.04, 1.1, 0.075, 2, 0.02));
+    this.monitorCenterFace = this.trackGeo(new THREE.PlaneGeometry(1.94, 1.0));
+    this.monitorSideBack = this.trackGeo(new RoundedBoxGeometry(1.18, 0.76, 0.065, 2, 0.02));
+    this.monitorSideFace = this.trackGeo(new THREE.PlaneGeometry(1.1, 0.68));
 
     this.consoleMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x1e2536, roughness: 0.45, metalness: 0.55 })
+      new THREE.MeshStandardMaterial({ color: 0x192030, roughness: 0.42, metalness: 0.62 })
     );
     this.accentTrimMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.35, metalness: 0.45 })
+      new THREE.MeshStandardMaterial({ color: 0xd99b16, roughness: 0.34, metalness: 0.55 })
     );
     this.tealPadMat = this.trackMat(
-      new THREE.MeshStandardMaterial({ color: 0x123244, roughness: 0.7, metalness: 0.15 })
+      new THREE.MeshStandardMaterial({
+        color: 0x0f2c3d,
+        emissive: 0x0ea5e9,
+        emissiveIntensity: 0.18,
+        roughness: 0.55,
+        metalness: 0.2,
+      })
+    );
+    this.operatorMatSurface = this.trackMat(
+      new THREE.MeshStandardMaterial({ color: 0x111724, roughness: 0.85, metalness: 0.15 })
     );
   }
 
@@ -58,7 +79,7 @@ export class SharedOfficePropsPool {
   }
 
   /**
-   * Telas de alta resolução (1024×512) com tipografia grande, alto contraste e ZERO ofuscamento.
+   * Telas de alta resolução (1024×512) em Português com tipografia grande, alto contraste e ZERO ofuscamento.
    */
   public createLabelScreenMaterial(
     title: string,
@@ -82,20 +103,20 @@ export class SharedOfficePropsPool {
     ctx.fillText(title.toUpperCase().slice(0, 22), 36, 60);
 
     ctx.fillStyle = '#f8fafc';
-    ctx.font = '800 54px Inter, system-ui, sans-serif';
-    ctx.fillText(subtitle.slice(0, 24), 40, 220);
+    ctx.font = '800 50px Inter, system-ui, sans-serif';
+    ctx.fillText(subtitle.slice(0, 25), 40, 215);
 
     // Barras de telemetria nítidas
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(40, 290, 944, 28);
-    ctx.fillRect(40, 350, 944, 28);
+    ctx.fillRect(40, 286, 944, 28);
+    ctx.fillRect(40, 346, 944, 28);
     ctx.fillStyle = accentCss;
-    ctx.fillRect(40, 290, 620, 28);
-    ctx.fillRect(40, 350, 810, 28);
+    ctx.fillRect(40, 286, 640, 28);
+    ctx.fillRect(40, 346, 820, 28);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = '700 28px monospace';
-    ctx.fillText('STATUS: OPERACIONAL · TEMPO REAL', 40, 445);
+    ctx.fillText('TERMINAL ATIVO · TEMPO REAL', 40, 445);
 
     const tex = this.trackTex(new THREE.CanvasTexture(c));
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -105,8 +126,8 @@ export class SharedOfficePropsPool {
         map: tex,
         emissiveMap: tex,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.25,
-        roughness: 0.85,
+        emissiveIntensity: 0.28,
+        roughness: 0.82,
         metalness: 0.0,
         toneMapped: true,
       })
@@ -124,7 +145,7 @@ export class SharedOfficePropsPool {
 }
 
 /**
- * Console Técnico Futurista (Substitui a mesa com vasinho/caderno por estação operacional limpa)
+ * Estação de Trabalho Operacional (Frente do computador = `+Z` local, onde o NPC opera!)
  */
 export function createOrangeWorkstationDesk(
   opts: {
@@ -139,61 +160,84 @@ export function createOrangeWorkstationDesk(
   const g = new THREE.Group();
 
   const top = new THREE.Mesh(pool.deskTop, pool.consoleMat);
-  top.position.y = 0.88;
+  top.position.y = 0.86;
   top.castShadow = true;
   top.receiveShadow = true;
   g.add(top);
 
-  for (const sx of [-1.4, 1.4]) {
+  for (const sx of [-1.32, 1.32]) {
     const leg = new THREE.Mesh(pool.deskPedestal, pool.accentTrimMat);
-    leg.position.set(sx, 0.44, 0);
+    leg.position.set(sx, 0.41, 0);
     leg.castShadow = true;
     g.add(leg);
   }
 
+  // Tapete iluminado de operação NA FRENTE DO COMPUTADOR (+Z)
+  const opMat = new THREE.Mesh(pool.operatorFloorMat, pool.operatorMatSurface);
+  opMat.position.set(0, 0.015, 0.92);
+  opMat.receiveShadow = true;
+  g.add(opMat);
+
+  // Touchpad e teclados voltados para o operador (+Z)
   const pad = new THREE.Mesh(pool.deskPad, pool.tealPadMat);
-  pad.position.set(0, 0.97, 0.05);
+  pad.position.set(0, 0.945, 0.14);
   g.add(pad);
 
-  for (const kx of [-0.52, 0.52]) {
-    const kb = new THREE.Mesh(pool.deskKeyboard, pbr.heavySteelBeam);
-    kb.position.set(kx, 1.0, 0.2);
+  for (const kx of [-0.46, 0.46]) {
+    const kb = new THREE.Mesh(pool.deskKeyboard, pbr.titaniumHighlight);
+    kb.position.set(kx, 0.97, 0.28);
     g.add(kb);
   }
 
+  // Monitor Central: Carcaça traseira sólida em -Z + Tela luminosa apenas na face frontal (+Z)!
   const poleC = new THREE.Mesh(pool.monitorPole, pbr.titaniumHighlight);
-  poleC.position.set(0, 1.35, -0.46);
-  const monC = new THREE.Mesh(
-    pool.monitorCenter,
+  poleC.position.set(0, 1.3, -0.44);
+  const monCBack = new THREE.Mesh(pool.monitorCenterBack, pbr.heavySteelBeam);
+  monCBack.position.set(0, 1.66, -0.38);
+  monCBack.castShadow = true;
+  const monCFace = new THREE.Mesh(
+    pool.monitorCenterFace,
     pool.createLabelScreenMaterial(opts.leadName, opts.roleLabel, opts.accentCss)
   );
-  monC.position.set(0, 1.76, -0.42);
-  g.add(poleC, monC);
+  monCFace.position.set(0, 1.66, -0.338);
+  g.add(poleC, monCBack, monCFace);
 
   if (!opts.compact) {
-    const poleL = new THREE.Mesh(pool.monitorPole, pbr.titaniumHighlight);
-    poleL.position.set(-1.68, 1.25, -0.22);
-    const monL = new THREE.Mesh(
-      pool.monitorSide,
-      pool.createLabelScreenMaterial('WORK', 'Fluxo Ativo', '#38bdf8')
+    // Monitor Lateral Esquerdo com 22cm de folga lateral limpa (zero sobreposição com o monitor central!)
+    const monLGroup = new THREE.Group();
+    monLGroup.position.set(-1.78, 1.58, -0.14);
+    monLGroup.rotation.y = 0.3;
+    const monLBack = new THREE.Mesh(pool.monitorSideBack, pbr.heavySteelBeam);
+    const monLFace = new THREE.Mesh(
+      pool.monitorSideFace,
+      pool.createLabelScreenMaterial('FLUXO', 'Sincronia Neural', '#38bdf8')
     );
-    monL.position.set(-1.68, 1.6, -0.18);
-    monL.rotation.y = 0.28;
+    monLFace.position.z = 0.036;
+    monLGroup.add(monLBack, monLFace);
+
+    const poleL = new THREE.Mesh(pool.monitorPole, pbr.titaniumHighlight);
+    poleL.position.set(-1.78, 1.22, -0.18);
+
+    // Monitor Lateral Direito com 22cm de folga lateral limpa (zero sobreposição com o monitor central!)
+    const monRGroup = new THREE.Group();
+    monRGroup.position.set(1.78, 1.58, -0.14);
+    monRGroup.rotation.y = -0.3;
+    const monRBack = new THREE.Mesh(pool.monitorSideBack, pbr.heavySteelBeam);
+    const monRFace = new THREE.Mesh(
+      pool.monitorSideFace,
+      pool.createLabelScreenMaterial('MOTORES', 'Núcleos & Filas', '#a855f7')
+    );
+    monRFace.position.z = 0.036;
+    monRGroup.add(monRBack, monRFace);
 
     const poleR = new THREE.Mesh(pool.monitorPole, pbr.titaniumHighlight);
-    poleR.position.set(1.68, 1.25, -0.22);
-    const monR = new THREE.Mesh(
-      pool.monitorSide,
-      pool.createLabelScreenMaterial('TOOLS', 'Motores IA', '#a855f7')
-    );
-    monR.position.set(1.68, 1.6, -0.18);
-    monR.rotation.y = -0.28;
+    poleR.position.set(1.78, 1.22, -0.18);
 
-    g.add(poleL, monL, poleR, monR);
+    g.add(poleL, monLGroup, poleR, monRGroup);
   }
 
   if (opts.compact) {
-    g.scale.setScalar(0.72);
+    g.scale.setScalar(0.84);
   }
   return g;
 }

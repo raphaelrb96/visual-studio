@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { EdgeTTS } from 'node-edge-tts';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 import {
   buildFallbackSyncedWords,
   extractPtBrVisemes,
@@ -62,54 +59,32 @@ export async function POST(req: NextRequest) {
     const voice = VOICE_ALIASES[rawVoice.toLowerCase()] || rawVoice;
     const rate = String(body.rate || '+4%').trim();
 
-    const tempBase = path.join(os.tmpdir(), `tts_sync_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.mp3`);
-    const tempSub = `${tempBase}.json`;
-
     try {
-      const tts = new EdgeTTS({
+      const synth = await synthesizeEdgeTtsResilient({
+        text,
         voice,
         lang: 'pt-BR',
         rate,
         saveSubtitles: true,
-        timeout: 10000,
+        jobContext: { stage: 'tts_sync' },
       });
 
-      await tts.ttsPromise(text, tempBase);
-
-      if (!fs.existsSync(tempBase) || fs.statSync(tempBase).size < 200) {
-        throw new Error('Áudio neural não gerado.');
-      }
-
-      const audioBuffer = fs.readFileSync(tempBase);
-      const audioDataUrl = `data:audio/mpeg;base64,${audioBuffer.toString('base64')}`;
-
-      let words: SyncedWordTiming[] = [];
-      if (fs.existsSync(tempSub)) {
-        try {
-          const parsed = JSON.parse(fs.readFileSync(tempSub, 'utf8')) as Array<{
-            part?: string;
-            start?: number;
-            end?: number;
-          }>;
-          words = parsed.reduce<SyncedWordTiming[]>((acc, item) => {
-            const word = String(item.part || '').trim();
-            if (!word) return acc;
-            const startSec = Number(((Number(item.start) || 0) / 1000).toFixed(3));
-            const endSec = Math.max(startSec + 0.06, Number(((Number(item.end) || 0) / 1000).toFixed(3)));
-            const visemeTrack = extractPtBrVisemes(word);
-            acc.push({
-              word,
-              startSec,
-              endSec,
-              viseme: visemeTrack[0] || 'aa',
-              visemeTrack,
-            });
-            return acc;
-          }, []);
-        } catch {
-          words = [];
-        }
-      }
+      const audioDataUrl = `data:audio/mpeg;base64,${synth.audioBuffer.toString('base64')}`;
+      const words: SyncedWordTiming[] = synth.subtitles.reduce<SyncedWordTiming[]>((acc, item) => {
+        const word = String(item.part || '').trim();
+        if (!word) return acc;
+        const startSec = Number(((Number(item.start) || 0) / 1000).toFixed(3));
+        const endSec = Math.max(startSec + 0.06, Number(((Number(item.end) || 0) / 1000).toFixed(3)));
+        const visemeTrack = extractPtBrVisemes(word);
+        acc.push({
+          word,
+          startSec,
+          endSec,
+          viseme: visemeTrack[0] || 'aa',
+          visemeTrack,
+        });
+        return acc;
+      }, []);
 
       const fallback = buildFallbackSyncedWords(text);
       const finalWords = words.length > 0 ? words : fallback.words;
@@ -121,7 +96,8 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         ok: true,
         source: 'node-edge-tts-word-boundary',
-        voice,
+        voice: synth.voiceUsed,
+        endpointUsed: synth.endpointUsed,
         durationSec,
         audioDataUrl,
         words: finalWords,
@@ -137,17 +113,6 @@ export async function POST(req: NextRequest) {
         audioDataUrl: null,
         words: fb.words,
       });
-    } finally {
-      try {
-        if (fs.existsSync(tempBase)) fs.unlinkSync(tempBase);
-      } catch {
-        // ignore
-      }
-      try {
-        if (fs.existsSync(tempSub)) fs.unlinkSync(tempSub);
-      } catch {
-        // ignore
-      }
     }
   } catch (err) {
     return NextResponse.json(

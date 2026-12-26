@@ -1,11 +1,8 @@
 import crypto from 'node:crypto';
-import fs from 'fs';
-import os from 'os';
-import path from 'path';
 import { NextRequest, NextResponse } from 'next/server';
-import { EdgeTTS } from 'node-edge-tts';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,23 +99,22 @@ export async function POST(req: NextRequest) {
     if (useEdgeTts) {
       const match = voice.match(/(pt-BR-[A-Za-z]+Neural)/);
       const edgeVoice = match ? match[1] : 'pt-BR-AntonioNeural';
-      const tmpMp3 = path.join(os.tmpdir(), `vt_prev_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp3`);
-      try {
-        const tts = new EdgeTTS({ voice: edgeVoice, lang: 'pt-BR' });
-        await tts.ttsPromise(SAMPLE_6S_TEXT, tmpMp3);
-        const buf = fs.readFileSync(tmpMp3);
-        const engine = `edge-tts (${edgeVoice})`;
-        const audioDataUrl = `data:audio/mpeg;base64,${buf.toString('base64')}`;
-        setCachedPreview(cacheKey, engine, audioDataUrl);
-        await persistPreviewCache(engine, audioDataUrl);
-        return NextResponse.json({
-          ok: true,
-          engine,
-          audioDataUrl,
-        });
-      } finally {
-        fs.unlink(tmpMp3, () => {});
-      }
+      const synth = await synthesizeEdgeTtsResilient({
+        text: SAMPLE_6S_TEXT,
+        voice: edgeVoice,
+        lang: 'pt-BR',
+        jobContext: { stage: 'tts_preview_6s' },
+      });
+      const engine = `edge-tts (${synth.voiceUsed})`;
+      const audioDataUrl = `data:audio/mpeg;base64,${synth.audioBuffer.toString('base64')}`;
+      setCachedPreview(cacheKey, engine, audioDataUrl);
+      await persistPreviewCache(engine, audioDataUrl);
+      return NextResponse.json({
+        ok: true,
+        engine,
+        endpointUsed: synth.endpointUsed,
+        audioDataUrl,
+      });
     }
 
     const gpuUrl = getMediaWorkerUrl();

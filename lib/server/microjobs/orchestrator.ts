@@ -1673,19 +1673,23 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const providedAssets = Array.isArray(input.customAssets)
           ? (input.customAssets as Array<Record<string, unknown>>)
           : [];
-        const MIN_GLOBAL_ASSETS = Math.max(5, Math.min(12, Number(input.minGlobalAssets || 5)));
+        const requestedMin = Number(input.minGlobalAssets ?? 0);
+        const MIN_GLOBAL_ASSETS = Number.isFinite(requestedMin) && requestedMin > 0
+          ? Math.min(15, Math.floor(requestedMin))
+          : 0;
         const preferredAssetModel = String(input.preferredAssetModel || DEFAULT_OSS_IMAGE_MODEL).trim();
+        const preferredVideoModel = String(input.preferredVideoModel || 'wan-2.2-5b').trim();
+        const reuseBrandAssets = input.reuseBrandAssets !== false;
         const plannedAssets: Array<Record<string, unknown>> = [...providedAssets];
         let promptUsed = '';
         let modelUsed = target.llmModel;
 
-        if (plannedAssets.length < MIN_GLOBAL_ASSETS) {
+        if (plannedAssets.length === 0 || plannedAssets.length < MIN_GLOBAL_ASSETS) {
           const step3Node = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
           const step3TempModel = step3Node?.previewData?.tempModel as TempModelArtifact | undefined;
           const jobTitle = String(jobData.title || jobId);
           const styleId = String(step3TempModel?.styleId || jobData.styleId || 'neon-line');
           const aspectRatio = String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
-          const neededCount = Math.max(MIN_GLOBAL_ASSETS, plannedAssets.length);
 
           const [catalogSnapshot, nobleOverride] = await Promise.all([
             getLiveCloudCatalogSnapshot(),
@@ -1707,12 +1711,16 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               instruction: [
                 step3TempModel?.scenes?.length
                   ? `Resumo do Modelo Temporário (${step3TempModel.scenes.length} cenas): ${step3TempModel.scenes
-                      .slice(0, 8)
+                      .slice(0, 12)
                       .map((s) => `${s.order}.${s.headline}`)
                       .join(' | ')}`
                   : '',
-                `Planeje EXATAMENTE ${neededCount} ativos visuais GLOBAIS reutilizáveis (ambiente, overlay, personagem, objeto 2D/3D e imagem temática) usando o modelo "${preferredAssetModel}".`,
-                `Retorne JSON contendo "assets": [{"label":"...","kind":"image|environment|character|object|overlay","model":"${preferredAssetModel}","prompt":"..."}].`,
+                `Seja caprichoso e estratégico: analise o roteiro e as cenas acima e decida a QUANTIDADE EXATA e os TIPOS ideais de ativos visuais GLOBAIS reutilizáveis (podendo ser 0 se nada for necessário, ou vários do mesmo tipo — ex.: 6 objetos 3D, ou 8 imagens + 2 vídeos, sem obrigar gerar tipos que o vídeo não precisa).`,
+                MIN_GLOBAL_ASSETS > 0
+                  ? `Meta mínima solicitada pelo usuário: pelo menos ${MIN_GLOBAL_ASSETS} ativos.`
+                  : `Sem trava fixa de quantidade: gere apenas o que realmente eleva o resultado final (máximo 15).`,
+                `Use "${preferredAssetModel}" para image|environment|character|object|overlay e "${preferredVideoModel}" para video.`,
+                `Retorne JSON contendo "assets": [{"label":"...","kind":"image|video|environment|character|object|overlay","model":"...","prompt":"..."}].`,
               ]
                 .filter(Boolean)
                 .join('\n'),
@@ -1726,7 +1734,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               model: target.llmModel,
               prompt: promptUsed,
               stage: 'step_5_assets',
-              taskLabel: 'MICROJOB · Planejamento de Ativos Globais (Min 5)',
+              taskLabel: 'MICROJOB · Planejamento Estratégico de Ativos Globais',
               jobId,
               brandId,
               uid,
@@ -1737,73 +1745,58 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             const rawList = Array.isArray(llmOut.parsedJson?.assets)
               ? (llmOut.parsedJson.assets as Array<Record<string, unknown>>)
               : [];
-            for (const item of rawList) {
+            for (const item of rawList.slice(0, 15)) {
+              const itemKind = String(item.kind || 'image').toLowerCase();
+              const enforcedModel = itemKind === 'video' ? preferredVideoModel : preferredAssetModel;
               plannedAssets.push({
-                label: String(item.label || `Ativo Global ${plannedAssets.length + 1}`),
-                kind: String(item.kind || 'image'),
-                model: String(item.model || preferredAssetModel),
+                label: String(item.label || `Ativo ${plannedAssets.length + 1}`),
+                kind: itemKind,
+                model: enforcedModel,
                 prompt: String(item.prompt || `${jobTitle}, ${styleId} cinematic visual`),
                 aspectRatio,
+                reuseBrandAssets,
               });
             }
           } catch (llmErr) {
-            console.warn('[step_5_assets] Fallback determinístico para mínimo de 5 ativos globais:', llmErr);
-          }
-
-          const fallbackTemplates: Array<{ label: string; kind: string; prompt: string }> = [
-            {
-              label: 'Ambiente / Background Global',
-              kind: 'environment',
-              prompt: `Cinematic reusable background environment for "${jobTitle}", ${styleId} aesthetic, clean depth of field, studio lighting`,
-            },
-            {
-              label: 'Overlay Atmosférico Contínuo',
-              kind: 'overlay',
-              prompt: `Subtle futuristic light particles and atmospheric overlay texture for "${jobTitle}", ${styleId} style, dark background`,
-            },
-            {
-              label: 'Personagem / Avatar Âncora',
-              kind: 'character',
-              prompt: `Stylized studio presenter character matching "${jobTitle}", ${styleId} art direction, clean silhouette`,
-            },
-            {
-              label: 'Objeto Hero 2D/3D Global',
-              kind: 'object',
-              prompt: `Iconic 3D hero object representing "${jobTitle}", ${styleId} lighting, isolated clean studio render`,
-            },
-            {
-              label: 'Elemento Visual Temático',
-              kind: 'image',
-              prompt: `High-impact editorial visual card artwork for "${jobTitle}", ${styleId} palette, ultra crisp`,
-            },
-          ];
-          let fbIdx = 0;
-          while (plannedAssets.length < MIN_GLOBAL_ASSETS) {
-            const tpl = fallbackTemplates[fbIdx % fallbackTemplates.length];
-            fbIdx++;
-            plannedAssets.push({
-              label: tpl.label,
-              kind: tpl.kind,
-              model: preferredAssetModel,
-              prompt: tpl.prompt,
-              aspectRatio,
-            });
+            console.warn('[step_5_assets] Falha no planejamento LLM de ativos globais:', llmErr);
           }
         }
 
-        const spawnTasks = plannedAssets.map((asset, idx) => ({
-          taskId: `step_5_asset_item:${idx + 1}`,
-          stepCode: 'step_5_asset_item' as MicrojobStepCode,
-          label: `Ativo Global ${idx + 1}: ${String(asset.label || asset.kind || 'Mídia IA')}`,
-          parentTaskId: 'step_5_assets',
-          dependsOn: ['step_5_assets'],
-          recommendedModel: String(asset.model || preferredAssetModel),
-          input: asset,
-        }));
+        const KIND_LABEL_PT: Record<string, string> = {
+          environment: 'Ambiente',
+          character: 'Personagem',
+          object: 'Objeto',
+          overlay: 'Overlay',
+          video: 'Vídeo',
+          image: 'Imagem',
+        };
+        const spawnTasks = plannedAssets.map((asset, idx) => {
+          const kindKey = String(asset.kind || 'image').toLowerCase();
+          const isVideo = kindKey === 'video';
+          const kindLabel = KIND_LABEL_PT[kindKey] || 'Imagem';
+          const enforcedModel = isVideo ? preferredVideoModel : preferredAssetModel;
+          return {
+            taskId: `step_5_asset_item:${idx + 1}`,
+            stepCode: 'step_5_asset_item' as MicrojobStepCode,
+            label: `${kindLabel} ${idx + 1}: ${String(asset.label || 'Ativo')}`,
+            parentTaskId: 'step_5_assets',
+            dependsOn: ['step_5_assets'],
+            recommendedModel: enforcedModel,
+            input: {
+              ...asset,
+              kind: kindKey,
+              model: enforcedModel,
+              reuseBrandAssets,
+            },
+          };
+        });
         result = {
           ok: true,
           output: { spawnedAssets: spawnTasks.length, minGlobalAssets: MIN_GLOBAL_ASSETS, modelUsed },
-          summaryLog: `Obrigatório: ramificados ${spawnTasks.length} ativos globais (mínimo ${MIN_GLOBAL_ASSETS}) com armazenamento reutilizável na marca.`,
+          summaryLog:
+            spawnTasks.length > 0
+              ? `Planejamento estratégico concluído: ${spawnTasks.length} ativo(s) global(is) ramificado(s) sob demanda.`
+              : `Planejamento estratégico concluído: nenhum ativo global extra necessário para este vídeo.`,
           previewData: promptUsed ? { promptUsed } : undefined,
           spawnTasks,
         };
@@ -1848,6 +1841,56 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           ownerScope: `${uid}:${brandId || 'default'}`,
           outputFormat: assetKind === 'video' ? 'mp4' : 'webp',
         });
+
+        // 1. Reaproveitamento automático da biblioteca da marca (com trava anti-duplicidade no mesmo job)
+        if (input.reuseBrandAssets !== false) {
+          try {
+            const usedAssetIds = new Set<string>();
+            const usedAssetUrls = new Set<string>();
+            for (const sibling of graph.nodes) {
+              if (sibling.stepCode !== 'step_5_asset_item' || sibling.taskId === targetTaskId) continue;
+              const sOut = (sibling.output || {}) as Record<string, unknown>;
+              if (typeof sOut.assetId === 'string' && sOut.assetId) usedAssetIds.add(sOut.assetId);
+              if (typeof sOut.mediaUrl === 'string' && sOut.mediaUrl) usedAssetUrls.add(sOut.mediaUrl);
+              if (typeof sibling.previewData?.imageUrl === 'string') usedAssetUrls.add(sibling.previewData.imageUrl);
+              if (typeof sibling.previewData?.videoUrl === 'string') usedAssetUrls.add(sibling.previewData.videoUrl);
+            }
+            const brandReuseSnap = await adminDb
+              .collection('users')
+              .doc(uid)
+              .collection('brands')
+              .doc(brandId)
+              .collection('assets')
+              .where('kind', '==', assetKind)
+              .limit(16)
+              .get();
+            const reusableDoc = brandReuseSnap.docs.find((d) => {
+              const data = d.data() || {};
+              const candidateUrl = typeof (data.mediaUrl || data.url) === 'string' ? String(data.mediaUrl || data.url) : '';
+              return (
+                data.reusable === true &&
+                Boolean(candidateUrl) &&
+                !usedAssetIds.has(d.id) &&
+                !usedAssetUrls.has(candidateUrl)
+              );
+            });
+            if (reusableDoc) {
+              const rData = reusableDoc.data() || {};
+              const reusedUrl = String(rData.mediaUrl || rData.url);
+              result = {
+                ok: true,
+                output: { reusedFromBrand: true, assetId: reusableDoc.id, model: assetModel, mediaUrl: reusedUrl },
+                summaryLog: `Ativo "${String(rData.name || input.label || assetKind)}" reaproveitado da biblioteca da marca (0ms GPU).`,
+                previewData: assetKind === 'video'
+                  ? { videoUrl: reusedUrl, promptUsed: assetPrompt }
+                  : { imageUrl: reusedUrl, promptUsed: assetPrompt },
+              };
+              break;
+            }
+          } catch {
+            // segue para cache SHA-1 / GPU
+          }
+        }
 
         const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
         const cacheSnap = await cacheRef.get();

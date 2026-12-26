@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { EdgeTTS } from 'node-edge-tts';
-import fs from 'fs';
-import path from 'path';
-import os from 'os';
+import { synthesizeEdgeTtsResilient } from '@/lib/server/edge-tts-resilient';
 
 // Polyfill defensivo para resolver incompatibilidade do Webpack com bufferutil
 try {
@@ -49,22 +46,14 @@ export async function GET(req: NextRequest) {
 
     const selectedVoice = voiceMap[voiceParam.toLowerCase()] || 'pt-BR-AntonioNeural';
 
-    const tempFileName = `tts_${Date.now()}_${Math.random().toString(36).substring(2, 8)}.mp3`;
-    const tempFilePath = path.join(os.tmpdir(), tempFileName);
+    const synth = await synthesizeEdgeTtsResilient({
+      text: text.trim().slice(0, 500),
+      voice: selectedVoice,
+      lang: 'pt-BR',
+      jobContext: { stage: 'api_tts_get' },
+    });
 
-    const tts = new EdgeTTS({ voice: selectedVoice });
-    await tts.ttsPromise(text.trim().slice(0, 500), tempFilePath);
-
-    if (!fs.existsSync(tempFilePath)) {
-      throw new Error('Falha ao gerar arquivo de áudio neural');
-    }
-
-    const audioBuffer = fs.readFileSync(tempFilePath);
-
-    // Limpa o arquivo temporário
-    fs.unlink(tempFilePath, () => {});
-
-    return new NextResponse(audioBuffer, {
+    return new NextResponse(new Uint8Array(synth.audioBuffer), {
       status: 200,
       headers: {
         'Content-Type': 'audio/mpeg',

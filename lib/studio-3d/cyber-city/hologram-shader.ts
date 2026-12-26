@@ -1,12 +1,14 @@
 import * as THREE from 'three';
+import type { MicrojobNodeStatus } from '@/lib/microjobs/types';
 import type { HologramScreenMode } from './types';
 
 /**
- * Painéis Holográficos Industriais Ultra-Legíveis (v2 — ZERO estouramento de brilho!)
+ * TELÕES LED ULTRA HD VERTICAIS FULL-SCREEN (768×1024) PARA PAREDES DO HEXÁGONO
  *
- * - Usa `NormalBlending` + `toneMapped: true` + fundo de vidro escuro de alto contraste
- *   para que 100% dos textos, métricas, estilo, cenas e efeitos sejam perfeitamente legíveis.
- * - Efeitos Fresnel e scanlines são calibrados com sutileza cinematográfica.
+ * - Telão 1 (Esquerda): LOGS REAIS & TELEMETRIA — exibe dados reais da etapa/agente em alta definição.
+ * - Telão 2 (Direita): ANIMAÇÃO DE FEEDBACK EM TEMPO REAL (GLSL 60 FPS) — exibe "EXECUTANDO TRABALHO",
+ *   "AGUARDANDO TRABALHO", "TRABALHO CONCLUÍDO" etc. com anéis neurais, ondas de energia e radar
+ *   animados diretamente na GPU para manter o telão vivo e nada monótono, sem brilho excessivo!
  */
 
 const CRISP_DISPLAY_VERTEX = /* glsl */ `
@@ -27,20 +29,80 @@ const CRISP_DISPLAY_FRAGMENT = /* glsl */ `
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
+    float scan = sin(vUv.y * 320.0 - uTime * 2.2) * 0.018 + 0.982;
+    float sweep = 1.0 - smoothstep(0.0, 0.03, abs(fract(vUv.y - uTime * 0.09) - 0.5));
+    vec3 sweepTint = uAccent * (sweep * 0.06);
 
-    // Scanline ultra-sutil (3% — nunca atrapalha leitura!)
-    float scan = sin(vUv.y * 260.0 - uTime * 2.5) * 0.025 + 0.975;
-
-    // Linha fina de varredura quase transparente
-    float sweep = 1.0 - smoothstep(0.0, 0.035, abs(fract(vUv.y - uTime * 0.11) - 0.5));
-    vec3 sweepTint = uAccent * (sweep * 0.09);
-
-    // Moldura nítida na borda do painel
-    vec2 edge = smoothstep(vec2(0.0), vec2(0.018), vUv) * smoothstep(vec2(0.0), vec2(0.018), 1.0 - vUv);
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.014), vUv) * smoothstep(vec2(0.0), vec2(0.014), 1.0 - vUv);
     float border = 1.0 - edge.x * edge.y;
 
-    vec3 col = mix(tex.rgb * scan + sweepTint, uAccent * 0.85, border * 0.75);
-    gl_FragColor = vec4(col, clamp(tex.a * uOpacity + border * 0.4, 0.0, 0.96));
+    vec3 col = mix(tex.rgb * scan + sweepTint, uAccent * 0.65, border * 0.7);
+    gl_FragColor = vec4(col * 0.88, clamp(tex.a * uOpacity + border * 0.35, 0.0, 0.98));
+  }
+`;
+
+/**
+ * Shader Animado 60 FPS para o Telão Vertical Direito (Feedback de Execução / Espera)
+ * `uStateMode`: 0 = aguardando (pending), 1 = executando (running), 2 = concluído (done),
+ *               3 = aprovação (waiting_approval), 4 = erro (error)
+ */
+const LIVE_STATUS_TV_FRAGMENT = /* glsl */ `
+  varying vec2 vUv;
+
+  uniform sampler2D uMap;
+  uniform vec3 uAccent;
+  uniform float uTime;
+  uniform float uStateMode;
+
+  void main() {
+    vec4 tex = texture2D(uMap, vUv);
+    vec3 baseCol = tex.rgb * 0.9;
+
+    // Zona central dedicada à animação vetorial em tempo real (vUv.y entre 0.30 e 0.74)
+    vec2 center = vec2(0.5, 0.52);
+    vec2 p = (vUv - center) * vec2(1.0, 1.333);
+    float dist = length(p);
+    float ang = atan(p.y, p.x);
+
+    float animMask = smoothstep(0.36, 0.28, abs(vUv.y - 0.52)) * smoothstep(0.47, 0.41, abs(vUv.x - 0.5));
+    vec3 fx = vec3(0.0);
+
+    if (uStateMode > 0.5 && uStateMode < 1.5) {
+      // EXECUTANDO TRABALHO: Ondas neurais rápidas + anéis rotativos de energia + pulso central
+      float ring1 = smoothstep(0.016, 0.004, abs(dist - 0.24)) * (0.55 + 0.45 * sin(ang * 6.0 - uTime * 5.2));
+      float ring2 = smoothstep(0.012, 0.003, abs(dist - 0.16)) * (0.5 + 0.5 * cos(ang * 4.0 + uTime * 4.0));
+      float waveR = fract(uTime * 0.65);
+      float pulseRing = smoothstep(0.025, 0.0, abs(dist - waveR * 0.34)) * (1.0 - waveR);
+      float coreGlow = smoothstep(0.11, 0.0, dist) * (0.55 + 0.25 * sin(uTime * 7.5));
+      float eqBar = smoothstep(0.04, 0.0, abs(vUv.y - (0.34 + 0.045 * sin(vUv.x * 28.0 - uTime * 6.5) * sin(vUv.x * 9.0 + uTime * 3.0))));
+      fx += uAccent * (ring1 * 0.9 + ring2 * 0.75 + pulseRing * 0.85 + coreGlow * 0.65 + eqBar * 0.45);
+    } else if (uStateMode > 1.5 && uStateMode < 2.5) {
+      // CONCLUÍDO: Anel estável esmeralda + varredura suave de verificação
+      float ringOk = smoothstep(0.014, 0.004, abs(dist - 0.22));
+      float innerOk = smoothstep(0.009, 0.002, abs(dist - 0.15)) * (0.65 + 0.35 * sin(ang * 3.0 + uTime * 1.4));
+      float sweep = smoothstep(0.04, 0.0, abs(vUv.y - (0.32 + fract(uTime * 0.22) * 0.40))) * 0.22;
+      fx += uAccent * (ringOk * 0.72 + innerOk * 0.5 + sweep);
+    } else if (uStateMode > 3.5) {
+      // ERRO: Pulso de alerta rítmico
+      float blink = 0.55 + 0.45 * sin(uTime * 7.0);
+      float ringErr = smoothstep(0.018, 0.004, abs(dist - 0.23)) * blink;
+      fx += uAccent * ringErr * 0.9;
+    } else {
+      // AGUARDANDO TRABALHO / APROVAÇÃO: Radar orbital calmo + respiração suave
+      float radarAng = fract((ang / 6.2831853) - uTime * 0.28);
+      float radarBeam = smoothstep(0.28, 0.0, radarAng) * smoothstep(0.29, 0.02, dist) * 0.35;
+      float outerR = smoothstep(0.01, 0.003, abs(dist - 0.24)) * 0.55;
+      float midR = smoothstep(0.008, 0.002, abs(dist - 0.14)) * (0.4 + 0.25 * sin(uTime * 2.2));
+      float dotBreath = smoothstep(0.045, 0.0, dist) * (0.45 + 0.3 * sin(uTime * 2.4));
+      fx += uAccent * (radarBeam + outerR + midR + dotBreath);
+    }
+
+    float scan = sin(vUv.y * 340.0 - uTime * 1.8) * 0.015 + 0.985;
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.012), vUv) * smoothstep(vec2(0.0), vec2(0.012), 1.0 - vUv);
+    float border = 1.0 - edge.x * edge.y;
+
+    vec3 col = mix(baseCol * scan + fx * animMask, uAccent * 0.65, border * 0.75);
+    gl_FragColor = vec4(col * 0.86, 0.98);
   }
 `;
 
@@ -74,8 +136,8 @@ const HOLO_VOLUME_FRAGMENT = /* glsl */ `
     float scan = sin(vLocalPos.y * 28.0 - uTime * uPulseSpeed) * 0.1 + 0.9;
     float pulse = 0.88 + 0.12 * sin(uTime * uPulseSpeed * 0.5);
 
-    vec3 col = uColor * (0.45 + fresnel * 0.95) * scan * pulse;
-    float alpha = clamp((0.12 + fresnel * 0.55) * uOpacity, 0.0, 0.85);
+    vec3 col = uColor * (0.4 + fresnel * 0.78) * scan * pulse;
+    float alpha = clamp((0.1 + fresnel * 0.45) * uOpacity, 0.0, 0.75);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -98,9 +160,9 @@ const OPTICAL_FLOW_FRAGMENT = /* glsl */ `
   void main() {
     float flow = smoothstep(0.0, 0.18, 1.0 - abs(fract(vUv.x * 4.0 - uTime * uSpeed) - 0.5) * 2.0);
     float core = smoothstep(0.0, 0.42, 1.0 - abs(vUv.y - 0.5) * 2.0);
-    float level = (0.18 + flow * (0.35 + uActive * 0.55)) * core;
-    vec3 col = uColor * (0.55 + level * 0.75);
-    float alpha = clamp(level * (0.4 + uActive * 0.42), 0.08, 0.85);
+    float level = (0.16 + flow * (0.3 + uActive * 0.48)) * core;
+    vec3 col = uColor * (0.5 + level * 0.65);
+    float alpha = clamp(level * (0.38 + uActive * 0.38), 0.08, 0.8);
     gl_FragColor = vec4(col, alpha);
   }
 `;
@@ -141,7 +203,7 @@ export function createHologramController(): HologramUniformController {
 export function createHoloVolumeMaterial(
   controller: HologramUniformController,
   colorHex: number,
-  opacity = 0.5,
+  opacity = 0.45,
   pulseSpeed = 3.0
 ): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
@@ -189,14 +251,15 @@ export function createOpticalFlowMaterial(
 }
 
 /**
- * Desenha painel industrial 1024×576 de altíssima nitidez e contraste (100% legível!)
+ * Desenha o TELÃO VERTICAL ESQUERDO (768×1024): LOGS REAIS & TELEMETRIA DE PRODUÇÃO
  */
-export function drawHoloScreenCanvas(
+export function drawVerticalLogsScreenCanvas(
   canvas: HTMLCanvasElement,
   opts: {
     mode: HologramScreenMode;
     code: string;
     title: string;
+    subtitle: string;
     accentCss: string;
     progressPct: number;
     lines: string[];
@@ -207,10 +270,12 @@ export function drawHoloScreenCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  ctx.fillStyle = 'rgba(7, 11, 19, 0.96)';
+  // Fundo escuro profundo estilo monitor OLED industrial
+  ctx.fillStyle = '#060911';
   ctx.fillRect(0, 0, w, h);
 
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.07)';
+  // Grade técnica ultra-discreta
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
   ctx.lineWidth = 1;
   for (let x = 0; x < w; x += 64) {
     ctx.beginPath();
@@ -225,113 +290,175 @@ export function drawHoloScreenCanvas(
     ctx.stroke();
   }
 
-  // Cabeçalho limpo
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, w, 92);
+  // Cabeçalho Superior
+  ctx.fillStyle = '#0c1220';
+  ctx.fillRect(0, 0, w, 148);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, 89, w, 4);
-  ctx.fillRect(0, 0, 14, 92);
+  ctx.fillRect(0, 0, 14, 148);
+  ctx.fillRect(0, 144, w, 4);
 
-  ctx.font = '900 34px monospace';
+  ctx.font = '800 26px monospace';
   ctx.fillStyle = opts.accentCss;
-  ctx.fillText(opts.code.toUpperCase(), 34, 58);
+  ctx.fillText(`LOGS AO VIVO · ${opts.code.toUpperCase()}`, 34, 48);
 
   ctx.font = '900 38px Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#f8fafc';
-  ctx.fillText(opts.title.slice(0, 26), 240, 60);
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillText(opts.title.slice(0, 26), 34, 98);
 
-  // Visualização técnica no terço médio
-  if (opts.mode === 'audio') {
-    ctx.fillStyle = opts.accentCss;
-    for (let i = 0; i < 48; i++) {
-      const amp = 18 + Math.abs(Math.sin(i * 0.46) * Math.cos(i * 0.19)) * 112;
-      ctx.globalAlpha = 0.78;
-      ctx.fillRect(36 + i * 19.8, 198 - amp / 2, 12, amp);
-    }
-    ctx.globalAlpha = 1;
-  } else if (opts.mode === 'blueprint') {
-    for (let i = 0; i < 4; i++) {
-      const bx = 36 + i * 240;
-      ctx.fillStyle = '#111b2d';
-      ctx.fillRect(bx, 118, 218, 144);
-      ctx.strokeStyle = opts.accentCss;
-      ctx.lineWidth = 3;
-      ctx.strokeRect(bx, 118, 218, 144);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = '800 24px monospace';
-      ctx.fillText(`CENA 0${i + 1}`, bx + 18, 158);
-      ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(bx + 18, 182, 174, 10);
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(bx + 18, 212, 120 + (i % 2) * 38, 10);
-    }
-  } else if (opts.mode === 'vfx') {
-    for (let r = 0; r < 3; r++) {
-      for (let col = 0; col < 6; col++) {
-        const active = (r * 6 + col) / 18 <= Math.max(0.2, opts.progressPct / 100);
-        ctx.fillStyle = active ? opts.accentCss : '#1e293b';
-        ctx.globalAlpha = active ? 0.8 : 0.6;
-        ctx.fillRect(36 + col * 160, 122 + r * 50, 144, 38);
-      }
-    }
-    ctx.globalAlpha = 1;
-  } else if (opts.mode === 'audit') {
-    for (let i = 0; i < 4; i++) {
-      ctx.fillStyle = '#14202e';
-      ctx.fillRect(36, 122 + i * 38, 560, 24);
-      ctx.fillStyle = opts.accentCss;
-      ctx.fillRect(36, 122 + i * 38, 290 + ((i * 63) % 240), 24);
-    }
-    ctx.strokeStyle = opts.accentCss;
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(820, 195, 68, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (Math.max(10, opts.progressPct) / 100));
-    ctx.stroke();
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 40px monospace';
-    ctx.fillText(`${Math.round(opts.progressPct)}%`, 772, 208);
-  } else {
-    ctx.fillStyle = '#111827';
-    ctx.fillRect(36, 122, w - 72, 122);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(36, 122, w - 72, 122);
-    ctx.fillStyle = opts.accentCss;
-    ctx.fillRect(52, 202, ((w - 104) * Math.max(6, opts.progressPct)) / 100, 22);
-    ctx.fillStyle = '#f8fafc';
-    ctx.font = '900 44px monospace';
-    ctx.fillText(`${Math.round(opts.progressPct)}% CONCLUÍDO`, 56, 180);
-  }
+  ctx.font = '600 22px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(opts.subtitle.slice(0, 44), 34, 130);
 
-  // Bloco de linhas de dados reais (tipografia grande 30-32px!)
-  ctx.fillStyle = '#0c1220';
-  ctx.fillRect(32, 290, w - 64, 240);
+  // Bloco Console de Logs Reais
+  ctx.fillStyle = '#090e19';
+  ctx.fillRect(28, 178, w - 56, 650);
   ctx.strokeStyle = '#1e293b';
   ctx.lineWidth = 3;
-  ctx.strokeRect(32, 290, w - 64, 240);
+  ctx.strokeRect(28, 178, w - 56, 650);
 
-  const visibleLines = opts.lines.slice(0, 4);
-  visibleLines.forEach((line, idx) => {
-    ctx.font = idx === 0 ? '800 32px monospace' : '700 28px monospace';
+  ctx.fillStyle = '#111a2b';
+  ctx.fillRect(28, 178, w - 56, 48);
+  ctx.font = '800 21px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('TERMINAL NEURAL · SAÍDA DE EXECUÇÃO', 48, 210);
+
+  const rawLines = opts.lines.length > 0 ? opts.lines : ['Aguardando dados do núcleo...'];
+  const paddedLines = [
+    ...rawLines,
+    `PROGRESSO ATUAL: ${Math.round(opts.progressPct)}%`,
+    `SINCRONIA CLOUD: ATIVA`,
+  ].slice(0, 10);
+
+  paddedLines.forEach((line, idx) => {
+    const y = 276 + idx * 54;
+    ctx.font = '700 20px monospace';
+    ctx.fillStyle = '#475569';
+    ctx.fillText(`[${String(idx + 1).padStart(2, '0')}]`, 46, y);
+
+    ctx.font = idx === 0 ? '800 23px monospace' : '600 22px monospace';
     ctx.fillStyle = idx === 0 ? '#f8fafc' : '#cbd5e1';
-    ctx.fillText(`> ${line.slice(0, 42)}`, 52, 342 + idx * 52);
+    ctx.fillText(line.slice(0, 38), 116, y);
   });
 
-  // Barra inferior de progresso
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, h - 18, w, 18);
+  // Barra de Progresso Rodapé
+  ctx.fillStyle = '#0c1220';
+  ctx.fillRect(28, 860, w - 56, 120);
+  ctx.strokeStyle = '#1e293b';
+  ctx.strokeRect(28, 860, w - 56, 120);
+
+  ctx.font = '800 24px monospace';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('EXECUÇÃO DO MÓDULO', 52, 904);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, h - 18, (w * Math.max(0, Math.min(100, opts.progressPct))) / 100, 18);
+  ctx.fillText(`${Math.round(opts.progressPct)}%`, w - 130, 904);
+
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(52, 928, w - 104, 24);
+  ctx.fillStyle = opts.accentCss;
+  ctx.fillRect(52, 928, ((w - 104) * Math.max(4, Math.min(100, opts.progressPct))) / 100, 24);
 }
 
-export interface HoloScreenHandle {
+/**
+ * Desenha o TELÃO VERTICAL DIREITO (768×1024): FEEDBACK ANIMADO DE STATUS
+ * (A animação vetorial central roda a 60 FPS no shader GLSL!)
+ */
+export function drawVerticalStatusTvCanvas(
+  canvas: HTMLCanvasElement,
+  opts: {
+    code: string;
+    title: string;
+    status: MicrojobNodeStatus;
+    accentCss: string;
+    progressPct: number;
+  }
+): void {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.fillStyle = '#060911';
+  ctx.fillRect(0, 0, w, h);
+
+  // Cabeçalho
+  ctx.fillStyle = '#0c1220';
+  ctx.fillRect(0, 0, w, 130);
+  ctx.fillStyle = opts.accentCss;
+  ctx.fillRect(0, 126, w, 4);
+
+  ctx.font = '800 24px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(`TELEMETRIA VISUAL · ${opts.code.toUpperCase()}`, 34, 48);
+
+  const statusHeadline =
+    opts.status === 'running'
+      ? 'EXECUTANDO TRABALHO'
+      : opts.status === 'done'
+        ? 'TRABALHO CONCLUÍDO'
+        : opts.status === 'waiting_approval'
+          ? 'AGUARDANDO APROVAÇÃO'
+          : opts.status === 'error'
+            ? 'ALERTA DE ERRO'
+            : 'AGUARDANDO TRABALHO';
+
+  ctx.font = '900 40px Inter, system-ui, sans-serif';
+  ctx.fillStyle = opts.accentCss;
+  ctx.fillText(statusHeadline, 34, 102);
+
+  // Moldura central onde o shader GLSL renderiza a animação ao vivo (radar / ondas / energia)
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(42, 176, w - 84, 520);
+
+  // Rodapé descritivo
+  ctx.fillStyle = '#0b111e';
+  ctx.fillRect(42, 730, w - 84, 240);
+  ctx.strokeStyle = '#1e293b';
+  ctx.strokeRect(42, 730, w - 84, 240);
+
+  ctx.font = '800 32px Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#f1f5f9';
+  ctx.fillText(opts.title.slice(0, 26), 68, 792);
+
+  const subHint =
+    opts.status === 'running'
+      ? 'Cérebro neural processando em tempo real...'
+      : opts.status === 'done'
+        ? 'Etapa validada e sincronizada no núcleo.'
+        : opts.status === 'waiting_approval'
+          ? 'Pronto para revisão no painel lateral.'
+          : opts.status === 'error'
+            ? 'Falha detectada — clique p/ diagnosticar.'
+            : 'Núcleo em prontidão aguardando disparo.';
+
+  ctx.font = '600 24px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(subHint.slice(0, 42), 68, 846);
+
+  ctx.font = '800 46px monospace';
+  ctx.fillStyle = opts.accentCss;
+  ctx.fillText(`${Math.round(opts.progressPct)}%`, 68, 926);
+
+  ctx.font = '700 22px monospace';
+  ctx.fillStyle = '#64748b';
+  ctx.fillText('LINK DIRETO CÉREBRO ⇄ TELÃO', 235, 920);
+}
+
+function mapStatusToShaderMode(status: MicrojobNodeStatus): number {
+  if (status === 'running') return 1.0;
+  if (status === 'done') return 2.0;
+  if (status === 'waiting_approval') return 3.0;
+  if (status === 'error') return 4.0;
+  return 0.0;
+}
+
+export interface VerticalLogsScreenHandle {
   material: THREE.ShaderMaterial;
-  canvas: HTMLCanvasElement;
-  texture: THREE.CanvasTexture;
   updateContent: (opts: {
     mode: HologramScreenMode;
     code: string;
     title: string;
+    subtitle: string;
     accentCss: string;
     accentHex: number;
     progressPct: number;
@@ -339,22 +466,23 @@ export interface HoloScreenHandle {
   }) => void;
 }
 
-export function createHoloScreenHandle(
+export function createVerticalLogsScreenHandle(
   controller: HologramUniformController,
   initial: {
     mode: HologramScreenMode;
     code: string;
     title: string;
+    subtitle: string;
     accentCss: string;
     accentHex: number;
     progressPct: number;
     lines: string[];
   }
-): HoloScreenHandle {
+): VerticalLogsScreenHandle {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 576;
-  drawHoloScreenCanvas(canvas, initial);
+  canvas.width = 768;
+  canvas.height = 1024;
+  drawVerticalLogsScreenCanvas(canvas, initial);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -368,24 +496,81 @@ export function createHoloScreenHandle(
       uMap: { value: texture },
       uAccent: { value: new THREE.Color(initial.accentHex) },
       uTime: controller.uTime,
-      uOpacity: { value: 0.96 },
+      uOpacity: { value: 0.98 },
     },
-    transparent: true,
-    blending: THREE.NormalBlending,
+    transparent: false,
     depthWrite: true,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
     toneMapped: true,
   });
   controller.registerMaterial(material);
 
   return {
     material,
-    canvas,
-    texture,
     updateContent(opts) {
-      drawHoloScreenCanvas(canvas, opts);
+      drawVerticalLogsScreenCanvas(canvas, opts);
       texture.needsUpdate = true;
       (material.uniforms.uAccent.value as THREE.Color).setHex(opts.accentHex);
+    },
+  };
+}
+
+export interface VerticalStatusTvHandle {
+  material: THREE.ShaderMaterial;
+  updateContent: (opts: {
+    code: string;
+    title: string;
+    status: MicrojobNodeStatus;
+    accentCss: string;
+    accentHex: number;
+    progressPct: number;
+  }) => void;
+}
+
+export function createVerticalStatusTvHandle(
+  controller: HologramUniformController,
+  initial: {
+    code: string;
+    title: string;
+    status: MicrojobNodeStatus;
+    accentCss: string;
+    accentHex: number;
+    progressPct: number;
+  }
+): VerticalStatusTvHandle {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 1024;
+  drawVerticalStatusTvCanvas(canvas, initial);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  controller.registerTexture(texture);
+
+  const material = new THREE.ShaderMaterial({
+    vertexShader: CRISP_DISPLAY_VERTEX,
+    fragmentShader: LIVE_STATUS_TV_FRAGMENT,
+    uniforms: {
+      uMap: { value: texture },
+      uAccent: { value: new THREE.Color(initial.accentHex) },
+      uTime: controller.uTime,
+      uStateMode: { value: mapStatusToShaderMode(initial.status) },
+    },
+    transparent: false,
+    depthWrite: true,
+    side: THREE.FrontSide,
+    toneMapped: true,
+  });
+  controller.registerMaterial(material);
+
+  return {
+    material,
+    updateContent(opts) {
+      drawVerticalStatusTvCanvas(canvas, opts);
+      texture.needsUpdate = true;
+      (material.uniforms.uAccent.value as THREE.Color).setHex(opts.accentHex);
+      material.uniforms.uStateMode.value = mapStatusToShaderMode(opts.status);
     },
   };
 }

@@ -58,8 +58,9 @@ if [ "${ENABLE_PREFIX_CACHING:-true}" = "true" ]; then
   ARGS+=(--enable-prefix-caching)
 fi
 
+# Autentica via variável de ambiente VLLM_API_KEY (evita expor o segredo em args: Namespace nos logs)
 if [ -n "${WORKER_SHARED_SECRET:-}" ]; then
-  ARGS+=(--api-key "${WORKER_SHARED_SECRET}")
+  export VLLM_API_KEY="${WORKER_SHARED_SECRET}"
 fi
 
 if [ "${ENABLE_LORA:-false}" = "true" ]; then

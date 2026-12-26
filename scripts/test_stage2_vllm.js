@@ -80,7 +80,10 @@ async function main() {
     assert.ok(startSh.includes('--enable-prefix-caching'), 'start.sh deve suportar --enable-prefix-caching');
     assert.ok(startSh.includes('--guided-decoding-backend'), 'start.sh deve suportar --guided-decoding-backend');
     assert.ok(startSh.includes('--enable-lora'), 'start.sh deve suportar --enable-lora');
-    assert.ok(startSh.includes('--api-key'), 'start.sh deve suportar --api-key');
+    assert.ok(
+      startSh.includes('VLLM_API_KEY=') && !startSh.includes('--api-key'),
+      'start.sh deve autenticar via VLLM_API_KEY (sem --api-key na CLI para não vazar segredo em logs)'
+    );
   });
 
   // 2.2 — Validação de todos os JSON Schemas

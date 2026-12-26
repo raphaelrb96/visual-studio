@@ -23,6 +23,7 @@ import {
   Code2,
   Crosshair,
   Crown,
+  Footprints,
   GitBranch,
   Headphones,
   Loader2,
@@ -89,7 +90,7 @@ interface JobNodeGraphCanvasProps {
   onGraphUpdate?: (graph: MicrojobGraphState) => void;
 }
 
-type CanvasViewMode = 'flow' | 'factory3d';
+type CanvasViewMode = 'flow' | 'base3d' | 'virtual3d';
 
 interface CloudModelOption {
   id: string;
@@ -408,7 +409,7 @@ export function JobNodeGraphCanvas({
   const [videoProvider, setVideoProvider] = useState<string>('self_hosted_oss');
   const [reuseBrandAssets, setReuseBrandAssets] = useState<boolean>(true);
   const [customAssetPrompt, setCustomAssetPrompt] = useState<string>('');
-  const [minGlobalAssets, setMinGlobalAssets] = useState<number>(5);
+  const [minGlobalAssets, setMinGlobalAssets] = useState<number>(0);
   const [enrichMediaSource, setEnrichMediaSource] = useState<'auto' | 'library' | 'generate'>('auto');
   const [enrichContrastPreset, setEnrichContrastPreset] = useState<'auto' | 'viral' | 'editorial'>('auto');
   const [userObservations, setUserObservations] = useState<string>('');
@@ -544,9 +545,13 @@ export function JobNodeGraphCanvas({
     setIsPlayingMix(false);
     setVoiceSampleUrl(null);
     if (selectedNode?.stepCode === 'step_5_asset_item') {
-      const kind = String(selectedNode.input?.kind || 'image');
+      const kind = String(selectedNode.input?.kind || 'image').toLowerCase();
       setSelectedAssetModel(
-        String(selectedNode.input?.model || (kind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell'))
+        String(
+          selectedNode.input?.model ||
+            selectedNode.recommendedModel ||
+            (kind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell')
+        )
       );
       setCustomAssetPrompt(String(selectedNode.input?.prompt || selectedNode.input?.label || ''));
     }
@@ -777,8 +782,9 @@ export function JobNodeGraphCanvas({
       };
     }
     if (node.stepCode === 'step_5_asset_item') {
+      const inheritedModel = String(node.input?.model || node.recommendedModel || selectedAssetModel);
       return {
-        model: selectedAssetModel,
+        model: inheritedModel,
         ...(customAssetPrompt.trim() ? { prompt: customAssetPrompt.trim() } : {}),
       };
     }
@@ -788,7 +794,11 @@ export function JobNodeGraphCanvas({
     };
   };
 
-  async function runSingleNode(node: MicrojobNode, extraInput: Record<string, unknown> = {}) {
+  async function runSingleNode(
+    node: MicrojobNode,
+    extraInput: Record<string, unknown> = {},
+    options?: { autoDrainChildren?: boolean }
+  ) {
     setBusyTaskId(node.taskId);
     setBusyStartedAtMs(Date.now());
     setApiBannerError(null);
@@ -935,6 +945,38 @@ export function JobNodeGraphCanvas({
       } else if (data.ok) {
         showSuccessToast(`Concluído: ${node.label}`);
       }
+
+      // Auto-execução obrigatória de subtrabalhos filhos: fora de Checkpoints, um nó pai nunca para deixando filhos pendentes
+      if (
+        options?.autoDrainChildren !== false &&
+        data.ok &&
+        data.graph &&
+        !node.parentTaskId
+      ) {
+        let latestGraph: MicrojobGraphState = data.graph;
+        const pendingChildren = latestGraph.nodes.filter(
+          (child) => child.parentTaskId === node.taskId && child.status === 'pending'
+        );
+        if (pendingChildren.length > 0) {
+          pauseRequestedRef.current = false;
+          setIsPausePending(false);
+          for (const child of pendingChildren) {
+            if (pauseRequestedRef.current) {
+              showSuccessToast('Execução pausada antes do próximo subtrabalho.');
+              break;
+            }
+            const childRes = await runSingleNode(child, {}, { autoDrainChildren: false });
+            if (childRes.graph) {
+              latestGraph = childRes.graph;
+            }
+            if (!childRes.ok) {
+              break;
+            }
+          }
+          return { ...data, graph: latestGraph };
+        }
+      }
+
       return data;
     } catch (err) {
       const msg =
@@ -1161,6 +1203,33 @@ export function JobNodeGraphCanvas({
           }
         );
       }
+    } else if (selectedNode.stepCode === 'step_5_asset_item') {
+      const assetKind = String(selectedNode.input?.kind || 'image').toLowerCase();
+      const rawAssetIdea = String(
+        customAssetPrompt || selectedNode.input?.prompt || selectedNode.input?.label || 'Studio visual asset'
+      ).trim();
+      const effectiveStyle = selectedStyleOverride === 'automatico' ? jobStyleId : selectedStyleOverride;
+      const assetAspect = String(selectedNode.input?.aspectRatio || jobAspectRatio || '9:16');
+      const inheritedModel = String(
+        selectedNode.input?.model ||
+          selectedNode.recommendedModel ||
+          (assetKind === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell')
+      );
+      const gpuPrompt = [
+        `[BRAND VISUAL IDENTITY] Brand: "${brandId || 'default'}" · Style: "${effectiveStyle}" · Aspect: ${assetAspect}`,
+        `[ASSET KIND] ${assetKind}${assetKind === 'character' || assetKind === 'object' ? ' (clean isolated subject, studio lighting, transparent-ready background)' : ''}`,
+        `[TARGET GPU MODEL] ${inheritedModel}`,
+        `[CREATIVE IDEA] ${rawAssetIdea}`,
+        `[QUALITY] Ultra sharp, cohesive with brand palette, zero watermarks, zero distorted text.`,
+      ].join('\n');
+      setLiveStudioPrompts([
+        {
+          kind: 'gpu_visual_prompt',
+          title: `Prompt Visual Pré-Moldado (GPU · ${inheritedModel})`,
+          content: gpuPrompt,
+        },
+      ]);
+      return;
     } else {
       const singleMap: Record<string, { kind: string; title: string }> = {
         step_2_tts: {
@@ -1170,10 +1239,6 @@ export function JobNodeGraphCanvas({
         step_5_assets: {
           kind: 'noble_assets',
           title: 'Geração de Ativos Nobres (noble_assets)',
-        },
-        step_5_asset_item: {
-          kind: 'noble_assets',
-          title: 'Ativo Global · Camada Marca & Estilo (noble_assets)',
         },
         step_6_enrich: {
           kind: 'scene_enrichment',
@@ -1234,7 +1299,7 @@ export function JobNodeGraphCanvas({
     return () => {
       cancelled = true;
     };
-  }, [selectedNode?.stepCode, resolvedSelection.kind, selectedStep3Role, uid, user?.uid, brandId, jobId, jobTitle, jobStyleId, selectedStyleOverride, jobAspectRatio]);
+  }, [selectedNode?.taskId, selectedNode?.stepCode, customAssetPrompt, resolvedSelection.kind, selectedStep3Role, uid, user?.uid, brandId, jobId, jobTitle, jobStyleId, selectedStyleOverride, jobAspectRatio]);
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col lg:flex-row bg-[#050505] overflow-hidden">
@@ -1257,7 +1322,7 @@ export function JobNodeGraphCanvas({
       <div className="relative flex-1 min-w-0 min-h-[420px] flex flex-col overflow-hidden">
         {/* Barra flutuante superior: Seletor Fluxo Neural vs Fábrica 3D + Ação Global */}
         <div className="pointer-events-none absolute top-3.5 left-4 right-4 z-20 flex flex-wrap items-center justify-between gap-2">
-          {/* Switcher dos 2 Modos Reais: Fluxo Neural | Fábrica 3D */}
+          {/* Switcher das 3 Abas: Fluxo | Base 3D | Virtual */}
           <div className="pointer-events-auto inline-flex items-center p-1 rounded-xl bg-[#0a0a0d]/95 border border-zinc-800/90 backdrop-blur-md shadow-xl">
             <button
               type="button"
@@ -1269,19 +1334,31 @@ export function JobNodeGraphCanvas({
               }`}
             >
               <Network className="w-3.5 h-3.5" />
-              Fluxo Neural
+              Fluxo
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('factory3d')}
+              onClick={() => setViewMode('base3d')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                viewMode === 'factory3d'
+                viewMode === 'base3d'
                   ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
               <Box className="w-3.5 h-3.5" />
-              Fábrica 3D
+              Base 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('virtual3d')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'virtual3d'
+                  ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Footprints className="w-3.5 h-3.5" />
+              Virtual
             </button>
           </div>
 
@@ -1351,18 +1428,22 @@ export function JobNodeGraphCanvas({
           <OrchestratorFactory3DView
             graph={graph}
             selectedSelectionId={selectedSelectionId}
-            jobTitle={jobTitle}
+            jobTitle={jobTitle || 'Projeto IA'}
             executionMode={executionMode}
+            navigationMode={viewMode === 'virtual3d' ? 'first_person' : 'orbital'}
             liveLogs={liveLogs}
             planning={{
               jobId,
-              jobTitle,
+              jobTitle: jobTitle || 'Projeto IA',
               brandId,
               styleId: jobStyleId,
               aspectRatio: jobAspectRatio,
               narrationBrief: jobNarrationBrief,
             }}
             onToggleExecutionMode={setExecutionMode}
+            onNavigationModeChange={(nextMode) =>
+              setViewMode(nextMode === 'first_person' ? 'virtual3d' : 'base3d')
+            }
             onSelectId={setSelectedSelectionId}
           />
         )}
@@ -2206,25 +2287,47 @@ export function JobNodeGraphCanvas({
                   </div>
                 ) : selectedNode.stepCode === 'step_5_asset_item' ? (
                   <div className="space-y-2.5">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                        Modelo Generativo
-                      </label>
-                      <select
-                        value={selectedAssetModel}
-                        onChange={(e) => setSelectedAssetModel(e.target.value)}
-                        className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
-                      >
-                        {(selectedNode.input?.kind === 'video'
-                          ? FALLBACK_VIDEO_MODELS
-                          : FALLBACK_IMAGE_MODELS
-                        ).map((m) => (
-                          <option key={m.id} value={m.id}>
-                            {m.label}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
+                    {(() => {
+                      const kindKey = String(selectedNode.input?.kind || 'image').toLowerCase();
+                      const kindLabels: Record<string, string> = {
+                        environment: 'Ambiente / Background',
+                        character: 'Personagem',
+                        object: 'Objeto 2D/3D',
+                        overlay: 'Overlay Visual',
+                        video: 'Vídeo Generativo',
+                        image: 'Imagem Generativa',
+                      };
+                      const inheritedModel = String(
+                        selectedNode.input?.model ||
+                          selectedNode.recommendedModel ||
+                          selectedAssetModel ||
+                          (kindKey === 'video' ? 'wan-2.2-5b' : 'flux-1-schnell')
+                      );
+                      const modelList =
+                        kindKey === 'video' ? FALLBACK_VIDEO_MODELS : FALLBACK_IMAGE_MODELS;
+                      const modelLabel =
+                        modelList.find((m) => m.id === inheritedModel)?.label || inheritedModel;
+                      return (
+                        <div className="grid grid-cols-2 gap-2">
+                          <div className="p-2 rounded-lg bg-zinc-950 border border-zinc-800 space-y-0.5">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block">
+                              Especialidade / Tipo
+                            </span>
+                            <span className="text-xs font-bold text-amber-300 block truncate">
+                              {kindLabels[kindKey] || 'Imagem Generativa'}
+                            </span>
+                          </div>
+                          <div className="p-2 rounded-lg bg-zinc-950 border border-amber-500/30 space-y-0.5">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-amber-400/80 block">
+                              Modelo Herdado (Fixo)
+                            </span>
+                            <span className="text-xs font-mono font-bold text-white block truncate">
+                              {modelLabel}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div className="space-y-1">
                       <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
                         Prompt do Ativo
@@ -2452,15 +2555,16 @@ export function JobNodeGraphCanvas({
                           </div>
                           <div className="space-y-1">
                             <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
-                              Mínimo de Ativos Globais
+                              Estratégia de Quantidade
                             </label>
                             <Select
                               size="sm"
                               value={String(minGlobalAssets)}
                               onChange={(v) => setMinGlobalAssets(Number(v))}
                               options={[
-                                { value: '5', label: 'Mínimo 5 ativos (Padrão)' },
-                                { value: '6', label: 'Mínimo 6 ativos' },
+                                { value: '0', label: 'Automático Estratégico (IA decide)' },
+                                { value: '3', label: 'Mínimo 3 ativos' },
+                                { value: '5', label: 'Mínimo 5 ativos' },
                                 { value: '8', label: 'Mínimo 8 ativos' },
                                 { value: '10', label: 'Mínimo 10 ativos' },
                               ]}

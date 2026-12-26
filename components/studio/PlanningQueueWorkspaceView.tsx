@@ -10,6 +10,7 @@ import {
   Clock,
   ExternalLink,
   FlaskConical,
+  Footprints,
   List,
   Loader2,
   RefreshCw,
@@ -45,7 +46,7 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
   const [batches, setBatches] = useState<PlanningBatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [paused, setPaused] = useState(false);
-  const [viewMode, setViewMode] = useState<'list' | 'city3d'>('list');
+  const [viewMode, setViewMode] = useState<'list' | 'base3d' | 'virtual3d'>('list');
   const [processingBatchId, setProcessingBatchId] = useState<string | null>(null);
   const runningRef = useRef(false);
 
@@ -192,15 +193,27 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
             </button>
             <button
               type="button"
-              onClick={() => setViewMode('city3d')}
+              onClick={() => setViewMode('base3d')}
               className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                viewMode === 'city3d'
+                viewMode === 'base3d'
                   ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
                   : 'text-zinc-400 hover:text-white'
               }`}
             >
               <Box className="w-3.5 h-3.5" />
-              Fábrica 3D (Escala)
+              Base 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('virtual3d')}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition ${
+                viewMode === 'virtual3d'
+                  ? 'bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 shadow'
+                  : 'text-zinc-400 hover:text-white'
+              }`}
+            >
+              <Footprints className="w-3.5 h-3.5" />
+              Virtual
             </button>
           </div>
 
@@ -238,10 +251,14 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
             Abra o Assistente de IA em Planejamentos e selecione 2 ou mais em <strong>Testes</strong> para iniciar uma fila automática.
           </p>
         </div>
-      ) : viewMode === 'city3d' ? (
+      ) : viewMode !== 'list' ? (
         <BatchCity3DView
           batchTitle={flattenedBatchVisualItems.title}
           items={flattenedBatchVisualItems.items}
+          navigationMode={viewMode === 'virtual3d' ? 'first_person' : 'orbital'}
+          onNavigationModeChange={(nextMode) =>
+            setViewMode(nextMode === 'first_person' ? 'virtual3d' : 'base3d')
+          }
           brandIdByBatchId={flattenedBatchVisualItems.brandIdByBatchId}
           isAdmin={isAdmin}
           onRetryItem={(batchId, itemIndex) => void handleAction(batchId, 'retry_item', itemIndex)}

@@ -5,13 +5,16 @@ import {
   STATUS_VISUAL_HEX,
   type ContainerSlotSpec,
   type PickableMeta,
+  type StandaloneArtifactOctagonSpec,
 } from './types';
 import type { CyberPbrLibrary } from './pbr-materials';
 import type { CyberCityAssetBundle } from './asset-loader';
 import {
-  createHoloScreenHandle,
+  createVerticalLogsScreenHandle,
+  createVerticalStatusTvHandle,
   type HologramUniformController,
-  type HoloScreenHandle,
+  type VerticalLogsScreenHandle,
+  type VerticalStatusTvHandle,
 } from './hologram-shader';
 import {
   createStageAgentRobot,
@@ -25,119 +28,122 @@ import {
   type Artifact3DHandle,
   type SharedArtifactGeometryPool,
 } from './artifacts';
-import {
-  createOrangeWorkstationDesk,
-  type SharedOfficePropsPool,
-} from './office-props';
+import type { SharedOfficePropsPool } from './office-props';
 
 /**
- * CONTAINER DE VIDRO PANORÂMICO 360° (4 PAREDES DE VIDRO · 16.5m × 11.2m × 12.5m)
+ * CONTAINERS HEXAGONAIS DE VIDRO EMPILHÁVEIS (MURO / COLMEIA 3D)
  *
- * - Posicionado lado a lado em fila horizontal reta dentro de cada departamento.
- * - Interior focado em operação tecnológica: console central, display 1024×576,
- *   Robô Agente (RobotExpressive.glb), Sub-Agentes, plataforma de Artefatos 3D e 2 racks.
+ * - Formato Hexagonal Regular (6 pilares nos vértices, 6 lados iguais `lado = R`).
+ * - As 2 paredes do fundo formam um V panorâmico de 120° totalmente coberto de ponta a ponta
+ *   por 2 TELÕES ULTRA HD VERTICAIS FULL-SCREEN com bordas sofisticadas:
+ *     • Telão Esquerdo: Logs reais & telemetria de execução.
+ *     • Telão Direito: Animação viva de status (Executando / Aguardando / Concluído).
+ * - As demais 4 paredes são 100% vidro cristalino transparente (com acesso frontal aberto).
+ * - No centro: Cérebro Artificial Futurista em Cápsula de Vidro conectado por cabos neurais aos 2 telões!
+ * - Containers concluídos (`status === 'done'`): 6 pilares + borda da placa superior ficam VERDES!
  */
-export const CONTAINER_W = 16.5;
-export const CONTAINER_H = 11.2;
-export const CONTAINER_D = 12.5;
-export const CONTAINER_STACK_STEP_Y = 11.4;
+
+export const HEX_STAGE_R = 6.8;
+export const HEX_STAGE_H = 8.4;
+export const HEX_STAGE_STACK_Y = 8.55;
+
+export const HEX_POD_R = 5.4;
+export const HEX_POD_H = 7.2;
+export const HEX_POD_STACK_Y = 7.35;
+
+export const HEX_ART_R = 4.1;
+export const HEX_ART_H = 5.4;
+export const HEX_ART_STACK_Y = 5.55;
+
+// Aliases mantidos para compatibilidade com layout
+export const CONTAINER_W = HEX_STAGE_R * 2;
+export const CONTAINER_H = HEX_STAGE_H;
+export const CONTAINER_D = HEX_STAGE_R * 2;
+export const CONTAINER_STACK_STEP_Y = HEX_STAGE_STACK_Y;
+export const AGENT_POD_W = HEX_POD_R * 2;
+export const AGENT_POD_H = HEX_POD_H;
+export const AGENT_POD_D = HEX_POD_R * 2;
+
+export interface ContainerCollisionBox {
+  centerX: number;
+  centerZ: number;
+  rotationY: number;
+  halfW: number;
+  halfD: number;
+  doorHalfW: number;
+  deskLocalX: number;
+  deskLocalZ: number;
+  deskHalfW: number;
+  deskHalfD: number;
+}
+
+interface HexGeometrySet {
+  baseSlab: THREE.BufferGeometry;
+  floorDeck: THREE.BufferGeometry;
+  topPlate: THREE.BufferGeometry;
+  topRimBorder: THREE.BufferGeometry;
+  cornerPillar: THREE.BufferGeometry;
+  glassWall: THREE.BufferGeometry;
+  tvBackPanel: THREE.BufferGeometry;
+  tvBezelH: THREE.BufferGeometry;
+  tvBezelV: THREE.BufferGeometry;
+  tvScreenPlane: THREE.BufferGeometry;
+  signFrame: THREE.BufferGeometry;
+  signFace: THREE.BufferGeometry;
+  cableConduit: THREE.BufferGeometry;
+}
 
 export class SharedContainerGeometryPool {
   private readonly geos: THREE.BufferGeometry[] = [];
 
-  public readonly baseSlab: THREE.BufferGeometry;
-  public readonly floorDeck: THREE.BufferGeometry;
-  public readonly hazardCurb: THREE.BufferGeometry;
-  public readonly roofSlab: THREE.BufferGeometry;
-  public readonly cornerColumn: THREE.BufferGeometry;
-  public readonly twistLock: THREE.BufferGeometry;
+  public readonly stageHex: HexGeometrySet;
+  public readonly podHex: HexGeometrySet;
+  public readonly artHex: HexGeometrySet;
 
-  public readonly frontBackGlass: THREE.BufferGeometry;
-  public readonly sideGlass: THREE.BufferGeometry;
-  public readonly mullionV: THREE.BufferGeometry;
-  public readonly transomFB: THREE.BufferGeometry;
-  public readonly transomLR: THREE.BufferGeometry;
-
-  public readonly statusBar: THREE.BufferGeometry;
-  public readonly fasciaSignFrame: THREE.BufferGeometry;
-  public readonly fasciaSignFace: THREE.BufferGeometry;
-  public readonly roofVentUnit: THREE.BufferGeometry;
-  public readonly gantryBeam: THREE.BufferGeometry;
-  public readonly selectFrameH: THREE.BufferGeometry;
-  public readonly selectFrameV: THREE.BufferGeometry;
-
-  // Painel central suspenso em pórtico transparente
-  public readonly wallDisplayFrame: THREE.BufferGeometry;
-  public readonly wallDisplayPlane: THREE.BufferGeometry;
-  public readonly displayStandPillar: THREE.BufferGeometry;
-
-  // Elementos Secundários Fictícios Internos (Mobiliário & Hardware Futurista)
-  public readonly commandDeskBody: THREE.BufferGeometry;
-  public readonly commandDeskTop: THREE.BufferGeometry;
-  public readonly subDeskBody: THREE.BufferGeometry;
-  public readonly subMonitor: THREE.BufferGeometry;
-  public readonly serverRackBody: THREE.BufferGeometry;
-  public readonly serverRackLed: THREE.BufferGeometry;
-  public readonly artifactGalleryDeck: THREE.BufferGeometry;
-  public readonly floorCableConduitX: THREE.BufferGeometry;
-  public readonly floorCableConduitZ: THREE.BufferGeometry;
-  public readonly auxTelemetryTable: THREE.BufferGeometry;
-
-  // Versões instanciadas 4-lados de vidro para empilhamento massivo em Lote (LOD 1/2)
-  public readonly instChassisFrame: THREE.BufferGeometry;
-  public readonly instPillar: THREE.BufferGeometry;
-  public readonly instGlassShell: THREE.BufferGeometry;
-  public readonly instLedStrip: THREE.BufferGeometry;
+  // InstancedMesh Hexagonal para empilhamento massivo em Lote
+  public readonly instHexBase: THREE.BufferGeometry;
+  public readonly instHexTopRim: THREE.BufferGeometry;
+  public readonly instHexPillar: THREE.BufferGeometry;
+  public readonly instHexGlass: THREE.BufferGeometry;
 
   constructor() {
-    this.baseSlab = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.72, CONTAINER_D, 2, 0.1));
-    this.floorDeck = this.track(new THREE.BoxGeometry(CONTAINER_W - 0.9, 0.08, CONTAINER_D - 0.9));
-    this.hazardCurb = this.track(new THREE.BoxGeometry(CONTAINER_W + 0.12, 0.22, 0.18));
-    this.roofSlab = this.track(new RoundedBoxGeometry(CONTAINER_W + 0.2, 0.85, CONTAINER_D + 0.2, 2, 0.1));
+    this.stageHex = this.buildHexSet(HEX_STAGE_R, HEX_STAGE_H, 0.36);
+    this.podHex = this.buildHexSet(HEX_POD_R, HEX_POD_H, 0.32);
+    this.artHex = this.buildHexSet(HEX_ART_R, HEX_ART_H, 0.26);
 
-    this.cornerColumn = this.track(new RoundedBoxGeometry(0.68, CONTAINER_H - 0.6, 0.68, 2, 0.08));
-    this.twistLock = this.track(new RoundedBoxGeometry(0.92, 0.48, 0.92, 2, 0.06));
-
-    // 4 Paredes 100% envidraçadas
-    this.frontBackGlass = this.track(new THREE.PlaneGeometry(CONTAINER_W - 1.1, CONTAINER_H - 2.9));
-    this.sideGlass = this.track(new THREE.PlaneGeometry(CONTAINER_D - 1.1, CONTAINER_H - 2.9));
-    this.mullionV = this.track(new THREE.BoxGeometry(0.16, CONTAINER_H - 2.8, 0.22));
-    this.transomFB = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.0, 0.2, 0.24));
-    this.transomLR = this.track(new THREE.BoxGeometry(0.24, 0.2, CONTAINER_D - 1.0));
-
-    this.statusBar = this.track(new THREE.BoxGeometry(CONTAINER_W - 2.0, 0.14, 0.14));
-    this.fasciaSignFrame = this.track(new RoundedBoxGeometry(11.6, 1.9, 0.34, 2, 0.06));
-    this.fasciaSignFace = this.track(new THREE.PlaneGeometry(11.3, 1.72));
-
-    this.roofVentUnit = this.track(new RoundedBoxGeometry(3.2, 0.72, 2.6, 2, 0.08));
-    this.gantryBeam = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.6, 0.36, 0.42));
-
-    this.selectFrameH = this.track(new THREE.BoxGeometry(CONTAINER_W + 0.36, 0.14, 0.14));
-    this.selectFrameV = this.track(new THREE.BoxGeometry(0.14, CONTAINER_H + 0.24, 0.14));
-
-    this.wallDisplayFrame = this.track(new RoundedBoxGeometry(8.1, 4.6, 0.24, 2, 0.05));
-    this.wallDisplayPlane = this.track(new THREE.PlaneGeometry(7.8, 4.4));
-    this.displayStandPillar = this.track(new RoundedBoxGeometry(0.26, 6.2, 0.26, 2, 0.04));
-
-    // Mobiliário & Hardware Secundário
-    this.commandDeskBody = this.track(new RoundedBoxGeometry(3.8, 0.95, 1.25, 2, 0.06));
-    this.commandDeskTop = this.track(new RoundedBoxGeometry(4.1, 0.12, 1.45, 2, 0.04));
-    this.subDeskBody = this.track(new RoundedBoxGeometry(1.75, 0.85, 0.95, 2, 0.05));
-    this.subMonitor = this.track(new RoundedBoxGeometry(1.15, 0.68, 0.08, 2, 0.02));
-    this.serverRackBody = this.track(new RoundedBoxGeometry(1.35, 4.4, 1.25, 2, 0.06));
-    this.serverRackLed = this.track(new THREE.BoxGeometry(0.95, 0.08, 0.06));
-    this.artifactGalleryDeck = this.track(new RoundedBoxGeometry(4.6, 0.24, 7.6, 2, 0.06));
-    this.floorCableConduitX = this.track(new THREE.BoxGeometry(11.0, 0.05, 0.36));
-    this.floorCableConduitZ = this.track(new THREE.BoxGeometry(0.36, 0.05, 8.2));
-    this.auxTelemetryTable = this.track(new RoundedBoxGeometry(2.4, 0.92, 1.15, 2, 0.05));
-
-    // InstancedMesh 4-lados de vidro
-    this.instChassisFrame = this.track(new RoundedBoxGeometry(CONTAINER_W, 0.85, CONTAINER_D, 2, 0.1));
-    this.instPillar = this.track(new RoundedBoxGeometry(0.62, CONTAINER_H - 0.8, 0.62, 2, 0.08));
-    this.instGlassShell = this.track(
-      new THREE.BoxGeometry(CONTAINER_W - 0.8, CONTAINER_H - 1.7, CONTAINER_D - 0.8)
+    // InstancedMesh hexagonal para lotes massivos
+    this.instHexBase = this.track(new THREE.CylinderGeometry(HEX_STAGE_R, HEX_STAGE_R, 0.34, 6));
+    this.instHexTopRim = this.track(new THREE.TorusGeometry(HEX_STAGE_R - 0.08, 0.16, 8, 6));
+    this.instHexPillar = this.track(new THREE.CylinderGeometry(0.24, 0.24, HEX_STAGE_H - 0.2, 6));
+    this.instHexGlass = this.track(
+      new THREE.CylinderGeometry(HEX_STAGE_R - 0.2, HEX_STAGE_R - 0.2, HEX_STAGE_H - 0.65, 6, 1, true)
     );
-    this.instLedStrip = this.track(new THREE.BoxGeometry(CONTAINER_W - 1.8, 0.18, 0.18));
+  }
+
+  private buildHexSet(R: number, H: number, pillarThick: number): HexGeometrySet {
+    const sideW = R; // Em hexágono regular, cada lado tem comprimento exato = R
+    const innerH = H - 0.64;
+    const tvW = sideW - pillarThick * 1.15;
+    const tvH = innerH - 0.16;
+    const bezel = 0.22;
+
+    return {
+      baseSlab: this.track(new THREE.CylinderGeometry(R, R + 0.12, 0.34, 6)),
+      floorDeck: this.track(new THREE.CylinderGeometry(R - 0.22, R - 0.22, 0.06, 6)),
+      topPlate: this.track(new THREE.CylinderGeometry(R - 0.24, R - 0.24, 0.14, 6)),
+      topRimBorder: this.track(new THREE.TorusGeometry(R - 0.06, 0.18, 8, 6)),
+      cornerPillar: this.track(
+        new THREE.CylinderGeometry(pillarThick * 0.56, pillarThick * 0.56, H - 0.12, 6)
+      ),
+      glassWall: this.track(new THREE.PlaneGeometry(sideW - pillarThick * 1.1, innerH)),
+      tvBackPanel: this.track(new THREE.BoxGeometry(tvW, tvH, 0.18)),
+      tvBezelH: this.track(new RoundedBoxGeometry(tvW + 0.04, bezel, 0.26, 2, 0.03)),
+      tvBezelV: this.track(new RoundedBoxGeometry(bezel, tvH, 0.26, 2, 0.03)),
+      tvScreenPlane: this.track(new THREE.PlaneGeometry(tvW - bezel * 2, tvH - bezel * 2)),
+      signFrame: this.track(new RoundedBoxGeometry(sideW * 0.88, 0.96, 0.18, 2, 0.04)),
+      signFace: this.track(new THREE.PlaneGeometry(sideW * 0.84, 0.84)),
+      cableConduit: this.track(new THREE.BoxGeometry(0.16, 0.06, R * 0.72)),
+    };
   }
 
   private track<T extends THREE.BufferGeometry>(g: T): T {
@@ -151,17 +157,37 @@ export class SharedContainerGeometryPool {
   }
 }
 
+/**
+ * Calcula os 6 vértices e centros de face de um hexágono regular orientado com:
+ * - Vértice 0 em `(0, -R)` (fundo central — encontro dos 2 Telões Verticais em V de 120°!)
+ * - Vértice 3 em `(0, +R)` (frente central — portal de entrada aberto!)
+ */
+function computeHexVertices(R: number): Array<[number, number]> {
+  const verts: Array<[number, number]> = [];
+  for (let i = 0; i < 6; i++) {
+    const ang = (i * Math.PI) / 3;
+    verts.push([Math.sin(ang) * R, -Math.cos(ang) * R]);
+  }
+  return verts;
+}
+
 export interface ModularContainerHandle {
   id: string;
   root: THREE.Group;
   spec: ContainerSlotSpec;
+  collisionBox: ContainerCollisionBox;
   syncSpec: (next: ContainerSlotSpec) => void;
-  update: (deltaSec: number, elapsedSec: number, phase: number) => void;
+  update: (
+    deltaSec: number,
+    elapsedSec: number,
+    phase: number,
+    playerWorldPos?: THREE.Vector3 | null
+  ) => void;
   dispose: () => void;
 }
 
 /**
- * PAVILHÃO MODULAR DE VIDRO 360° (TODAS AS 4 PAREDES DE VIDRO · 18.5m × 11.4m × 15.0m)
+ * CONTAINER HEXAGONAL DE VIDRO EMPILHÁVEL COM 2 TELÕES LED FULL-SCREEN NO FUNDO + CÉREBRO EM CÁPSULA
  */
 export function createModularGlassContainer(
   initialSpec: ContainerSlotSpec,
@@ -174,6 +200,7 @@ export function createModularGlassContainer(
     artifactPool: SharedArtifactGeometryPool;
     officePropsPool: SharedOfficePropsPool;
     worldPosition: [number, number, number];
+    rotationY: number;
     registerPickable: (obj: THREE.Object3D, meta: PickableMeta) => void;
   }
 ): ModularContainerHandle {
@@ -183,135 +210,174 @@ export function createModularGlassContainer(
     assets,
     containerPool,
     robotPool,
-    artifactPool,
-    officePropsPool,
     worldPosition,
+    rotationY,
     registerPickable,
   } = deps;
+
   const root = new THREE.Group();
   let spec = initialSpec;
+  const isPod = spec.nodeTier === 'specialist_agent';
+
+  const R = isPod ? HEX_POD_R : HEX_STAGE_R;
+  const H = isPod ? HEX_POD_H : HEX_STAGE_H;
+  const hexGeo = isPod ? containerPool.podHex : containerPool.stageHex;
+  const floorY = 0.36;
+  const innerCenterY = H / 2;
 
   const statusHex = STATUS_VISUAL_HEX[spec.status];
   const statusCss = STATUS_VISUAL_CSS[spec.status];
   const accentColor = spec.status === 'pending' ? spec.accentHex : statusHex;
 
-  const ledMat = new THREE.MeshStandardMaterial({
+  const cableGlowMat = new THREE.MeshStandardMaterial({
     color: statusHex,
     emissive: statusHex,
-    emissiveIntensity: spec.status === 'running' ? 1.3 : 0.8,
+    emissiveIntensity: spec.status === 'running' ? 0.95 : 0.4,
+    roughness: 0.3,
+    toneMapped: true,
+  });
+
+  const selectRimMat = new THREE.MeshStandardMaterial({
+    color: 0xf5b800,
+    emissive: 0xf5b800,
+    emissiveIntensity: 0.95,
     roughness: 0.25,
     toneMapped: true,
   });
 
-  const subScreenMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    emissive: accentColor,
-    emissiveIntensity: 0.42,
-    roughness: 0.35,
-    toneMapped: true,
-  });
-
-  const selectFrameMat = new THREE.MeshStandardMaterial({
-    color: 0xe5a910,
-    emissive: 0xe5a910,
-    emissiveIntensity: 1.25,
-    roughness: 0.2,
-    toneMapped: true,
-  });
-
-  // ── 1. ESTRUTURA METÁLICA + PISO + TETO + 4 PAREDES PANORÂMICAS DE VIDRO ──
+  // ── 1. ESTRUTURA HEXAGONAL EMPILHÁVEL (6 PILARES + BORDA SUPERIOR VERDES QUANDO `done`!) ──
   const structureGroup = new THREE.Group();
   root.add(structureGroup);
 
-  const baseSlab = new THREE.Mesh(containerPool.baseSlab, pbr.heavySteelBeam);
-  baseSlab.position.y = 0.36;
-  baseSlab.castShadow = true;
+  const baseSlab = new THREE.Mesh(hexGeo.baseSlab, pbr.heavySteelBeam);
+  baseSlab.position.y = 0.17;
   baseSlab.receiveShadow = true;
   structureGroup.add(baseSlab);
 
-  const floorDeck = new THREE.Mesh(containerPool.floorDeck, pbr.industrialDeckGrate);
-  floorDeck.position.y = 0.74;
+  const floorDeck = new THREE.Mesh(hexGeo.floorDeck, pbr.industrialDeckGrate);
+  floorDeck.position.y = floorY;
   floorDeck.receiveShadow = true;
   structureGroup.add(floorDeck);
 
-  // Faixas de segurança na frente e atrás
-  const curbF = new THREE.Mesh(containerPool.hazardCurb, pbr.hazardStripeMat);
-  curbF.position.set(0, 0.24, CONTAINER_D / 2 + 0.04);
-  const curbB = new THREE.Mesh(containerPool.hazardCurb, pbr.hazardStripeMat);
-  curbB.position.set(0, 0.24, -(CONTAINER_D / 2 + 0.04));
-  structureGroup.add(curbF, curbB);
+  // Placa de teto translúcida no miolo + Borda Hexagonal Superior (fica VERDE quando `status === 'done'`!)
+  const topPlate = new THREE.Mesh(hexGeo.topPlate, pbr.tensionGlass);
+  topPlate.position.y = H - 0.1;
+  root.add(topPlate);
 
-  const roofSlab = new THREE.Mesh(containerPool.roofSlab, pbr.heavySteelBeam);
-  roofSlab.position.y = CONTAINER_H - 0.42;
-  roofSlab.castShadow = true;
-  roofSlab.receiveShadow = true;
-  structureGroup.add(roofSlab);
+  const isDoneInitial = spec.status === 'done';
+  const topRimBorder = new THREE.Mesh(
+    hexGeo.topRimBorder,
+    isDoneInitial ? pbr.doneGreenTopTrimMat : pbr.heavySteelBeam
+  );
+  topRimBorder.rotation.x = Math.PI / 2;
+  // Alinha os vértices do Torus(6) aos vértices do Cylinder(6) (em `(sin, -cos)`)
+  topRimBorder.rotation.z = Math.PI / 2;
+  topRimBorder.position.y = H - 0.12;
+  structureGroup.add(topRimBorder);
 
-  // 4 Pilares de canto + 8 Twist-Locks de encaixe
-  const halfW = CONTAINER_W / 2 - 0.34;
-  const halfD = CONTAINER_D / 2 - 0.34;
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const col = new THREE.Mesh(containerPool.cornerColumn, pbr.heavySteelBeam);
-      col.position.set(sx * halfW, CONTAINER_H / 2, sz * halfD);
-      col.castShadow = true;
-      structureGroup.add(col);
+  const selectRim = new THREE.Mesh(hexGeo.topRimBorder, selectRimMat);
+  selectRim.rotation.x = Math.PI / 2;
+  selectRim.rotation.z = Math.PI / 2;
+  selectRim.scale.setScalar(1.03);
+  selectRim.position.y = H - 0.02;
+  selectRim.visible = spec.isSelected;
+  root.add(selectRim);
 
-      const lockBot = new THREE.Mesh(containerPool.twistLock, pbr.titaniumHighlight);
-      lockBot.position.set(sx * (CONTAINER_W / 2 - 0.24), 0.28, sz * (CONTAINER_D / 2 - 0.24));
-      const lockTop = new THREE.Mesh(containerPool.twistLock, pbr.titaniumHighlight);
-      lockTop.position.set(
-        sx * (CONTAINER_W / 2 - 0.24),
-        CONTAINER_H - 0.26,
-        sz * (CONTAINER_D / 2 - 0.24)
-      );
-      structureGroup.add(lockBot, lockTop);
-    }
+  // 6 Pilares de canto nos vértices do hexágono (ficam VERDES quando `status === 'done'`!)
+  const verts = computeHexVertices(R);
+  const cornerPillars: THREE.Mesh[] = [];
+  for (let i = 0; i < 6; i++) {
+    const [vx, vz] = verts[i];
+    const pillar = new THREE.Mesh(
+      hexGeo.cornerPillar,
+      isDoneInitial ? pbr.doneGreenPillarMat : pbr.heavySteelBeam
+    );
+    pillar.position.set(vx, H / 2, vz);
+    pillar.castShadow = true;
+    structureGroup.add(pillar);
+    cornerPillars.push(pillar);
   }
 
-  // Ponte rolante interna + unidades HVAC de teto
-  const gantry = new THREE.Mesh(containerPool.gantryBeam, pbr.gunmetalArmor);
-  gantry.position.set(0, CONTAINER_H - 1.45, 1.4);
-  structureGroup.add(gantry);
+  // ── 2. OS 2 TELÕES ULTRA HD VERTICAIS FULL-SCREEN NAS 2 PAREDES DO FUNDO (FACES 5 E 0) ──
+  const logsScreen: VerticalLogsScreenHandle = createVerticalLogsScreenHandle(holo, {
+    mode: spec.screenMode,
+    code: spec.code,
+    title: spec.title,
+    subtitle: spec.subtitle,
+    accentCss: statusCss,
+    accentHex: accentColor,
+    progressPct: spec.progressPct,
+    lines: spec.screenLines,
+  });
 
-  for (const vx of [-4.8, 4.8]) {
-    const vent = new THREE.Mesh(containerPool.roofVentUnit, pbr.gunmetalArmor);
-    vent.position.set(vx, CONTAINER_H - 0.05, -2.5);
-    structureGroup.add(vent);
+  const statusTv: VerticalStatusTvHandle = createVerticalStatusTvHandle(holo, {
+    code: spec.code,
+    title: spec.title,
+    status: spec.status,
+    accentCss: statusCss,
+    accentHex: accentColor,
+    progressPct: spec.progressPct,
+  });
+
+  const buildFullScreenWallTv = (
+    vA: [number, number],
+    vB: [number, number],
+    screenMat: THREE.Material
+  ) => {
+    const mx = (vA[0] + vB[0]) / 2;
+    const mz = (vA[1] + vB[1]) / 2;
+    const wallGroup = new THREE.Group();
+    wallGroup.position.set(mx, innerCenterY, mz);
+    // Face +Z do telão aponta diretamente para o centro do hexágono!
+    wallGroup.lookAt(0, innerCenterY, 0);
+
+    const tvH = H - 0.8;
+    const tvW = R - (isPod ? 0.32 : 0.36) * 1.15;
+
+    // Painel traseiro opaco escuro sofisticado (NÃO transparente nestes 2 lados!)
+    const backPanel = new THREE.Mesh(hexGeo.tvBackPanel, pbr.starkArmorObsidian);
+    backPanel.position.z = -0.06;
+    backPanel.castShadow = true;
+    wallGroup.add(backPanel);
+
+    // Moldura / Borda Chanfrada Sofisticada de 4 lados ao redor da Super TV Vertical
+    const bezelTop = new THREE.Mesh(hexGeo.tvBezelH, pbr.gunmetalArmor);
+    bezelTop.position.set(0, tvH / 2 - 0.11, 0.04);
+    const bezelBot = new THREE.Mesh(hexGeo.tvBezelH, pbr.gunmetalArmor);
+    bezelBot.position.set(0, -(tvH / 2 - 0.11), 0.04);
+    const bezelL = new THREE.Mesh(hexGeo.tvBezelV, pbr.gunmetalArmor);
+    bezelL.position.set(-(tvW / 2 - 0.11), 0, 0.04);
+    const bezelR = new THREE.Mesh(hexGeo.tvBezelV, pbr.gunmetalArmor);
+    bezelR.position.set(tvW / 2 - 0.11, 0, 0.04);
+    wallGroup.add(bezelTop, bezelBot, bezelL, bezelR);
+
+    // Tela LED Ultra HD de ponta a ponta
+    const screenMesh = new THREE.Mesh(hexGeo.tvScreenPlane, screenMat);
+    screenMesh.position.z = 0.085;
+    wallGroup.add(screenMesh);
+
+    structureGroup.add(wallGroup);
+  };
+
+  // Parede Traseira Esquerda (v5 -> v0): TELÃO DE LOGS REAIS
+  buildFullScreenWallTv(verts[5], verts[0], logsScreen.material);
+  // Parede Traseira Direita (v0 -> v1): TELÃO ANIMADO DE STATUS (Executando / Aguardando)
+  buildFullScreenWallTv(verts[0], verts[1], statusTv.material);
+
+  // ── 3. AS OUTRAS 4 PAREDES DO HEXÁGONO: VIDRO CRISTALINO TRANSPARENTE (PORTAL FRONTAL ABERTO!) ──
+  // Faces 1 (dir) e 4 (esq) = vidro total; Face 2 (frente dir) = vidro total; Face 3 (frente esq) = PORTA ABERTA p/ entrar a pé!
+  for (const faceIdx of [1, 2, 4]) {
+    const vA = verts[faceIdx];
+    const vB = verts[(faceIdx + 1) % 6];
+    const mx = (vA[0] + vB[0]) / 2;
+    const mz = (vA[1] + vB[1]) / 2;
+    const glass = new THREE.Mesh(hexGeo.glassWall, pbr.tensionGlass);
+    glass.position.set(mx, innerCenterY, mz);
+    glass.lookAt(0, innerCenterY, 0);
+    root.add(glass);
   }
 
-  // Montantes e travessas nas 4 fachadas envidraçadas
-  const fbGlassY = (CONTAINER_H - 2.1) / 2 + 0.52;
-  for (const sz of [-1, 1]) {
-    for (const mx of [-4.5, 0, 4.5]) {
-      const mul = new THREE.Mesh(containerPool.mullionV, pbr.heavySteelBeam);
-      mul.position.set(mx, fbGlassY, sz * (CONTAINER_D / 2 - 0.14));
-      structureGroup.add(mul);
-    }
-    const tr = new THREE.Mesh(containerPool.transomFB, pbr.heavySteelBeam);
-    tr.position.set(0, CONTAINER_H - 2.25, sz * (CONTAINER_D / 2 - 0.12));
-    structureGroup.add(tr);
-  }
-  for (const sx of [-1, 1]) {
-    for (const mz of [-3.5, 3.5]) {
-      const mul = new THREE.Mesh(containerPool.mullionV, pbr.heavySteelBeam);
-      mul.position.set(sx * (CONTAINER_W / 2 - 0.14), fbGlassY, mz);
-      structureGroup.add(mul);
-    }
-    const tr = new THREE.Mesh(containerPool.transomLR, pbr.heavySteelBeam);
-    tr.position.set(sx * (CONTAINER_W / 2 - 0.12), CONTAINER_H - 2.25, 0);
-    structureGroup.add(tr);
-  }
-
-  // Barra LED de status frontal + Placa Industrial 100% legível
-  const statusBar = new THREE.Mesh(containerPool.statusBar, ledMat);
-  statusBar.position.set(0, CONTAINER_H - 2.42, CONTAINER_D / 2 + 0.04);
-  structureGroup.add(statusBar);
-
-  const fasciaFrame = new THREE.Mesh(containerPool.fasciaSignFrame, pbr.heavySteelBeam);
-  fasciaFrame.position.set(0, CONTAINER_H - 1.25, CONTAINER_D / 2 + 0.14);
-  structureGroup.add(fasciaFrame);
-
+  // Placa de identificação montada acima da borda frontal (sem tampar o vidro!)
   const buildFasciaSub = (s: ContainerSlotSpec) =>
     s.floorLabel ? `${s.floorLabel} · ${s.subtitle}` : s.subtitle;
 
@@ -322,53 +388,88 @@ export function createModularGlassContainer(
     buildFasciaSub(spec)
   );
   const signMat = new THREE.MeshStandardMaterial({
-    color: 0xcad4e0,
+    color: 0xdbeafe,
     map: signTex,
     emissiveMap: signTex,
     emissive: new THREE.Color(0xffffff),
-    emissiveIntensity: 0.2,
+    emissiveIntensity: 0.16,
     roughness: 0.88,
-    metalness: 0.0,
     toneMapped: true,
   });
-  const signFace = new THREE.Mesh(containerPool.fasciaSignFace, signMat);
-  signFace.position.set(0, CONTAINER_H - 1.25, CONTAINER_D / 2 + 0.33);
-  structureGroup.add(signFace);
 
-  // TODAS AS 4 PAREDES DE VIDRO PANORÂMICO!
-  const frontGlass = new THREE.Mesh(containerPool.frontBackGlass, pbr.tensionGlass);
-  frontGlass.position.set(0, fbGlassY, CONTAINER_D / 2 - 0.18);
-  const backGlass = new THREE.Mesh(containerPool.frontBackGlass, pbr.tensionGlass);
-  backGlass.position.set(0, fbGlassY, -(CONTAINER_D / 2 - 0.18));
-  const leftGlass = new THREE.Mesh(containerPool.sideGlass, pbr.tensionGlass);
-  leftGlass.rotation.y = Math.PI / 2;
-  leftGlass.position.set(-(CONTAINER_W / 2 - 0.18), fbGlassY, 0);
-  const rightGlass = new THREE.Mesh(containerPool.sideGlass, pbr.tensionGlass);
-  rightGlass.rotation.y = Math.PI / 2;
-  rightGlass.position.set(CONTAINER_W / 2 - 0.18, fbGlassY, 0);
-  root.add(frontGlass, backGlass, leftGlass, rightGlass);
+  const signY = H + 0.42;
+  const signFrame = new THREE.Mesh(hexGeo.signFrame, pbr.heavySteelBeam);
+  signFrame.position.set(0, signY, R * 0.82);
+  const signFaceF = new THREE.Mesh(hexGeo.signFace, signMat);
+  signFaceF.position.set(0, signY, R * 0.82 + 0.1);
+  const signFaceB = signFaceF.clone();
+  signFaceB.rotation.y = Math.PI;
+  signFaceB.position.z = R * 0.82 - 0.1;
+  structureGroup.add(signFrame, signFaceF, signFaceB);
 
-  // Moldura de seleção
-  const selectionGroup = new THREE.Group();
-  const sfTop = new THREE.Mesh(containerPool.selectFrameH, selectFrameMat);
-  sfTop.position.set(0, CONTAINER_H + 0.06, CONTAINER_D / 2 + 0.22);
-  const sfBot = new THREE.Mesh(containerPool.selectFrameH, selectFrameMat);
-  sfBot.position.set(0, 0.06, CONTAINER_D / 2 + 0.22);
-  const sfL = new THREE.Mesh(containerPool.selectFrameV, selectFrameMat);
-  sfL.position.set(-CONTAINER_W / 2 - 0.12, CONTAINER_H / 2, CONTAINER_D / 2 + 0.22);
-  const sfR = new THREE.Mesh(containerPool.selectFrameV, selectFrameMat);
-  sfR.position.set(CONTAINER_W / 2 + 0.12, CONTAINER_H / 2, CONTAINER_D / 2 + 0.22);
-  selectionGroup.add(sfTop, sfBot, sfL, sfR);
-  selectionGroup.visible = spec.isSelected;
-  root.add(selectionGroup);
+  // ── 4. CÉREBRO FUTURISTA ARTIFICIAL EM CÁPSULA DE VIDRO CONECTADO AOS 2 TELÕES! ──
+  let stageBrain: StageAgentRobotHandle | null = null;
+  let specialistBrain: SubAgentRobotHandle | null = null;
+
+  if (isPod) {
+    specialistBrain = createSubAgentRobot(spec.status, pbr, robotPool, assets);
+    specialistBrain.root.position.set(0, floorY, 0.35);
+    root.add(specialistBrain.root);
+  } else {
+    stageBrain = createStageAgentRobot(
+      { archetype: spec.robotArchetype, status: spec.status },
+      pbr,
+      robotPool,
+      assets
+    );
+    stageBrain.root.position.set(0, floorY, 0.45);
+    root.add(stageBrain.root);
+  }
+
+  // 2 Cabos ópticos de fibra ligando a cápsula do Cérebro diretamente às bases dos 2 Telões Verticais!
+  const leftTvMidX = (verts[5][0] + verts[0][0]) / 2;
+  const leftTvMidZ = (verts[5][1] + verts[0][1]) / 2;
+  const rightTvMidX = (verts[0][0] + verts[1][0]) / 2;
+  const rightTvMidZ = (verts[0][1] + verts[1][1]) / 2;
+
+  for (const [tx, tz] of [
+    [leftTvMidX * 0.88, leftTvMidZ * 0.88],
+    [rightTvMidX * 0.88, rightTvMidZ * 0.88],
+  ]) {
+    const startX = 0;
+    const startZ = isPod ? 0.35 : 0.45;
+    const midX = (startX + tx) / 2;
+    const midZ = (startZ + tz) / 2;
+    const cable = new THREE.Mesh(hexGeo.cableConduit, cableGlowMat);
+    cable.position.set(midX, floorY + 0.04, midZ);
+    cable.rotation.y = Math.atan2(tx - startX, tz - startZ);
+    root.add(cable);
+  }
+
+  // Metadados de seleção & entrada em 1ª pessoa
+  const sinR = Math.sin(rotationY);
+  const cosR = Math.cos(rotationY);
+  const walkEntryDist = R + 1.4;
+  const walkInPosition: [number, number, number] = [
+    worldPosition[0] + sinR * walkEntryDist,
+    worldPosition[1] + 2.15,
+    worldPosition[2] + cosR * walkEntryDist,
+  ];
+  const walkInLookAt: [number, number, number] = [
+    worldPosition[0] - sinR * 2.0,
+    worldPosition[1] + 2.8,
+    worldPosition[2] - cosR * 2.0,
+  ];
 
   const containerMeta: PickableMeta = {
     selectionId: spec.selectionId,
     kind: spec.batchId
       ? 'batch_item'
-      : spec.id === 'planning_architecture'
-        ? 'planning'
-        : 'stage',
+      : isPod
+        ? 'agent'
+        : spec.id === 'planning_architecture'
+          ? 'planning'
+          : 'stage',
     label: `${spec.code} · ${spec.title}`,
     subtitle: spec.subtitle,
     status: spec.status,
@@ -378,157 +479,31 @@ export function createModularGlassContainer(
     batchId: spec.batchId,
     itemIndex: spec.itemIndex,
     planId: spec.planId,
-    worldPosition: [worldPosition[0], worldPosition[1] + CONTAINER_H * 0.45, worldPosition[2]],
+    worldPosition: [worldPosition[0], worldPosition[1] + H * 0.45, worldPosition[2]],
+    walkInPosition,
+    walkInLookAt,
   };
   registerPickable(structureGroup, containerMeta);
+  if (stageBrain) registerPickable(stageBrain.root, containerMeta);
+  if (specialistBrain) registerPickable(specialistBrain.root, containerMeta);
 
-  // ── 2. INTERIOR OPERACIONAL DO CONTAINER DE VIDRO (SEM PLANTAS OU ABAJURES) ──
-  const furnitureGroup = new THREE.Group();
-  root.add(furnitureGroup);
-
-  const mainDesk = createOrangeWorkstationDesk(
-    {
-      leadName: spec.code,
-      roleLabel: spec.title,
-      accentCss: statusCss,
-    },
-    officePropsPool,
-    pbr
-  );
-  mainDesk.position.set(0, 0.78, 1.8);
-  furnitureGroup.add(mainDesk);
-
-  // 2 Racks de servidor no fundo
-  for (const rx of [-6.4, 6.4]) {
-    const rack = new THREE.Mesh(containerPool.serverRackBody, pbr.heavySteelBeam);
-    rack.position.set(rx, 2.98, -4.6);
-    rack.castShadow = true;
-    furnitureGroup.add(rack);
-  }
-
-  // ── 3. DISPLAY CENTRAL EM PÓRTICO TRANSPARENTE (VISÍVEL DE AMBOS OS LADOS) ──
-  const displayPostL = new THREE.Mesh(containerPool.displayStandPillar, pbr.heavySteelBeam);
-  displayPostL.position.set(-4.15, 3.85, -3.2);
-  const displayPostR = new THREE.Mesh(containerPool.displayStandPillar, pbr.heavySteelBeam);
-  displayPostR.position.set(4.15, 3.85, -3.2);
-  const displayFrame = new THREE.Mesh(containerPool.wallDisplayFrame, pbr.heavySteelBeam);
-  displayFrame.position.set(0, 4.15, -3.2);
-  root.add(displayPostL, displayPostR, displayFrame);
-
-  const holoScreen: HoloScreenHandle = createHoloScreenHandle(holo, {
-    mode: spec.screenMode,
-    code: spec.code,
-    title: spec.title,
-    accentCss: statusCss,
-    accentHex: accentColor,
-    progressPct: spec.progressPct,
-    lines: spec.screenLines,
-  });
-
-  const displayMeshFront = new THREE.Mesh(containerPool.wallDisplayPlane, holoScreen.material);
-  displayMeshFront.position.set(0, 4.15, -3.05);
-  const displayMeshBack = new THREE.Mesh(containerPool.wallDisplayPlane, holoScreen.material);
-  displayMeshBack.position.set(0, 4.15, -3.35);
-  displayMeshBack.rotation.y = Math.PI;
-  root.add(displayMeshFront, displayMeshBack);
-
-  // ── 4. AGENTE PRINCIPAL SINTEZÓIDE VISÃO (NÍVEL 2) NO CENTRO ──
-  const stageRobot: StageAgentRobotHandle = createStageAgentRobot(
-    { archetype: spec.robotArchetype, status: spec.status },
-    pbr,
-    robotPool,
-    assets
-  );
-  stageRobot.root.position.set(0, 0.78, 0.75);
-  root.add(stageRobot.root);
-  registerPickable(stageRobot.root, {
-    ...containerMeta,
-    label: `Agente · ${spec.title}`,
-  });
-
-  // ── 5. ESTAÇÃO ESQUERDA: ROBÔS SUB-AGENTES + CONSOLES COMPACTOS ──
-  const subAgentHandles: Array<{ handle: SubAgentRobotHandle; id: string }> = [];
-  const subCoords: Array<[number, number, number]> = [
-    [-5.8, 0.78, -1.5],
-    [-5.8, 0.78, 2.1],
-    [-3.6, 0.78, -1.5],
-    [-3.6, 0.78, 2.1],
-  ];
-  spec.subAgents.slice(0, 4).forEach((sub, idx) => {
-    const pos = subCoords[idx] || [-5.8, 0.78, 0];
-
-    const subDesk = createOrangeWorkstationDesk(
-      {
-        leadName: sub.roleTag || 'SUB',
-        roleLabel: sub.label,
-        accentCss: statusCss,
-        compact: true,
-      },
-      officePropsPool,
-      pbr
-    );
-    subDesk.position.set(pos[0], 0.78, pos[2] + 0.95);
-    furnitureGroup.add(subDesk);
-
-    const subHandle = createSubAgentRobot(sub.status, pbr, robotPool, assets);
-    subHandle.root.position.set(pos[0], pos[1], pos[2]);
-    root.add(subHandle.root);
-    subAgentHandles.push({ handle: subHandle, id: sub.id });
-
-    registerPickable(subHandle.root, {
-      selectionId: sub.selectionId,
-      kind: 'agent',
-      label: `Sub-Agente · ${sub.label}`,
-      subtitle: `${sub.engine} · ${sub.runsCount} exec.`,
-      status: sub.status,
-      towerId: spec.towerId,
-      badge: sub.roleTag || 'SUB',
-      worldPosition: [worldPosition[0], worldPosition[1] + 2.5, worldPosition[2]],
-    });
-  });
-
-  // ── 6. ESTAÇÃO DIREITA: PLATAFORMA ELEVADA & DOCKS DE ARTEFATOS 3D ──
-  const galleryDeck = new THREE.Mesh(containerPool.artifactGalleryDeck, pbr.gunmetalArmor);
-  galleryDeck.position.set(5.3, 0.9, 0.8);
-  galleryDeck.receiveShadow = true;
-  galleryDeck.castShadow = true;
-  furnitureGroup.add(galleryDeck);
-
-  const artifactHandles: Array<{ handle: Artifact3DHandle; id: string }> = [];
-  spec.artifacts.slice(0, 6).forEach((art, idx) => {
-    const col = idx % 2;
-    const row = Math.floor(idx / 2);
-    const artHandle = createArtifact3DObject(
-      {
-        family: art.family,
-        isOfficial: art.isOfficial,
-        isSelected: art.isSelected,
-      },
-      pbr,
-      holo,
-      artifactPool
-    );
-    artHandle.root.position.set(4.35 + col * 1.9, 1.02, -1.5 + row * 2.2);
-    root.add(artHandle.root);
-    artifactHandles.push({ handle: artHandle, id: art.id });
-
-    registerPickable(artHandle.root, {
-      selectionId: art.selectionId,
-      kind: 'artifact',
-      label: art.label,
-      subtitle: art.isOfficial
-        ? '★ Artefato Oficial Selecionado'
-        : `Artefato 3D (${art.kind})`,
-      status: 'done',
-      towerId: spec.towerId,
-      isOfficial: art.isOfficial,
-      worldPosition: [worldPosition[0], worldPosition[1] + 2.5, worldPosition[2]],
-    });
-  });
+  const collisionBox: ContainerCollisionBox = {
+    centerX: worldPosition[0],
+    centerZ: worldPosition[2],
+    rotationY,
+    halfW: R * 0.86,
+    halfD: R * 0.9,
+    doorHalfW: 2.8,
+    deskLocalX: 0,
+    deskLocalZ: 0.4,
+    deskHalfW: 1.05,
+    deskHalfD: 1.05,
+  };
 
   return {
     id: spec.id,
     root,
+    collisionBox,
     get spec() {
       return spec;
     },
@@ -541,12 +516,19 @@ export function createModularGlassContainer(
 
       const nextHex = STATUS_VISUAL_HEX[next.status];
       const nextCss = STATUS_VISUAL_CSS[next.status];
+      const isDone = next.status === 'done';
 
-      selectionGroup.visible = next.isSelected;
-      ledMat.color.setHex(nextHex);
-      ledMat.emissive.setHex(nextHex);
-      subScreenMat.emissive.setHex(next.status === 'pending' ? next.accentHex : nextHex);
-      stageRobot.setStatusColor(nextHex);
+      selectRim.visible = next.isSelected;
+      cableGlowMat.color.setHex(nextHex);
+      cableGlowMat.emissive.setHex(nextHex);
+      stageBrain?.setStatusColor(nextHex);
+      specialistBrain?.setStatusColor(nextHex);
+
+      // Atualiza cor VERDE nos 6 pilares e na borda superior quando concluído!
+      const targetPillarMat = isDone ? pbr.doneGreenPillarMat : pbr.heavySteelBeam;
+      const targetTopMat = isDone ? pbr.doneGreenTopTrimMat : pbr.heavySteelBeam;
+      topRimBorder.material = targetTopMat;
+      for (const p of cornerPillars) p.material = targetPillarMat;
 
       const nextLinesKey = next.screenLines.join('|');
       if (
@@ -555,14 +537,24 @@ export function createModularGlassContainer(
         prevProgress !== next.progressPct ||
         prevLinesKey !== nextLinesKey
       ) {
-        holoScreen.updateContent({
+        logsScreen.updateContent({
           mode: next.screenMode,
           code: next.code,
           title: next.title,
+          subtitle: next.subtitle,
           accentCss: nextCss,
           accentHex: next.status === 'pending' ? next.accentHex : nextHex,
           progressPct: next.progressPct,
           lines: next.screenLines,
+        });
+
+        statusTv.updateContent({
+          code: next.code,
+          title: next.title,
+          status: next.status,
+          accentCss: nextCss,
+          accentHex: next.status === 'pending' ? next.accentHex : nextHex,
+          progressPct: next.progressPct,
         });
 
         const nextSignTex = pbr.createIndustrialSignTexture(
@@ -577,44 +569,180 @@ export function createModularGlassContainer(
         signTex.dispose();
         signTex = nextSignTex;
       }
-
-      next.subAgents.slice(0, subAgentHandles.length).forEach((sub, i) => {
-        subAgentHandles[i]?.handle.setStatusColor(STATUS_VISUAL_HEX[sub.status]);
-      });
-      next.artifacts.slice(0, artifactHandles.length).forEach((art, i) => {
-        artifactHandles[i]?.handle.setHighlighted(art.isOfficial, art.isSelected);
-      });
     },
-    update(deltaSec, elapsedSec, phase) {
-      stageRobot.update(deltaSec, elapsedSec, spec.status, phase);
-      ledMat.emissiveIntensity =
-        spec.status === 'running'
-          ? 1.15 + Math.sin(elapsedSec * 5.0 + phase) * 0.3
-          : spec.status === 'error'
-            ? Math.sin(elapsedSec * 7.0) > 0
-              ? 1.35
-              : 0.35
-            : 0.8;
-
-      subAgentHandles.forEach((entry, idx) => {
-        entry.handle.update(
-          deltaSec,
-          elapsedSec,
-          spec.subAgents[idx]?.status || spec.status,
-          phase + idx
-        );
-      });
-      artifactHandles.forEach((entry, idx) => {
-        entry.handle.update(elapsedSec, phase + idx * 0.7);
-      });
+    update(deltaSec, elapsedSec, phase, playerWorldPos) {
+      stageBrain?.update(deltaSec, elapsedSec, spec.status, phase, playerWorldPos);
+      specialistBrain?.update(deltaSec, elapsedSec, spec.status, phase, playerWorldPos);
+      cableGlowMat.emissiveIntensity =
+        spec.status === 'running' ? 0.85 + Math.sin(elapsedSec * 5.0 + phase) * 0.25 : 0.35;
     },
     dispose() {
-      stageRobot.dispose();
-      subAgentHandles.forEach((s) => s.handle.dispose());
-      artifactHandles.forEach((a) => a.handle.dispose());
-      ledMat.dispose();
-      subScreenMat.dispose();
-      selectFrameMat.dispose();
+      stageBrain?.dispose();
+      specialistBrain?.dispose();
+      cableGlowMat.dispose();
+      selectRimMat.dispose();
+      signMat.dispose();
+      signTex.dispose();
+    },
+  };
+}
+
+export interface StandaloneArtifactOctagonHandle {
+  id: string;
+  root: THREE.Group;
+  update: (elapsedSec: number, phase: number) => void;
+  syncSpec: (next: StandaloneArtifactOctagonSpec) => void;
+  dispose: () => void;
+}
+
+/**
+ * CONTAINER HEXAGONAL EMPILHÁVEL DE ARTEFATO DATA CENTER (BARRIL / RACK BLADE / COFRE)
+ * - Também em formato hexagonal de vidro empilhável com pilares e borda superior VERDES!
+ */
+export function createStandaloneArtifactOctagon(
+  initialSpec: StandaloneArtifactOctagonSpec,
+  deps: {
+    pbr: CyberPbrLibrary;
+    holo: HologramUniformController;
+    containerPool: SharedContainerGeometryPool;
+    artifactPool: SharedArtifactGeometryPool;
+    registerPickable: (obj: THREE.Object3D, meta: PickableMeta) => void;
+  }
+): StandaloneArtifactOctagonHandle {
+  const { pbr, holo, containerPool, artifactPool, registerPickable } = deps;
+  const root = new THREE.Group();
+  let spec = initialSpec;
+
+  const R = HEX_ART_R;
+  const H = HEX_ART_H;
+  const hexGeo = containerPool.artHex;
+
+  const resolveCss = (s: StandaloneArtifactOctagonSpec) =>
+    s.isSelected ? '#f5b800' : s.isOfficial ? '#10b981' : '#38bdf8';
+
+  const baseSlab = new THREE.Mesh(hexGeo.baseSlab, pbr.heavySteelBeam);
+  baseSlab.position.y = 0.17;
+  baseSlab.receiveShadow = true;
+  root.add(baseSlab);
+
+  const floorDeck = new THREE.Mesh(hexGeo.floorDeck, pbr.industrialDeckGrate);
+  floorDeck.position.y = 0.36;
+  root.add(floorDeck);
+
+  // Artefato já foi gerado/concluído -> Pilares e Borda Superior VERDES!
+  const topRim = new THREE.Mesh(hexGeo.topRimBorder, pbr.doneGreenTopTrimMat);
+  topRim.rotation.x = Math.PI / 2;
+  topRim.rotation.z = Math.PI / 2;
+  topRim.position.y = H - 0.12;
+  root.add(topRim);
+
+  const verts = computeHexVertices(R);
+  for (let i = 0; i < 6; i++) {
+    const [vx, vz] = verts[i];
+    const col = new THREE.Mesh(hexGeo.cornerPillar, pbr.doneGreenPillarMat);
+    col.position.set(vx, H / 2, vz);
+    col.castShadow = true;
+    root.add(col);
+  }
+
+  // Paredes cristalinas de vidro no container hexagonal do Data Center (frente aberta p/ inspeção)
+  for (const faceIdx of [0, 1, 2, 4, 5]) {
+    const vA = verts[faceIdx];
+    const vB = verts[(faceIdx + 1) % 6];
+    const mx = (vA[0] + vB[0]) / 2;
+    const mz = (vA[1] + vB[1]) / 2;
+    const glass = new THREE.Mesh(hexGeo.glassWall, pbr.tensionGlass);
+    glass.position.set(mx, H / 2, mz);
+    glass.lookAt(0, H / 2, 0);
+    root.add(glass);
+  }
+
+  // Módulo Data Center de Alta Tecnologia (Barril Criogênico / Gabinete Blade NVMe / Cofre)
+  const artHandle: Artifact3DHandle = createArtifact3DObject(
+    {
+      family: spec.family,
+      isOfficial: spec.isOfficial,
+      isSelected: spec.isSelected,
+    },
+    pbr,
+    holo,
+    artifactPool
+  );
+  artHandle.root.scale.setScalar(1.38);
+  artHandle.root.position.y = 0.38;
+  root.add(artHandle.root);
+
+  // Placa frontal superior
+  let signTex = pbr.createIndustrialSignTexture(
+    spec.isOfficial ? '★ DATA CENTER OFICIAL' : 'MÓDULO DATA CENTER',
+    spec.label,
+    resolveCss(spec),
+    spec.metaLine
+  );
+  const signMat = new THREE.MeshStandardMaterial({
+    color: 0xdbeafe,
+    map: signTex,
+    emissiveMap: signTex,
+    emissive: new THREE.Color(0xffffff),
+    emissiveIntensity: 0.16,
+    roughness: 0.88,
+    toneMapped: true,
+  });
+  const signFrame = new THREE.Mesh(hexGeo.signFrame, pbr.heavySteelBeam);
+  signFrame.position.set(0, H + 0.36, R * 0.82);
+  const signFace = new THREE.Mesh(hexGeo.signFace, signMat);
+  signFace.position.set(0, H + 0.36, R * 0.82 + 0.1);
+  root.add(signFrame, signFace);
+
+  const sinR = Math.sin(spec.rotationY);
+  const cosR = Math.cos(spec.rotationY);
+  registerPickable(root, {
+    selectionId: spec.selectionId,
+    kind: 'artifact',
+    label: spec.label,
+    subtitle: spec.subtitle,
+    status: 'done',
+    towerId: spec.towerId,
+    isOfficial: spec.isOfficial,
+    badge: spec.isOfficial ? 'OFICIAL' : 'DATA CENTER',
+    worldPosition: [spec.position[0], spec.position[1] + H * 0.5, spec.position[2]],
+    walkInPosition: [
+      spec.position[0] + sinR * (R + 2.2),
+      spec.position[1] + 2.15,
+      spec.position[2] + cosR * (R + 2.2),
+    ],
+    walkInLookAt: [spec.position[0], spec.position[1] + 2.0, spec.position[2]],
+  });
+
+  return {
+    id: spec.id,
+    root,
+    update(elapsedSec, phase) {
+      artHandle.update(elapsedSec, phase);
+    },
+    syncSpec(next) {
+      const changed =
+        next.isOfficial !== spec.isOfficial ||
+        next.isSelected !== spec.isSelected ||
+        next.label !== spec.label;
+      spec = next;
+      artHandle.setHighlighted(next.isOfficial, next.isSelected);
+      if (changed) {
+        const nextTex = pbr.createIndustrialSignTexture(
+          next.isOfficial ? '★ DATA CENTER OFICIAL' : 'MÓDULO DATA CENTER',
+          next.label,
+          resolveCss(next),
+          next.metaLine
+        );
+        signMat.map = nextTex;
+        signMat.emissiveMap = nextTex;
+        signMat.needsUpdate = true;
+        signTex.dispose();
+        signTex = nextTex;
+      }
+    },
+    dispose() {
+      artHandle.dispose();
       signMat.dispose();
       signTex.dispose();
     },
@@ -636,7 +764,7 @@ export interface InstancedBatchStackHandle {
 }
 
 /**
- * EMPILHAMENTO MASSIVO COM TODAS AS 4 PAREDES DE VIDRO VIA InstancedMesh (LOD 1/2)
+ * EMPILHAMENTO HEXAGONAL EM LOTE VIA InstancedMesh (MURO 3D COM PILARES & BORDA VERDES PARA `done`)
  */
 export function createInstancedBatchStack(
   entries: InstancedBatchContainerEntry[],
@@ -646,22 +774,22 @@ export function createInstancedBatchStack(
   const root = new THREE.Group();
   const count = Math.max(1, entries.length);
 
-  const baseInst = new THREE.InstancedMesh(pool.instChassisFrame, pbr.heavySteelBeam, count);
-  const roofInst = new THREE.InstancedMesh(pool.instChassisFrame, pbr.heavySteelBeam, count);
-  const glassInst = new THREE.InstancedMesh(pool.instGlassShell, pbr.tensionGlass, count);
+  const baseInst = new THREE.InstancedMesh(pool.instHexBase, pbr.heavySteelBeam, count);
+  const glassInst = new THREE.InstancedMesh(pool.instHexGlass, pbr.tensionGlass, count);
 
-  const ledMat = new THREE.MeshStandardMaterial({
+  const pillarColorMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0xffffff,
-    emissiveIntensity: 0.95,
-    roughness: 0.25,
+    metalness: 0.55,
+    roughness: 0.42,
     toneMapped: true,
   });
-  const ledInst = new THREE.InstancedMesh(pool.instLedStrip, ledMat, count);
+  const topRimInst = new THREE.InstancedMesh(pool.instHexTopRim, pillarColorMat, count);
+  const pillarInst = new THREE.InstancedMesh(pool.instHexPillar, pillarColorMat, count * 6);
 
   const dummy = new THREE.Object3D();
   const color = new THREE.Color();
   const metaList: PickableMeta[] = [];
+  const verts = computeHexVertices(HEX_STAGE_R);
 
   const applyAll = (list: InstancedBatchContainerEntry[]) => {
     metaList.length = 0;
@@ -672,32 +800,36 @@ export function createInstancedBatchStack(
 
       dummy.rotation.set(0, rotationY, 0);
       dummy.scale.set(1, 1, 1);
-
-      dummy.position.set(position.x, position.y + 0.42, position.z);
+      dummy.position.set(position.x, position.y + 0.17, position.z);
       dummy.updateMatrix();
       baseInst.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(position.x, position.y + CONTAINER_H - 0.42, position.z);
-      dummy.updateMatrix();
-      roofInst.setMatrixAt(i, dummy.matrix);
-
-      // Cubo 100% vidro tensionado nos 4 lados
-      dummy.position.set(position.x, position.y + CONTAINER_H / 2, position.z);
+      dummy.position.set(position.x, position.y + HEX_STAGE_H / 2, position.z);
       dummy.updateMatrix();
       glassInst.setMatrixAt(i, dummy.matrix);
 
-      const frontOff = CONTAINER_D / 2 + 0.06;
-      dummy.position.set(
-        position.x + sin * frontOff,
-        position.y + CONTAINER_H - 1.5,
-        position.z + cos * frontOff
-      );
-      dummy.updateMatrix();
-      ledInst.setMatrixAt(i, dummy.matrix);
+      const trimHex = spec.isSelected
+        ? 0xf5b800
+        : spec.status === 'done'
+          ? 0x10b981
+          : 0x243044;
+      color.setHex(trimHex);
 
-      const hex = spec.isSelected ? 0xe5a910 : STATUS_VISUAL_HEX[spec.status];
-      color.setHex(hex);
-      ledInst.setColorAt(i, color);
+      dummy.position.set(position.x, position.y + HEX_STAGE_H - 0.12, position.z);
+      dummy.rotation.set(Math.PI / 2, 0, Math.PI / 2 - rotationY);
+      dummy.updateMatrix();
+      topRimInst.setMatrixAt(i, dummy.matrix);
+      topRimInst.setColorAt(i, color);
+
+      dummy.rotation.set(0, rotationY, 0);
+      verts.forEach(([lx, lz], vi) => {
+        const wx = position.x + lx * cos + lz * sin;
+        const wz = position.z - lx * sin + lz * cos;
+        dummy.position.set(wx, position.y + HEX_STAGE_H / 2, wz);
+        dummy.updateMatrix();
+        pillarInst.setMatrixAt(i * 6 + vi, dummy.matrix);
+        pillarInst.setColorAt(i * 6 + vi, color);
+      });
 
       metaList.push({
         selectionId: spec.selectionId,
@@ -711,23 +843,26 @@ export function createInstancedBatchStack(
         batchId: spec.batchId,
         itemIndex: spec.itemIndex,
         planId: spec.planId,
-        worldPosition: [position.x, position.y + CONTAINER_H * 0.45, position.z],
+        worldPosition: [position.x, position.y + HEX_STAGE_H * 0.45, position.z],
+        walkInPosition: [
+          position.x + sin * (HEX_STAGE_R + 2.2),
+          position.y + 2.15,
+          position.z + cos * (HEX_STAGE_R + 2.2),
+        ],
+        walkInLookAt: [position.x, position.y + 2.4, position.z],
       });
     });
 
     baseInst.instanceMatrix.needsUpdate = true;
-    roofInst.instanceMatrix.needsUpdate = true;
     glassInst.instanceMatrix.needsUpdate = true;
-    ledInst.instanceMatrix.needsUpdate = true;
-    if (ledInst.instanceColor) ledInst.instanceColor.needsUpdate = true;
+    topRimInst.instanceMatrix.needsUpdate = true;
+    pillarInst.instanceMatrix.needsUpdate = true;
+    if (topRimInst.instanceColor) topRimInst.instanceColor.needsUpdate = true;
+    if (pillarInst.instanceColor) pillarInst.instanceColor.needsUpdate = true;
   };
 
   applyAll(entries);
-  baseInst.castShadow = true;
-  baseInst.receiveShadow = true;
-  roofInst.castShadow = true;
-
-  root.add(baseInst, roofInst, glassInst, ledInst);
+  root.add(baseInst, glassInst, topRimInst, pillarInst);
 
   return {
     root,
@@ -740,11 +875,11 @@ export function createInstancedBatchStack(
       applyAll(nextEntries);
     },
     dispose() {
-      ledMat.dispose();
+      pillarColorMat.dispose();
       baseInst.dispose();
-      roofInst.dispose();
       glassInst.dispose();
-      ledInst.dispose();
+      topRimInst.dispose();
+      pillarInst.dispose();
     },
   };
 }

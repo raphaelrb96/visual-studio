@@ -586,6 +586,22 @@ export function buildNeuralGenealogyGraph(params: {
           : 0;
       const slotW = Math.max(AGENT_CARD_W, artsRowW);
       const subNature = STEP_EXECUTION_META[sub.stepCode]?.nature || 'ai';
+      const SUB_KIND_LABELS: Record<string, string> = {
+        environment: 'Ambiente / Background',
+        character: 'Personagem',
+        object: 'Objeto 2D/3D',
+        overlay: 'Overlay Visual',
+        video: 'Vídeo Generativo',
+        image: 'Imagem Generativa',
+      };
+      const subKindKey = String(sub.input?.kind || '').toLowerCase();
+      const subSpecialty =
+        sub.stepCode === 'step_5_asset_item'
+          ? SUB_KIND_LABELS[subKindKey] || 'Imagem Generativa'
+          : sub.stepCode === 'step_6_enrich_scene'
+            ? 'Enriquecimento de Cena'
+            : sub.label;
+      const subInheritedModel = String(sub.input?.model || sub.recommendedModel || '').trim();
       agentSlots.push({
         id: sub.taskId,
         subtaskNode: sub,
@@ -595,16 +611,16 @@ export function buildNeuralGenealogyGraph(params: {
           stepCode: sub.stepCode,
           label: sub.label,
           executionNature: subNature,
-          engine: sub.engineMode || sub.recommendedModel || 'Worker',
-          model: sub.recommendedModel,
+          engine: subInheritedModel || sub.engineMode || 'Worker',
+          model: subInheritedModel || sub.recommendedModel,
           status: sub.status,
           durationMs: sub.durationMs,
           runsCount: sub.attempts || 0,
           createdAt: sub.startedAt || new Date().toISOString(),
           lastRunAt: sub.finishedAt || sub.startedAt || new Date().toISOString(),
           specs: {
-            ...(sub.engineMode ? { modo: sub.engineMode } : {}),
-            ...(sub.recommendedModel ? { modelo: sub.recommendedModel } : {}),
+            função: subSpecialty,
+            motor: subInheritedModel || sub.engineMode || 'Nuvem GPU',
           },
         },
         artifacts: subArts,
