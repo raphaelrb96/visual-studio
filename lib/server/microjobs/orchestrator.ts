@@ -632,10 +632,18 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
     graph.nodes.push(node);
   }
 
-  // Trava rigorosa de dependências DAG: nunca executa uma etapa se uma dependência anterior falhou ou não concluiu
+  // Trava rigorosa de dependências DAG: nunca executa uma etapa se uma dependência anterior falhou ou não concluiu.
+  // Exceção válida: um subtrabalho filho pode (e deve) rodar enquanto seu próprio Trabalho Pai está em `running` aguardando os filhos concluírem.
   const blockingDep = (node.dependsOn || [])
     .map((depId) => graph.nodes.find((d) => d.taskId === depId))
-    .find((dep) => dep && dep.status !== 'done' && dep.status !== 'skipped');
+    .find((dep) => {
+      if (!dep) return false;
+      if (dep.status === 'done' || dep.status === 'skipped') return false;
+      if (node.parentTaskId && dep.taskId === node.parentTaskId && dep.status === 'running') {
+        return false;
+      }
+      return true;
+    });
 
   if (blockingDep) {
     throw new Error(
@@ -1816,7 +1824,10 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                     : assetSourcePolicy === 'prioritize_library'
                       ? `POLÍTICA OBRIGATÓRIA — PRIORIZAR BIBLIOTECA: reutilize ao máximo todos os ativos compatíveis da biblioteca em "reusedAssets[]" e gere em "assets[]" apenas o que realmente faltar.`
                       : `POLÍTICA — AUTOMÁTICO EQUILIBRADO: reutilize ativos recorrentes compatíveis em "reusedAssets[]" e planeje ativos inéditos específicos para as cenas únicas deste roteiro em "assets[]".`,
-                `Sem placeholders como "<NAME>"; não duplique ativos.`,
+                `REGRAS DE OURO PARA CADA "prompt" DE IMAGEM/VÍDEO em "assets[]":`,
+                `1. Escreva o campo "prompt" SEMPRE em INGLÊS cinematográfico concreto e descritivo (NUNCA em português, NUNCA use "<...>", NUNCA escreva instruções abstratas como "mostrando o problema" ou "cor de entrada automática").`,
+                `2. Descreva elementos visuais concretos ligados ao tema "${jobTitle}" (sujeito principal, cenário, iluminação de estúdio, enquadramento, profundidade de campo, estilo "${styleId}").`,
+                `3. Em "label", use um título curto e claro em PT-BR (sem "<...>").`,
                 MIN_GLOBAL_ASSETS > 0
                   ? `Meta mínima combinada solicitada pelo usuário: pelo menos ${MIN_GLOBAL_ASSETS} ativos.`
                   : `Sem trava fixa de quantidade: inclua apenas o que realmente eleva o resultado final (máximo 15 gerados + até 25 reutilizados).`,
@@ -1876,8 +1887,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                   ? (llmOut.parsedJson.assets as Array<Record<string, unknown>>)
                   : [];
             for (const item of rawList.slice(0, 15)) {
-              const rawLabel = String(item.label || '').trim();
-              const rawPrompt = String(item.prompt || '').trim();
+              const rawLabel = String(item.label || '').replace(/^<+|>+$/g, '').trim();
+              const rawPrompt = String(item.prompt || '').replace(/^<+|>+$/g, '').trim();
               if (isPlaceholderText(rawLabel) && isPlaceholderText(rawPrompt)) {
                 continue;
               }
@@ -1892,9 +1903,15 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               const cleanLabel = isPlaceholderText(rawLabel)
                 ? `${jobTitle.slice(0, 32)} · ${itemKind}`
                 : rawLabel;
-              const cleanPrompt = isPlaceholderText(rawPrompt)
-                ? `${cleanLabel}, visual scene for "${jobTitle}", ${styleId} aesthetic`
+              let cleanPrompt = isPlaceholderText(rawPrompt)
+                ? `Cinematic studio visual representing "${jobTitle}", ${styleId.replace(/[-_]/g, ' ')} aesthetic, dramatic rim lighting`
                 : rawPrompt;
+              // Remove meta-instruções vazadas em PT-BR caso o LLM tenha ecoado o prompt
+              cleanPrompt = cleanPrompt
+                .replace(/cor de entrada autom[áa]tica\.?/gi, '')
+                .replace(/demonstra[çc][õo]es pr[áa]ticas em formato de (imagem|v[íi]deo)/gi, '')
+                .replace(/\s+/g, ' ')
+                .trim();
               plannedAssets.push({
                 label: cleanLabel,
                 kind: itemKind,
@@ -2091,30 +2108,29 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           imageUrl?: string | null;
           videoUrl?: string | null;
         }) => {
-          const prevArts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
-          for (const a of prevArts) a.isSelected = false;
-          const nextVer = prevArts.length + 1;
-          prevArts.push({
-            artifactId: `art_${node.taskId}_v${nextVer}`,
-            agentId: node.taskId,
-            parentTaskId: node.taskId,
-            stepCode: node.stepCode,
-            kind: params.kind,
-            versionIndex: nextVer,
-            label: `${params.label} (v${nextVer})`,
-            isSelected: true,
-            createdAt: new Date().toISOString(),
-            durationMs: Date.now() - t0,
-            ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
-            ...(params.videoUrl ? { videoUrl: params.videoUrl } : {}),
-            specs: {
-              origem: params.originLabel,
-              tipo: assetKind,
-              modelo: params.modelName,
-              ...(params.extraSpecs || {}),
+          // Mantém apenas 1 artefato oficial limpo por subtrabalho de geração (evita octógonos duplicados no grafo)
+          node.artifacts = [
+            {
+              artifactId: `art_${node.taskId}_v1`,
+              agentId: node.taskId,
+              parentTaskId: node.taskId,
+              stepCode: node.stepCode,
+              kind: params.kind,
+              versionIndex: 1,
+              label: params.label,
+              isSelected: true,
+              createdAt: new Date().toISOString(),
+              durationMs: Date.now() - t0,
+              ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
+              ...(params.videoUrl ? { videoUrl: params.videoUrl } : {}),
+              specs: {
+                origem: params.originLabel,
+                tipo: assetKind,
+                modelo: params.modelName,
+                ...(params.extraSpecs || {}),
+              },
             },
-          });
-          node.artifacts = prevArts;
+          ];
         };
 
         // Camada de Prompt Pré-Moldado: injeta a ideia como variável junto com tema, estilo e paleta real da marca
@@ -2141,15 +2157,43 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           .filter(Boolean)
           .join(', ');
 
-        // Prompt limpo para difusão (sem tags [..] e sem nome da marca escrito para evitar texto/grade distorcida)
+        // Prompt limpo para difusão (FLUX / Wan): SEMPRE em inglês visual concreto, sem tags [..], sem <..> e sem meta-instruções
+        const cleanedIdea = rawAssetIdea
+          .replace(/^<+|>+$/g, '')
+          .replace(/cor de entrada autom[áa]tica\.?/gi, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const looksPortuguese = /[ãõçáéíóúâêô]|demonstra|mostrando|problema|vídeo|imagem|estúdio|cenário/i.test(cleanedIdea);
+        let englishVisualSubject = cleanedIdea;
+        if ((!englishVisualSubject || looksPortuguese) && target.llmModel) {
+          try {
+            const trOut = await callMicrojobLlmJson({
+              target,
+              model: target.llmModel,
+              prompt: `Translate and expand this video asset idea into ONE concrete, cinematic English prompt for FLUX image generation (35-60 words, describe exact subject, setting, lighting, camera, style "${styleId.replace(/[-_]/g, ' ')}"${paletteHint ? `, colors ${paletteHint}` : ''}, NO text/letters/watermarks). Topic: "${String(jobData.title || '')}". Idea: "${cleanedIdea || String(input.label || '')}". Return JSON: {"prompt":"..."}`,
+              stage: 'step_5_asset_item',
+              taskLabel: 'MICROJOB · Tradução Visual para FLUX',
+              jobId,
+              brandId,
+              uid,
+            });
+            if (typeof trOut.parsedJson?.prompt === 'string' && trOut.parsedJson.prompt.trim().length > 10) {
+              englishVisualSubject = trOut.parsedJson.prompt.trim();
+            }
+          } catch {
+            // segue com cleanedIdea
+          }
+        }
         const assetPrompt = [
-          rawAssetIdea || 'Cinematic studio visual artwork',
-          `Visual aesthetic: ${styleId.replace(/[-_]/g, ' ')}${paletteHint ? `, color palette ${paletteHint}` : ''}.`,
-          assetKind === 'character' || assetKind === 'object'
-            ? 'Single clean isolated subject, centered, studio lighting, solid neutral background.'
-            : 'Single cohesive full-bleed composition, dramatic studio lighting, depth of field.',
-          'Ultra sharp, photorealistic editorial quality, no text, no letters, no logos, no watermarks, no collage grid.',
-        ].join(' ');
+          englishVisualSubject || `Cinematic studio visual for "${String(jobData.title || 'modern tech')}"`,
+          `${styleId.replace(/[-_]/g, ' ')} art direction${paletteHint ? `, ${paletteHint}` : ''}`,
+          assetKind === 'video'
+            ? 'smooth cinematic camera motion, natural physics, dramatic studio rim lighting, 24fps filmic look'
+            : assetKind === 'character' || assetKind === 'object'
+              ? 'single clean isolated subject, centered composition, studio key lighting, clean neutral backdrop'
+              : 'single cohesive full-bleed cinematic frame, shallow depth of field, dramatic rim lighting',
+          'ultra sharp, high detail, no text, no letters, no logos, no watermarks, no collage grid',
+        ].join(', ');
 
         const specHash = buildMediaCacheHash({
           kind: assetKind,
@@ -2803,7 +2847,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               : '',
             extraObs,
             `Responda SOMENTE com JSON válido no formato:`,
-            `{"colorPaletteApplied":"${sceneColorInputMode}","preferredVisualTypes":${JSON.stringify(sceneVisualPrefs.length > 0 ? sceneVisualPrefs : ['auto'])},"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
+            `{"colorPaletteApplied":"${sceneColorInputMode}","preferredVisualTypes":${JSON.stringify(sceneVisualPrefs.length > 0 ? sceneVisualPrefs : ['auto'])},"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"type":"image|video|environment|character|object","source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
           ]
             .filter(Boolean)
             .join('\n'),
@@ -2843,25 +2887,44 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           variableSchema
         );
 
-        // 4. Resolve mediaOverrides + registra múltiplos artefatos por cena (reutilizados ou gerados)
+        // 4. Planeja Especialistas Filhos da Cena (Nível 3): Reuso 0ms vs Especialistas (Imagem, Vídeo, Ambiente, Personagem, Objeto)
         const scenePolicy = String(input.assetSourcePolicy || 'auto');
         const mediaOverrides: Record<string, string> = {};
-        const sceneArtifacts: NonNullable<MicrojobNode['artifacts']> = [];
         const rawBindings = (parsedJson?.mediaBindings || {}) as Record<string, Record<string, unknown>>;
         const slotImageModel = String(input.imageModel || DEFAULT_OSS_IMAGE_MODEL).trim();
+        const slotVideoModel = String(input.videoModel || 'wan-2.2-5b').trim();
+        const specialistTasks: NonNullable<MicrojobExecutionResult['spawnTasks']> = [];
+        const reusedSlotItems: Array<{
+          slotName: string;
+          assetId: string;
+          label: string;
+          kind: string;
+          url: string;
+          frame: string;
+        }> = [];
+
+        const SPECIALIST_KIND_PT: Record<string, string> = {
+          environment: 'Ambiente',
+          character: 'Personagem',
+          object: 'Objeto',
+          video: 'Vídeo',
+          image: 'Imagem',
+        };
 
         for (const slotName of mediaSlots) {
           const binding = rawBindings[slotName];
           const vMeta = visualSlotByName.get(slotName);
-          const targetAspect = (vMeta?.aspectRatio === '16:9' || vMeta?.aspectRatio === '1:1' || vMeta?.aspectRatio === '9:16'
-            ? vMeta.aspectRatio
-            : vMeta?.orientation === 'landscape'
-              ? '16:9'
-              : vMeta?.orientation === 'square'
-                ? '1:1'
-                : String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16'));
+          const targetAspect =
+            vMeta?.aspectRatio === '16:9' || vMeta?.aspectRatio === '1:1' || vMeta?.aspectRatio === '9:16'
+              ? vMeta.aspectRatio
+              : vMeta?.orientation === 'landscape'
+                ? '16:9'
+                : vMeta?.orientation === 'square'
+                  ? '1:1'
+                  : String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
+          const frameLabel = vMeta ? `${vMeta.frameWidth}x${vMeta.frameHeight} (${vMeta.aspectRatio})` : targetAspect;
 
-          // 4a. Valida se o ativo de biblioteca escolhido é real, NÃO é thumbnail e tem orientação compatível
+          // 4a. Reuso validado da biblioteca (agrupado em 1 Especialista de Reuso 0ms)
           if (
             scenePolicy !== 'generate_only' &&
             binding?.source === 'library' &&
@@ -2877,183 +2940,85 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               vMeta.orientation === 'square';
             if (matchedLib && orientOk) {
               mediaOverrides[slotName] = binding.assetUrl;
-              sceneArtifacts.push({
-                artifactId: `art_${node.taskId}_${slotName}`,
-                agentId: node.taskId,
-                parentTaskId: node.taskId,
-                stepCode: node.stepCode,
-                kind: matchedLib.kind === 'video' ? 'video' : 'image',
-                versionIndex: sceneArtifacts.length + 1,
-                label: `♻️ ${slotName} (${matchedLib.label})`,
-                isSelected: true,
-                createdAt: new Date().toISOString(),
-                ...(matchedLib.kind === 'video' ? { videoUrl: binding.assetUrl } : { imageUrl: binding.assetUrl }),
-                specs: {
-                  origem: 'Reutilizado da Biblioteca',
-                  slot: slotName,
-                  frame: vMeta ? `${vMeta.frameWidth}x${vMeta.frameHeight} (${vMeta.aspectRatio})` : targetAspect,
-                },
+              reusedSlotItems.push({
+                slotName,
+                assetId: matchedLib.id,
+                label: matchedLib.label,
+                kind: matchedLib.kind,
+                url: binding.assetUrl,
+                frame: frameLabel,
               });
               continue;
             }
           }
 
-          // 4b. Geração dedicada na GPU quando não houve match fiel na biblioteca (nunca joga imagem aleatória genérica!)
-          const fallbackScenePrompt = `${sceneNarration.slice(0, 120) || String(jobData.title || 'Studio scene')}, ${vMeta?.role || 'hero'} visual for ${styleId.replace(/[-_]/g, ' ')} aesthetic, dramatic studio lighting, ultra sharp, no text, no letters, no watermark`;
+          if (scenePolicy === 'library_only') continue;
+
+          // 4b. Define a especialidade exata respeitando Preferência Visual do usuário e tipos aceitos do slot
+          const rawType = String(binding?.type || '').toLowerCase();
+          const accepted = vMeta?.acceptedTypes || ['image'];
+          let specKind: 'image' | 'video' | 'environment' | 'character' | 'object' = 'image';
+          if (sceneVisualPrefs.length > 0 && !sceneVisualPrefs.includes('auto')) {
+            const prefMatch = sceneVisualPrefs.find((p) =>
+              accepted.includes(p as 'image' | 'video' | 'object')
+            );
+            specKind = (prefMatch || sceneVisualPrefs[0]) as typeof specKind;
+          } else if (['image', 'video', 'environment', 'character', 'object'].includes(rawType)) {
+            specKind = rawType as typeof specKind;
+          } else if (accepted[0] === 'video') {
+            specKind = 'video';
+          }
+
+          const isProcSpec = ['environment', 'character', 'object'].includes(specKind);
+          const lockedModel =
+            specKind === 'video' ? slotVideoModel : isProcSpec ? modelUsed : slotImageModel;
+          const fallbackScenePrompt = `${sceneNarration.slice(0, 120) || String(jobData.title || 'Studio scene')}, ${vMeta?.role || 'hero'} visual for ${styleId.replace(/[-_]/g, ' ')} aesthetic, dramatic studio lighting, ultra sharp`;
           const effectivePrompt =
             typeof binding?.prompt === 'string' && binding.prompt.trim().length >= 8
-              ? `${binding.prompt.trim()}, no text, no letters, no watermark`
+              ? binding.prompt.trim()
               : fallbackScenePrompt;
 
-          if (scenePolicy !== 'library_only' && target.gpuWorkerUrl) {
-            const slotPrompt = effectivePrompt;
-            const slotAspectRatio = targetAspect;
-            const specHash = buildMediaCacheHash({
-              kind: 'image',
-              model: slotImageModel,
-              aspectRatio: slotAspectRatio,
-              prompt: slotPrompt,
-              ownerScope: `${uid}:${brandId || 'default'}`,
-              outputFormat: 'webp',
-            });
-            const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
-            const cacheSnap = await cacheRef.get();
-            if (cacheSnap.exists && typeof cacheSnap.data()?.mediaUrl === 'string') {
-              const cUrl = String(cacheSnap.data()?.mediaUrl);
-              mediaOverrides[slotName] = cUrl;
-              sceneArtifacts.push({
-                artifactId: `art_${node.taskId}_${slotName}`,
-                agentId: node.taskId,
-                parentTaskId: node.taskId,
-                stepCode: node.stepCode,
-                kind: 'image',
-                versionIndex: sceneArtifacts.length + 1,
-                label: `⚡ ${slotName} (Cache)`,
-                isSelected: true,
-                createdAt: new Date().toISOString(),
-                imageUrl: cUrl,
-                specs: {
-                  origem: 'Cache',
-                  slot: slotName,
-                  modelo: slotImageModel,
-                  frame: vMeta ? `${vMeta.frameWidth}x${vMeta.frameHeight} (${vMeta.aspectRatio})` : slotAspectRatio,
-                },
-              });
-              continue;
-            }
-            try {
-              const slotGenStart = Date.now();
-              const genRes = await fetch(`${target.gpuWorkerUrl}/image/generate`, {
-                method: 'POST',
-                headers: {
-                  'Content-Type': 'application/json',
-                  ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
-                },
-                body: JSON.stringify({
-                  prompt: slotPrompt,
-                  model: slotImageModel,
-                  aspectRatio: String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16'),
-                  jobContext: { stage: 'step_6_enrich_scene', taskLabel: `MICROJOB · Mídia Cena ${idx + 1}`, jobId, brandId },
-                }),
-              });
-              if (genRes.ok) {
-                const genJson = await genRes.json();
-                const slotGpuSeconds = Number(genJson.gpuSeconds || 0);
-                const mediaUrl = await uploadDataUrlToStorage(
-                  genJson.imageDataUrl || null,
-                  `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/s${idx + 1}_${slotName}_${specHash.slice(0, 8)}.png`
-                );
-                void recordAiUsage({
-                  provider: 'self_hosted_oss',
-                  model: slotImageModel,
-                  category: 'image',
-                  feature: 'microjob_step_6_slot_image',
-                  status: 'success',
-                  latencyMs: Date.now() - slotGenStart,
-                  tokens: {},
-                  media: { imagesCount: 1 },
-                  gpu: { gpuModel: 'nvidia-l4', gpuSeconds: slotGpuSeconds, workerStage: 'generating_assets' },
-                  inputSummary: slotPrompt.slice(0, 120),
-                  outputSummary: mediaUrl || 'generated',
-                  triggeredBy: uid,
-                });
-                if (mediaUrl) {
-                  mediaOverrides[slotName] = mediaUrl;
-                  sceneArtifacts.push({
-                    artifactId: `art_${node.taskId}_${slotName}`,
-                    agentId: node.taskId,
-                    parentTaskId: node.taskId,
-                    stepCode: node.stepCode,
-                    kind: 'image',
-                    versionIndex: sceneArtifacts.length + 1,
-                    label: `✨ ${slotName} (${slotImageModel})`,
-                    isSelected: true,
-                    createdAt: new Date().toISOString(),
-                    imageUrl: mediaUrl,
-                    specs: { origem: 'Gerado pela IA', slot: slotName, modelo: slotImageModel },
-                  });
-                  await cacheRef.set({ specHash, kind: 'image', model: slotImageModel, mediaUrl, createdAt: new Date().toISOString() }, { merge: true });
-                  await adminDb
-                    .collection('users')
-                    .doc(uid)
-                    .collection('brands')
-                    .doc(brandId)
-                    .collection('assets')
-                    .doc(`asset_${specHash.slice(0, 16)}`)
-                    .set(
-                      {
-                        id: `asset_${specHash.slice(0, 16)}`,
-                        scope: 'user_brand',
-                        reusable: true,
-                        reusableForSlots: true,
-                        isThumbnail: false,
-                        kind: 'image',
-                        mediaType: 'image',
-                        category: 'scene_media',
-                        aspectRatio: slotAspectRatio,
-                        orientation:
-                          slotAspectRatio === '16:9'
-                            ? 'landscape'
-                            : slotAspectRatio === '1:1'
-                              ? 'square'
-                              : 'portrait',
-                        name: `Cena ${idx + 1} · ${slotName}`,
-                        model: slotImageModel,
-                        prompt: slotPrompt,
-                        url: mediaUrl,
-                        mediaUrl,
-                        createdByJobId: jobId,
-                        updatedAt: new Date().toISOString(),
-                      },
-                      { merge: true }
-                    );
-                }
-              }
-            } catch {
-              // não substitui silenciosamente por imagem aleatória fora de contexto
-            }
-          }
-        }
-        if (sceneArtifacts.length === 0) {
-          sceneArtifacts.push({
-            artifactId: `art_${node.taskId}_manifest`,
-            agentId: node.taskId,
+          specialistTasks.push({
+            taskId: `${node.taskId}:spec:${slotName}`,
+            stepCode: 'step_6_specialist' as MicrojobStepCode,
+            label: `✨ ${SPECIALIST_KIND_PT[specKind] || 'Imagem'} · ${slotName} (Cena ${idx + 1})`,
             parentTaskId: node.taskId,
-            stepCode: node.stepCode,
-            kind: 'manifest',
-            versionIndex: 1,
-            label: `Cena ${idx + 1} · ${effectMeta?.name || effectId}`,
-            isSelected: true,
-            createdAt: new Date().toISOString(),
-            specs: {
-              origem: 'Enriquecimento IA',
-              efeito: effectId,
-              variáveis: `${Object.keys(variablesOverride).length} preenchidas`,
-              modelo: modelUsed,
+            dependsOn: [node.taskId],
+            recommendedModel: lockedModel,
+            sceneIndex: idx,
+            input: {
+              sceneIndex: idx,
+              slotName,
+              kind: specKind,
+              model: lockedModel,
+              prompt: effectivePrompt,
+              aspectRatio: targetAspect,
+              frameWidth: vMeta?.frameWidth || 360,
+              frameHeight: vMeta?.frameHeight || 640,
+              styleId,
+              effectId,
+              mode: 'generate_new',
             },
           });
         }
-        node.artifacts = sceneArtifacts;
+
+        if (reusedSlotItems.length > 0) {
+          specialistTasks.unshift({
+            taskId: `${node.taskId}:spec:reused`,
+            stepCode: 'step_6_specialist' as MicrojobStepCode,
+            label: `♻️ Reuso Biblioteca (${reusedSlotItems.length} slot${reusedSlotItems.length > 1 ? 's' : ''}) · Cena ${idx + 1}`,
+            parentTaskId: node.taskId,
+            dependsOn: [node.taskId],
+            recommendedModel: 'Biblioteca da Marca (0ms)',
+            sceneIndex: idx,
+            input: {
+              sceneIndex: idx,
+              mode: 'reused_bundle',
+              kind: 'reused_bundle',
+              reusedItems: reusedSlotItems,
+            },
+          });
+        }
 
         const rawContrast = (parsedJson?.colorContrast || {}) as Record<string, unknown>;
         const colorContrast = {
@@ -3062,11 +3027,14 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           overlayOpacity: Number(rawContrast.overlayOpacity ?? 0.35),
         };
 
-        // 5. Injeta o enriquecimento diretamente na cena do Modelo Temporário oficial (Etapa 3)
+        // 5. Injeta variáveis e contraste na cena do Modelo Temporário oficial (Etapa 3)
         if (step3TempModel && step3TempModel.scenes[idx]) {
           step3TempModel.scenes[idx] = {
             ...step3TempModel.scenes[idx],
-            headline: typeof variablesOverride.headline === 'string' ? variablesOverride.headline : step3TempModel.scenes[idx].headline,
+            headline:
+              typeof variablesOverride.headline === 'string'
+                ? variablesOverride.headline
+                : step3TempModel.scenes[idx].headline,
             variablesOverride: {
               ...(step3TempModel.scenes[idx].variablesOverride || {}),
               ...variablesOverride,
@@ -3079,6 +3047,28 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           };
         }
 
+        if (specialistTasks.length === 0) {
+          node.artifacts = [
+            {
+              artifactId: `art_${node.taskId}_manifest`,
+              agentId: node.taskId,
+              parentTaskId: node.taskId,
+              stepCode: node.stepCode,
+              kind: 'manifest',
+              versionIndex: 1,
+              label: `Cena ${idx + 1} · ${effectMeta?.name || effectId}`,
+              isSelected: true,
+              createdAt: new Date().toISOString(),
+              specs: {
+                origem: 'Enriquecimento IA',
+                efeito: effectId,
+                variáveis: `${Object.keys(variablesOverride).length} preenchidas`,
+                modelo: modelUsed,
+              },
+            },
+          ];
+        }
+
         const enrichedData: Record<string, unknown> = {
           sceneIndex: idx,
           effectId,
@@ -3089,13 +3079,17 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           variablesOverride,
           mediaOverrides,
           colorContrast,
+          spawnedSpecialists: specialistTasks.length,
           appliedGlobalAssets: Array.isArray(parsedJson?.appliedGlobalAssets) ? parsedJson.appliedGlobalAssets : [],
         };
 
         result = {
           ok: true,
           output: enrichedData,
-          summaryLog: `Cena ${idx + 1} enriquecida (${effectMeta?.name || effectId} · ${Object.keys(variablesOverride).length} variáveis · ${Object.keys(mediaOverrides).length} mídias · contraste aplicado).`,
+          summaryLog:
+            specialistTasks.length > 0
+              ? `Cena ${idx + 1} direcionada (${Object.keys(variablesOverride).length} variáveis) · ${specialistTasks.length} especialista(s) ramificado(s).`
+              : `Cena ${idx + 1} enriquecida (${effectMeta?.name || effectId} · ${Object.keys(variablesOverride).length} variáveis).`,
           previewData: {
             sceneIndex: idx,
             engineMode,
@@ -3104,6 +3098,303 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             variablesOverride,
             mediaOverrides,
           },
+          spawnTasks: specialistTasks,
+        };
+        break;
+      }
+
+      case 'step_6_specialist': {
+        const sceneIdx = Number(input.sceneIndex ?? node.sceneIndex ?? 0);
+        const step3Node = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
+        const step3TempModel = step3Node?.previewData?.tempModel as TempModelArtifact | undefined;
+
+        // 1. Especialista de Reuso (0ms)
+        if (input.mode === 'reused_bundle' || input.kind === 'reused_bundle') {
+          const items = Array.isArray(input.reusedItems)
+            ? (input.reusedItems as Array<{
+                slotName: string;
+                assetId: string;
+                label: string;
+                kind: string;
+                url: string;
+                frame: string;
+              }>)
+            : [];
+          const arts: NonNullable<MicrojobNode['artifacts']> = [];
+          for (const it of items) {
+            if (step3TempModel?.scenes?.[sceneIdx] && it.url) {
+              step3TempModel.scenes[sceneIdx].mediaOverrides = {
+                ...(step3TempModel.scenes[sceneIdx].mediaOverrides || {}),
+                [it.slotName]: it.url,
+              };
+            }
+            arts.push({
+              artifactId: `art_${node.taskId}_${it.slotName}`,
+              agentId: node.taskId,
+              parentTaskId: node.taskId,
+              stepCode: node.stepCode,
+              kind: it.kind === 'video' ? 'video' : 'image',
+              versionIndex: arts.length + 1,
+              label: `♻️ ${it.slotName} (${it.label})`,
+              isSelected: true,
+              createdAt: new Date().toISOString(),
+              durationMs: 0,
+              ...(it.kind === 'video' ? { videoUrl: it.url } : { imageUrl: it.url }),
+              specs: {
+                origem: 'Reutilizado da Biblioteca',
+                slot: it.slotName,
+                frame: it.frame || 'auto',
+              },
+            });
+          }
+          node.artifacts = arts;
+          result = {
+            ok: true,
+            output: { origin: 'reused_brand', mode: 'reused_bundle', count: items.length, items },
+            summaryLog: `${items.length} slot(s) da Cena ${sceneIdx + 1} vinculados da biblioteca (0ms).`,
+          };
+          break;
+        }
+
+        // 2. Especialista Gerador por Tipo (Imagem, Vídeo, Ambiente, Personagem, Objeto)
+        const specKind = String(input.kind || 'image').toLowerCase();
+        const slotName = String(input.slotName || 'hero');
+        const specPromptRaw = String(input.prompt || node.label || 'Studio scene visual').trim();
+        const specAspect = String(input.aspectRatio || '9:16');
+        const frameLabel = `${Number(input.frameWidth || 360)}x${Number(input.frameHeight || 640)} (${specAspect})`;
+        const isProcKind = ['environment', 'character', 'object'].includes(specKind);
+        const isLlmName = (m: string) =>
+          /qwen|gemini-2\.|gemini-1\.|llama|deepseek|mistral|claude|gpt-/i.test(m);
+        const rawM = String(input.model || '').trim();
+        const specModel =
+          specKind === 'video'
+            ? !rawM || isLlmName(rawM)
+              ? 'wan-2.2-5b'
+              : rawM
+            : isProcKind
+              ? rawM || effectiveLlmModel
+              : !rawM || isLlmName(rawM)
+                ? DEFAULT_OSS_IMAGE_MODEL
+                : rawM;
+
+        if (isProcKind) {
+          const procKindPrompt =
+            specKind === 'environment'
+              ? ('world_create_edit' as const)
+              : specKind === 'character'
+                ? ('character_create_edit' as const)
+                : ('object_create_edit' as const);
+          const procPromptText = await buildStudioPromptForStep(procKindPrompt, {
+            uid,
+            brandId,
+            jobId,
+            title: String(jobData.title || jobId),
+            styleId: String(input.styleId || jobData.styleId || 'neon-line'),
+            aspectRatio: (specAspect === '16:9' || specAspect === '1:1' ? specAspect : '9:16') as
+              | '9:16'
+              | '16:9'
+              | '1:1',
+            instruction: `Especialista Cena ${sceneIdx + 1} · Slot "${slotName}" (${frameLabel}): ${specPromptRaw}`,
+          });
+          const llmOut = await callMicrojobLlmJson({
+            target,
+            model: specModel,
+            prompt: procPromptText,
+            stage: 'step_6_specialist',
+            taskLabel: `MICROJOB · Especialista ${specKind} (Cena ${sceneIdx + 1})`,
+            jobId,
+            brandId,
+            uid,
+          });
+          const rawBp = (llmOut.parsedJson || {}) as Record<string, unknown>;
+          const bp =
+            specKind === 'character'
+              ? normalizeProceduralCharacterBlueprint(rawBp, node.label, specPromptRaw)
+              : specKind === 'object'
+                ? normalizeProceduralObjectBlueprint(rawBp, node.label, specPromptRaw)
+                : normalizeProceduralEnvironmentBlueprint(rawBp, node.label, specPromptRaw);
+          const proceduralSpec = {
+            ...(bp as unknown as Record<string, unknown>),
+            summary: (bp as { description?: string }).description || specPromptRaw,
+          } as Record<string, unknown>;
+          node.artifacts = [
+            {
+              artifactId: `art_${node.taskId}_v1`,
+              agentId: node.taskId,
+              parentTaskId: node.taskId,
+              stepCode: node.stepCode,
+              kind: 'manifest',
+              versionIndex: 1,
+              label: String(proceduralSpec.name || node.label),
+              isSelected: true,
+              createdAt: new Date().toISOString(),
+              durationMs: Date.now() - t0,
+              specs: {
+                origem: 'Gerado pela IA',
+                tipo: specKind,
+                slot: slotName,
+                modelo: llmOut.modelUsed,
+              },
+            },
+          ];
+          result = {
+            ok: true,
+            output: {
+              origin: 'generated_ai',
+              format: 'procedural_code',
+              kind: specKind,
+              slotName,
+              model: llmOut.modelUsed,
+              proceduralSpec,
+            },
+            summaryLog: `Especialista (${specKind}) modelado para o slot "${slotName}" da Cena ${sceneIdx + 1}.`,
+            previewData: { promptUsed: procPromptText },
+          };
+          break;
+        }
+
+        // Vídeo ou Imagem em GPU (ambos com direção de arte do estilo + movimento cinematográfico para vídeo)
+        const specStyleId = String(input.styleId || jobData.styleId || 'neon-line').replace(/[-_]/g, ' ');
+        const cleanGpuPrompt =
+          specKind === 'video'
+            ? `${specPromptRaw}, ${specStyleId} art direction, smooth cinematic camera motion, natural physics, dramatic studio lighting, 24fps filmic look, no text, no letters, no watermark`
+            : `${specPromptRaw}, ${specStyleId} art direction, dramatic studio lighting, ultra sharp, no text, no letters, no logos, no watermark, no collage grid`;
+        const specHash = buildMediaCacheHash({
+          kind: specKind === 'video' ? 'video' : 'image',
+          model: specModel,
+          aspectRatio: specAspect,
+          prompt: cleanGpuPrompt,
+          ownerScope: `${uid}:${brandId || 'default'}`,
+          outputFormat: specKind === 'video' ? 'mp4' : 'webp',
+        });
+
+        const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
+        const cacheSnap = await cacheRef.get();
+        let mediaUrl: string | null =
+          cacheSnap.exists && typeof cacheSnap.data()?.mediaUrl === 'string'
+            ? String(cacheSnap.data()?.mediaUrl)
+            : null;
+        let fromCache = Boolean(mediaUrl);
+
+        if (!mediaUrl) {
+          if (!target.gpuWorkerUrl) {
+            throw new Error('O servidor GPU open-source não está configurado (AI_GPU_WORKER_URL).');
+          }
+          const endpoint = specKind === 'video' ? '/video/generate' : '/image/generate';
+          const genRes = await fetch(`${target.gpuWorkerUrl}${endpoint}`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
+            },
+            body: JSON.stringify(
+              specKind === 'video'
+                ? {
+                    prompt: cleanGpuPrompt,
+                    model: specModel,
+                    durationSec: Number(step3TempModel?.scenes?.[sceneIdx]?.durationSec || 4),
+                    jobContext: { stage: 'step_6_specialist', taskLabel: `MICROJOB · Vídeo Cena ${sceneIdx + 1}`, jobId, brandId },
+                  }
+                : {
+                    prompt: cleanGpuPrompt,
+                    model: specModel,
+                    aspectRatio: specAspect,
+                    jobContext: { stage: 'step_6_specialist', taskLabel: `MICROJOB · Imagem Cena ${sceneIdx + 1}`, jobId, brandId },
+                  }
+            ),
+          });
+          if (!genRes.ok) {
+            const errJson = await genRes.json().catch(() => ({}));
+            throw new Error(errJson.detail || `Falha ao gerar ${specKind} com ${specModel}.`);
+          }
+          const genJson = await genRes.json();
+          const rawUrl = genJson.videoDataUrl || genJson.imageDataUrl || null;
+          const ext = specKind === 'video' ? 'mp4' : 'png';
+          mediaUrl = await uploadDataUrlToStorage(
+            rawUrl,
+            `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/s${sceneIdx + 1}_${slotName}_${specHash.slice(0, 8)}.${ext}`
+          );
+          if (mediaUrl) {
+            await cacheRef.set(
+              { specHash, kind: specKind, model: specModel, mediaUrl, createdAt: new Date().toISOString() },
+              { merge: true }
+            );
+            await adminDb
+              .collection('users')
+              .doc(uid)
+              .collection('brands')
+              .doc(brandId)
+              .collection('assets')
+              .doc(`asset_${specHash.slice(0, 16)}`)
+              .set(
+                {
+                  id: `asset_${specHash.slice(0, 16)}`,
+                  scope: 'user_brand',
+                  reusable: true,
+                  reusableForSlots: true,
+                  isThumbnail: false,
+                  kind: specKind,
+                  mediaType: specKind,
+                  category: 'scene_media',
+                  aspectRatio: specAspect,
+                  orientation:
+                    specAspect === '16:9' ? 'landscape' : specAspect === '1:1' ? 'square' : 'portrait',
+                  name: `Cena ${sceneIdx + 1} · ${slotName}`,
+                  model: specModel,
+                  prompt: cleanGpuPrompt,
+                  url: mediaUrl,
+                  mediaUrl,
+                  createdByJobId: jobId,
+                  updatedAt: new Date().toISOString(),
+                },
+                { merge: true }
+              );
+          }
+        }
+
+        if (mediaUrl && step3TempModel?.scenes?.[sceneIdx]) {
+          step3TempModel.scenes[sceneIdx].mediaOverrides = {
+            ...(step3TempModel.scenes[sceneIdx].mediaOverrides || {}),
+            [slotName]: mediaUrl,
+          };
+        }
+
+        node.artifacts = [
+          {
+            artifactId: `art_${node.taskId}_${slotName}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: specKind === 'video' ? 'video' : 'image',
+            versionIndex: 1,
+            label: `${fromCache ? '⚡' : '✨'} ${slotName} (${specModel})`,
+            isSelected: true,
+            createdAt: new Date().toISOString(),
+            durationMs: Date.now() - t0,
+            ...(specKind === 'video' ? { videoUrl: mediaUrl } : { imageUrl: mediaUrl }),
+            specs: {
+              origem: fromCache ? 'Cache' : 'Gerado pela IA',
+              slot: slotName,
+              frame: frameLabel,
+              modelo: specModel,
+            },
+          },
+        ];
+
+        result = {
+          ok: true,
+          output: {
+            origin: fromCache ? 'cached' : 'generated_ai',
+            kind: specKind,
+            slotName,
+            model: specModel,
+            mediaUrl,
+          },
+          summaryLog: `Especialista (${specKind}) concluído para o slot "${slotName}" da Cena ${sceneIdx + 1}.`,
+          previewData:
+            specKind === 'video'
+              ? { videoUrl: mediaUrl, promptUsed: cleanGpuPrompt }
+              : { imageUrl: mediaUrl, promptUsed: cleanGpuPrompt },
         };
         break;
       }
@@ -3564,13 +3855,24 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       // Ao reexecutar um nó pai que ramifica subtrabalhos, preserva o histórico de artefatos
       // de filhos anteriores com mesmo taskId e substitui os parâmetros pelos novos em `pending`.
       const prevChildrenByTaskId = new Map<string, MicrojobNode>();
-      if (node.stepCode === 'step_5_assets' || node.stepCode === 'step_6_enrich' || node.stepCode === 'step_8_render') {
+      if (
+        node.stepCode === 'step_5_assets' ||
+        node.stepCode === 'step_6_enrich' ||
+        node.stepCode === 'step_6_enrich_scene' ||
+        node.stepCode === 'step_8_render'
+      ) {
         for (const existing of graph.nodes) {
           if (existing.parentTaskId === targetTaskId) {
             prevChildrenByTaskId.set(existing.taskId, existing);
           }
         }
-        graph.nodes = graph.nodes.filter((n) => n.parentTaskId !== targetTaskId);
+        // Remove filhos diretos (e netos se o Avô `step_6_enrich` estiver sendo reexecutado)
+        const directChildIds = new Set(
+          graph.nodes.filter((n) => n.parentTaskId === targetTaskId).map((n) => n.taskId)
+        );
+        graph.nodes = graph.nodes.filter(
+          (n) => n.parentTaskId !== targetTaskId && (!n.parentTaskId || !directChildIds.has(n.parentTaskId))
+        );
       }
       const existingIds = new Set(graph.nodes.map((n) => n.taskId));
       for (const st of result.spawnTasks) {
@@ -3596,25 +3898,27 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
     }
 
-    // Se este nó é um subtrabalho filho, só marca o Trabalho Pai como `done` quando TODOS os filhos concluírem
-    if (node.parentTaskId) {
-      const siblings = graph.nodes.filter((n) => n.parentTaskId === node.parentTaskId);
-      const parentNode = graph.nodes.find((n) => n.taskId === node.parentTaskId);
-      if (parentNode && siblings.length > 0) {
-        const allSiblingsDone = siblings.every((s) => s.status === 'done' || s.status === 'skipped');
-        if (allSiblingsDone) {
-          parentNode.status = 'done';
-          parentNode.finishedAt = new Date().toISOString();
-          if (parentNode.startedAt) {
-            const pStart = Date.parse(parentNode.startedAt);
-            if (Number.isFinite(pStart)) {
-              parentNode.durationMs = Math.max(parentNode.durationMs || 0, Date.now() - pStart);
-            }
+    // Propagação recursiva de conclusão (Especialista → Pai da Cena → Avô da Etapa)
+    let childCursor: MicrojobNode | undefined = node;
+    while (childCursor?.parentTaskId) {
+      const pId: string = childCursor.parentTaskId;
+      const siblings: MicrojobNode[] = graph.nodes.filter((n) => n.parentTaskId === pId);
+      const parentNode: MicrojobNode | undefined = graph.nodes.find((n) => n.taskId === pId);
+      if (!parentNode || siblings.length === 0) break;
+      const allSiblingsDone = siblings.every((s) => s.status === 'done' || s.status === 'skipped');
+      if (allSiblingsDone) {
+        parentNode.status = 'done';
+        parentNode.finishedAt = new Date().toISOString();
+        if (parentNode.startedAt) {
+          const pStart = Date.parse(parentNode.startedAt);
+          if (Number.isFinite(pStart)) {
+            parentNode.durationMs = Math.max(parentNode.durationMs || 0, Date.now() - pStart);
           }
-        } else if (parentNode.status === 'done') {
-          parentNode.status = 'running';
         }
+      } else if (parentNode.status === 'done') {
+        parentNode.status = 'running';
       }
+      childCursor = parentNode;
     }
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

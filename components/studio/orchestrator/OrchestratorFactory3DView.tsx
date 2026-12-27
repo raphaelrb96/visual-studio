@@ -40,6 +40,7 @@ import {
   type ContextMenuEventPayload,
   type NavigationConfig,
   type NavigationMode,
+  type OrchestratorForgeState,
   type OrchestratorPurgeState,
   type PickableMeta,
   type PlanningOverviewData,
@@ -104,6 +105,12 @@ export function OrchestratorFactory3DView({
     currentTargetLabel: '',
     completedCount: 0,
     totalCount: 0,
+  });
+  const [forgeState, setForgeState] = useState<OrchestratorForgeState>({
+    active: false,
+    phase: 'idle',
+    spawnedCount: 0,
+    movedCount: 0,
   });
   const [qualityTier, setQualityTier] = useState<CityQualityTier>('medium');
   const [navConfig, setNavConfig] = useState<NavigationConfig>({
@@ -217,6 +224,9 @@ export function OrchestratorFactory3DView({
         },
         onPurgeStateChange: (nextPurge) => {
           setPurgeState(nextPurge);
+        },
+        onForgeStateChange: (nextForge) => {
+          setForgeState(nextForge);
         },
       },
       'medium'
@@ -512,6 +522,18 @@ export function OrchestratorFactory3DView({
                 <button
                   type="button"
                   onClick={() => {
+                    engineRef.current?.triggerDemoForgeCast();
+                    engineRef.current?.focusOnOrchestratorForge();
+                    setContextMenu(null);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-amber-300 hover:bg-purple-500/20 font-bold transition"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                  <span>Acionar Manopla (Reorganizar 3D)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
                     setLogsDrawerOpen(true);
                     setContextMenu(null);
                   }}
@@ -719,6 +741,37 @@ export function OrchestratorFactory3DView({
             </span>
             <span className="text-zinc-500">Botão dir.: opções</span>
           </div>
+        </div>
+      )}
+
+      {/* BANNER CÓSMICO DA MANOPLA DO ARQUITETO (CRIAÇÃO & REORGANIZAÇÃO) */}
+      {forgeState.active && !purgeState.active && (
+        <div className="absolute top-28 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-[#160b24]/95 via-[#1c1028]/95 to-[#221708]/95 backdrop-blur-xl shadow-2xl text-xs">
+          <Sparkles className="w-4 h-4 text-amber-300 animate-spin shrink-0" />
+          <div className="font-mono">
+            <span className="font-black text-amber-300 uppercase">
+              Orquestrador Forjando Ambiente
+            </span>
+            <span className="text-purple-200 ml-2">
+              Manopla Ativa
+              {forgeState.spawnedCount > 0 ? ` · +${forgeState.spawnedCount} novos` : ''}
+              {forgeState.movedCount > 0 ? ` · ${forgeState.movedCount} realocados` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => engineRef.current?.focusOnOrchestratorForge()}
+            className="px-2.5 py-1 rounded-lg bg-amber-400/20 hover:bg-amber-400/35 border border-amber-300/50 text-amber-200 font-bold transition"
+          >
+            Ver Manopla
+          </button>
+          <button
+            type="button"
+            onClick={() => engineRef.current?.skipForgeSequence()}
+            className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold transition"
+          >
+            Pular
+          </button>
         </div>
       )}
 

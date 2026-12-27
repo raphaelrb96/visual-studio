@@ -21,6 +21,7 @@ import {
   type NavigationConfig,
   type NavigationMode,
   type NeuralSynapseLink3D,
+  type OrchestratorForgeState,
   type OrchestratorPurgeState,
   type PickableMeta,
 } from './types';
@@ -50,6 +51,7 @@ import {
   createModularGlassContainer,
   createStandaloneArtifactOctagon,
   SharedContainerGeometryPool,
+  type ContainerCollisionBox,
   type InstancedBatchContainerEntry,
   type InstancedBatchStackHandle,
   type ModularContainerHandle,
@@ -76,6 +78,12 @@ import {
   type LaserBeamHandle,
 } from './laser-destruction';
 import {
+  createArchitectGauntletMesh,
+  createGauntletForgeEffect,
+  type ArchitectGauntletMeshHandle,
+  type GauntletForgeEffectHandle,
+} from './gauntlet-forge';
+import {
   buildBatchScaleCityLayout,
   buildSingleJobCityLayout,
   type PlacedContainerSlot,
@@ -89,6 +97,7 @@ export interface CyberCityEngineCallbacks {
   onPointerLockChange?: (locked: boolean) => void;
   onNavigationModeChange?: (mode: NavigationMode) => void;
   onPurgeStateChange?: (state: OrchestratorPurgeState) => void;
+  onForgeStateChange?: (state: OrchestratorForgeState) => void;
 }
 
 /**
@@ -174,11 +183,13 @@ export class CyberCityEngine {
   private orchestratorArsenal: OrchestratorArsenalHandle | null = null;
   private readonly laserBeam: LaserBeamHandle;
   private readonly explosionManager: ContainerExplosionManager;
+  private readonly gauntletEffect: GauntletForgeEffectHandle;
   private orchestratorRifle: {
     root: THREE.Group;
     muzzlePoint: THREE.Object3D;
     dispose: () => void;
   } | null = null;
+  private orchestratorGauntlet: ArchitectGauntletMeshHandle | null = null;
   private floorDeckGroup: THREE.Group | null = null;
   private readonly baseHallSize = BUILDING_FLOOR_SIZE;
   private isSkyscraperMode = false;
@@ -218,6 +229,32 @@ export class CyberCityEngine {
   private readonly arsenalWorldPos = new THREE.Vector3(8.2, 0.4, -1.2);
   private readonly purgeCurrentPos = new THREE.Vector3(0, 0.4, -2.5);
   private purgeCurrentYaw = Math.PI;
+
+  // Forja & Reorganização com a Manopla do Arquiteto (estilo Manopla do Thanos)
+  private forgePhase: OrchestratorForgeState['phase'] = 'idle';
+  private forgeTimer = 0;
+  private forgeWalkPhase = 0;
+  private forgeGauntletEquipped = false;
+  private readonly forgeCurrentPos = new THREE.Vector3(0, 0.4, -2.5);
+  private forgeCurrentYaw = Math.PI;
+  private readonly orchestratorCastCenter = new THREE.Vector3(0, 0.4, 0.8);
+  private forgeSpawns: Array<{
+    key: string;
+    root: THREE.Group;
+    targetPos: THREE.Vector3;
+    delay: number;
+  }> = [];
+  private forgeRelocations: Array<{
+    key: string;
+    root: THREE.Group;
+    fromPos: THREE.Vector3;
+    toPos: THREE.Vector3;
+    fromRotY: number;
+    toRotY: number;
+    collisionBox?: ContainerCollisionBox;
+  }> = [];
+  private forgePendingSynapses: NeuralSynapseLink3D[] | null = null;
+  private forgeQueuedAfterPurge = false;
 
   private assets: CyberCityAssetBundle | null = null;
   private assetsLoaded = false;
@@ -442,7 +479,9 @@ export class CyberCityEngine {
     this.plazaRingMat = plaza.ringMat;
     this.laserBeam = createLaserBeamHandle(this.scene);
     this.explosionManager = createContainerExplosionManager(this.scene);
+    this.gauntletEffect = createGauntletForgeEffect(this.scene);
     this.orchestratorRifle = createLaserRifleMesh(this.pbr);
+    this.orchestratorGauntlet = createArchitectGauntletMesh();
 
     this.scene.add(this.synapsesRoot);
     this.scene.add(this.containersRoot);
@@ -1079,10 +1118,7 @@ export class CyberCityEngine {
       this.orchestratorRobot.setStatusColor(running ? 0xf5b800 : 0x38bdf8);
     }
 
-    // 2. Atualiza rede de sinapses neurais retilíneas no piso
-    this.rebuildSynapseNetwork(layout.synapseLinks);
-
-    // 3. Separa containers LOD 0 vs InstancedMesh
+    // 2. Separa containers LOD 0 vs InstancedMesh (sinapses serão sincronizadas após diff de Forja/Reorganização)
     const detailedSlots: PlacedContainerSlot[] = [];
     const instancedEntries: InstancedBatchContainerEntry[] = [];
     let runningSlotPos: [number, number, number] | null = null;
@@ -1111,7 +1147,10 @@ export class CyberCityEngine {
     }
 
     // 4. Diff incremental dos Containers de Vidro (Etapas + Agentes Especialistas)
-    //    Se um sub-agente for removido após o 1º carregamento, agenda destruição com Raio Laser (1 por 1)!
+    //    - Remoção após 1º sync -> agenda Purga Laser (1 por 1)
+    //    - Criação / Reorganização após 1º sync -> agenda Manopla do Arquiteto (atmosfera mágica + levitação suave!)
+    const wasSyncedBefore = this.hasSyncedOnce;
+    const enableCinematicForge = wasSyncedBefore && snapshot.mode === 'single_job';
     const nextIds = new Set(detailedSlots.map((s) => s.spec.id));
     let pickablesDirty = false;
     const newlyDoomed: Array<{
@@ -1121,11 +1160,30 @@ export class CyberCityEngine {
       label: string;
       accentHex: number;
     }> = [];
+    const newSpawns: Array<{
+      key: string;
+      root: THREE.Group;
+      targetPos: THREE.Vector3;
+      delay: number;
+    }> = [];
+    const newRelocations: Array<{
+      key: string;
+      root: THREE.Group;
+      fromPos: THREE.Vector3;
+      toPos: THREE.Vector3;
+      fromRotY: number;
+      toRotY: number;
+      collisionBox?: ContainerCollisionBox;
+    }> = [];
 
     for (const [id, entry] of this.detailedContainers.entries()) {
       if (!nextIds.has(id)) {
+        // Remove de eventuais listas pendentes de Forja para evitar animar nó removido
+        this.forgeSpawns = this.forgeSpawns.filter((s) => s.key !== id);
+        this.forgeRelocations = this.forgeRelocations.filter((r) => r.key !== id);
+
         if (
-          this.hasSyncedOnce &&
+          wasSyncedBefore &&
           snapshot.mode === 'single_job' &&
           entry.handle.spec.nodeTier === 'specialist_agent'
         ) {
@@ -1172,16 +1230,45 @@ export class CyberCityEngine {
 
       const topologyKey = `${slot.spec.nodeTier || 'stage'}:${slot.spec.robotArchetype}`;
       const existing = this.detailedContainers.get(slot.spec.id);
+      const targetPos = new THREE.Vector3(slot.position[0], slot.position[1], slot.position[2]);
 
       if (existing && existing.topologyKey === topologyKey) {
-        existing.handle.root.position.set(slot.position[0], slot.position[1], slot.position[2]);
-        existing.handle.root.rotation.y = slot.rotationY;
-        existing.handle.collisionBox.centerX = slot.position[0];
-        existing.handle.collisionBox.centerZ = slot.position[2];
-        existing.handle.collisionBox.rotationY = slot.rotationY;
+        const pendingSpawn = this.forgeSpawns.find((s) => s.key === slot.spec.id);
+        const pendingReloc = this.forgeRelocations.find((r) => r.key === slot.spec.id);
+        if (pendingSpawn) {
+          pendingSpawn.targetPos.copy(targetPos);
+        } else if (pendingReloc) {
+          pendingReloc.toPos.copy(targetPos);
+          pendingReloc.toRotY = slot.rotationY;
+        } else {
+          const moveDist = Math.hypot(
+            existing.handle.root.position.x - targetPos.x,
+            existing.handle.root.position.z - targetPos.z
+          );
+          if (enableCinematicForge && moveDist > 0.8) {
+            // Não teleporta num piscar de olhos: guarda para a Manopla levitar e reorganizar suavemente!
+            newRelocations.push({
+              key: slot.spec.id,
+              root: existing.handle.root,
+              fromPos: existing.handle.root.position.clone(),
+              toPos: targetPos,
+              fromRotY: existing.handle.root.rotation.y,
+              toRotY: slot.rotationY,
+              collisionBox: existing.handle.collisionBox,
+            });
+          } else {
+            existing.handle.root.position.copy(targetPos);
+            existing.handle.root.rotation.y = slot.rotationY;
+            existing.handle.collisionBox.centerX = slot.position[0];
+            existing.handle.collisionBox.centerZ = slot.position[2];
+            existing.handle.collisionBox.rotationY = slot.rotationY;
+          }
+        }
         existing.handle.syncSpec(slot.spec);
       } else {
         if (existing) {
+          this.forgeSpawns = this.forgeSpawns.filter((s) => s.key !== slot.spec.id);
+          this.forgeRelocations = this.forgeRelocations.filter((r) => r.key !== slot.spec.id);
           this.containersRoot.remove(existing.handle.root);
           existing.handle.dispose();
         }
@@ -1197,8 +1284,19 @@ export class CyberCityEngine {
           rotationY: slot.rotationY,
           registerPickable: registerDynamicPickable,
         });
-        created.root.position.set(slot.position[0], slot.position[1], slot.position[2]);
+        created.root.position.copy(targetPos);
         created.root.rotation.y = slot.rotationY;
+        if (enableCinematicForge && !existing) {
+          // Novo sub-container surge sob a atmosfera mágica da Manopla (nunca do nada!)
+          created.root.visible = false;
+          created.root.scale.setScalar(0.01);
+          newSpawns.push({
+            key: slot.spec.id,
+            root: created.root,
+            targetPos: targetPos.clone(),
+            delay: 0,
+          });
+        }
         this.containersRoot.add(created.root);
         this.detailedContainers.set(slot.spec.id, { handle: created, topologyKey });
         pickablesDirty = true;
@@ -1209,7 +1307,10 @@ export class CyberCityEngine {
     const nextArtIds = new Set(layout.artifactOctagons.map((a) => a.id));
     for (const [id, handle] of this.artifactOctagons.entries()) {
       if (!nextArtIds.has(id)) {
-        if (this.hasSyncedOnce && snapshot.mode === 'single_job') {
+        this.forgeSpawns = this.forgeSpawns.filter((s) => s.key !== id);
+        this.forgeRelocations = this.forgeRelocations.filter((r) => r.key !== id);
+
+        if (wasSyncedBefore && snapshot.mode === 'single_job') {
           const pos = handle.root.position.clone();
           this.doomedArtifacts.set(id, {
             handle,
@@ -1233,18 +1334,47 @@ export class CyberCityEngine {
       }
     }
 
-    if (newlyDoomed.length > 0) {
-      // Ordena: artefatos primeiro, depois sub-agentes (eliminando 1 por 1 com o laser!)
-      newlyDoomed.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'artifact' ? -1 : 1));
-      this.enqueuePurgeTargets(newlyDoomed);
-    }
-    this.hasSyncedOnce = true;
-
     for (const artSpec of layout.artifactOctagons) {
+      const doomedA = this.doomedArtifacts.get(artSpec.id);
+      if (doomedA) {
+        this.artifactsRoot.remove(doomedA.handle.root);
+        doomedA.handle.dispose();
+        this.doomedArtifacts.delete(artSpec.id);
+      }
+
       const existingArt = this.artifactOctagons.get(artSpec.id);
+      const artTargetPos = new THREE.Vector3(
+        artSpec.position[0],
+        artSpec.position[1],
+        artSpec.position[2]
+      );
       if (existingArt) {
-        existingArt.root.position.set(artSpec.position[0], artSpec.position[1], artSpec.position[2]);
-        existingArt.root.rotation.y = artSpec.rotationY;
+        const pendingArtSpawn = this.forgeSpawns.find((s) => s.key === artSpec.id);
+        const pendingArtReloc = this.forgeRelocations.find((r) => r.key === artSpec.id);
+        if (pendingArtSpawn) {
+          pendingArtSpawn.targetPos.copy(artTargetPos);
+        } else if (pendingArtReloc) {
+          pendingArtReloc.toPos.copy(artTargetPos);
+          pendingArtReloc.toRotY = artSpec.rotationY;
+        } else {
+          const artMoveDist = Math.hypot(
+            existingArt.root.position.x - artTargetPos.x,
+            existingArt.root.position.z - artTargetPos.z
+          );
+          if (enableCinematicForge && artMoveDist > 0.8) {
+            newRelocations.push({
+              key: artSpec.id,
+              root: existingArt.root,
+              fromPos: existingArt.root.position.clone(),
+              toPos: artTargetPos,
+              fromRotY: existingArt.root.rotation.y,
+              toRotY: artSpec.rotationY,
+            });
+          } else {
+            existingArt.root.position.copy(artTargetPos);
+            existingArt.root.rotation.y = artSpec.rotationY;
+          }
+        }
         existingArt.syncSpec(artSpec);
       } else {
         const createdArt = createStandaloneArtifactOctagon(artSpec, {
@@ -1254,13 +1384,41 @@ export class CyberCityEngine {
           artifactPool: this.artifactPool,
           registerPickable: registerDynamicPickable,
         });
-        createdArt.root.position.set(artSpec.position[0], artSpec.position[1], artSpec.position[2]);
+        createdArt.root.position.copy(artTargetPos);
         createdArt.root.rotation.y = artSpec.rotationY;
+        if (enableCinematicForge) {
+          createdArt.root.visible = false;
+          createdArt.root.scale.setScalar(0.01);
+          newSpawns.push({
+            key: artSpec.id,
+            root: createdArt.root,
+            targetPos: artTargetPos.clone(),
+            delay: 0,
+          });
+        }
         this.artifactsRoot.add(createdArt.root);
         this.artifactOctagons.set(artSpec.id, createdArt);
         pickablesDirty = true;
       }
     }
+
+    // Dispara Purga Laser (remoções) e/ou Manopla do Arquiteto (criações + reorganização)
+    if (newlyDoomed.length > 0) {
+      // Ordena: artefatos primeiro, depois sub-agentes (eliminando 1 por 1 com o laser!)
+      newlyDoomed.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'artifact' ? -1 : 1));
+      this.enqueuePurgeTargets(newlyDoomed);
+    }
+
+    if (newSpawns.length > 0 || newRelocations.length > 0) {
+      this.forgePendingSynapses = layout.synapseLinks;
+      this.startOrExtendForgeSequence(newSpawns, newRelocations);
+    } else if (this.forgePhase !== 'idle' || this.forgeQueuedAfterPurge) {
+      this.forgePendingSynapses = layout.synapseLinks;
+    } else {
+      this.rebuildSynapseNetwork(layout.synapseLinks);
+    }
+
+    this.hasSyncedOnce = true;
 
     // 6. InstancedMesh para Lote Massivo
     const nextInstKey = instancedEntries.map((e) => e.spec.id).join(',');
@@ -1811,6 +1969,10 @@ export class CyberCityEngine {
     }>
   ): void {
     if (targets.length === 0) return;
+    // Se uma Forja com Manopla estiver ativa, finaliza-a primeiro para liberar o Orquestrador sem conflito
+    if (this.forgePhase !== 'idle') {
+      this.skipForgeSequence();
+    }
     for (const t of targets) {
       this.purgeQueue.push(t);
     }
@@ -1915,6 +2077,7 @@ export class CyberCityEngine {
     const cb = this.purgeOnComplete;
     this.purgeOnComplete = null;
     cb?.();
+    this.resumeQueuedForgeIfNeeded();
   }
 
   public focusOnOrchestratorMission(): void {
@@ -2151,10 +2314,394 @@ export class CyberCityEngine {
         const cb = this.purgeOnComplete;
         this.purgeOnComplete = null;
         cb?.();
+        this.resumeQueuedForgeIfNeeded();
       }
     }
 
     this.orchestratorRobot.update(delta, elapsed, this.purgeCurrentYaw, true, null);
+    return true;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MANOPLA DO ARQUITETO (ESTILO MANOPLA DO THANOS): CONSTRUÇÃO & REORGANIZAÇÃO
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  private emitForgeState(): void {
+    this.callbacks.onForgeStateChange?.({
+      active: this.forgePhase !== 'idle',
+      phase: this.forgePhase,
+      spawnedCount: this.forgeSpawns.length,
+      movedCount: this.forgeRelocations.length,
+    });
+  }
+
+  private startOrExtendForgeSequence(
+    spawns: Array<{ key: string; root: THREE.Group; targetPos: THREE.Vector3; delay: number }>,
+    relocations: Array<{
+      key: string;
+      root: THREE.Group;
+      fromPos: THREE.Vector3;
+      toPos: THREE.Vector3;
+      fromRotY: number;
+      toRotY: number;
+      collisionBox?: ContainerCollisionBox;
+    }>
+  ): void {
+    for (const s of spawns) {
+      this.forgeSpawns = this.forgeSpawns.filter((x) => x.key !== s.key);
+      this.forgeSpawns.push(s);
+    }
+    for (const r of relocations) {
+      this.forgeRelocations = this.forgeRelocations.filter((x) => x.key !== r.key);
+      this.forgeRelocations.push(r);
+    }
+
+    // Distribui o atraso cascata de materialização (0.16 .. 0.46)
+    const count = Math.max(1, this.forgeSpawns.length);
+    for (let i = 0; i < this.forgeSpawns.length; i++) {
+      this.forgeSpawns[i].delay = 0.16 + (i / count) * 0.30;
+    }
+
+    if (this.purgePhase !== 'idle') {
+      this.forgeQueuedAfterPurge = true;
+      return;
+    }
+
+    if (this.forgePhase === 'idle') {
+      this.forgeCurrentPos.copy(this.orchestratorRobot.root.position);
+      this.forgeCurrentYaw = Math.PI;
+      this.forgePhase = this.forgeGauntletEquipped ? 'walking_to_center' : 'walking_to_arsenal';
+      this.forgeTimer = 0;
+    } else if (
+      this.forgePhase === 'returning_to_arsenal' ||
+      this.forgePhase === 'storing_gauntlet' ||
+      this.forgePhase === 'returning_to_post'
+    ) {
+      // Se novos containers surgirem enquanto o Orquestrador guardava a Manopla, volta direto para o cast!
+      this.forgePhase = this.forgeGauntletEquipped ? 'walking_to_center' : 'walking_to_arsenal';
+      this.forgeTimer = 0;
+    }
+
+    this.emitForgeState();
+  }
+
+  private resumeQueuedForgeIfNeeded(): void {
+    if (!this.forgeQueuedAfterPurge) return;
+    this.forgeQueuedAfterPurge = false;
+    if (this.forgeSpawns.length === 0 && this.forgeRelocations.length === 0) {
+      if (this.forgePendingSynapses) {
+        this.rebuildSynapseNetwork(this.forgePendingSynapses);
+        this.forgePendingSynapses = null;
+      }
+      return;
+    }
+    this.forgeCurrentPos.copy(this.orchestratorRobot.root.position);
+    this.forgeCurrentYaw = Math.PI;
+    this.forgePhase = this.forgeGauntletEquipped ? 'walking_to_center' : 'walking_to_arsenal';
+    this.forgeTimer = 0;
+    this.emitForgeState();
+  }
+
+  private finalizeForgeGeometry(): void {
+    for (const s of this.forgeSpawns) {
+      s.root.visible = true;
+      s.root.scale.setScalar(1.0);
+      s.root.position.copy(s.targetPos);
+    }
+    this.forgeSpawns = [];
+
+    for (const r of this.forgeRelocations) {
+      r.root.position.copy(r.toPos);
+      r.root.rotation.y = r.toRotY;
+      if (r.collisionBox) {
+        r.collisionBox.centerX = r.toPos.x;
+        r.collisionBox.centerZ = r.toPos.z;
+        r.collisionBox.rotationY = r.toRotY;
+      }
+    }
+    this.forgeRelocations = [];
+
+    if (this.forgePendingSynapses) {
+      this.rebuildSynapseNetwork(this.forgePendingSynapses);
+      this.forgePendingSynapses = null;
+    }
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  public focusOnOrchestratorForge(): void {
+    if (this.navConfig.mode === 'first_person') return;
+    const pos = this.orchestratorRobot.root.position;
+    this.camTransition.targetLook.set(pos.x, 3.6, pos.z);
+    this.camTransition.targetPos.set(pos.x + 12, 8.8, pos.z + 20);
+    this.camTransition.active = true;
+  }
+
+  public skipForgeSequence(): void {
+    this.gauntletEffect.hide();
+    this.finalizeForgeGeometry();
+    this.forgeQueuedAfterPurge = false;
+
+    if (this.forgeGauntletEquipped) {
+      this.orchestratorRobot.detachGauntlet();
+      this.orchestratorArsenal?.rackGauntletVisible(true);
+      this.forgeGauntletEquipped = false;
+    }
+    this.orchestratorRobot.setMissionOverride(null);
+    this.orchestratorRobot.root.position.copy(this.orchestratorHomePos);
+    this.orchestratorRobot.root.rotation.y = Math.PI;
+    this.forgePhase = 'idle';
+    this.forgeTimer = 0;
+    this.emitForgeState();
+  }
+
+  /**
+   * Aciona manualmente a animação da Manopla do Arquiteto (via menu de contexto no Orquestrador),
+   * fazendo um pulso mágico + levitação elegante nos sub-containers e artefatos presentes!
+   */
+  public triggerDemoForgeCast(): void {
+    if (this.purgePhase !== 'idle' || this.forgePhase !== 'idle') return;
+
+    const demoSpawns: Array<{ key: string; root: THREE.Group; targetPos: THREE.Vector3; delay: number }> = [];
+    const demoRelocations: Array<{
+      key: string;
+      root: THREE.Group;
+      fromPos: THREE.Vector3;
+      toPos: THREE.Vector3;
+      fromRotY: number;
+      toRotY: number;
+      collisionBox?: ContainerCollisionBox;
+    }> = [];
+
+    // Escolhe até 4 sub-containers ou artefatos existentes para dar um efeito real de forja/reorganização
+    for (const [id, entry] of this.detailedContainers.entries()) {
+      if (entry.handle.spec.nodeTier === 'specialist_agent' && demoSpawns.length < 4) {
+        const pos = entry.handle.root.position.clone();
+        entry.handle.root.visible = false;
+        entry.handle.root.scale.setScalar(0.01);
+        demoSpawns.push({ key: id, root: entry.handle.root, targetPos: pos, delay: 0 });
+      } else if (demoRelocations.length < 6) {
+        const pos = entry.handle.root.position.clone();
+        demoRelocations.push({
+          key: id,
+          root: entry.handle.root,
+          fromPos: pos.clone(),
+          toPos: pos.clone(),
+          fromRotY: entry.handle.root.rotation.y,
+          toRotY: entry.handle.root.rotation.y,
+          collisionBox: entry.handle.collisionBox,
+        });
+      }
+    }
+
+    for (const [id, art] of this.artifactOctagons.entries()) {
+      if (demoSpawns.length < 6) {
+        const pos = art.root.position.clone();
+        art.root.visible = false;
+        art.root.scale.setScalar(0.01);
+        demoSpawns.push({ key: id, root: art.root, targetPos: pos, delay: 0 });
+      }
+    }
+
+    this.startOrExtendForgeSequence(demoSpawns, demoRelocations);
+    // Mesmo sem sub-containers extras, executa o ritual completo da Manopla (Arsenal -> Centro -> Raio Cósmico -> Devolve)
+    if (this.forgePhase === 'idle') {
+      this.forgeCurrentPos.copy(this.orchestratorRobot.root.position);
+      this.forgeCurrentYaw = Math.PI;
+      this.forgePhase = 'walking_to_arsenal';
+      this.forgeTimer = 0;
+      this.emitForgeState();
+    }
+  }
+
+  private updateOrchestratorForgeSequence(delta: number, elapsed: number): boolean {
+    if (this.forgePhase === 'idle') return false;
+
+    this.forgeTimer += delta;
+    const speedWalk = 17.5;
+    const emitterOut = new THREE.Vector3();
+
+    const moveToward = (dest: THREE.Vector3, stopDist: number): boolean => {
+      const dx = dest.x - this.forgeCurrentPos.x;
+      const dz = dest.z - this.forgeCurrentPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= stopDist) return true;
+      const step = Math.min(dist - stopDist, speedWalk * delta);
+      const ux = dx / dist;
+      const uz = dz / dist;
+      this.forgeCurrentPos.x += ux * step;
+      this.forgeCurrentPos.z += uz * step;
+      this.forgeCurrentYaw = Math.atan2(ux, uz);
+      this.forgeWalkPhase += delta * 9.0;
+      return dist - step <= stopDist + 0.12;
+    };
+
+    if (this.forgePhase === 'walking_to_arsenal') {
+      const arrived = moveToward(this.arsenalWorldPos, 0.35);
+      this.orchestratorRobot.root.position.copy(this.forgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.forgeCurrentYaw,
+        walkPhase: this.forgeWalkPhase,
+      });
+      if (arrived) {
+        this.forgePhase = 'equipping_gauntlet';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+    } else if (this.forgePhase === 'equipping_gauntlet') {
+      const lookArsenalYaw = Math.atan2(
+        10.6 - this.forgeCurrentPos.x,
+        -1.2 - this.forgeCurrentPos.z
+      );
+      this.orchestratorRobot.setMissionOverride({
+        action: 'pickup',
+        worldYaw: lookArsenalYaw,
+      });
+      if (this.forgeTimer >= 0.24 && !this.forgeGauntletEquipped && this.orchestratorGauntlet) {
+        this.orchestratorArsenal?.rackGauntletVisible(false);
+        this.orchestratorRobot.attachGauntlet(
+          this.orchestratorGauntlet.root,
+          this.orchestratorGauntlet.emitterPoint
+        );
+        this.forgeGauntletEquipped = true;
+      }
+      if (this.forgeTimer >= 0.52) {
+        this.forgePhase = 'walking_to_center';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+    } else if (this.forgePhase === 'walking_to_center') {
+      const arrived = moveToward(this.orchestratorCastCenter, 0.25);
+      this.orchestratorRobot.root.position.copy(this.forgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.forgeCurrentYaw,
+        walkPhase: this.forgeWalkPhase,
+      });
+      if (arrived) {
+        this.forgePhase = 'casting_magic';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+    } else if (this.forgePhase === 'casting_magic') {
+      const castDuration = 2.45;
+      const p = Math.min(1, this.forgeTimer / castDuration);
+
+      // Pose épica: Orquestrador vira de frente (Sul, yaw=0) e ergue a Manopla para o céu!
+      this.orchestratorRobot.root.position.copy(this.orchestratorCastCenter);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'gauntlet_raise',
+        worldYaw: 0,
+      });
+      this.orchestratorRobot.update(delta, elapsed, 0, true, null);
+      this.orchestratorRobot.getGauntletEmitterWorldPos(emitterOut);
+
+      // Pilares mágicos nos pontos de materialização e destino dos containers
+      const spawnPts: THREE.Vector3[] = [];
+      for (const s of this.forgeSpawns) spawnPts.push(s.targetPos);
+      for (const r of this.forgeRelocations) {
+        if (spawnPts.length < 24) spawnPts.push(r.toPos);
+      }
+
+      this.gauntletEffect.setCasting(emitterOut, p, elapsed, spawnPts);
+
+      // 1. Reorganização suave: levita e desliza containers existentes até as novas coordenadas
+      const rp = THREE.MathUtils.clamp((p - 0.1) / 0.76, 0, 1);
+      const ease = rp < 0.5 ? 4 * rp * rp * rp : 1 - Math.pow(-2 * rp + 2, 3) / 2;
+      const liftY = Math.sin(rp * Math.PI) * 2.4;
+      for (const r of this.forgeRelocations) {
+        r.root.position.lerpVectors(r.fromPos, r.toPos, ease);
+        r.root.position.y = THREE.MathUtils.lerp(r.fromPos.y, r.toPos.y, ease) + liftY;
+        const rotDiff = Math.atan2(
+          Math.sin(r.toRotY - r.fromRotY),
+          Math.cos(r.toRotY - r.fromRotY)
+        );
+        r.root.rotation.y = r.fromRotY + rotDiff * ease;
+      }
+
+      // 2. Materialização em cascata de novos sub-containers e artefatos dentro dos pilares de luz
+      for (const s of this.forgeSpawns) {
+        const sp = THREE.MathUtils.clamp((p - s.delay) / 0.42, 0, 1);
+        if (sp > 0) {
+          s.root.visible = true;
+          const smooth = sp * sp * (3 - 2 * sp);
+          const overshoot =
+            smooth < 0.8
+              ? (smooth / 0.8) * 1.06
+              : 1.06 - ((smooth - 0.8) / 0.2) * 0.06;
+          s.root.scale.setScalar(THREE.MathUtils.clamp(0.02 + overshoot * 0.98, 0.02, 1.08));
+          s.root.position.set(
+            s.targetPos.x,
+            s.targetPos.y + (1 - sp) * (1 - sp) * 2.2,
+            s.targetPos.z
+          );
+        }
+      }
+
+      if (this.forgeTimer >= castDuration) {
+        this.gauntletEffect.hide();
+        this.finalizeForgeGeometry();
+        this.forgePhase = 'returning_to_arsenal';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+      return true;
+    } else if (this.forgePhase === 'returning_to_arsenal') {
+      const arrived = moveToward(this.arsenalWorldPos, 0.35);
+      this.orchestratorRobot.root.position.copy(this.forgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.forgeCurrentYaw,
+        walkPhase: this.forgeWalkPhase,
+      });
+      if (arrived) {
+        this.forgePhase = 'storing_gauntlet';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+    } else if (this.forgePhase === 'storing_gauntlet') {
+      const lookArsenalYaw = Math.atan2(
+        10.6 - this.forgeCurrentPos.x,
+        -1.2 - this.forgeCurrentPos.z
+      );
+      this.orchestratorRobot.setMissionOverride({
+        action: 'pickup',
+        worldYaw: lookArsenalYaw,
+      });
+      if (this.forgeTimer >= 0.2 && this.forgeGauntletEquipped) {
+        this.orchestratorRobot.detachGauntlet();
+        this.orchestratorArsenal?.rackGauntletVisible(true);
+        this.forgeGauntletEquipped = false;
+      }
+      if (this.forgeTimer >= 0.42) {
+        this.forgePhase = 'returning_to_post';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+    } else if (this.forgePhase === 'returning_to_post') {
+      const arrived = moveToward(this.orchestratorHomePos, 0.2);
+      this.orchestratorRobot.root.position.copy(this.forgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.forgeCurrentYaw,
+        walkPhase: this.forgeWalkPhase,
+      });
+      if (arrived) {
+        this.orchestratorRobot.setMissionOverride(null);
+        this.orchestratorRobot.root.position.copy(this.orchestratorHomePos);
+        this.orchestratorRobot.root.rotation.y = Math.PI;
+        this.forgePhase = 'idle';
+        this.forgeTimer = 0;
+        this.emitForgeState();
+      }
+    }
+
+    this.orchestratorRobot.update(delta, elapsed, this.forgeCurrentYaw, true, null);
     return true;
   }
 
@@ -2314,7 +2861,8 @@ export class CyberCityEngine {
     // Passa a posição da câmera em ambos os modos: permite interação de 4ª parede ao caminhar (Virtual) ou dar zoom próximo (Base 3D)
     const playerPos = this.camera.position;
     const inPurge = this.updateOrchestratorPurgeSequence(delta, elapsed);
-    if (!inPurge) {
+    const inForge = !inPurge && this.updateOrchestratorForgeSequence(delta, elapsed);
+    if (!inPurge && !inForge) {
       this.orchestratorRobot.update(
         delta,
         elapsed,
@@ -2322,9 +2870,18 @@ export class CyberCityEngine {
         this.isCityRunning,
         playerPos
       );
-    } else {
+      this.plazaRingMat.color.setHex(0xf5b800);
+      this.plazaRingMat.emissive.setHex(0xf5b800);
+    } else if (inPurge) {
       this.plazaRingMat.color.setHex(0xff3b30);
       this.plazaRingMat.emissive.setHex(0xff3b30);
+    } else if (this.forgePhase === 'casting_magic') {
+      const hex = Math.sin(elapsed * 9) > 0 ? 0xc084fc : 0xf5b800;
+      this.plazaRingMat.color.setHex(hex);
+      this.plazaRingMat.emissive.setHex(hex);
+    } else {
+      this.plazaRingMat.color.setHex(0xf5b800);
+      this.plazaRingMat.emissive.setHex(0xf5b800);
     }
 
     // Anima pulsos de energia viajando pelas conexões sinápticas retilíneas
@@ -2446,6 +3003,8 @@ export class CyberCityEngine {
     this.orchestratorMasterConsole?.dispose();
     this.orchestratorArsenal?.dispose();
     this.orchestratorRifle?.dispose();
+    this.orchestratorGauntlet?.dispose();
+    this.gauntletEffect.dispose();
     this.laserBeam.dispose();
     this.explosionManager.dispose();
 

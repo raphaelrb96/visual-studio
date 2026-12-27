@@ -20,10 +20,10 @@ import type { HologramUniformController } from './hologram-shader';
 
 export type FriendlyRobotBehaviorState = 'trabalho' | 'repouso' | 'interacao';
 export type RobotHierarchyTier = 'subagent' | 'agent' | 'orchestrator';
-export type RobotFaceMood = 'repouso' | 'trabalho' | 'interacao' | 'laser_combat';
+export type RobotFaceMood = 'repouso' | 'trabalho' | 'interacao' | 'laser_combat' | 'gauntlet_magic';
 
 export interface OrchestratorMissionPose {
-  action: 'walk' | 'pickup' | 'aim' | 'fire';
+  action: 'walk' | 'pickup' | 'aim' | 'fire' | 'gauntlet_raise';
   worldYaw?: number;
   recoil?: number;
   walkPhase?: number;
@@ -165,6 +165,7 @@ interface LegRig {
 interface ArmRig {
   shoulderPivot: THREE.Group;
   elbowPivot: THREE.Group;
+  gauntletMount: THREE.Group;
   hand: HandRig;
 }
 
@@ -223,13 +224,14 @@ function drawDetailedFaceExpression(
     ctx.stroke();
   }
 
-  const primary = mood === 'laser_combat' ? '#ff3b30' : accentCss;
+  const primary =
+    mood === 'laser_combat' ? '#ff3b30' : mood === 'gauntlet_magic' ? '#fde047' : accentCss;
   ctx.strokeStyle = primary;
   ctx.fillStyle = primary;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  if (blink && mood !== 'laser_combat') {
+  if (blink && mood !== 'laser_combat' && mood !== 'gauntlet_magic') {
     ctx.lineWidth = 14;
     for (const ex of [w * 0.31, w * 0.69]) {
       ctx.beginPath();
@@ -288,6 +290,29 @@ function drawDetailedFaceExpression(
       ctx.lineTo(bx, h * 0.82);
       ctx.stroke();
     }
+  } else if (mood === 'gauntlet_magic') {
+    // Modo Manopla Mágica: olhos dourados radiantes com aura violeta-âmbar!
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.36)';
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.43, 62, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.43, 42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.43, 22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.66, 46, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
   } else if (mood === 'trabalho') {
     // Modo Trabalho: olhos concentrados com brilho de pupila + sobrancelhas + barra de dados
     ctx.lineWidth = 10;
@@ -690,9 +715,13 @@ function buildCustomArticulatedRobotRig(opts: {
     weaponMount.position.set(0, -0.075, 0.035);
     wristPivot.add(weaponMount);
 
+    const gauntletMount = new THREE.Group();
+    elbowPivot.add(gauntletMount);
+
     return {
       shoulderPivot,
       elbowPivot,
+      gauntletMount,
       hand: { wristPivot, thumbPivot, fingers, weaponMount },
     };
   };
@@ -798,7 +827,9 @@ function updateCustomRobot3States(opts: {
   }
 
   const faceMood: RobotFaceMood = missionOverride
-    ? 'laser_combat'
+    ? missionOverride.action === 'gauntlet_raise'
+      ? 'gauntlet_magic'
+      : 'laser_combat'
     : mode;
 
   const blink = ((t * 0.27) % 1) > 0.94;
@@ -868,6 +899,29 @@ function updateCustomRobot3States(opts: {
       setHandCurl(rig.rightArm.hand, -1.1, 0.02, smooth);
       rig.leftArm.shoulderPivot.rotation.set(-0.2, 0, 0.18);
       rig.leftArm.elbowPivot.rotation.set(-0.4, 0, 0);
+    } else if (missionOverride.action === 'gauntlet_raise') {
+      // POSE ÉPICA DA MANOPLA: ergue o braço direito bem alto para o céu liberando a atmosfera mágica!
+      const powerPulse = Math.sin(t * 7.5) * 0.04;
+      rig.pelvisPivot.position.y = 1.12 + Math.sin(t * 3.5) * 0.03;
+      rig.waistPivot.rotation.set(-0.08, 0.08, -0.05);
+      rig.chestPivot.rotation.set(-0.1, 0.12, -0.06);
+      rig.headPivot.rotation.set(-0.22, -0.08, 0);
+
+      rig.leftLeg.hipPivot.rotation.set(-0.1, 0.08, 0.12);
+      rig.leftLeg.kneePivot.rotation.x = 0.12;
+      rig.rightLeg.hipPivot.rotation.set(0.1, -0.08, -0.12);
+      rig.rightLeg.kneePivot.rotation.x = 0.12;
+
+      // Braço direito totalmente erguido apontando para o céu!
+      rig.rightArm.shoulderPivot.rotation.set(-Math.PI + 0.15 + powerPulse, 0, -0.22);
+      rig.rightArm.elbowPivot.rotation.set(-0.08, 0, 0);
+      rig.rightArm.hand.wristPivot.rotation.set(0, 0, 0);
+      setHandCurl(rig.rightArm.hand, -0.12, 0.16, smooth);
+
+      // Braço esquerdo aberto para fora em postura heroica de equilíbrio de poder
+      rig.leftArm.shoulderPivot.rotation.set(-0.28, 0, -0.44 - powerPulse);
+      rig.leftArm.elbowPivot.rotation.set(-0.35, 0, 0);
+      setHandCurl(rig.leftArm.hand, -0.22, 0.14, smooth);
     } else {
       // AIM ou FIRE: postura tática firme + Rifle Laser apontado para o alvo + recuo!
       const recoil = missionOverride.recoil ?? 0;
@@ -1011,6 +1065,9 @@ export interface SupremeOrchestratorHandle {
   attachWeapon: (weapon: THREE.Object3D, muzzlePoint: THREE.Object3D) => void;
   detachWeapon: () => void;
   getWeaponMuzzleWorldPos: (out: THREE.Vector3) => THREE.Vector3;
+  attachGauntlet: (gauntlet: THREE.Object3D, emitterPoint: THREE.Object3D) => void;
+  detachGauntlet: () => void;
+  getGauntletEmitterWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   update: (
     deltaSec: number,
     elapsedSec: number,
@@ -1045,6 +1102,8 @@ export function createSupremeOrchestratorRobot(
   let missionOverride: OrchestratorMissionPose | null = null;
   let activeWeapon: THREE.Object3D | null = null;
   let activeMuzzle: THREE.Object3D | null = null;
+  let activeGauntlet: THREE.Object3D | null = null;
+  let activeGauntletEmitter: THREE.Object3D | null = null;
 
   return {
     root: rig.root,
@@ -1075,6 +1134,31 @@ export function createSupremeOrchestratorRobot(
         activeMuzzle.getWorldPosition(out);
       } else {
         rig.rightArm.hand.weaponMount.getWorldPosition(out);
+      }
+      return out;
+    },
+    attachGauntlet(gauntlet, emitterPoint) {
+      if (activeGauntlet && activeGauntlet.parent === rig.rightArm.gauntletMount) {
+        rig.rightArm.gauntletMount.remove(activeGauntlet);
+      }
+      activeGauntlet = gauntlet;
+      activeGauntletEmitter = emitterPoint;
+      gauntlet.position.set(0, 0, 0);
+      gauntlet.rotation.set(0, 0, 0);
+      rig.rightArm.gauntletMount.add(gauntlet);
+    },
+    detachGauntlet() {
+      if (activeGauntlet && activeGauntlet.parent === rig.rightArm.gauntletMount) {
+        rig.rightArm.gauntletMount.remove(activeGauntlet);
+      }
+      activeGauntlet = null;
+      activeGauntletEmitter = null;
+    },
+    getGauntletEmitterWorldPos(out) {
+      if (activeGauntletEmitter) {
+        activeGauntletEmitter.getWorldPosition(out);
+      } else {
+        rig.rightArm.gauntletMount.getWorldPosition(out);
       }
       return out;
     },

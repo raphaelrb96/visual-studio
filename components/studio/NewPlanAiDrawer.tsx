@@ -131,15 +131,18 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Sua Chave' },
     ],
     ossModels: [
+      { id: 'flux-1-schnell', label: 'FLUX.1 Schnell (Apache 2.0)', badge: 'Padrão GPU · Alta Qualidade' },
       { id: 'sdxl-turbo', label: 'SDXL-Turbo (FP16)', badge: 'GPU · ~2s' },
     ],
   },
   video: {
     label: 'Geração de Vídeo Generativo',
-    subtitle: 'Motor de vídeo generativo em preparação — nenhum modelo ativo no momento.',
+    subtitle: 'Exibindo modelos de geração de vídeo ativos na GPU.',
     icon: Film,
     geminiModels: [],
-    ossModels: [],
+    ossModels: [
+      { id: 'wan-2.1-t2v-1.3b', label: 'Wan 2.1 T2V (1.3B · Apache 2.0)', badge: 'Padrão GPU' },
+    ],
   },
   audio: {
     label: 'Síntese de Voz & Áudio',

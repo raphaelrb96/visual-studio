@@ -45,10 +45,14 @@ HF_HOME = os.getenv("HF_HOME", "/models-cache")
 VRAM_BUDGET_GB = float(os.getenv("VRAM_BUDGET_GB", "21.5"))
 ALLOW_UNAPPROVED_MODEL_DOWNLOADS = os.getenv("ALLOW_UNAPPROVED_MODEL_DOWNLOADS", "false").lower() in ("1", "true", "yes")
 APPROVED_IMAGE_REPOS = {
-    r.strip() for r in os.getenv("APPROVED_IMAGE_REPOS", "stabilityai/sdxl-turbo").split(",") if r.strip()
+    r.strip()
+    for r in os.getenv("APPROVED_IMAGE_REPOS", "black-forest-labs/FLUX.1-schnell,stabilityai/sdxl-turbo").split(",")
+    if r.strip()
 }
 APPROVED_VIDEO_REPOS = {
-    r.strip() for r in os.getenv("APPROVED_VIDEO_REPOS", "").split(",") if r.strip()
+    r.strip()
+    for r in os.getenv("APPROVED_VIDEO_REPOS", "Wan-AI/Wan2.1-T2V-1.3B-Diffusers").split(",")
+    if r.strip()
 }
 STRICT_MODEL_ALLOWLIST = os.getenv("STRICT_MODEL_ALLOWLIST", "false").lower() in ("1", "true", "yes")
 os.environ["HF_HOME"] = HF_HOME
@@ -323,7 +327,7 @@ def get_image_pipeline(model_id: str):
         "sdxl-turbo": "stabilityai/sdxl-turbo",
         "flux-1-schnell": "black-forest-labs/FLUX.1-schnell",
         "flux-1-dev": "black-forest-labs/FLUX.1-dev",
-    }.get(model_id, "stabilityai/sdxl-turbo")
+    }.get(model_id, "black-forest-labs/FLUX.1-schnell")
 
     if hf_repo not in APPROVED_IMAGE_REPOS and not ALLOW_UNAPPROVED_MODEL_DOWNLOADS:
         if STRICT_MODEL_ALLOWLIST:
@@ -348,14 +352,21 @@ def get_image_pipeline(model_id: str):
     if hf_repo not in _IMAGE_PIPES:
         configure_cuda_optimizations()
         vram_manager.ensure_headroom(est_vram, protect_slot=("image", hf_repo))
-        local_subdir = "image/sdxl-turbo" if "sdxl-turbo" in hf_repo else ""
+        local_subdir = (
+            "image/flux-1-schnell"
+            if "FLUX.1-schnell" in hf_repo
+            else "image/sdxl-turbo"
+            if "sdxl-turbo" in hf_repo
+            else ""
+        )
         model_source, is_local = resolve_local_or_hf(local_subdir, hf_repo) if local_subdir else (hf_repo, False)
         if is_local and local_subdir:
             model_source = stage_gcs_model_to_tmp(model_source, local_subdir)
         t_load_start = time.time()
+        is_flux = "flux" in hf_repo.lower()
         pipe = AutoPipelineForText2Image.from_pretrained(
             model_source,
-            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            torch_dtype=(torch.bfloat16 if is_flux else torch.float16) if torch.cuda.is_available() else torch.float32,
             variant="fp16" if ("sdxl-turbo" in hf_repo and torch.cuda.is_available()) else None,
             low_cpu_mem_usage=True,
             cache_dir=HF_HOME,
@@ -365,7 +376,10 @@ def get_image_pipeline(model_id: str):
         _LAST_COLD_START_TIMINGS["fromPretrainedSec"] = from_pretrained_sec
         print(json.dumps({"event": "image_from_pretrained", "model": model_id, "isLocal": is_local, "elapsedSec": from_pretrained_sec}), flush=True)
         t_cuda_start = time.time()
-        pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
+        if is_flux and torch.cuda.is_available() and hasattr(pipe, "enable_model_cpu_offload"):
+            pipe.enable_model_cpu_offload()
+        else:
+            pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
         to_cuda_sec = round(time.time() - t_cuda_start, 2)
         _LAST_COLD_START_TIMINGS["toCudaSec"] = to_cuda_sec
         _LAST_COLD_START_TIMINGS["model"] = model_id
@@ -414,11 +428,12 @@ def get_video_pipeline(model_id: str):
     from diffusers import DiffusionPipeline
 
     hf_repo = {
+        "wan-2.1-t2v-1.3b": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
         "wan-2.2-5b": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
         "ltx-2.5": "Lightricks/LTX-Video",
         "hunyuanvideo-1.5": "tencent/HunyuanVideo",
         "cogvideox-5b": "THUDM/CogVideoX-2b",
-    }.get(model_id, "Lightricks/LTX-Video")
+    }.get(model_id, "Wan-AI/Wan2.1-T2V-1.3B-Diffusers")
 
     if hf_repo not in APPROVED_VIDEO_REPOS and not ALLOW_UNAPPROVED_MODEL_DOWNLOADS:
         raise HTTPException(
@@ -430,10 +445,13 @@ def get_video_pipeline(model_id: str):
         vram_manager.ensure_headroom(14.0, protect_slot=("video", hf_repo))
         pipe = DiffusionPipeline.from_pretrained(
             hf_repo,
-            torch_dtype=torch.float16 if torch.cuda.is_available() else torch.float32,
+            torch_dtype=torch.bfloat16 if torch.cuda.is_available() else torch.float32,
             cache_dir=HF_HOME,
         )
-        pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
+        if torch.cuda.is_available() and hasattr(pipe, "enable_model_cpu_offload"):
+            pipe.enable_model_cpu_offload()
+        else:
+            pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
         _VIDEO_PIPES[hf_repo] = pipe
     vram_manager.touch("video", hf_repo, 14.0)
     return _VIDEO_PIPES[hf_repo], hf_repo
@@ -458,7 +476,9 @@ def run_external_media_cmd(env_var: str, replacements: dict[str, str], friendly_
 
 
 OPEN_SOURCE_MODELS_CATALOG = {
-    "video": [],
+    "video": [
+        {"id": "wan-2.1-t2v-1.3b", "label": "Wan 2.1 T2V (1.3B · Apache 2.0)", "vramGb": 12},
+    ],
     "image": [
         {"id": "sdxl-turbo", "label": "SDXL-Turbo (FP16 · ~2s)", "vramGb": 7},
     ],
@@ -856,6 +876,15 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
                 if "sdxl-turbo" in hf_repo:
                     width, height = (512, 896) if req.aspectRatio == "9:16" else (896, 512) if req.aspectRatio == "16:9" else (512, 512)
                     image = pipe(prompt=req.prompt, num_inference_steps=4, guidance_scale=0.0, width=width, height=height).images[0]
+                elif "flux" in hf_repo.lower():
+                    image = pipe(
+                        prompt=req.prompt,
+                        num_inference_steps=4,
+                        guidance_scale=0.0,
+                        max_sequence_length=256,
+                        width=width,
+                        height=height,
+                    ).images[0]
                 else:
                     image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
     except HTTPException:

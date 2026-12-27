@@ -361,6 +361,21 @@ export interface OrchestratorPurgeState {
   totalCount: number;
 }
 
+export interface OrchestratorForgeState {
+  active: boolean;
+  phase:
+    | 'idle'
+    | 'walking_to_arsenal'
+    | 'equipping_gauntlet'
+    | 'walking_to_center'
+    | 'casting_magic'
+    | 'returning_to_arsenal'
+    | 'storing_gauntlet'
+    | 'returning_to_post';
+  spawnedCount: number;
+  movedCount: number;
+}
+
 export interface ContextMenuEventPayload {
   meta: PickableMeta;
   x: number;

@@ -71,28 +71,39 @@ export async function POST(
       await jobRef.update({ 'microjobGraph.pauseRequested': false }).catch(() => {});
 
       void (async () => {
-        for (const st of spawnedList) {
-          try {
-            const snap = await jobRef.get();
-            const paused = Boolean(snap.data()?.microjobGraph?.pauseRequested);
-            if (paused) {
-              await jobRef.update({ 'microjobGraph.pauseRequested': false }).catch(() => {});
-              break;
+        const drainQueue = async (tasks: typeof spawnedList) => {
+          for (const st of tasks) {
+            try {
+              const snap = await jobRef.get();
+              const paused = Boolean(snap.data()?.microjobGraph?.pauseRequested);
+              if (paused) {
+                await jobRef.update({ 'microjobGraph.pauseRequested': false }).catch(() => {});
+                return false;
+              }
+              const childExec = await executeMicrojobStep({
+                uid,
+                brandId,
+                jobId,
+                stepCode: st.stepCode,
+                taskId: st.taskId,
+                input: (st.input || {}) as Record<string, unknown>,
+                providerProfile: resolvedProviderProfile,
+                isAdmin,
+              });
+              const nestedSpawns = Array.isArray(childExec.result.spawnTasks)
+                ? childExec.result.spawnTasks
+                : [];
+              if (childExec.result.ok && nestedSpawns.length > 0) {
+                const keepGoing = await drainQueue(nestedSpawns);
+                if (!keepGoing) return false;
+              }
+            } catch (childErr) {
+              console.error(`[microjobs/auto-drain] Falha no subtrabalho ${st.taskId}:`, childErr);
             }
-            await executeMicrojobStep({
-              uid,
-              brandId,
-              jobId,
-              stepCode: st.stepCode,
-              taskId: st.taskId,
-              input: (st.input || {}) as Record<string, unknown>,
-              providerProfile: resolvedProviderProfile,
-              isAdmin,
-            });
-          } catch (childErr) {
-            console.error(`[microjobs/auto-drain] Falha no subtrabalho ${st.taskId}:`, childErr);
           }
-        }
+          return true;
+        };
+        await drainQueue(spawnedList);
       })();
     }
 

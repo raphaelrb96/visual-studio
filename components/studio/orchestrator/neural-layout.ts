@@ -526,6 +526,7 @@ export function buildNeuralGenealogyGraph(params: {
     branch: MicrojobAgentBranch;
     subtaskNode?: MicrojobNode;
     artifacts: MicrojobArtifactRecord[];
+    specialists?: ComputedAgentSlot[];
     width: number;
   }
 
@@ -681,6 +682,45 @@ export function buildNeuralGenealogyGraph(params: {
       const subInheritedModel = isReusedBundle
         ? 'Catálogo da Marca (0ms)'
         : String(sub.input?.model || sub.recommendedModel || '').trim();
+      const subSpecialists = (subtasksByParent.get(sub.taskId) || []).map((sp) => {
+        if (typeof sp.durationMs === 'number' && sp.durationMs > 0) totalExecutionMs += sp.durationMs;
+        const spResolved = resolveEffectiveBranchesAndArtifacts(sp);
+        const spArts = spResolved.artifacts;
+        const spKindKey = String(sp.input?.kind || '').toLowerCase();
+        const isSpReused = sp.input?.mode === 'reused_bundle' || spKindKey === 'reused_bundle';
+        const spNature: MicrojobExecutionNature = isSpReused ? 'code' : 'ai';
+        const spModel = isSpReused
+          ? 'Catálogo da Marca (0ms)'
+          : String(sp.input?.model || sp.recommendedModel || '');
+        const spSpecialty = SUB_KIND_LABELS[spKindKey] || 'Especialista';
+        return {
+          id: sp.taskId,
+          subtaskNode: sp,
+          branch: {
+            agentId: sp.taskId,
+            parentTaskId: sub.taskId,
+            stepCode: sp.stepCode,
+            label: sp.label,
+            executionNature: spNature,
+            engine: spModel || 'Worker',
+            model: spModel,
+            status: sp.status,
+            durationMs: sp.durationMs,
+            runsCount: sp.attempts || 0,
+            createdAt: sp.startedAt || new Date().toISOString(),
+            lastRunAt: sp.finishedAt || sp.startedAt || new Date().toISOString(),
+            specs: {
+              função: spSpecialty,
+              motor: spModel || 'Nuvem GPU',
+            },
+          },
+          artifacts: spArts,
+          width: AGENT_CARD_W,
+        } satisfies ComputedAgentSlot;
+      });
+      totalAgentsGlobal += subSpecialists.length;
+      totalArtifactsGlobal += subSpecialists.reduce((acc, s) => acc + s.artifacts.length, 0);
+
       agentSlots.push({
         id: sub.taskId,
         subtaskNode: sub,
@@ -703,6 +743,7 @@ export function buildNeuralGenealogyGraph(params: {
           },
         },
         artifacts: subArts,
+        specialists: subSpecialists,
         width: slotW,
       });
     }
@@ -792,7 +833,7 @@ export function buildNeuralGenealogyGraph(params: {
 
   const R_STAGE_LIGHT = 860;
   const R_STAGE_HEAVY = 1140;
-  const AGENT_ARC_STEP = AGENT_CARD_W + 54;
+  const AGENT_ARC_STEP = AGENT_CARD_W + 68;
 
   columns.forEach((col, colIdx) => {
     const meta = STEP_EXECUTION_META[col.node.stepCode];
@@ -806,7 +847,7 @@ export function buildNeuralGenealogyGraph(params: {
     const neededArcLen = Math.max(0, col.agentSlots.length - 1) * AGENT_ARC_STEP;
     const minAgentRForArc =
       col.agentSlots.length > 1 ? Math.ceil(neededArcLen / usableArcAngle) : baseStageR + 440;
-    const agentR = Math.max(baseStageR + 440, Math.min(2200, minAgentRForArc));
+    const agentR = Math.max(baseStageR + 440, Math.min(3200, minAgentRForArc));
     const stageR = isHeavyStage ? Math.max(baseStageR, agentR - 500) : baseStageR;
     const artifactR = agentR + 340;
 
@@ -920,16 +961,115 @@ export function buildNeuralGenealogyGraph(params: {
           },
         });
 
-        // Artefatos Digitais irradiando em linha reta radial logo atrás do seu Subtrabalho
+        // Nível 3: Filhos Especialistas de Cena (ramificados a partir do Pai da Cena)
+        if (slot.specialists && slot.specialists.length > 0) {
+          const specR = agentR + 340;
+          const specArtR = specR + 290;
+          const specStep = AGENT_CARD_W + 44;
+
+          slot.specialists.forEach((sp, spIdx) => {
+            const spTangOffset = (spIdx - (slot.specialists!.length - 1) / 2) * specStep;
+            const spCenterX = slotCos * specR + slotPerpX * spTangOffset;
+            const spCenterY = slotSin * specR + slotPerpY * spTangOffset;
+            const spCardX = Math.round(spCenterX - AGENT_CARD_W / 2);
+            const spCardY = Math.round(spCenterY - 90);
+            const isSpSelected = selectedSelectionId === sp.id;
+            const spHasOfficial = sp.artifacts.some((a) => a.isSelected);
+
+            rfNodes.push({
+              id: sp.id,
+              type: 'neuralAgentBranch',
+              position: { x: spCardX, y: spCardY },
+              draggable: true,
+              data: {
+                agent: sp.branch,
+                parentNode: slot.subtaskNode || col.node,
+                artifactCount: sp.artifacts.length,
+                hasOfficialArtifact: spHasOfficial,
+                isSelected: isSpSelected,
+                isBusy: busyTaskId === sp.id,
+                isExecutableSubtask: Boolean(sp.subtaskNode),
+                subtaskNode: sp.subtaskNode,
+              } satisfies AgentBranchNodeData,
+            });
+
+            const spEdgeStatus = resolveEdgeStatus(sp.branch.status, isSpSelected, spHasOfficial);
+            rfEdges.push({
+              id: `e-spec-${slot.id}-${sp.id}`,
+              source: slot.id,
+              target: sp.id,
+              type: 'neuralSynapse',
+              data: {
+                variant: 'agent',
+                status: spEdgeStatus,
+                animatedPulse:
+                  spEdgeStatus === 'running' ||
+                  spEdgeStatus === 'active_focus' ||
+                  spEdgeStatus === 'done' ||
+                  spHasOfficial,
+                siblingIndex: spIdx,
+                siblingCount: slot.specialists!.length,
+              },
+            });
+
+            if (sp.artifacts.length > 0) {
+              const spArtStep = ARTIFACT_W + 28;
+              const baseSpArtX = slotCos * specArtR + slotPerpX * spTangOffset;
+              const baseSpArtY = slotSin * specArtR + slotPerpY * spTangOffset;
+              sp.artifacts.forEach((art, artIdx) => {
+                const aOff = (artIdx - (sp.artifacts.length - 1) / 2) * spArtStep;
+                const artX = Math.round(baseSpArtX + slotPerpX * aOff - ARTIFACT_W / 2);
+                const artY = Math.round(baseSpArtY + slotPerpY * aOff - 75);
+                const isArtSelected = selectedSelectionId === art.artifactId;
+                rfNodes.push({
+                  id: art.artifactId,
+                  type: 'digitalArtifactOctagon',
+                  position: { x: artX, y: artY },
+                  draggable: true,
+                  data: {
+                    artifact: art,
+                    parentNode: sp.subtaskNode || col.node,
+                    isSelected: art.isSelected,
+                    isSelectedInInspector: isArtSelected,
+                  } satisfies ArtifactOctagonNodeData,
+                });
+                const artEdgeStatus = resolveEdgeStatus('done', isArtSelected, art.isSelected);
+                rfEdges.push({
+                  id: `e-art-${sp.id}-${art.artifactId}`,
+                  source: sp.id,
+                  target: art.artifactId,
+                  type: 'neuralSynapse',
+                  data: {
+                    variant: 'artifact',
+                    status: artEdgeStatus,
+                    animatedPulse: art.isSelected || isArtSelected,
+                    siblingIndex: artIdx,
+                    siblingCount: sp.artifacts.length,
+                  },
+                });
+              });
+            }
+          });
+        }
+
+        // Artefatos Digitais irradiando para fora em grade radial de no máximo 2 colunas por subagente
+        // (impede que um subagente com 4+ artefatos invada o espaço dos vizinhos!)
         if (slot.artifacts.length > 0) {
-          const artStep = ARTIFACT_W + 32;
-          const baseArtX = slotCos * artifactR;
-          const baseArtY = slotSin * artifactR;
+          const artStep = ARTIFACT_W + 24;
+          const colsPerRow = slot.artifacts.length > 1 ? 2 : 1;
+          const rowStepR = 185;
 
           slot.artifacts.forEach((art, artIdx) => {
-            const artTangOffset = (artIdx - (slot.artifacts.length - 1) / 2) * artStep;
-            const artX = Math.round(baseArtX + slotPerpX * artTangOffset - ARTIFACT_W / 2);
-            const artY = Math.round(baseArtY + slotPerpY * artTangOffset - 75);
+            const row = Math.floor(artIdx / colsPerRow);
+            const colInRow = artIdx % colsPerRow;
+            const itemsInThisRow = Math.min(
+              colsPerRow,
+              slot.artifacts.length - row * colsPerRow
+            );
+            const curArtR = artifactR + row * rowStepR;
+            const artTangOffset = (colInRow - (itemsInThisRow - 1) / 2) * artStep;
+            const artX = Math.round(slotCos * curArtR + slotPerpX * artTangOffset - ARTIFACT_W / 2);
+            const artY = Math.round(slotSin * curArtR + slotPerpY * artTangOffset - 75);
             const isArtSelected = selectedSelectionId === art.artifactId;
             rfNodes.push({
               id: art.artifactId,

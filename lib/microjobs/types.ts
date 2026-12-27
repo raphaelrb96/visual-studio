@@ -10,6 +10,7 @@ export type MicrojobStepCode =
   | 'step_5_asset_item'
   | 'step_6_enrich'
   | 'step_6_enrich_scene'
+  | 'step_6_specialist'
   | 'step_7_validate'
   | 'step_7_validate_scene'
   | 'step_8_render'
@@ -125,14 +126,19 @@ export const STEP_EXECUTION_META: Record<
     shortPurpose: 'Gera ativo visual em GPU ou cache SHA-1',
   },
   step_6_enrich: {
-    nature: 'ai',
-    badgeLabel: 'IA Direção',
-    shortPurpose: 'Ramifica enriquecimento de copy, motion e SFX',
+    nature: 'code',
+    badgeLabel: 'Código',
+    shortPurpose: 'Divide as cenas do vídeo para enriquecimento especializado',
   },
   step_6_enrich_scene: {
     nature: 'ai',
     badgeLabel: 'IA Direção',
-    shortPurpose: 'Enriquece cena com textos, slots e cues SFX',
+    shortPurpose: 'Preenche variáveis da cena e ramifica especialistas por slot',
+  },
+  step_6_specialist: {
+    nature: 'ai',
+    badgeLabel: 'Especialista',
+    shortPurpose: 'Gera ou vincula ativo exato (imagem, vídeo ou 2D/2.5D) da cena',
   },
   step_7_validate: {
     nature: 'code',
@@ -376,6 +382,7 @@ export function mapMicrojobStepToJobStatus(
       return 'generating_assets';
     case 'step_6_enrich':
     case 'step_6_enrich_scene':
+    case 'step_6_specialist':
       return 'enriching';
     case 'step_7_validate':
     case 'step_7_validate_scene':
@@ -401,7 +408,8 @@ export function mapMicrojobStepToWorkflowNumber(stepCode: MicrojobStepCode): num
     case 'step_5_assets':
     case 'step_5_asset_item': return 5;
     case 'step_6_enrich':
-    case 'step_6_enrich_scene': return 6;
+    case 'step_6_enrich_scene':
+    case 'step_6_specialist': return 6;
     case 'step_7_validate':
     case 'step_7_validate_scene': return 7;
     case 'step_8_render':

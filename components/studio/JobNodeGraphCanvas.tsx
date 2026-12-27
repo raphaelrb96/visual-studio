@@ -585,7 +585,7 @@ export function JobNodeGraphCanvas({
     mixBgmRef.current?.pause();
     setIsPlayingMix(false);
     setVoiceSampleUrl(null);
-    if (selectedNode?.stepCode === 'step_5_asset_item') {
+    if (selectedNode?.stepCode === 'step_5_asset_item' || selectedNode?.stepCode === 'step_6_specialist') {
       // NUNCA sobrescrever `selectedAssetModel` (Container 2 de Imagens do pai!) ao clicar em subtrabalhos
       setCustomAssetPrompt(String(selectedNode.input?.prompt || selectedNode.input?.label || ''));
     }
@@ -825,7 +825,7 @@ export function JobNodeGraphCanvas({
         ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
       };
     }
-    if (node.stepCode === 'step_5_asset_item') {
+    if (node.stepCode === 'step_5_asset_item' || node.stepCode === 'step_6_specialist') {
       const inheritedModel = String(node.input?.model || node.recommendedModel || selectedAssetModel);
       return {
         model: inheritedModel,
@@ -1031,7 +1031,9 @@ export function JobNodeGraphCanvas({
             const deps = n.dependsOn || [];
             return deps.every((depId) => {
               const dep = currentGraph.nodes.find((d) => d.taskId === depId);
-              return !dep || dep.status === 'done' || dep.status === 'skipped';
+              if (!dep || dep.status === 'done' || dep.status === 'skipped') return true;
+              if (n.parentTaskId && dep.taskId === n.parentTaskId && dep.status === 'running') return true;
+              return false;
             });
           });
         if (!nextNode) break;
@@ -1294,7 +1296,10 @@ export function JobNodeGraphCanvas({
           }
         );
       }
-    } else if (selectedNode.stepCode === 'step_5_asset_item') {
+    } else if (
+      selectedNode.stepCode === 'step_5_asset_item' ||
+      selectedNode.stepCode === 'step_6_specialist'
+    ) {
       if (selectedNode.input?.mode === 'reused_bundle' || selectedNode.input?.kind === 'reused_bundle') {
         setLiveStudioPrompts([]);
         return;
@@ -1333,12 +1338,15 @@ export function JobNodeGraphCanvas({
                 };
         targets.push(procPromptMeta);
       } else {
+        const cleanIdea = rawAssetIdea
+          .replace(/^<+|>+$/g, '')
+          .replace(/cor de entrada autom[áa]tica\.?/gi, '')
+          .trim();
         const gpuPrompt = [
-          rawAssetIdea,
-          `Visual aesthetic: ${effectiveStyle.replace(/[-_]/g, ' ')} · Aspect: ${assetAspect}`,
-          `[TARGET GPU MODEL] ${inheritedModel}`,
-          `Single cohesive full-bleed composition, dramatic studio lighting, ultra sharp, no text, no letters, no logos, no watermarks, no collage grid.`,
-        ].join('\n');
+          cleanIdea,
+          `${effectiveStyle.replace(/[-_]/g, ' ')} art direction, aspect ${assetAspect}`,
+          `Single cohesive full-bleed cinematic frame, dramatic studio lighting, ultra sharp, no text, no letters, no logos, no watermarks, no collage grid.`,
+        ].join(', ');
         setLiveStudioPrompts([
           {
             kind: 'gpu_visual_prompt',
@@ -1837,7 +1845,8 @@ export function JobNodeGraphCanvas({
                   })()}
 
                 {/* Prévia Fiel do Artefato da Etapa 6 (Mídia exata vinculada/gerada ou Variáveis da Cena) */}
-                {selectedNode.stepCode === 'step_6_enrich_scene' &&
+                {(selectedNode.stepCode === 'step_6_enrich_scene' ||
+                  selectedNode.stepCode === 'step_6_specialist') &&
                   (() => {
                     const art = resolvedSelection.artifact!;
                     const pData = (selectedNode.previewData || {}) as {
@@ -2236,8 +2245,9 @@ export function JobNodeGraphCanvas({
                   );
                 })()}
 
-              {/* Prévia Visual Direta no Card do Subtrabalho (Etapa 5 — Lote Reutilizado, Procedural, Imagem ou Vídeo) */}
-              {selectedNode.stepCode === 'step_5_asset_item' &&
+              {/* Prévia Visual Direta no Card do Subtrabalho (Etapa 5 & Especialistas Etapa 6) */}
+              {(selectedNode.stepCode === 'step_5_asset_item' ||
+                selectedNode.stepCode === 'step_6_specialist') &&
                 (() => {
                   const out = (selectedNode.output || {}) as {
                     mode?: string;
@@ -2932,7 +2942,8 @@ export function JobNodeGraphCanvas({
                       />
                     </div>
                   </div>
-                ) : selectedNode.stepCode === 'step_5_asset_item' ? (
+                ) : selectedNode.stepCode === 'step_5_asset_item' ||
+                  selectedNode.stepCode === 'step_6_specialist' ? (
                   selectedNode.input?.mode === 'reused_bundle' ||
                   selectedNode.input?.kind === 'reused_bundle' ? (
                     <div className="p-2.5 rounded-xl bg-sky-950/25 border border-sky-500/35 text-[11px] text-sky-200/90 leading-relaxed">

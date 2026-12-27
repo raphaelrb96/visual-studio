@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { CyberPbrLibrary } from './pbr-materials';
 import { createLaserRifleMesh } from './laser-destruction';
+import { createArchitectGauntletMesh } from './gauntlet-forge';
 import type { PickableMeta } from './types';
 
 /**
@@ -634,6 +635,7 @@ export function createOrchestratorMasterConsole(
 export interface OrchestratorArsenalHandle {
   group: THREE.Group;
   rackRifleVisible: (visible: boolean) => void;
+  rackGauntletVisible: (visible: boolean) => void;
   pickupSpotLocal: THREE.Vector3;
   dispose: () => void;
 }
@@ -660,7 +662,7 @@ export function createOrchestratorArsenalRack(
 
   const group = new THREE.Group();
   const W = 4.6;
-  const H = 4.5;
+  const H = 5.0;
   const D = 1.35;
 
   const base = new THREE.Mesh(
@@ -719,12 +721,28 @@ export function createOrchestratorArsenalRack(
   rackRifle.root.rotation.set(0, Math.PI / 2, 0);
   group.add(rackRifle.root);
 
-  // Rifle Secundário na prateleira superior
-  const spareRifle = createLaserRifleMesh(pbr);
-  spareRifle.root.position.set(-0.55, 3.72, 0.15);
-  spareRifle.root.rotation.set(0, Math.PI / 2, 0);
-  spareRifle.root.scale.setScalar(0.88);
-  group.add(spareRifle.root);
+  // Manopla do Arquiteto (estilo Manopla do Thanos com 6 gemas!) em pedestal dourado na prateleira superior
+  const gauntletPedMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xf5b800,
+      emissive: 0xd99b16,
+      emissiveIntensity: 0.7,
+      roughness: 0.3,
+    })
+  );
+  const gauntletBase = new THREE.Mesh(
+    tg(new THREE.CylinderGeometry(0.45, 0.55, 0.14, 18)),
+    gauntletPedMat
+  );
+  gauntletBase.position.set(0, 3.55, 0.14);
+  group.add(gauntletBase);
+
+  const rackGauntlet = createArchitectGauntletMesh();
+  // Em pé sobre o pedestal com as 6 gemas voltadas para frente (+Z da estante -> centro do Octógono!)
+  rackGauntlet.root.scale.setScalar(1.85);
+  rackGauntlet.root.rotation.set(Math.PI, Math.PI / 2, 0);
+  rackGauntlet.root.position.set(0, 3.54, 0.16);
+  group.add(rackGauntlet.root);
 
   // Células de Energia na prateleira inferior
   const cellMat = tm(
@@ -751,10 +769,10 @@ export function createOrchestratorArsenalRack(
   sctx.strokeStyle = '#ff3b30';
   sctx.lineWidth = 8;
   sctx.strokeRect(6, 6, 500, 116);
-  sctx.fillStyle = '#ff5247';
-  sctx.font = '900 34px Inter, system-ui, sans-serif';
+  sctx.fillStyle = '#fbbf24';
+  sctx.font = '900 30px Inter, system-ui, sans-serif';
   sctx.textAlign = 'center';
-  sctx.fillText('ARSENAL · PURGA LASER', 256, 78);
+  sctx.fillText('ARSENAL · LASER & MANOPLA', 256, 76);
 
   const signTex = new THREE.CanvasTexture(signCanvas);
   signTex.colorSpace = THREE.SRGBColorSpace;
@@ -779,10 +797,13 @@ export function createOrchestratorArsenalRack(
     rackRifleVisible(visible) {
       rackRifle.root.visible = visible;
     },
+    rackGauntletVisible(visible) {
+      rackGauntlet.root.visible = visible;
+    },
     pickupSpotLocal: new THREE.Vector3(0, 0, 2.4),
     dispose() {
       rackRifle.dispose();
-      spareRifle.dispose();
+      rackGauntlet.dispose();
       for (const g of localGeos) g.dispose();
       for (const m of localMats) m.dispose();
       for (const t of localTexs) t.dispose();
