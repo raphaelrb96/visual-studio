@@ -424,13 +424,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     kind: 'noble_assets',
     label: 'Geração de Ativos Nobres (2D/2.5D)',
     description: 'Gera ativos nobres inéditos (ambientes 2.5D, personagens, objetos e cenas) sob demanda.',
-    defaultSkills: [
-      'hyperframes',
-      'hyperframes-cli',
-      'motion-style-replicator',
-      'video-script-architect',
-      'impeccable-visual-qa',
-    ],
+    defaultSkills: ['impeccable-visual-qa'],
     defaultTopics: [
       'brand_identity',
       'styles',

@@ -53,6 +53,11 @@ import ProceduralObjectRuntime from '@/components/studio/runtimes/ProceduralObje
 import type { EnvironmentBlueprint } from '@/lib/procedural-world/environments';
 import type { CharacterBlueprint } from '@/lib/procedural-world/characters';
 import type { ProceduralObjectBlueprint } from '@/lib/procedural-world/objects';
+import {
+  normalizeProceduralCharacterBlueprint,
+  normalizeProceduralEnvironmentBlueprint,
+  normalizeProceduralObjectBlueprint,
+} from '@/lib/procedural-world/blueprint-normalizer';
 import { useAuth } from '@/app/lib/AuthContext';
 import {
   buildCanonicalAgentId,
@@ -573,19 +578,7 @@ export function JobNodeGraphCanvas({
     setIsPlayingMix(false);
     setVoiceSampleUrl(null);
     if (selectedNode?.stepCode === 'step_5_asset_item') {
-      const kind = String(selectedNode.input?.kind || 'image').toLowerCase();
-      const isProcedural = ['environment', 'character', 'object'].includes(kind);
-      setSelectedAssetModel(
-        String(
-          selectedNode.input?.model ||
-            selectedNode.recommendedModel ||
-            (kind === 'video'
-              ? selectedVideoAssetModel
-              : isProcedural
-                ? selectedLlmModel
-                : selectedAssetModel)
-        )
-      );
+      // NUNCA sobrescrever `selectedAssetModel` (Container 2 de Imagens do pai!) ao clicar em subtrabalhos
       setCustomAssetPrompt(String(selectedNode.input?.prompt || selectedNode.input?.label || ''));
     }
   }, [selectedSelectionId, selectedNode?.taskId]);
@@ -979,11 +972,11 @@ export function JobNodeGraphCanvas({
         showSuccessToast(`Concluído: ${node.label}`);
       }
 
-      // Auto-execução obrigatória de subtrabalhos: fora de Checkpoints, executar um pai OU qualquer subtrabalho
-      // dispara automaticamente a fila de todos os filhos/irmãos pendentes ou com erro da mesma etapa (respeitando Pausar).
-      if (options?.autoDrainChildren !== false && data.ok && data.graph) {
+      // Auto-execução de subtrabalhos: SOMENTE quando o usuário clica em Executar no NÓ PAI (!node.parentTaskId).
+      // Ao executar um subtrabalho individualmente, executa apenas ele próprio.
+      if (options?.autoDrainChildren !== false && data.ok && data.graph && !node.parentTaskId) {
         let latestGraph: MicrojobGraphState = data.graph;
-        const targetParentId = node.parentTaskId || node.taskId;
+        const targetParentId = node.taskId;
         const pendingQueue = latestGraph.nodes.filter(
           (candidate) =>
             candidate.parentTaskId === targetParentId &&
@@ -1744,6 +1737,44 @@ export function JobNodeGraphCanvas({
                     </div>
                   )}
 
+                {/* Selo de Origem (Gerado pela IA vs Reutilizado da Biblioteca vs Cache) */}
+                {selectedNode.stepCode === 'step_5_asset_item' &&
+                  (() => {
+                    const out = (selectedNode.output || {}) as {
+                      origin?: string;
+                      reusedFromBrand?: boolean;
+                      reusedAssetName?: string;
+                      cached?: boolean;
+                      assetId?: string;
+                    };
+                    const isReused = out.origin === 'reused_brand' || out.reusedFromBrand === true;
+                    const isCached = out.origin === 'cached' || out.cached === true;
+                    return (
+                      <div
+                        className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${
+                          isReused
+                            ? 'bg-sky-950/35 border-sky-500/40 text-sky-300'
+                            : isCached
+                              ? 'bg-violet-950/35 border-violet-500/40 text-violet-300'
+                              : 'bg-emerald-950/30 border-emerald-500/35 text-emerald-300'
+                        }`}
+                      >
+                        <span>
+                          {isReused
+                            ? '♻️ Reutilizado da Biblioteca da Marca'
+                            : isCached
+                              ? '⚡ Reutilizado do Cache (0ms)'
+                              : '✨ Gerado Novo pela IA'}
+                        </span>
+                        {isReused && (out.reusedAssetName || out.assetId) && (
+                          <span className="text-[10px] font-mono opacity-80 truncate max-w-[140px]">
+                            {out.reusedAssetName || out.assetId}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
+
                 {/* Prévia de Artefato da Etapa 5 (Imagem, Vídeo ou Procedural 2D/2.5D) */}
                 {selectedNode.stepCode === 'step_5_asset_item' &&
                   (() => {
@@ -1769,7 +1800,15 @@ export function JobNodeGraphCanvas({
                         | 'environment'
                         | 'character'
                         | 'object';
-                      const bp = (procSpec || out) as Record<string, unknown>;
+                      const rawBp = (procSpec || out) as Record<string, unknown>;
+                      const promptHint = String(selectedNode.input?.prompt || selectedNode.input?.label || '');
+                      const normalizedBp =
+                        pKind === 'character'
+                          ? normalizeProceduralCharacterBlueprint(rawBp, selectedNode.label, promptHint)
+                          : pKind === 'object'
+                            ? normalizeProceduralObjectBlueprint(rawBp, selectedNode.label, promptHint)
+                            : normalizeProceduralEnvironmentBlueprint(rawBp, selectedNode.label, promptHint);
+                      const cleanDesc = (normalizedBp as { description?: string }).description;
                       return (
                         <div className="p-3 rounded-xl bg-zinc-950 border border-emerald-500/35 space-y-2">
                           <div className="flex items-center justify-between gap-2">
@@ -1782,8 +1821,8 @@ export function JobNodeGraphCanvas({
                                 setFullscreenAssetPreview({
                                   type: 'procedural',
                                   proceduralKind: pKind,
-                                  proceduralBlueprint: bp,
-                                  specJson: JSON.stringify(bp, null, 2),
+                                  proceduralBlueprint: normalizedBp as unknown as Record<string, unknown>,
+                                  specJson: JSON.stringify(normalizedBp, null, 2),
                                   label: art.label,
                                 })
                               }
@@ -1796,29 +1835,29 @@ export function JobNodeGraphCanvas({
                           <div className="w-full h-44 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative">
                             {pKind === 'character' ? (
                               <ProceduralCharacterRuntime
-                                blueprint={bp as unknown as CharacterBlueprint}
+                                blueprint={normalizedBp as CharacterBlueprint}
                                 mode="loop"
                                 standaloneStage
                                 className="w-full h-full"
                               />
                             ) : pKind === 'object' ? (
                               <ProceduralObjectRuntime
-                                blueprint={bp as unknown as ProceduralObjectBlueprint}
+                                blueprint={normalizedBp as ProceduralObjectBlueprint}
                                 mode="loop"
                                 standaloneStage
                                 className="w-full h-full"
                               />
                             ) : (
                               <ProceduralWorldRuntime
-                                blueprint={bp as unknown as EnvironmentBlueprint}
+                                blueprint={normalizedBp as EnvironmentBlueprint}
                                 mode="loop"
                                 aspectRatio="16:9"
                                 className="w-full h-full"
                               />
                             )}
                           </div>
-                          {procSpec?.summary && (
-                            <p className="text-[11px] text-zinc-300 leading-snug">{procSpec.summary}</p>
+                          {cleanDesc && (
+                            <p className="text-[11px] text-zinc-300 leading-snug">{cleanDesc}</p>
                           )}
                         </div>
                       );
@@ -1969,6 +2008,45 @@ export function JobNodeGraphCanvas({
                 </div>
               )}
 
+              {/* Selo de Origem no Subtrabalho (Gerado pela IA vs Reutilizado) */}
+              {selectedNode.stepCode === 'step_5_asset_item' &&
+                selectedNode.status === 'done' &&
+                (() => {
+                  const out = (selectedNode.output || {}) as {
+                    origin?: string;
+                    reusedFromBrand?: boolean;
+                    reusedAssetName?: string;
+                    cached?: boolean;
+                    assetId?: string;
+                  };
+                  const isReused = out.origin === 'reused_brand' || out.reusedFromBrand === true;
+                  const isCached = out.origin === 'cached' || out.cached === true;
+                  return (
+                    <div
+                      className={`px-3 py-2 rounded-xl border text-[11px] font-bold flex items-center justify-between gap-2 ${
+                        isReused
+                          ? 'bg-sky-950/35 border-sky-500/40 text-sky-300'
+                          : isCached
+                            ? 'bg-violet-950/35 border-violet-500/40 text-violet-300'
+                            : 'bg-emerald-950/30 border-emerald-500/35 text-emerald-300'
+                      }`}
+                    >
+                      <span>
+                        {isReused
+                          ? '♻️ Reutilizado da Biblioteca da Marca'
+                          : isCached
+                            ? '⚡ Reutilizado do Cache (0ms)'
+                            : '✨ Gerado Novo pela IA'}
+                      </span>
+                      {isReused && (out.reusedAssetName || out.assetId) && (
+                        <span className="text-[10px] font-mono opacity-80 truncate max-w-[140px]">
+                          {out.reusedAssetName || out.assetId}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })()}
+
               {/* Prévia Visual Direta no Card do Subtrabalho ou Artefato (Etapa 5) */}
               {selectedNode.stepCode === 'step_5_asset_item' &&
                 (() => {
@@ -2003,7 +2081,14 @@ export function JobNodeGraphCanvas({
                       | 'environment'
                       | 'character'
                       | 'object';
-                    const bp = (procSpec || out) as Record<string, unknown>;
+                    const rawBp = (procSpec || out) as Record<string, unknown>;
+                    const promptHint = String(selectedNode.input?.prompt || selectedNode.input?.label || '');
+                    const normalizedBp =
+                      pKind === 'character'
+                        ? normalizeProceduralCharacterBlueprint(rawBp, selectedNode.label, promptHint)
+                        : pKind === 'object'
+                          ? normalizeProceduralObjectBlueprint(rawBp, selectedNode.label, promptHint)
+                          : normalizeProceduralEnvironmentBlueprint(rawBp, selectedNode.label, promptHint);
                     return (
                       <div className="p-2.5 rounded-xl bg-zinc-950 border border-emerald-500/30 space-y-2">
                         <div className="flex items-center justify-between gap-2">
@@ -2016,9 +2101,9 @@ export function JobNodeGraphCanvas({
                               setFullscreenAssetPreview({
                                 type: 'procedural',
                                 proceduralKind: pKind,
-                                proceduralBlueprint: bp,
-                                specJson: JSON.stringify(bp, null, 2),
-                                label: procSpec?.name || selectedNode.label,
+                                proceduralBlueprint: normalizedBp as unknown as Record<string, unknown>,
+                                specJson: JSON.stringify(normalizedBp, null, 2),
+                                label: normalizedBp.name || selectedNode.label,
                               })
                             }
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
@@ -2030,21 +2115,21 @@ export function JobNodeGraphCanvas({
                         <div className="w-full h-44 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative">
                           {pKind === 'character' ? (
                             <ProceduralCharacterRuntime
-                              blueprint={bp as unknown as CharacterBlueprint}
+                              blueprint={normalizedBp as CharacterBlueprint}
                               mode="loop"
                               standaloneStage
                               className="w-full h-full"
                             />
                           ) : pKind === 'object' ? (
                             <ProceduralObjectRuntime
-                              blueprint={bp as unknown as ProceduralObjectBlueprint}
+                              blueprint={normalizedBp as ProceduralObjectBlueprint}
                               mode="loop"
                               standaloneStage
                               className="w-full h-full"
                             />
                           ) : (
                             <ProceduralWorldRuntime
-                              blueprint={bp as unknown as EnvironmentBlueprint}
+                              blueprint={normalizedBp as EnvironmentBlueprint}
                               mode="loop"
                               aspectRatio="16:9"
                               className="w-full h-full"

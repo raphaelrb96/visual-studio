@@ -27,6 +27,11 @@ import {
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
 import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
+import {
+  normalizeProceduralCharacterBlueprint,
+  normalizeProceduralEnvironmentBlueprint,
+  normalizeProceduralObjectBlueprint,
+} from '@/lib/procedural-world/blueprint-normalizer';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 
 const DEFAULT_OSS_IMAGE_MODEL = process.env.DEFAULT_OSS_IMAGE_MODEL || 'sdxl-turbo';
@@ -1670,6 +1675,10 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_5_assets': {
+        const isLlmModelName = (m: string) =>
+          /qwen|gemini-2\.|gemini-1\.|llama|deepseek|mistral|claude|gpt-/i.test(m);
+        const isPlaceholderText = (s: string) =>
+          !s || s.trim().length < 3 || /<[A-Z_]+>|^\.\.\.$|resumo das alterações/i.test(s.trim());
         const providedAssets = Array.isArray(input.customAssets)
           ? (input.customAssets as Array<Record<string, unknown>>)
           : [];
@@ -1677,8 +1686,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const MIN_GLOBAL_ASSETS = Number.isFinite(requestedMin) && requestedMin > 0
           ? Math.min(15, Math.floor(requestedMin))
           : 0;
-        const preferredAssetModel = String(input.preferredAssetModel || DEFAULT_OSS_IMAGE_MODEL).trim();
-        const preferredVideoModel = String(input.preferredVideoModel || 'wan-2.2-5b').trim();
+        const rawPrefImg = String(input.preferredAssetModel || DEFAULT_OSS_IMAGE_MODEL).trim();
+        const preferredAssetModel =
+          !rawPrefImg || isLlmModelName(rawPrefImg) ? DEFAULT_OSS_IMAGE_MODEL : rawPrefImg;
+        const rawPrefVid = String(input.preferredVideoModel || 'wan-2.2-5b').trim();
+        const preferredVideoModel =
+          !rawPrefVid || isLlmModelName(rawPrefVid) ? 'wan-2.2-5b' : rawPrefVid;
         const reuseBrandAssets = input.reuseBrandAssets !== false;
         const plannedAssets: Array<Record<string, unknown>> = [...providedAssets];
         let promptUsed = '';
@@ -1746,6 +1759,11 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               ? (llmOut.parsedJson.assets as Array<Record<string, unknown>>)
               : [];
             for (const item of rawList.slice(0, 15)) {
+              const rawLabel = String(item.label || '').trim();
+              const rawPrompt = String(item.prompt || '').trim();
+              if (isPlaceholderText(rawLabel) && isPlaceholderText(rawPrompt)) {
+                continue;
+              }
               const itemKind = String(item.kind || 'image').toLowerCase();
               const isVideoKind = itemKind === 'video';
               const isProceduralKind = ['environment', 'character', 'object'].includes(itemKind);
@@ -1754,11 +1772,17 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 : isProceduralKind
                   ? modelUsed
                   : preferredAssetModel;
+              const cleanLabel = isPlaceholderText(rawLabel)
+                ? `${jobTitle.slice(0, 32)} · ${itemKind}`
+                : rawLabel;
+              const cleanPrompt = isPlaceholderText(rawPrompt)
+                ? `${cleanLabel}, visual scene for "${jobTitle}", ${styleId} aesthetic`
+                : rawPrompt;
               plannedAssets.push({
-                label: String(item.label || `Ativo ${plannedAssets.length + 1}`),
+                label: cleanLabel,
                 kind: itemKind,
                 model: enforcedModel,
-                prompt: String(item.prompt || `${jobTitle}, ${styleId} cinematic visual`),
+                prompt: cleanPrompt,
                 aspectRatio,
                 reuseBrandAssets,
               });
@@ -1815,19 +1839,60 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_5_asset_item': {
+        const isLlmModelName = (m: string) =>
+          /qwen|gemini-2\.|gemini-1\.|llama|deepseek|mistral|claude|gpt-/i.test(m);
         const assetKind = String(input.kind || 'image').toLowerCase();
         const isProceduralAsset = ['environment', 'character', 'object'].includes(assetKind);
         const rawAssetIdea = String(input.prompt || input.label || '').trim();
-        const assetModel = String(
-          input.model ||
-            (assetKind === 'video'
+        const rawModelInput = String(input.model || '').trim();
+        const assetModel =
+          assetKind === 'video'
+            ? !rawModelInput || isLlmModelName(rawModelInput)
               ? 'wan-2.2-5b'
-              : isProceduralAsset
-                ? target.llmModel
-                : DEFAULT_OSS_IMAGE_MODEL)
-        );
+              : rawModelInput
+            : isProceduralAsset
+              ? rawModelInput || target.llmModel
+              : !rawModelInput || isLlmModelName(rawModelInput)
+                ? DEFAULT_OSS_IMAGE_MODEL
+                : rawModelInput;
         const styleId = String(jobData.styleId || 'neon-line');
         const aspectRatio = String(input.aspectRatio || jobData.aspectRatio || '9:16');
+
+        // Helper para registrar artefato persistido em node.artifacts (suporta múltiplos artefatos + origem clara)
+        const appendStep5Artifact = (params: {
+          kind: 'manifest' | 'image' | 'video';
+          label: string;
+          originLabel: string;
+          modelName: string;
+          extraSpecs?: Record<string, string>;
+          imageUrl?: string | null;
+          videoUrl?: string | null;
+        }) => {
+          const prevArts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
+          for (const a of prevArts) a.isSelected = false;
+          const nextVer = prevArts.length + 1;
+          prevArts.push({
+            artifactId: `art_${node.taskId}_v${nextVer}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: params.kind,
+            versionIndex: nextVer,
+            label: `${params.label} (v${nextVer})`,
+            isSelected: true,
+            createdAt: new Date().toISOString(),
+            durationMs: Date.now() - t0,
+            ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
+            ...(params.videoUrl ? { videoUrl: params.videoUrl } : {}),
+            specs: {
+              origem: params.originLabel,
+              tipo: assetKind,
+              modelo: params.modelName,
+              ...(params.extraSpecs || {}),
+            },
+          });
+          node.artifacts = prevArts;
+        };
 
         // Camada de Prompt Pré-Moldado: injeta a ideia como variável junto com tema, estilo e paleta real da marca
         let brandPrimary = '';
@@ -1872,8 +1937,71 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           outputFormat: assetKind === 'video' ? 'mp4' : isProceduralAsset ? 'json' : 'webp',
         });
 
-        // 0. Artefatos Procedurais em Código (Ambiente, Personagem, Objeto) → Template dedicado do Prompt Studio + LLM do Container 1
+        // 0. Artefatos Procedurais em Código (Ambiente, Personagem, Objeto) → Reutilização da marca + Template dedicado do Prompt Studio + LLM do Container 1
         if (isProceduralAsset) {
+          // 0a. Checa biblioteca da marca se reuseBrandAssets estiver ativo (com trava anti-duplicidade no mesmo job)
+          if (input.reuseBrandAssets !== false) {
+            try {
+              const usedIds = new Set<string>();
+              const usedEnvPresets = new Set<string>();
+              for (const sib of graph.nodes) {
+                if (sib.stepCode !== 'step_5_asset_item' || sib.taskId === targetTaskId) continue;
+                const sOut = (sib.output || {}) as Record<string, unknown>;
+                if (typeof sOut.assetId === 'string' && sOut.assetId) usedIds.add(sOut.assetId);
+                const sSpec = (sOut.proceduralSpec || {}) as Record<string, unknown>;
+                if (typeof sSpec.preset === 'string' && sSpec.preset) usedEnvPresets.add(sSpec.preset);
+              }
+              const procReuseSnap = await adminDb
+                .collection('users')
+                .doc(uid)
+                .collection('brands')
+                .doc(brandId)
+                .collection('assets')
+                .where('kind', '==', assetKind)
+                .limit(16)
+                .get();
+              const matchedProcDoc = procReuseSnap.docs.find((d) => {
+                const data = d.data() || {};
+                const spec = (data.proceduralSpec || {}) as Record<string, unknown>;
+                if (data.reusable !== true || data.format !== 'procedural_code' || !data.proceduralSpec) return false;
+                if (usedIds.has(d.id)) return false;
+                if (assetKind === 'environment' && typeof spec.preset === 'string' && usedEnvPresets.has(spec.preset)) {
+                  return false;
+                }
+                return true;
+              });
+              if (matchedProcDoc) {
+                const rData = matchedProcDoc.data() || {};
+                const reusedSpec = rData.proceduralSpec as Record<string, unknown>;
+                const reusedName = String(rData.name || reusedSpec.name || input.label || assetKind);
+                appendStep5Artifact({
+                  kind: 'manifest',
+                  label: reusedName,
+                  originLabel: 'Reutilizado da Biblioteca',
+                  modelName: String(rData.model || assetModel),
+                  extraSpecs: { fonte: matchedProcDoc.id },
+                });
+                result = {
+                  ok: true,
+                  output: {
+                    origin: 'reused_brand',
+                    reusedFromBrand: true,
+                    reusedAssetName: reusedName,
+                    format: 'procedural_code',
+                    kind: assetKind,
+                    model: String(rData.model || assetModel),
+                    assetId: matchedProcDoc.id,
+                    proceduralSpec: reusedSpec,
+                  },
+                  summaryLog: `Ativo procedural "${reusedName}" reutilizado da biblioteca da marca (0ms LLM).`,
+                };
+                break;
+              }
+            } catch {
+              // segue para geração LLM
+            }
+          }
+
           const procLabelMap: Record<string, string> = {
             environment: 'Ambiente / Cenário 2D/2.5D',
             character: 'Personagem 2D',
@@ -1906,7 +2034,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 `MODO MODELAGEM PROCEDURAL (${procLabelMap[assetKind] || assetKind}):`,
                 `Ideia do ativo: ${rawAssetIdea || String(jobData.title || jobId)}`,
                 `Estilo: ${styleId} · Proporção: ${aspectRatio}${paletteHint ? ` · Paleta da marca: ${paletteHint}` : ''}.`,
-                `Siga integralmente o template oficial "${proceduralPromptKind}" do Prompt Studio e retorne JSON válido e completo.`,
+                assetKind === 'object'
+                  ? `OBRIGATÓRIO em proposedPatch.kind: escolha EXATAMENTE um dos IDs oficiais do motor 2D: prop-laptop | prop-microphone | prop-chart-card | prop-cinema-camera | prop-rocket | prop-smartphone | prop-trophy | prop-gear-system | prop-studio-desk | prop-megaphone | prop-clapperboard | prop-lightbulb | prop-checklist | prop-pix-card | prop-forensic-loupe | prop-stopwatch-hud | prop-dossier-folder | prop-book | prop-planet-rings | prop-spaceship | prop-cutaway-engine | prop-magnet-pin | prop-dry-erase-marker | prop-geometric-totem.`
+                  : assetKind === 'character'
+                    ? `OBRIGATÓRIO em proposedPatch.archetype: escolha EXATAMENTE um dos arquétipos oficiais do motor 2D: fox-mascot | vt-fox-creator | cat-mascot | robot-ai-assistant | vt-robot-camera | cartoon-creator | detective-noir | astronaut-explorer | teacher-mentor | cyber-hacker | creative-designer | narrator-pro | executive-host | minimal-mascot | vt-director-chibi | vt-clapper-play.`
+                    : `OBRIGATÓRIO em proposedPatch.preset: escolha EXATAMENTE um dos presets oficiais de ambiente 2D/2.5D: minimal-dark-studio | editorial-paper | blueprint-grid | infinity-cyclorama | cinema-bokeh | minimal-collage-layers | whiteboard-glossy | chalkboard-studio | archive-lighttable | crt-phosphor-grid | podcast-stage | modern-office | night-city-parallax | cartoon-forest | deep-space-nebula.`,
+                `NUNCA copie textos placeholder do schema como "Resumo das alterações...". Escreva um resumo real em PT-BR descrevendo este ativo específico.`,
               ].join('\n'),
             },
           });
@@ -1923,36 +2056,52 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             uid,
           });
           const rawProc = (llmProc.parsedJson || {}) as Record<string, unknown>;
-          const proceduralSpec = (
-            rawProc.world ||
-            rawProc.character ||
-            rawProc.object ||
-            rawProc.blueprint ||
-            rawProc
-          ) as Record<string, unknown>;
+          const assetLabelFallback = String(input.label || assetKind);
+          const normalizedBlueprint =
+            assetKind === 'character'
+              ? normalizeProceduralCharacterBlueprint(rawProc, assetLabelFallback, rawAssetIdea)
+              : assetKind === 'object'
+                ? normalizeProceduralObjectBlueprint(rawProc, assetLabelFallback, rawAssetIdea)
+                : normalizeProceduralEnvironmentBlueprint(rawProc, assetLabelFallback, rawAssetIdea);
 
-          // Persiste no histórico real de artefatos do subtrabalho (suporta múltiplos artefatos por subagente)
-          const prevArts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
-          for (const a of prevArts) a.isSelected = false;
-          const nextVer = prevArts.length + 1;
-          prevArts.push({
-            artifactId: `art_${node.taskId}_v${nextVer}`,
-            agentId: node.taskId,
-            parentTaskId: node.taskId,
-            stepCode: node.stepCode,
+          // Trava anti-ambiente repetido: garante que dois ambientes no mesmo vídeo nunca usem o mesmo preset
+          if (assetKind === 'environment') {
+            const usedPresets = new Set<string>();
+            for (const sib of graph.nodes) {
+              if (sib.stepCode !== 'step_5_asset_item' || sib.taskId === targetTaskId) continue;
+              const sSpec = ((sib.output as Record<string, unknown> | undefined)?.proceduralSpec || {}) as Record<string, unknown>;
+              if (typeof sSpec.preset === 'string' && sSpec.preset) usedPresets.add(sSpec.preset);
+            }
+            const envBp = normalizedBlueprint as { preset: string };
+            if (usedPresets.has(envBp.preset)) {
+              const distinctRotation = [
+                'editorial-paper',
+                'blueprint-grid',
+                'cinema-bokeh',
+                'infinity-cyclorama',
+                'podcast-stage',
+                'minimal-collage-layers',
+                'minimal-dark-studio',
+              ];
+              const nextPreset = distinctRotation.find((p) => !usedPresets.has(p));
+              if (nextPreset) envBp.preset = nextPreset;
+            }
+          }
+
+          const proceduralSpec = {
+            ...(normalizedBlueprint as unknown as Record<string, unknown>),
+            summary:
+              (normalizedBlueprint as { description?: string }).description ||
+              rawAssetIdea ||
+              assetLabelFallback,
+          } as Record<string, unknown>;
+
+          appendStep5Artifact({
             kind: 'manifest',
-            versionIndex: nextVer,
-            label: `${String(proceduralSpec.name || input.label || assetKind)} (v${nextVer})`,
-            isSelected: true,
-            createdAt: new Date().toISOString(),
-            durationMs: Date.now() - t0,
-            specs: {
-              tipo: assetKind,
-              modelo: llmProc.modelUsed,
-              camadas: `${Array.isArray(proceduralSpec.layers) ? proceduralSpec.layers.length : 0} camadas`,
-            },
+            label: String(proceduralSpec.name || input.label || assetKind),
+            originLabel: 'Gerado pela IA',
+            modelName: llmProc.modelUsed,
           });
-          node.artifacts = prevArts;
 
           try {
             await adminDb
@@ -1987,13 +2136,15 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           result = {
             ok: true,
             output: {
+              origin: 'generated_ai',
+              reusedFromBrand: false,
               format: 'procedural_code',
               kind: assetKind,
               model: llmProc.modelUsed,
               assetId: `asset_${specHash.slice(0, 16)}`,
               proceduralSpec,
             },
-            summaryLog: `Ativo procedural (${assetKind}) modelado em código com ${llmProc.modelUsed} e salvo na biblioteca da marca.`,
+            summaryLog: `Ativo procedural (${assetKind}) gerado pela IA (${llmProc.modelUsed}) e salvo na biblioteca da marca.`,
             previewData: {
               promptUsed: proceduralPrompt,
             },
@@ -2036,10 +2187,27 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             if (reusableDoc) {
               const rData = reusableDoc.data() || {};
               const reusedUrl = String(rData.mediaUrl || rData.url);
+              const reusedName = String(rData.name || input.label || assetKind);
+              appendStep5Artifact({
+                kind: assetKind === 'video' ? 'video' : 'image',
+                label: reusedName,
+                originLabel: 'Reutilizado da Biblioteca',
+                modelName: String(rData.model || assetModel),
+                extraSpecs: { fonte: reusableDoc.id },
+                imageUrl: assetKind === 'video' ? null : reusedUrl,
+                videoUrl: assetKind === 'video' ? reusedUrl : null,
+              });
               result = {
                 ok: true,
-                output: { reusedFromBrand: true, assetId: reusableDoc.id, model: assetModel, mediaUrl: reusedUrl },
-                summaryLog: `Ativo "${String(rData.name || input.label || assetKind)}" reaproveitado da biblioteca da marca (0ms GPU).`,
+                output: {
+                  origin: 'reused_brand',
+                  reusedFromBrand: true,
+                  reusedAssetName: reusedName,
+                  assetId: reusableDoc.id,
+                  model: String(rData.model || assetModel),
+                  mediaUrl: reusedUrl,
+                },
+                summaryLog: `Ativo "${reusedName}" reaproveitado da biblioteca da marca (0ms GPU).`,
                 previewData: assetKind === 'video'
                   ? { videoUrl: reusedUrl, promptUsed: assetPrompt }
                   : { imageUrl: reusedUrl, promptUsed: assetPrompt },
@@ -2055,13 +2223,22 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const cacheSnap = await cacheRef.get();
         if (cacheSnap.exists) {
           const cached = cacheSnap.data() || {};
+          const cachedUrl = typeof cached.mediaUrl === 'string' ? cached.mediaUrl : null;
+          appendStep5Artifact({
+            kind: assetKind === 'video' ? 'video' : 'image',
+            label: String(input.label || assetKind),
+            originLabel: 'Reutilizado do Cache',
+            modelName: assetModel,
+            imageUrl: assetKind === 'video' ? null : cachedUrl,
+            videoUrl: assetKind === 'video' ? cachedUrl : null,
+          });
           result = {
             ok: true,
-            output: { cached: true, specHash, model: assetModel, mediaUrl: cached.mediaUrl || null },
+            output: { origin: 'cached', cached: true, specHash, model: assetModel, mediaUrl: cachedUrl },
             summaryLog: `Ativo reutilizado do cache em 0ms (${assetModel}).`,
             previewData: assetKind === 'video'
-              ? { videoUrl: cached.mediaUrl || null, promptUsed: assetPrompt }
-              : { imageUrl: cached.mediaUrl || null, promptUsed: assetPrompt },
+              ? { videoUrl: cachedUrl, promptUsed: assetPrompt }
+              : { imageUrl: cachedUrl, promptUsed: assetPrompt },
           };
           break;
         }
@@ -2176,10 +2353,26 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             console.warn('[step_5_asset_item] Aviso ao salvar ativo reutilizável na marca:', persistErr);
           }
         }
+        appendStep5Artifact({
+          kind: assetKind === 'video' ? 'video' : 'image',
+          label: String(input.label || assetKind),
+          originLabel: 'Gerado pela IA',
+          modelName: assetModel,
+          imageUrl: assetKind === 'video' ? null : mediaUrl,
+          videoUrl: assetKind === 'video' ? mediaUrl : null,
+        });
         result = {
           ok: true,
-          output: { cached: false, specHash, model: assetModel, mediaUrl, gpuSeconds: Number(genJson.gpuSeconds || 0) },
-          summaryLog: `Ativo gerado em GPU (${assetModel} · ${Number(genJson.gpuSeconds || 0)}s) e salvo no cache.`,
+          output: {
+            origin: 'generated_ai',
+            reusedFromBrand: false,
+            cached: false,
+            specHash,
+            model: assetModel,
+            mediaUrl,
+            gpuSeconds: Number(genJson.gpuSeconds || 0),
+          },
+          summaryLog: `Ativo gerado pela IA em GPU (${assetModel} · ${Number(genJson.gpuSeconds || 0)}s) e salvo na biblioteca da marca.`,
           previewData: assetKind === 'video' ? { videoUrl: mediaUrl } : { imageUrl: mediaUrl },
         };
         break;
@@ -2949,14 +3142,21 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
 
     // Injeta subnodes dinâmicos (Fan-out escalável) sem duplicar taskId
     if (Array.isArray(result.spawnTasks)) {
-      // Ao reexecutar um nó pai que ramifica subtrabalhos, substitui os filhos antigos pelos novos em `pending`
-      // para que a auto-execução sempre rode o plano atualizado com os modelos corretos.
+      // Ao reexecutar um nó pai que ramifica subtrabalhos, preserva o histórico de artefatos
+      // de filhos anteriores com mesmo taskId e substitui os parâmetros pelos novos em `pending`.
+      const prevChildrenByTaskId = new Map<string, MicrojobNode>();
       if (node.stepCode === 'step_5_assets' || node.stepCode === 'step_6_enrich' || node.stepCode === 'step_8_render') {
+        for (const existing of graph.nodes) {
+          if (existing.parentTaskId === targetTaskId) {
+            prevChildrenByTaskId.set(existing.taskId, existing);
+          }
+        }
         graph.nodes = graph.nodes.filter((n) => n.parentTaskId !== targetTaskId);
       }
       const existingIds = new Set(graph.nodes.map((n) => n.taskId));
       for (const st of result.spawnTasks) {
         if (!existingIds.has(st.taskId)) {
+          const prev = prevChildrenByTaskId.get(st.taskId);
           graph.nodes.push({
             taskId: st.taskId,
             stepCode: st.stepCode,
@@ -2970,6 +3170,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             recommendedModel: st.recommendedModel,
             sceneIndex: st.sceneIndex,
             input: st.input,
+            ...(prev?.artifacts && prev.artifacts.length > 0 ? { artifacts: prev.artifacts } : {}),
           });
           existingIds.add(st.taskId);
         }
