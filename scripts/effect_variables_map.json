@@ -1,14 +1,14 @@
 {
-  "auditedAt": "2026-12-25T05:53:35.844Z",
+  "auditedAt": "2026-12-27T04:44:01.663Z",
   "totalEffects": 64,
-  "effectsWithFixedColorsCleaned": 9,
+  "effectsWithFixedColorsCleaned": 0,
   "effects": [
     {
       "id": "orbit",
       "name": "/orbit — Órbita 3D com Foto Central",
       "category": "3D & Ecossistema",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-11c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-11c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -26,6 +26,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -33,7 +64,7 @@
       "name": "/spotlight — Holofote sobre Foto & Palavra",
       "category": "Tipografia & Destaque",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-18c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-18c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -51,6 +82,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -58,7 +120,7 @@
       "name": "/backdrop-word — Palavra Gigante Atrás da Foto",
       "category": "Atrás de você",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), subtitle(8-59c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), subtitle(8-59c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -76,6 +138,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -83,7 +176,7 @@
       "name": "/lineup — Fila de 3 Fotos em Perspectiva",
       "category": "Movimento",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-26c), media:[bg,card-1,hero,card-3]",
+      "variableSummary": "headline(3-26c), badge(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; hero[image|video|object|character 300x340 4:5]; card-3[image|video|object 280x210 4:3]}",
       "slots": [
         {
           "key": "headline",
@@ -103,14 +196,73 @@
         "card-1",
         "hero",
         "card-3"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "led-sign",
       "name": "/led-sign — Letreiro Neon + Foto Noturna",
       "category": "Na tela",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -122,14 +274,45 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "huge-strike",
       "name": "/huge-strike — Riscar Erro + Novo Caminho",
       "category": "Visual",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -141,6 +324,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -148,7 +362,7 @@
       "name": "/locked-on — Mira Travada na Foto",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-20c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-20c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -166,6 +380,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -173,7 +418,7 @@
       "name": "/rabbit-hole — Túnel 3D até a Foto",
       "category": "Movimento",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -185,6 +430,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -192,7 +468,7 @@
       "name": "/phone-fan — Leque 3D de 3 Telas Reais",
       "category": "3D & UI",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-23c), media:[bg,card-1,card-3,hero]",
+      "variableSummary": "headline(3-26c), badge(3-23c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; card-3[image|video|object 280x210 4:3]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -212,6 +488,65 @@
         "card-1",
         "card-3",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -219,7 +554,7 @@
       "name": "/swipe — Carrossel de Fotos Deslizante",
       "category": "Transição",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), subtitle(8-45c), media:[bg,card-1,hero]",
+      "variableSummary": "headline(3-26c), subtitle(8-45c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -238,6 +573,51 @@
         "bg",
         "card-1",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -245,7 +625,7 @@
       "name": "/tap — Card Visual + Clique CTA",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), ctaLabel(4-22c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), ctaLabel(4-22c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -263,6 +643,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -270,7 +681,7 @@
       "name": "/comment-box — Pergunta Social + Foto Resposta",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-14c), subtitle(8-62c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-14c), subtitle(8-62c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -294,6 +705,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -301,7 +743,7 @@
       "name": "/glass-widgets — Widgets Vidro + Foto",
       "category": "3D & UI",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -313,6 +755,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -320,7 +793,7 @@
       "name": "/todo — Checklist Progressivo + Miniatura",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -332,6 +805,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -339,7 +843,7 @@
       "name": "/split-headline — Foto Split + Título Partido",
       "category": "Tipografia & Destaque",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -351,14 +855,45 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "reject-stamp",
       "name": "/reject-stamp — Foto + Carimbo de Alerta",
       "category": "Visual",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -370,6 +905,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -377,7 +943,7 @@
       "name": "/tape-label — Faixa Diagonal sobre Foto",
       "category": "Visual",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-25c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-25c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -395,6 +961,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -402,7 +999,7 @@
       "name": "/moody — Cinema Editorial Full-Bleed",
       "category": "Iluminação & Clima",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), subtitle(8-66c), media:[hero]",
+      "variableSummary": "headline(3-26c), subtitle(8-66c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -419,6 +1016,23 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -426,7 +1040,7 @@
       "name": "/cover-star — Capa Pôster com Foto (Frame 0)",
       "category": "Tipografia & Destaque",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-27c), badge(3-19c), media:[bg,hero]",
+      "variableSummary": "headline(3-27c), badge(3-19c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -444,6 +1058,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -451,7 +1096,7 @@
       "name": "/place-in-grid — Grade Bento 2×2 Fotográfica",
       "category": "3D & UI",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-19c), media:[bg,card-1,card-2,card-3,hero]",
+      "variableSummary": "headline(3-26c), badge(3-19c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; card-2[image|video|object 280x210 4:3]; card-3[image|video|object 280x210 4:3]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -472,14 +1117,87 @@
         "card-2",
         "card-3",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-2",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "growth-chart-confetti",
       "name": "Gráfico Crescente + Foto + Confetes",
       "category": "Dados & Métricas",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -491,6 +1209,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -498,7 +1247,7 @@
       "name": "Pilha de Notificações + Wallpaper Real",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -509,14 +1258,31 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "chat-bubble-dialogue",
       "name": "Conversa Chat / DM com Foto Anexada",
       "category": "Na tela",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), badge(3-26c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -534,6 +1300,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -541,7 +1338,7 @@
       "name": "Mapa + Rota Traçada (A → B) + Foto Destino",
       "category": "Movimento",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-16c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-16c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -559,6 +1356,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -566,7 +1394,7 @@
       "name": "Barra de Busca + Resultados em Foto",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero,card-2]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]; card-2[image|video|object 280x210 4:3]}",
       "slots": [
         {
           "key": "headline",
@@ -579,6 +1407,51 @@
         "bg",
         "hero",
         "card-2"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-2",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -586,7 +1459,7 @@
       "name": "Anel de Progresso Circular + Foto",
       "category": "Dados & Métricas",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), subtitle(8-44c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), subtitle(8-44c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -604,6 +1477,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -611,7 +1515,7 @@
       "name": "Contador de Urgência + Foto Oferta",
       "category": "Dados & Métricas",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-22c), ctaLabel(4-22c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-22c), ctaLabel(4-22c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -635,6 +1539,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -642,7 +1577,7 @@
       "name": "Gancho Tipográfico Cinético",
       "category": "Texto Animado",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-13c), subtitle(8-60c), media:[bg]",
+      "variableSummary": "headline(3-26c), badge(3-13c), subtitle(8-60c), visualSlots:{bg[environment|image|video 360x640 9:16]}",
       "slots": [
         {
           "key": "headline",
@@ -665,6 +1600,22 @@
       ],
       "mediaSlots": [
         "bg"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -672,7 +1623,7 @@
       "name": "Bloco de Código Animado",
       "category": "Texto Animado",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]}",
       "slots": [
         {
           "key": "headline",
@@ -683,6 +1634,22 @@
       ],
       "mediaSlots": [
         "bg"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -690,7 +1657,7 @@
       "name": "Lista de Tópicos em Cascata",
       "category": "Texto Animado",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]}",
       "slots": [
         {
           "key": "headline",
@@ -701,6 +1668,22 @@
       ],
       "mediaSlots": [
         "bg"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -708,7 +1691,7 @@
       "name": "Palco 2D · Personagem & História",
       "category": "Mundos & Personagens",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]}",
       "slots": [
         {
           "key": "headline",
@@ -719,6 +1702,22 @@
       ],
       "mediaSlots": [
         "bg"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -726,7 +1725,7 @@
       "name": "Palco 3D · Mundo & Câmera Virtual",
       "category": "Mundos & Personagens",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-27c), badge(3-23c), media:[hero]",
+      "variableSummary": "headline(3-27c), badge(3-23c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -743,6 +1742,23 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -750,7 +1766,7 @@
       "name": "/forensic-circle-loupe — Congela, Circula & Lupa 2x",
       "category": "Investigação & Dados",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), subtitle(8-56c), items[2](3-18c), media:[hero]",
+      "variableSummary": "headline(3-26c), subtitle(8-56c), items[2](3-18c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -774,6 +1790,23 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -796,7 +1829,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "doc-red-highlight-wipe",
@@ -818,7 +1852,8 @@
           "maxChars": 72
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "keynote-bento-snap",
@@ -840,7 +1875,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "exploded-teardown-layers",
@@ -862,7 +1898,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "assembly-pipeline-flow",
@@ -878,7 +1915,8 @@
           "maxChars": 27
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "whiteboard-stroke-draw",
@@ -894,7 +1932,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "spreadsheet-formula-race",
@@ -910,7 +1949,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "radar-sweep-telemetry",
@@ -926,14 +1966,15 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "xray-scan-curtain",
       "name": "/xray-scan-curtain — Cortina Raio-X / Scanner Técnico",
       "category": "Comparação & Tech",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), badge(3-22c), media:[hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-22c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -950,6 +1991,23 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -966,7 +2024,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "transit-route-network",
@@ -988,7 +2047,8 @@
           "maxChars": 26
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "dataviz-axis-break",
@@ -1022,14 +2082,15 @@
           "maxChars": 18
         }
       ],
-      "mediaSlots": []
+      "mediaSlots": [],
+      "visualSlots": []
     },
     {
       "id": "manga-panel-burst",
       "name": "/manga-panel-burst — Quadros Diagonais & Quebra de Borda",
       "category": "Dinâmico & Viral",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1040,6 +2101,23 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1047,7 +2125,7 @@
       "name": "Relógio de Rotina 30 Min + Foto",
       "category": "Dados & Gráficos",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1059,6 +2137,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1066,7 +2175,7 @@
       "name": "01 · Orbit Arc Photo Cards (IG)",
       "category": "3D & Ecossistema",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,card-1,card-2,card-3]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; card-2[image|video|object 280x210 4:3]; card-3[image|video|object 280x210 4:3]}",
       "slots": [
         {
           "key": "headline",
@@ -1080,14 +2189,72 @@
         "card-1",
         "card-2",
         "card-3"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-2",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "ig-02-ui-world",
       "name": "02 · UI World Prompt & Media Clips (IG)",
       "category": "Na tela",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), badge(3-20c), media:[bg,card-1,hero,card-3]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), badge(3-20c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; hero[image|video|object|character 300x340 4:5]; card-3[image|video|object 280x210 4:3]}",
       "slots": [
         {
           "key": "headline",
@@ -1107,6 +2274,65 @@
         "card-1",
         "hero",
         "card-3"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1114,7 +2340,7 @@
       "name": "03 · Frame Break 3D Photo (IG)",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,sticker,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; sticker[image|video|object|character 300x340 4:5]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1127,14 +2353,60 @@
         "bg",
         "sticker",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "sticker",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "ig-04-digital-zoom",
       "name": "04 · Digital Zoom Photo Punch (IG)",
       "category": "Movimento de Câmera",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1146,6 +2418,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1153,7 +2456,7 @@
       "name": "05 · Phone Feed + Notification (IG)",
       "category": "Na tela",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1165,6 +2468,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1172,7 +2506,7 @@
       "name": "06 · Animated Checklist + Photo (IG)",
       "category": "Listas & Passos",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1184,6 +2518,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1191,7 +2556,7 @@
       "name": "07 · Editorial Photo + Headline Slam (IG)",
       "category": "Tipografia & Destaque",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-19c), badge(3-23c), items[2](3-19c), media:[bg,hero]",
+      "variableSummary": "headline(3-19c), badge(3-23c), items[2](3-19c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1216,6 +2581,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1223,7 +2619,7 @@
       "name": "08 · Zoom-Through Photo Portal (IG)",
       "category": "Transições",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-18c), items[2](3-15c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-18c), items[2](3-15c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1248,6 +2644,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1255,7 +2682,7 @@
       "name": "09 · Chart Grow + Visual Context (IG)",
       "category": "Dados & Gráficos",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-11c), metric(1-10c), metricLabel(3-18c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-11c), metric(1-10c), metricLabel(3-18c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1285,6 +2712,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1292,7 +2750,7 @@
       "name": "10 · Pull-Back Photo Bento Reveal (IG)",
       "category": "Movimento de Câmera",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,card-1,card-2,card-3,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; card-2[image|video|object 280x210 4:3]; card-3[image|video|object 280x210 4:3]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1307,14 +2765,87 @@
         "card-2",
         "card-3",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-2",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
       "id": "ig-11-paper-cut",
       "name": "11 · Paper Cut Polaroid Collage (IG)",
       "category": "Textura & Colagem",
-      "hadFixedColors": true,
-      "variableSummary": "headline(3-26c), subtitle(8-57c), media:[bg,hero]",
+      "hadFixedColors": false,
+      "variableSummary": "headline(3-26c), subtitle(8-57c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1332,6 +2863,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1339,7 +2901,7 @@
       "name": "12 · Sketch Highlight + Photo (IG)",
       "category": "Textura & Colagem",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1351,6 +2913,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1358,7 +2951,7 @@
       "name": "13 · Glassmorphism Over Photo (IG)",
       "category": "Tipografia & Destaque",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-24c), badge(3-18c), subtitle(8-72c), media:[hero]",
+      "variableSummary": "headline(3-24c), badge(3-18c), subtitle(8-72c), visualSlots:{hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1381,6 +2974,23 @@
       ],
       "mediaSlots": [
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1388,7 +2998,7 @@
       "name": "14 · 3 Photo Cards Flip CTA (IG)",
       "category": "CTA & Retenção",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), ctaLabel(4-22c), media:[bg,card-1,card-2,card-3]",
+      "variableSummary": "headline(3-26c), ctaLabel(4-22c), visualSlots:{bg[environment|image|video 360x640 9:16]; card-1[image|video|object 280x210 4:3]; card-2[image|video|object 280x210 4:3]; card-3[image|video|object 280x210 4:3]}",
       "slots": [
         {
           "key": "headline",
@@ -1408,6 +3018,64 @@
         "card-1",
         "card-2",
         "card-3"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-1",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-2",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "card-3",
+          "role": "card",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object"
+          ],
+          "frameWidth": 280,
+          "frameHeight": 210,
+          "aspectRatio": "4:3",
+          "orientation": "landscape",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1415,7 +3083,7 @@
       "name": "15 · Profile Banner + Follow CTA (IG)",
       "category": "CTA & Retenção",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), ctaLabel(4-22c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), ctaLabel(4-22c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1433,6 +3101,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1440,7 +3139,7 @@
       "name": "Pipeline Split Automático + Visual",
       "category": "Dados & Gráficos",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1452,6 +3151,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     },
     {
@@ -1459,7 +3189,7 @@
       "name": "Radar Hub 6 Canais + Foto Central",
       "category": "3D & Ecossistema",
       "hadFixedColors": false,
-      "variableSummary": "headline(3-26c), badge(3-12c), media:[bg,hero]",
+      "variableSummary": "headline(3-26c), badge(3-12c), visualSlots:{bg[environment|image|video 360x640 9:16]; hero[image|video|object|character 300x340 4:5]}",
       "slots": [
         {
           "key": "headline",
@@ -1477,6 +3207,37 @@
       "mediaSlots": [
         "bg",
         "hero"
+      ],
+      "visualSlots": [
+        {
+          "slot": "bg",
+          "role": "background",
+          "acceptedTypes": [
+            "environment",
+            "image",
+            "video"
+          ],
+          "frameWidth": 360,
+          "frameHeight": 640,
+          "aspectRatio": "9:16",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        },
+        {
+          "slot": "hero",
+          "role": "hero",
+          "acceptedTypes": [
+            "image",
+            "video",
+            "object",
+            "character"
+          ],
+          "frameWidth": 300,
+          "frameHeight": 340,
+          "aspectRatio": "4:5",
+          "orientation": "portrait",
+          "requiresTransparency": false
+        }
       ]
     }
   ]

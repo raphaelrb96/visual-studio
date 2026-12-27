@@ -152,6 +152,20 @@ export const MICROJOB_BGM_SELECTION_JSON_SCHEMA: JsonSchemaObject = {
 export const MICROJOB_NOBLE_ASSETS_JSON_SCHEMA: JsonSchemaObject = {
   type: 'object',
   properties: {
+    colorPaletteApplied: { type: 'string' },
+    reusedAssets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          assetId: { type: 'string' },
+          label: { type: 'string' },
+          kind: { type: 'string' },
+          reason: { type: 'string' },
+        },
+        required: ['assetId', 'label', 'kind'],
+      },
+    },
     assets: {
       type: 'array',
       items: {
@@ -166,7 +180,7 @@ export const MICROJOB_NOBLE_ASSETS_JSON_SCHEMA: JsonSchemaObject = {
       },
     },
   },
-  required: ['assets'],
+  required: ['reusedAssets', 'assets'],
 };
 
 export const GUIDED_JSON_SCHEMAS = {

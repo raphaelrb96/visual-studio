@@ -145,13 +145,32 @@ export function OrchestratorFactory3DView({
       container,
       {
         onSelect: (meta) => {
+          // Fecha qualquer painel/menu flutuante e ativa o MODO FOCO IMEDIATO movendo a câmera para o container!
           setContextMenu(null);
+          setPlanningDrawerOpen(false);
+          setLogsDrawerOpen(false);
+
+          if (engine.getNavigationConfig().mode === 'first_person') {
+            if (meta.walkInPosition && meta.walkInLookAt) {
+              engine.enterFirstPersonAt(meta.walkInPosition, meta.walkInLookAt);
+            }
+          } else if (meta.walkInPosition && meta.walkInLookAt) {
+            // Move suavemente para a entrada frontal do container olhando direto para o robô e as 2 telas!
+            const [wx, , wz] = meta.walkInPosition;
+            const [lx, ly, lz] = meta.walkInLookAt;
+            const dirX = wx - lx;
+            const dirZ = wz - lz;
+            const len = Math.max(0.1, Math.hypot(dirX, dirZ));
+            const distFromLook = meta.kind === 'orchestrator' ? 14.5 : 13.0;
+            const camX = lx + (dirX / len) * distFromLook;
+            const camZ = lz + (dirZ / len) * distFromLook;
+            engine.focusCameraTo([camX, 5.2, camZ], [lx, Math.max(2.6, ly), lz]);
+          } else if (meta.worldPosition) {
+            engine.focusWorldPoint(meta.worldPosition, meta.kind === 'orchestrator' ? 15 : 16);
+          }
+
           if (meta.kind === 'orchestrator' || meta.selectionId === 'core_orchestrator') {
             onSelectRef.current('core_orchestrator');
-            return;
-          }
-          if (meta.kind === 'planning' || meta.selectionId === 'planning_architecture') {
-            setPlanningDrawerOpen(true);
             return;
           }
           onSelectRef.current(meta.selectionId);

@@ -95,14 +95,14 @@ export const TOWER_DEFINITIONS: Record<TowerId, DistrictDefinition> = {
     name: 'Núcleo Orquestrador',
     shortName: 'Núcleo Central',
     code: 'CORE-00',
-    description: 'Cápsula Octogonal Central (Singleton) — Robô Orquestrador conectado radialmente a todas as etapas.',
+    description: 'Super Cápsula Octogonal Central (Singleton) — Robô Orquestrador Supremo com 3 Telões HD, Botão Vermelho e Arsenal Laser.',
     accentHex: 0xf5b800,
     accentCss: '#f5b800',
     scalable: false,
     position: [0, 0, 0],
-    lotSize: [24, 24],
-    cameraOffset: [0, 9.5, 22],
-    cameraTargetOffset: [0, 3.2, 0],
+    lotSize: [36, 36],
+    cameraOffset: [0, 12.5, 30],
+    cameraTargetOffset: [0, 4.2, -2],
   },
   architecture_planning: {
     id: 'architecture_planning',
@@ -113,10 +113,10 @@ export const TOWER_DEFINITIONS: Record<TowerId, DistrictDefinition> = {
     accentHex: 0x38bdf8,
     accentCss: '#38bdf8',
     scalable: true,
-    position: [12, 0, -42],
-    lotSize: [52, 24],
-    cameraOffset: [0, 26, 46],
-    cameraTargetOffset: [6, 3.5, -8],
+    position: [18, 0, -68],
+    lotSize: [72, 32],
+    cameraOffset: [0, 32, 62],
+    cameraTargetOffset: [8, 3.5, -10],
   },
   audio_soundtrack: {
     id: 'audio_soundtrack',
@@ -127,10 +127,10 @@ export const TOWER_DEFINITIONS: Record<TowerId, DistrictDefinition> = {
     accentHex: 0xa855f7,
     accentCss: '#a855f7',
     scalable: true,
-    position: [44, 0, -10],
-    lotSize: [52, 24],
-    cameraOffset: [34, 26, 36],
-    cameraTargetOffset: [6, 3.5, -4],
+    position: [72, 0, -16],
+    lotSize: [72, 32],
+    cameraOffset: [46, 32, 46],
+    cameraTargetOffset: [8, 3.5, -6],
   },
   scenes_vfx: {
     id: 'scenes_vfx',
@@ -141,10 +141,10 @@ export const TOWER_DEFINITIONS: Record<TowerId, DistrictDefinition> = {
     accentHex: 0x06b6d4,
     accentCss: '#06b6d4',
     scalable: true,
-    position: [10, 0, 44],
-    lotSize: [64, 26],
-    cameraOffset: [16, 30, 52],
-    cameraTargetOffset: [4, 3.5, 6],
+    position: [14, 0, 72],
+    lotSize: [86, 34],
+    cameraOffset: [22, 36, 70],
+    cameraTargetOffset: [4, 3.5, 8],
   },
   inspection_finish: {
     id: 'inspection_finish',
@@ -155,10 +155,10 @@ export const TOWER_DEFINITIONS: Record<TowerId, DistrictDefinition> = {
     accentHex: 0x10b981,
     accentCss: '#10b981',
     scalable: true,
-    position: [-44, 0, -4],
-    lotSize: [52, 24],
-    cameraOffset: [-36, 26, 40],
-    cameraTargetOffset: [-4, 3.5, -2],
+    position: [-72, 0, -8],
+    lotSize: [72, 32],
+    cameraOffset: [-48, 32, 52],
+    cameraTargetOffset: [-6, 3.5, -2],
   },
 };
 
@@ -249,6 +249,12 @@ export interface ContainerSlotSpec {
   screenLines: string[];
   subAgents: ContainerSubAgentSpec[];
   artifacts: ContainerArtifactSpec[];
+  /** Dados reais enriquecidos para os Telões HD */
+  engineLabel?: string;
+  durationSec?: number;
+  attempts?: number;
+  summaryLog?: string;
+  artifactsSummary?: string[];
   /** Índice vertical do andar (0 no trabalho individual; 0..N-1 no modo lote) */
   floorLabel?: string;
   batchId?: string;
@@ -306,7 +312,15 @@ export interface BatchVisualItem {
 
 export interface PickableMeta {
   selectionId: string;
-  kind: 'orchestrator' | 'planning' | 'stage' | 'agent' | 'artifact' | 'batch_item';
+  kind:
+    | 'orchestrator'
+    | 'planning'
+    | 'stage'
+    | 'agent'
+    | 'artifact'
+    | 'batch_item'
+    | 'delete_job_button'
+    | 'arsenal_rack';
   label: string;
   subtitle: string;
   status: MicrojobNodeStatus;
@@ -317,12 +331,31 @@ export interface PickableMeta {
   batchId?: string;
   itemIndex?: number;
   planId?: string | null;
+  parentTaskId?: string;
+  subKind?: 'branch' | 'node';
   /** Ponto 3D exato do objeto para focar ou entrar em 1ª pessoa */
   worldPosition?: [number, number, number];
   /** Posição de entrada a pé (em frente à porta/console) no Modo Jogo 1ª Pessoa */
   walkInPosition?: [number, number, number];
   /** Ponto para onde o jogador olha ao entrar em 1ª Pessoa */
   walkInLookAt?: [number, number, number];
+}
+
+export interface OrchestratorPurgeState {
+  active: boolean;
+  phase:
+    | 'idle'
+    | 'walking_to_arsenal'
+    | 'picking_weapon'
+    | 'walking_to_target'
+    | 'aiming'
+    | 'firing'
+    | 'returning_to_arsenal'
+    | 'storing_weapon'
+    | 'returning_to_post';
+  currentTargetLabel: string;
+  completedCount: number;
+  totalCount: number;
 }
 
 export interface ContextMenuEventPayload {
@@ -346,6 +379,7 @@ export interface SingleJobCitySnapshot {
   planning: PlanningOverviewData;
   selectedSelectionId: string;
   executionMode: 'auto' | 'manual';
+  liveLogs?: Array<{ id: string; step: string; level: string; message: string }>;
 }
 
 export interface BatchScaleCitySnapshot {

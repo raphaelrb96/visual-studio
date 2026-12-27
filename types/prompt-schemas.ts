@@ -427,6 +427,8 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
         "hero": "brandRoute:... ou publicSearch:<query_especifica_em_ingles>",
         "bg": "publicSearch:<query_cenario_em_ingles>"
       },
+      "colorPaletteApplied": "auto | brand | style | neutral",
+      "preferredVisualTypes": ["image", "video", "object"],
       "extendedItems": ["Item 4", "Item 5"],
       "animatedTextLayers": [
         {
@@ -715,18 +717,21 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
 }`,
 
   noble_assets: `{
-  "generatedAssets": [
+  "colorPaletteApplied": "auto | brand | style | neutral",
+  "reusedAssets": [
     {
-      "type": "world | character | object",
-      "id": "id_unico_do_ativo",
-      "name": "Nome descritivo em PT-BR",
-      "usedInScenes": [1, 3],
-      "aiPrompt": "Prompt técnico detalhado respeitando o estilo visual e paleta da marca",
-      "payload": {
-        "transparentBackground": true,
-        "groundY": 78,
-        "dualColorLocked": true
-      }
+      "assetId": "id_exato_do_ativo_na_biblioteca_da_marca",
+      "label": "Nome do ativo reutilizado",
+      "kind": "environment | character | object | image | video | overlay",
+      "reason": "Por que este ativo existente encaixa nas cenas do vídeo"
+    }
+  ],
+  "assets": [
+    {
+      "label": "Nome descritivo em PT-BR do ativo INÉDITO a gerar",
+      "kind": "environment | character | object | image | video | overlay",
+      "model": "modelo_herdado_para_este_tipo",
+      "prompt": "Descrição visual detalhada ligada ao tema do vídeo e à cor de entrada selecionada"
     }
   ]
 }`,
@@ -832,7 +837,7 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     label: 'Schema JSON · Enriquecimento de Cenas',
     desc: 'Injeta a tipagem oficial de enriquecimento de micro-lotes de cenas (variáveis, slots, textos animados, ações e `polishManifest`).',
     commands:
-      '- Retorne **APENAS JSON válido** preenchendo `variablesOverride`, `slotAssignments`, `animatedTextLayers` e `polishManifest`.\n- Respeite rigorosamente os limites de caracteres (`headline <= 28c`, `subtitle <= 48c`) e use queries específicas em inglês para `publicSearch:`.',
+      '- Retorne **APENAS JSON válido** preenchendo `variablesOverride`, `slotAssignments`, `colorPaletteApplied`, `preferredVisualTypes`, `animatedTextLayers` e `polishManifest`.\n- Respeite rigorosamente a **Cor de Entrada** (`brand`, `style`, `neutral` ou `auto`), as **Preferências Visuais** (`image`, `video`, `object`) e os limites de caracteres (`headline <= 28c`, `subtitle <= 48c`).',
   },
   queue_dispatch: {
     kind: 'queue_dispatch',
@@ -919,10 +924,10 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     kind: 'noble_assets',
     topicId: 'schema_noble_assets',
     varName: '{{SCHEMA_NOBLE_ASSETS}}',
-    label: 'Schema JSON · Ativos Nobres Sob Demanda',
-    desc: 'Injeta a tipagem oficial de geração sob demanda de ambientes 2.5D, personagens e objetos inéditos.',
+    label: 'Schema JSON · Planejamento Estratégico (Reutilizar vs Gerar)',
+    desc: 'Injeta a tipagem oficial da Etapa 5 separando ativos reutilizados da biblioteca da marca (`reusedAssets[]`) dos ativos inéditos que precisam ser gerados pela IA (`assets[]`).',
     commands:
-      '- Retorne **APENAS JSON válido** com `generatedAssets[]`, indicando em `usedInScenes` exatamente onde cada ativo entra e garantindo prompts fiéis ao estilo da marca.',
+      '- Retorne **APENAS JSON válido** com `colorPaletteApplied`, `reusedAssets[]` (apenas IDs reais presentes na biblioteca da marca informada) e `assets[]` (apenas ativos inéditos realmente necessários).\n- Respeite rigorosamente a **Cor de Entrada** (`brand`, `style`, `neutral` ou `auto`) e as **Preferências Visuais** (`image`, `video`, `object`) solicitadas; nunca invente `assetId` inexistente e nunca use placeholders como `<NAME>`.',
   },
   polish_qa: {
     kind: 'polish_qa',

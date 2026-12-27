@@ -16,9 +16,28 @@ export interface EffectVariableSlot {
   count?: number;
 }
 
+export type VisualSlotAcceptedType =
+  | 'image'
+  | 'video'
+  | 'object'
+  | 'character'
+  | 'environment';
+
+export interface EffectVisualSlot {
+  slot: string;
+  role: 'background' | 'hero' | 'card' | 'portrait' | 'object' | 'thumbnail';
+  acceptedTypes: VisualSlotAcceptedType[];
+  frameWidth: number;
+  frameHeight: number;
+  aspectRatio: '9:16' | '16:9' | '1:1' | '4:5' | '4:3' | '3:4';
+  orientation: 'portrait' | 'landscape' | 'square';
+  requiresTransparency: boolean;
+}
+
 export interface EffectVariableSchema {
   slots: EffectVariableSlot[];
   mediaSlots: string[];
+  visualSlots?: EffectVisualSlot[];
 }
 
 function stripTags(html: string): string {
@@ -40,23 +59,154 @@ function extractTextMatches(html: string, regex: RegExp): string[] {
   return out;
 }
 
-export function extractEffectVariableSchema(rawHtml?: string | null): EffectVariableSchema {
+function inferAspectFromDims(w: number, h: number): {
+  aspectRatio: EffectVisualSlot['aspectRatio'];
+  orientation: EffectVisualSlot['orientation'];
+} {
+  const r = w / Math.max(1, h);
+  if (r <= 0.65) return { aspectRatio: '9:16', orientation: 'portrait' };
+  if (r <= 0.78) return { aspectRatio: '3:4', orientation: 'portrait' };
+  if (r <= 0.9) return { aspectRatio: '4:5', orientation: 'portrait' };
+  if (r <= 1.15) return { aspectRatio: '1:1', orientation: 'square' };
+  if (r <= 1.5) return { aspectRatio: '4:3', orientation: 'landscape' };
+  return { aspectRatio: '16:9', orientation: 'landscape' };
+}
+
+function parseSlotGeometryFromCss(slotName: string, css: string): { w?: number; h?: number } {
+  if (!css) return {};
+  const escaped = slotName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const ruleRe = new RegExp(
+    `(?:\\[data-media-slot=["']?${escaped}["']?\\]|\\.${escaped}\\b)[^{]*\\{([^}]*)\\}`,
+    'i'
+  );
+  const m = ruleRe.exec(css);
+  if (!m) return {};
+  const body = m[1];
+  const wPx = /width\s*:\s*(\d+(?:\.\d+)?)px/i.exec(body);
+  const hPx = /height\s*:\s*(\d+(?:\.\d+)?)px/i.exec(body);
+  const wPct = /width\s*:\s*(\d+(?:\.\d+)?)%/i.exec(body);
+  const hPct = /height\s*:\s*(\d+(?:\.\d+)?)%/i.exec(body);
+  const w = wPx ? Math.round(Number(wPx[1])) : wPct ? Math.round((Number(wPct[1]) / 100) * 360) : undefined;
+  const h = hPx ? Math.round(Number(hPx[1])) : hPct ? Math.round((Number(hPct[1]) / 100) * 640) : undefined;
+  return { w, h };
+}
+
+function buildVisualSlotMeta(slotName: string, css: string): EffectVisualSlot {
+  const lower = slotName.toLowerCase();
+  const parsed = parseSlotGeometryFromCss(slotName, css);
+
+  if (lower === 'bg' || lower.includes('background') || lower.includes('backdrop') || lower === 'video_bg') {
+    const fw = parsed.w || 360;
+    const fh = parsed.h || 640;
+    const { aspectRatio, orientation } = inferAspectFromDims(fw, fh);
+    return {
+      slot: slotName,
+      role: 'background',
+      acceptedTypes: lower === 'video_bg' ? ['video', 'image'] : ['environment', 'image', 'video'],
+      frameWidth: fw,
+      frameHeight: fh,
+      aspectRatio,
+      orientation,
+      requiresTransparency: false,
+    };
+  }
+  if (lower.includes('char') || lower.includes('avatar') || lower.includes('host') || lower.includes('presenter')) {
+    const fw = parsed.w || 240;
+    const fh = parsed.h || 320;
+    const { aspectRatio, orientation } = inferAspectFromDims(fw, fh);
+    return {
+      slot: slotName,
+      role: 'portrait',
+      acceptedTypes: ['character', 'image'],
+      frameWidth: fw,
+      frameHeight: fh,
+      aspectRatio,
+      orientation,
+      requiresTransparency: true,
+    };
+  }
+  if (lower.includes('obj') || lower.includes('prop') || lower.includes('icon') || lower.includes('cutout')) {
+    const fw = parsed.w || 220;
+    const fh = parsed.h || 220;
+    const { aspectRatio, orientation } = inferAspectFromDims(fw, fh);
+    return {
+      slot: slotName,
+      role: 'object',
+      acceptedTypes: ['object', 'image'],
+      frameWidth: fw,
+      frameHeight: fh,
+      aspectRatio,
+      orientation,
+      requiresTransparency: true,
+    };
+  }
+  if (lower.includes('card') || lower.includes('thumb') || lower.includes('item') || lower.includes('tile')) {
+    const fw = parsed.w || 280;
+    const fh = parsed.h || 210;
+    const { aspectRatio, orientation } = inferAspectFromDims(fw, fh);
+    return {
+      slot: slotName,
+      role: 'card',
+      acceptedTypes: ['image', 'video', 'object'],
+      frameWidth: fw,
+      frameHeight: fh,
+      aspectRatio,
+      orientation,
+      requiresTransparency: false,
+    };
+  }
+  // Default hero / featured media frame on 360x640 stage
+  const fw = parsed.w || 300;
+  const fh = parsed.h || 340;
+  const { aspectRatio, orientation } = inferAspectFromDims(fw, fh);
+  return {
+    slot: slotName,
+    role: 'hero',
+    acceptedTypes: ['image', 'video', 'object', 'character'],
+    frameWidth: fw,
+    frameHeight: fh,
+    aspectRatio,
+    orientation,
+    requiresTransparency: false,
+  };
+}
+
+export function extractEffectVariableSchema(
+  rawHtml?: string | null,
+  rawCss?: string | null
+): EffectVariableSchema {
   const html = String(rawHtml || '');
+  const css = String(rawCss || '');
   if (!html.trim()) {
     return {
       slots: [{ key: 'headline', label: 'Título', minChars: 4, maxChars: 28 }],
       mediaSlots: [],
+      visualSlots: [],
     };
   }
 
   const slots: EffectVariableSlot[] = [];
 
-  // 1. Media slots (`data-media-slot="..."`)
+  // 1. Media slots (`data-media-slot="..."` + detecção automática de <img>, <video> e containers visuais de fundo/mídia)
   const mediaSlotsSet = new Set<string>();
   const mediaRe = /data-media-slot\s*=\s*["']([^"']+)["']/gi;
   let mm: RegExpExecArray | null;
   while ((mm = mediaRe.exec(html)) !== null) {
     if (mm[1]?.trim()) mediaSlotsSet.add(mm[1].trim());
+  }
+  if (/<img\b/i.test(html) && mediaSlotsSet.size === 0) {
+    mediaSlotsSet.add('hero');
+  }
+  if (/<video\b/i.test(html) && !mediaSlotsSet.has('video_bg')) {
+    mediaSlotsSet.add('video_bg');
+  }
+  if (
+    /class\s*=\s*["'][^"']*(?:bg-media|bg-image|backdrop-media|photo-frame|media-box|media-slot|card-media|hero-media|thumb-box)[^"']*["']/i.test(
+      html
+    ) &&
+    mediaSlotsSet.size === 0
+  ) {
+    mediaSlotsSet.add('background');
   }
 
   // 2. Headline (`<h1>`, `<h2>`, `.headline`, `.title`)
@@ -143,9 +293,12 @@ export function extractEffectVariableSchema(rawHtml?: string | null): EffectVari
     });
   }
 
+  const mediaSlots = Array.from(mediaSlotsSet);
+  const visualSlots = mediaSlots.map((slotName) => buildVisualSlotMeta(slotName, css));
   return {
     slots,
-    mediaSlots: Array.from(mediaSlotsSet),
+    mediaSlots,
+    visualSlots,
   };
 }
 
@@ -159,7 +312,13 @@ export function formatEffectSchemaForPrompt(schema: EffectVariableSchema): strin
       ? `${s.key}[${s.count}](${s.minChars}-${s.maxChars}c)`
       : `${s.key}(${s.minChars}-${s.maxChars}c)`
   );
-  if (schema.mediaSlots.length > 0) {
+  if (schema.visualSlots && schema.visualSlots.length > 0) {
+    const vParts = schema.visualSlots.map(
+      (v) =>
+        `${v.slot}[${v.acceptedTypes.join('|')} ${v.frameWidth}x${v.frameHeight} ${v.aspectRatio}${v.requiresTransparency ? ' alpha' : ''}]`
+    );
+    parts.push(`visualSlots:{${vParts.join('; ')}}`);
+  } else if (schema.mediaSlots.length > 0) {
     parts.push(`media:[${schema.mediaSlots.join(',')}]`);
   }
   return parts.join(', ');

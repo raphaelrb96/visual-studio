@@ -432,7 +432,13 @@ export function JobNodeGraphCanvas({
   const [imageProvider, setImageProvider] = useState<string>('self_hosted_oss');
   const [selectedVideoAssetModel, setSelectedVideoAssetModel] = useState<string>('wan-2.2-5b');
   const [videoProvider, setVideoProvider] = useState<string>('self_hosted_oss');
-  const [reuseBrandAssets, setReuseBrandAssets] = useState<boolean>(true);
+  const [assetSourcePolicy, setAssetSourcePolicy] = useState<
+    'auto' | 'prioritize_library' | 'library_only' | 'generate_only'
+  >('auto');
+  const [colorInputMode, setColorInputMode] = useState<'auto' | 'brand' | 'style' | 'neutral'>('auto');
+  const [visualTypePreferences, setVisualTypePreferences] = useState<
+    Array<'image' | 'video' | 'object'>
+  >([]);
   const [customAssetPrompt, setCustomAssetPrompt] = useState<string>('');
   const [minGlobalAssets, setMinGlobalAssets] = useState<number>(0);
   const [enrichMediaSource, setEnrichMediaSource] = useState<'auto' | 'library' | 'generate'>('auto');
@@ -795,13 +801,23 @@ export function JobNodeGraphCanvas({
         minGlobalAssets,
         preferredAssetModel: selectedAssetModel,
         preferredVideoModel: selectedVideoAssetModel,
-        reuseBrandAssets,
+        assetSourcePolicy,
+        reuseBrandAssets: assetSourcePolicy !== 'generate_only',
+        colorInputMode,
+        visualTypePreferences: visualTypePreferences.length > 0 ? visualTypePreferences : ['auto'],
         ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
       };
     }
     if (node.stepCode === 'step_6_enrich' || node.stepCode === 'step_6_enrich_scene') {
       return {
         llmModel: selectedLlmModel,
+        minGlobalAssets,
+        preferredAssetModel: selectedAssetModel,
+        preferredVideoModel: selectedVideoAssetModel,
+        assetSourcePolicy,
+        reuseBrandAssets: assetSourcePolicy !== 'generate_only',
+        colorInputMode,
+        visualTypePreferences: visualTypePreferences.length > 0 ? visualTypePreferences : ['auto'],
         mediaSourceMode: enrichMediaSource,
         contrastPreset: enrichContrastPreset,
         ...(userObservations.trim() ? { userObservations: userObservations.trim() } : {}),
@@ -969,40 +985,12 @@ export function JobNodeGraphCanvas({
       if (!data.ok && data.error) {
         setApiBannerError(data.error);
       } else if (data.ok) {
-        showSuccessToast(`Concluído: ${node.label}`);
-      }
-
-      // Auto-execução de subtrabalhos: SOMENTE quando o usuário clica em Executar no NÓ PAI (!node.parentTaskId).
-      // Ao executar um subtrabalho individualmente, executa apenas ele próprio.
-      if (options?.autoDrainChildren !== false && data.ok && data.graph && !node.parentTaskId) {
-        let latestGraph: MicrojobGraphState = data.graph;
-        const targetParentId = node.taskId;
-        const pendingQueue = latestGraph.nodes.filter(
-          (candidate) =>
-            candidate.parentTaskId === targetParentId &&
-            candidate.taskId !== node.taskId &&
-            (candidate.status === 'pending' || candidate.status === 'error')
+        const hasSpawned = Array.isArray(data.result?.spawnTasks) && data.result.spawnTasks.length > 0;
+        showSuccessToast(
+          hasSpawned
+            ? `Concluído: ${node.label} — disparando ${data.result!.spawnTasks!.length} subtrabalho(s) no servidor...`
+            : `Concluído: ${node.label}`
         );
-        if (pendingQueue.length > 0) {
-          pauseRequestedRef.current = false;
-          setIsPausePending(false);
-          setIsAutoRunning(true);
-          try {
-            for (const nextChild of pendingQueue) {
-              if (pauseRequestedRef.current) {
-                showSuccessToast('Execução pausada antes do próximo subtrabalho.');
-                break;
-              }
-              const childRes = await runSingleNode(nextChild, {}, { autoDrainChildren: false });
-              if (childRes.graph) {
-                latestGraph = childRes.graph;
-              }
-            }
-          } finally {
-            setIsAutoRunning(false);
-          }
-          return { ...data, graph: latestGraph };
-        }
       }
 
       return data;
@@ -1249,6 +1237,10 @@ export function JobNodeGraphCanvas({
         );
       }
     } else if (selectedNode.stepCode === 'step_5_asset_item') {
+      if (selectedNode.input?.mode === 'reused_bundle' || selectedNode.input?.kind === 'reused_bundle') {
+        setLiveStudioPrompts([]);
+        return;
+      }
       const assetKind = String(selectedNode.input?.kind || 'image').toLowerCase();
       const rawAssetIdea = String(
         customAssetPrompt || selectedNode.input?.prompt || selectedNode.input?.label || 'Studio visual asset'
@@ -1431,13 +1423,20 @@ export function JobNodeGraphCanvas({
           </div>
 
           <div className="pointer-events-auto flex items-center gap-2">
-            {isAutoRunning && (
+            {(isAutoRunning || graph.nodes.some((n) => n.status === 'running')) && (
               <button
                 type="button"
                 disabled={isPausePending}
-                onClick={() => {
+                onClick={async () => {
                   pauseRequestedRef.current = true;
                   setIsPausePending(true);
+                  const targetUid = uid || user?.uid;
+                  if (targetUid && brandId && jobId) {
+                    await updateDoc(
+                      doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId),
+                      { 'microjobGraph.pauseRequested': true }
+                    ).catch(() => {});
+                  }
                 }}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-amber-500/50 text-amber-300 text-xs font-bold transition disabled:opacity-60"
                 title="Finaliza a etapa atual e pausa antes de iniciar a próxima"
@@ -1775,39 +1774,167 @@ export function JobNodeGraphCanvas({
                     );
                   })()}
 
-                {/* Prévia de Artefato da Etapa 5 (Imagem, Vídeo ou Procedural 2D/2.5D) */}
+                {/* Prévia Fiel do Artefato da Etapa 6 (Mídia exata vinculada/gerada ou Variáveis da Cena) */}
+                {selectedNode.stepCode === 'step_6_enrich_scene' &&
+                  (() => {
+                    const art = resolvedSelection.artifact!;
+                    const pData = (selectedNode.previewData || {}) as {
+                      variablesOverride?: Record<string, unknown>;
+                      mediaOverrides?: Record<string, string>;
+                    };
+                    const out = (selectedNode.output || {}) as {
+                      effectId?: string;
+                      variablesOverride?: Record<string, unknown>;
+                      mediaOverrides?: Record<string, string>;
+                    };
+                    const vars = (pData.variablesOverride || out.variablesOverride || {}) as Record<string, unknown>;
+                    const medias = (pData.mediaOverrides || out.mediaOverrides || {}) as Record<string, string>;
+                    const artVideo = art.videoUrl;
+                    const artImage = art.imageUrl;
+
+                    return (
+                      <div className="p-3 rounded-xl bg-zinc-950 border border-emerald-500/35 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                            Prévia Fiel da Cena · {art.label}
+                          </span>
+                          {(artVideo || artImage) && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFullscreenAssetPreview({
+                                  type: artVideo ? 'video' : 'image',
+                                  url: String(artVideo || artImage),
+                                  label: art.label,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
+                            >
+                              <Maximize2 className="w-3 h-3" />
+                              Tela Cheia
+                            </button>
+                          )}
+                        </div>
+                        {artVideo ? (
+                          <video controls src={artVideo} className="w-full max-h-48 rounded-lg bg-black object-contain" />
+                        ) : artImage ? (
+                          <img
+                            src={artImage}
+                            alt={art.label}
+                            onClick={() =>
+                              setFullscreenAssetPreview({ type: 'image', url: artImage, label: art.label })
+                            }
+                            className="w-full max-h-48 rounded-lg bg-black object-contain cursor-zoom-in"
+                          />
+                        ) : null}
+                        {Object.keys(vars).length > 0 && (
+                          <div className="space-y-1 pt-1 border-t border-zinc-800/80">
+                            <span className="text-[9px] font-bold uppercase tracking-wider text-zinc-500 block">
+                              Variáveis Preenchidas ({out.effectId || 'efeito'})
+                            </span>
+                            <div className="space-y-1 max-h-36 overflow-y-auto">
+                              {Object.entries(vars).map(([k, v]) => (
+                                <div
+                                  key={k}
+                                  className="px-2 py-1 rounded bg-zinc-900/80 border border-zinc-800/70 text-[10px]"
+                                >
+                                  <span className="text-amber-300 font-mono">{k}:</span>{' '}
+                                  <span className="text-zinc-200">
+                                    {Array.isArray(v) ? v.join(' · ') : String(v)}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        {!artImage && !artVideo && Object.keys(medias).length > 0 && (
+                          <div className="grid grid-cols-2 gap-1.5 pt-1">
+                            {Object.entries(medias).map(([slot, url]) => (
+                              <div key={slot} className="space-y-1">
+                                <span className="text-[9px] font-mono text-zinc-500 block">{slot}</span>
+                                <img
+                                  src={url}
+                                  alt={slot}
+                                  onClick={() =>
+                                    setFullscreenAssetPreview({ type: 'image', url, label: `${art.label} · ${slot}` })
+                                  }
+                                  className="w-full h-24 rounded border border-zinc-800 object-cover cursor-zoom-in"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                {/* Prévia de Artefato da Etapa 5 (Imagem, Vídeo, Procedural ou Item de Lote Reutilizado) */}
                 {selectedNode.stepCode === 'step_5_asset_item' &&
                   (() => {
                     const art = resolvedSelection.artifact!;
-                    const out = (selectedNode.output || {}) as {
+                    const rawOut = (selectedNode.output || {}) as {
+                      mode?: string;
+                      items?: Array<{
+                        artifactId?: string;
+                        assetId?: string;
+                        name?: string;
+                        kind?: string;
+                        reason?: string;
+                        format?: string;
+                        mediaUrl?: string;
+                        proceduralSpec?: Record<string, unknown>;
+                      }>;
                       format?: string;
+                      kind?: string;
                       proceduralSpec?: {
                         name?: string;
                         summary?: string;
-                        palette?: { skyTop?: string; skyBottom?: string; ground?: string; accent?: string; glow?: string };
-                        atmosphere?: { stars?: boolean };
-                        camera?: { horizonY?: number };
                         layers?: Array<{ id?: string; role?: string; zIndex?: number; description?: string }>;
                       };
                     };
+                    const bundleItem =
+                      rawOut.mode === 'reused_bundle' && Array.isArray(rawOut.items)
+                        ? rawOut.items.find((it) => it.artifactId === art.artifactId) || rawOut.items[0]
+                        : null;
+                    const out = bundleItem
+                      ? {
+                          format: bundleItem.format,
+                          kind: bundleItem.kind,
+                          proceduralSpec: bundleItem.proceduralSpec as typeof rawOut.proceduralSpec,
+                        }
+                      : rawOut;
                     const pData = (selectedNode.previewData || {}) as { imageUrl?: string; videoUrl?: string };
-                    const artVideo = art.videoUrl || pData.videoUrl;
-                    const artImage = art.imageUrl || pData.imageUrl;
+                    const effectiveKind = String(
+                      bundleItem?.kind || art.specs?.tipo || selectedNode.input?.kind || out.kind || ''
+                    ).toLowerCase();
+                    const isProceduralKind = ['environment', 'character', 'object'].includes(effectiveKind);
+                    const artVideo =
+                      (bundleItem?.kind === 'video' ? bundleItem.mediaUrl : undefined) ||
+                      art.videoUrl ||
+                      pData.videoUrl;
+                    const artImage = isProceduralKind
+                      ? undefined
+                      : (bundleItem && bundleItem.kind !== 'video' && bundleItem.format !== 'procedural_code'
+                          ? bundleItem.mediaUrl
+                          : undefined) ||
+                        art.imageUrl ||
+                        pData.imageUrl;
                     const procSpec = out.proceduralSpec;
 
-                    if (out.format === 'procedural_code' || procSpec) {
-                      const pKind = String(selectedNode.input?.kind || (out as { kind?: string }).kind || 'environment').toLowerCase() as
-                        | 'environment'
-                        | 'character'
-                        | 'object';
-                      const rawBp = (procSpec || out) as Record<string, unknown>;
-                      const promptHint = String(selectedNode.input?.prompt || selectedNode.input?.label || '');
+                    if (isProceduralKind || out.format === 'procedural_code' || procSpec) {
+                      const pKind = (
+                        isProceduralKind ? effectiveKind : 'environment'
+                      ) as 'environment' | 'character' | 'object';
+                      const rawBp = (procSpec || { name: bundleItem?.name || art.label, kind: pKind }) as Record<string, unknown>;
+                      const promptHint = String(
+                        bundleItem?.name || art.label || selectedNode.input?.prompt || selectedNode.input?.label || ''
+                      );
                       const normalizedBp =
                         pKind === 'character'
-                          ? normalizeProceduralCharacterBlueprint(rawBp, selectedNode.label, promptHint)
+                          ? normalizeProceduralCharacterBlueprint(rawBp, bundleItem?.name || art.label, promptHint)
                           : pKind === 'object'
-                            ? normalizeProceduralObjectBlueprint(rawBp, selectedNode.label, promptHint)
-                            : normalizeProceduralEnvironmentBlueprint(rawBp, selectedNode.label, promptHint);
+                            ? normalizeProceduralObjectBlueprint(rawBp, bundleItem?.name || art.label, promptHint)
+                            : normalizeProceduralEnvironmentBlueprint(rawBp, bundleItem?.name || art.label, promptHint);
                       const cleanDesc = (normalizedBp as { description?: string }).description;
                       return (
                         <div className="p-3 rounded-xl bg-zinc-950 border border-emerald-500/35 space-y-2">
@@ -2047,10 +2174,18 @@ export function JobNodeGraphCanvas({
                   );
                 })()}
 
-              {/* Prévia Visual Direta no Card do Subtrabalho ou Artefato (Etapa 5) */}
+              {/* Prévia Visual Direta no Card do Subtrabalho (Etapa 5 — Lote Reutilizado, Procedural, Imagem ou Vídeo) */}
               {selectedNode.stepCode === 'step_5_asset_item' &&
                 (() => {
                   const out = (selectedNode.output || {}) as {
+                    mode?: string;
+                    items?: Array<{
+                      artifactId?: string;
+                      assetId?: string;
+                      name?: string;
+                      kind?: string;
+                      reason?: string;
+                    }>;
                     format?: string;
                     proceduralSpec?: {
                       name?: string;
@@ -2060,6 +2195,39 @@ export function JobNodeGraphCanvas({
                       layers?: Array<{ id?: string; role?: string; zIndex?: number; description?: string }>;
                     };
                   };
+                  if (out.mode === 'reused_bundle' && Array.isArray(out.items)) {
+                    return (
+                      <div className="p-2.5 rounded-xl bg-zinc-950 border border-sky-500/35 space-y-2">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                          ♻️ Biblioteca Reutilizada ({out.items.length} ativo{out.items.length !== 1 ? 's' : ''})
+                        </div>
+                        <div className="max-h-52 overflow-y-auto space-y-1.5">
+                          {out.items.map((it, idx) => (
+                            <button
+                              key={it.artifactId || it.assetId || idx}
+                              type="button"
+                              onClick={() => {
+                                if (it.artifactId) setSelectedSelectionId(it.artifactId);
+                              }}
+                              className="w-full text-left px-2.5 py-2 rounded-lg bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-sky-500/40 transition space-y-0.5"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-[11px] font-bold text-zinc-100 truncate">
+                                  {it.name || it.assetId}
+                                </span>
+                                <span className="text-[9px] font-mono uppercase px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-300 shrink-0">
+                                  {it.kind}
+                                </span>
+                              </div>
+                              {it.reason && (
+                                <p className="text-[10px] text-zinc-400 truncate">{it.reason}</p>
+                              )}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  }
                   const pData = (selectedNode.previewData || {}) as {
                     imageUrl?: string;
                     videoUrl?: string;
@@ -2703,6 +2871,12 @@ export function JobNodeGraphCanvas({
                     </div>
                   </div>
                 ) : selectedNode.stepCode === 'step_5_asset_item' ? (
+                  selectedNode.input?.mode === 'reused_bundle' ||
+                  selectedNode.input?.kind === 'reused_bundle' ? (
+                    <div className="p-2.5 rounded-xl bg-sky-950/25 border border-sky-500/35 text-[11px] text-sky-200/90 leading-relaxed">
+                      Este subtrabalho vincula em <strong>0ms (Código Determinístico)</strong> os ativos escolhidos pelo Trabalho Pai diretamente da <strong>Biblioteca da Marca</strong>, sem consumir LLM nem GPU.
+                    </div>
+                  ) : (
                   <div className="space-y-2.5">
                     {(() => {
                       const kindKey = String(selectedNode.input?.kind || 'image').toLowerCase();
@@ -2765,6 +2939,7 @@ export function JobNodeGraphCanvas({
                       />
                     </div>
                   </div>
+                  )
                 ) : selectedStepMeta?.nature === 'code' ? (
                   <p className="text-[11px] text-cyan-200/80 leading-relaxed">
                     Esta etapa executa <strong>Código Determinístico</strong> (não consome LLM/IA). Clique abaixo para executar ou revalidar.
@@ -2773,7 +2948,9 @@ export function JobNodeGraphCanvas({
                   <div className="space-y-2.5">
                     <div
                       className={
-                        selectedNode.stepCode === 'step_5_assets'
+                        selectedNode.stepCode === 'step_5_assets' ||
+                        selectedNode.stepCode === 'step_6_enrich' ||
+                        selectedNode.stepCode === 'step_6_enrich_scene'
                           ? 'p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2'
                           : 'space-y-2.5'
                       }
@@ -2781,6 +2958,12 @@ export function JobNodeGraphCanvas({
                       {selectedNode.stepCode === 'step_5_assets' && (
                         <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
                           1. Planejamento & Modelagem (Ambiente · Personagem · Objeto)
+                        </div>
+                      )}
+                      {(selectedNode.stepCode === 'step_6_enrich' ||
+                        selectedNode.stepCode === 'step_6_enrich_scene') && (
+                        <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                          1. Enriquecimento & Modelagem (Variáveis · Estilo)
                         </div>
                       )}
                       <div className="grid grid-cols-2 gap-2">
@@ -2995,57 +3178,261 @@ export function JobNodeGraphCanvas({
                               ]}
                             />
                           </div>
-                          <label className="flex items-start gap-2 pt-1 cursor-pointer select-none">
-                            <input
-                              type="checkbox"
-                              checked={reuseBrandAssets}
-                              onChange={(e) => setReuseBrandAssets(e.target.checked)}
-                              className="mt-0.5 accent-amber-400 rounded"
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Origem dos Ativos
+                            </label>
+                            <Select
+                              size="sm"
+                              value={assetSourcePolicy}
+                              onChange={(v) =>
+                                setAssetSourcePolicy(
+                                  v as 'auto' | 'prioritize_library' | 'library_only' | 'generate_only'
+                                )
+                              }
+                              options={[
+                                { value: 'auto', label: 'Automático (Biblioteca + Geração)' },
+                                { value: 'prioritize_library', label: 'Priorizar Biblioteca' },
+                                { value: 'library_only', label: 'Usar Apenas Biblioteca' },
+                                { value: 'generate_only', label: 'Usar Apenas Geração (100% Novo)' },
+                              ]}
                             />
-                            <span className="text-[11px] text-zinc-300 leading-snug">
-                              Reutilizar artefatos da biblioteca (imagens, vídeos, personagens e objetos)
-                            </span>
-                          </label>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Cor de Entrada
+                            </label>
+                            <Select
+                              size="sm"
+                              value={colorInputMode}
+                              onChange={(v) =>
+                                setColorInputMode(v as 'auto' | 'brand' | 'style' | 'neutral')
+                              }
+                              options={[
+                                { value: 'auto', label: 'Automático (IA decide)' },
+                                { value: 'brand', label: 'Cor da Marca' },
+                                { value: 'style', label: 'Cor do Estilo' },
+                                { value: 'neutral', label: 'Cor Neutra / Sugerida' },
+                              ]}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Preferência Visual (Multi-seleção)
+                            </label>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setVisualTypePreferences([])}
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${
+                                  visualTypePreferences.length === 0
+                                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                Automático (IA)
+                              </button>
+                              {(
+                                [
+                                  { id: 'image', label: 'Imagem' },
+                                  { id: 'video', label: 'Vídeo' },
+                                  { id: 'object', label: 'Objeto' },
+                                ] as const
+                              ).map((opt) => {
+                                const active = visualTypePreferences.includes(opt.id);
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setVisualTypePreferences((prev) =>
+                                        prev.includes(opt.id)
+                                          ? prev.filter((x) => x !== opt.id)
+                                          : [...prev, opt.id]
+                                      )
+                                    }
+                                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${
+                                      active
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
                         </div>
                       </div>
                     )}
 
                     {(selectedNode.stepCode === 'step_6_enrich' ||
                       selectedNode.stepCode === 'step_6_enrich_scene') && (
-                      <>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                            Fonte de Mídia dos Slots
-                          </label>
-                          <select
-                            value={enrichMediaSource}
-                            onChange={(e) =>
-                              setEnrichMediaSource(e.target.value as 'auto' | 'library' | 'generate')
-                            }
-                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
-                          >
-                            <option value="auto">Automático (Biblioteca + GPU)</option>
-                            <option value="library">Priorizar Biblioteca da Marca</option>
-                            <option value="generate">Gerar Imagens Inéditas em GPU</option>
-                          </select>
+                      <div className="space-y-2.5 pt-1">
+                        {/* Container 2: Imagens de Cena */}
+                        <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                            2. Imagens de Cena (Motor & Modelo)
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Motor
+                              </span>
+                              <Select
+                                size="sm"
+                                value={imageProvider}
+                                onChange={setImageProvider}
+                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Modelo
+                              </span>
+                              <Select
+                                size="sm"
+                                value={selectedAssetModel}
+                                onChange={setSelectedAssetModel}
+                                options={[
+                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell' },
+                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev' },
+                                  { value: 'z-image-turbo', label: 'SDXL Turbo' },
+                                ]}
+                              />
+                            </div>
+                          </div>
                         </div>
-                        <div className="space-y-1">
-                          <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                            Cor & Contraste da Cena
-                          </label>
-                          <select
-                            value={enrichContrastPreset}
-                            onChange={(e) =>
-                              setEnrichContrastPreset(e.target.value as 'auto' | 'viral' | 'editorial')
-                            }
-                            className="w-full px-2.5 py-2 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400"
-                          >
-                            <option value="auto">Equilibrado (Padrão)</option>
-                            <option value="viral">Alto Contraste (Viral)</option>
-                            <option value="editorial">Suave (Editorial)</option>
-                          </select>
+
+                        {/* Container 3: Vídeos de Cena */}
+                        <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-violet-300">
+                            3. Vídeos de Cena (Motor & Modelo)
+                          </div>
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Motor
+                              </span>
+                              <Select
+                                size="sm"
+                                value={videoProvider}
+                                onChange={setVideoProvider}
+                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                              />
+                            </div>
+                            <div className="space-y-1">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Modelo
+                              </span>
+                              <Select
+                                size="sm"
+                                value={selectedVideoAssetModel}
+                                onChange={setSelectedVideoAssetModel}
+                                options={[
+                                  { value: 'wan-2.2-5b', label: 'Wan 2.1 (GPU)' },
+                                  { value: 'ltx-2.5', label: 'LTX-Video' },
+                                  { value: 'cogvideox-5b', label: 'CogVideoX' },
+                                ]}
+                              />
+                            </div>
+                          </div>
                         </div>
-                      </>
+
+                        {/* Container 4: Preferências de Cena */}
+                        <div className="p-2.5 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                          <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                            4. Preferências da Cena
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Estratégia de Quantidade
+                            </label>
+                            <Select
+                              size="sm"
+                              value={String(minGlobalAssets)}
+                              onChange={(v) => setMinGlobalAssets(Number(v))}
+                              options={[
+                                { value: '0', label: 'Automático Estratégico (IA decide)' },
+                                { value: '3', label: 'Mínimo 3 ativos' },
+                                { value: '5', label: 'Mínimo 5 ativos' },
+                                { value: '8', label: 'Mínimo 8 ativos' },
+                                { value: '10', label: 'Mínimo 10 ativos' },
+                              ]}
+                            />
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Origem dos Ativos
+                            </label>
+                            <Select
+                              size="sm"
+                              value={assetSourcePolicy}
+                              onChange={(v) => {
+                                const pol = v as 'auto' | 'prioritize_library' | 'library_only' | 'generate_only';
+                                setAssetSourcePolicy(pol);
+                                setEnrichMediaSource(
+                                  pol === 'generate_only' ? 'generate' : pol === 'prioritize_library' || pol === 'library_only' ? 'library' : 'auto'
+                                );
+                              }}
+                              options={[
+                                { value: 'auto', label: 'Automático (Biblioteca + Geração)' },
+                                { value: 'prioritize_library', label: 'Priorizar Biblioteca' },
+                                { value: 'library_only', label: 'Usar Apenas Biblioteca' },
+                                { value: 'generate_only', label: 'Usar Apenas Geração (100% Novo)' },
+                              ]}
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                              Preferência Visual (Multi-seleção)
+                            </label>
+                            <div className="flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setVisualTypePreferences([])}
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${
+                                  visualTypePreferences.length === 0
+                                    ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
+                                    : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                                }`}
+                              >
+                                Automático (IA)
+                              </button>
+                              {(
+                                [
+                                  { id: 'image', label: 'Imagem' },
+                                  { id: 'video', label: 'Vídeo' },
+                                  { id: 'object', label: 'Objeto' },
+                                ] as const
+                              ).map((opt) => {
+                                const active = visualTypePreferences.includes(opt.id);
+                                return (
+                                  <button
+                                    key={opt.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setVisualTypePreferences((prev) =>
+                                        prev.includes(opt.id)
+                                          ? prev.filter((x) => x !== opt.id)
+                                          : [...prev, opt.id]
+                                      )
+                                    }
+                                    className={`px-2.5 py-1 rounded-full text-[10px] font-bold border transition ${
+                                      active
+                                        ? 'bg-amber-500/20 border-amber-400 text-amber-200'
+                                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
                     )}
 
                     <div className="space-y-1">
@@ -3174,6 +3561,41 @@ export function JobNodeGraphCanvas({
                     Aprovar Checkpoint
                   </button>
                 )}
+                {!selectedNode.parentTaskId &&
+                  (() => {
+                    const pendingSubs = graph.nodes.filter(
+                      (c) =>
+                        c.parentTaskId === selectedNode.taskId &&
+                        (c.status === 'pending' || c.status === 'error')
+                    );
+                    if (pendingSubs.length === 0) return null;
+                    return (
+                      <button
+                        type="button"
+                        disabled={Boolean(busyTaskId) || isAutoRunning}
+                        onClick={async () => {
+                          pauseRequestedRef.current = false;
+                          setIsPausePending(false);
+                          setIsAutoRunning(true);
+                          try {
+                            for (const sub of pendingSubs) {
+                              if (pauseRequestedRef.current) {
+                                showSuccessToast('Fila pausada antes do próximo subtrabalho.');
+                                break;
+                              }
+                              await runSingleNode(sub, {}, { autoDrainChildren: false });
+                            }
+                          } finally {
+                            setIsAutoRunning(false);
+                          }
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/45 disabled:opacity-50 text-emerald-300 text-xs font-black transition"
+                      >
+                        <Play className="w-3.5 h-3.5" />
+                        Executar Subtrabalhos Pendentes ({pendingSubs.length})
+                      </button>
+                    );
+                  })()}
                 <button
                   type="button"
                   disabled={Boolean(busyTaskId)}

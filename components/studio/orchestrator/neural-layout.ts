@@ -657,8 +657,13 @@ export function buildNeuralGenealogyGraph(params: {
           ? subArts.length * ARTIFACT_W + (subArts.length - 1) * ARTIFACT_GAP
           : 0;
       const slotW = Math.max(AGENT_CARD_W, artsRowW);
-      const subNature = STEP_EXECUTION_META[sub.stepCode]?.nature || 'ai';
+      const isReusedBundle =
+        sub.input?.mode === 'reused_bundle' || sub.input?.kind === 'reused_bundle';
+      const subNature = isReusedBundle
+        ? 'code'
+        : STEP_EXECUTION_META[sub.stepCode]?.nature || 'ai';
       const SUB_KIND_LABELS: Record<string, string> = {
+        reused_bundle: 'Reutilizados da Biblioteca',
         environment: 'Ambiente / Background',
         character: 'Personagem',
         object: 'Objeto 2D/3D',
@@ -673,7 +678,9 @@ export function buildNeuralGenealogyGraph(params: {
           : sub.stepCode === 'step_6_enrich_scene'
             ? 'Enriquecimento de Cena'
             : sub.label;
-      const subInheritedModel = String(sub.input?.model || sub.recommendedModel || '').trim();
+      const subInheritedModel = isReusedBundle
+        ? 'Catálogo da Marca (0ms)'
+        : String(sub.input?.model || sub.recommendedModel || '').trim();
       agentSlots.push({
         id: sub.taskId,
         subtaskNode: sub,

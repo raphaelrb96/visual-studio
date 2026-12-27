@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyStudioBearerAuth } from '@/lib/server/verify-auth';
 import { executeMicrojobStep } from '@/lib/server/microjobs/orchestrator';
+import { adminDb } from '@/app/lib/firebase-admin';
 import {
   isValidMicrojobStepCode,
   type MicrojobApiRequest,
@@ -8,6 +9,7 @@ import {
 } from '@/lib/microjobs/types';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 300;
 
 export async function POST(
   req: NextRequest,
@@ -39,6 +41,8 @@ export async function POST(
       return NextResponse.json(payload, { status: 400 });
     }
 
+    const resolvedProviderProfile =
+      body.providerProfile || (isAdmin ? 'gemini_platform' : 'self_hosted_oss');
     const execution = await executeMicrojobStep({
       uid,
       brandId,
@@ -46,9 +50,51 @@ export async function POST(
       stepCode,
       taskId: body.taskId,
       input: body.input || {},
-      providerProfile: body.providerProfile || (isAdmin ? 'gemini_platform' : 'self_hosted_oss'),
+      providerProfile: resolvedProviderProfile,
       isAdmin,
     });
+
+    // Auto-execução SERVER-SIDE de subtrabalhos ramificados por um nó pai (ex.: Etapa 5 / Etapa 6):
+    // Roda em background no servidor independente de timeout do navegador, respeitando o botão Pausar no Firestore.
+    const spawnedList = Array.isArray(execution.result.spawnTasks) ? execution.result.spawnTasks : [];
+    const skipAutoDrain = (body.input as Record<string, unknown> | undefined)?.skipAutoDrain === true;
+    if (execution.result.ok && spawnedList.length > 0 && !skipAutoDrain) {
+      const jobRef = adminDb
+        .collection('users')
+        .doc(uid)
+        .collection('brands')
+        .doc(brandId)
+        .collection('jobs')
+        .doc(jobId);
+
+      // Limpa qualquer flag de pausa antiga antes de iniciar a fila
+      await jobRef.update({ 'microjobGraph.pauseRequested': false }).catch(() => {});
+
+      void (async () => {
+        for (const st of spawnedList) {
+          try {
+            const snap = await jobRef.get();
+            const paused = Boolean(snap.data()?.microjobGraph?.pauseRequested);
+            if (paused) {
+              await jobRef.update({ 'microjobGraph.pauseRequested': false }).catch(() => {});
+              break;
+            }
+            await executeMicrojobStep({
+              uid,
+              brandId,
+              jobId,
+              stepCode: st.stepCode,
+              taskId: st.taskId,
+              input: (st.input || {}) as Record<string, unknown>,
+              providerProfile: resolvedProviderProfile,
+              isAdmin,
+            });
+          } catch (childErr) {
+            console.error(`[microjobs/auto-drain] Falha no subtrabalho ${st.taskId}:`, childErr);
+          }
+        }
+      })();
+    }
 
     const response: MicrojobApiResponse = {
       ok: execution.result.ok,

@@ -16,6 +16,7 @@ export interface LoadedGltfAsset {
 
 export interface CyberCityAssetBundle {
   hdriTexture: THREE.DataTexture | null;
+  robotFixer: LoadedGltfAsset | null;
   xbot: LoadedGltfAsset | null;
   robotExpressive: LoadedGltfAsset | null;
   ionDrive: LoadedGltfAsset | null;
@@ -79,6 +80,7 @@ export function loadCyberCityAssets(): Promise<CyberCityAssetBundle> {
 
   sharedPromise = Promise.all([
     safeLoadHdri(rgbeLoader, `${BASE}/hdri/modern_buildings_night_1k.hdr`),
+    safeLoadGltf(gltfLoader, `${BASE}/models/robot_fixer.glb`),
     Promise.resolve(null),
     safeLoadGltf(gltfLoader, `${BASE}/models/RobotExpressive.glb`),
     Promise.resolve(null),
@@ -94,6 +96,7 @@ export function loadCyberCityAssets(): Promise<CyberCityAssetBundle> {
   ]).then(
     ([
       hdriTexture,
+      robotFixer,
       xbot,
       robotExpressive,
       ionDrive,
@@ -105,6 +108,7 @@ export function loadCyberCityAssets(): Promise<CyberCityAssetBundle> {
       floodLights,
     ]) => ({
       hdriTexture,
+      robotFixer,
       xbot,
       robotExpressive,
       ionDrive,

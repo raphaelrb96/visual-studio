@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MicrojobNodeStatus } from '@/lib/microjobs/types';
 import { STATUS_VISUAL_HEX, type RobotArchetype } from './types';
 import type { CyberPbrLibrary } from './pbr-materials';
@@ -23,6 +24,7 @@ import type { HologramUniformController } from './hologram-shader';
  */
 
 export type FriendlyRobotBehaviorState = 'trabalho' | 'repouso' | 'interacao';
+export type FixerUpgradeTier = 'subagent' | 'agent' | 'orchestrator';
 
 export class SharedRobotGeometryPool {
   private readonly geos: THREE.BufferGeometry[] = [];
@@ -383,7 +385,7 @@ function updateFriendlyRobot3States(params: {
     Math.sin(targetBodyYaw - state.currentYaw),
     Math.cos(targetBodyYaw - state.currentYaw)
   );
-  state.currentYaw += yawDiff * Math.min(1, deltaSec * 4.5);
+  state.currentYaw += yawDiff * Math.min(1, deltaSec * 7.0);
   rig.bodyPivot.rotation.y = state.currentYaw;
 
   // 3. Piscada natural dos olhinhos LED a cada ~3.8s
@@ -471,58 +473,658 @@ export interface SupremeOrchestratorHandle {
   dispose: () => void;
 }
 
+interface FixerGlbInstance {
+  pivot: THREE.Group;
+  bodyGroup: THREE.Group;
+  mixer: THREE.AnimationMixer | null;
+  torsoBone: THREE.Object3D | null;
+  upperTorsoBone: THREE.Object3D | null;
+  leftShoulderBone: THREE.Object3D | null;
+  leftUpperArmBone: THREE.Object3D | null;
+  leftForearmBone: THREE.Object3D | null;
+  rightShoulderBone: THREE.Object3D | null;
+  rightUpperArmBone: THREE.Object3D | null;
+  rightForearmBone: THREE.Object3D | null;
+  baseTorsoQuat: THREE.Quaternion;
+  baseUpperTorsoQuat: THREE.Quaternion;
+  baseLeftShoulderQuat: THREE.Quaternion;
+  baseLeftUpperArmQuat: THREE.Quaternion;
+  baseLeftForearmQuat: THREE.Quaternion;
+  baseRightShoulderQuat: THREE.Quaternion;
+  baseRightUpperArmQuat: THREE.Quaternion;
+  baseRightForearmQuat: THREE.Quaternion;
+  faceCanvas: HTMLCanvasElement;
+  faceTex: THREE.CanvasTexture;
+  faceMat: THREE.MeshBasicMaterial;
+  lastFaceKey: string;
+  telepathyGroup: THREE.Group;
+  telepathyRings: THREE.Mesh[];
+  telepathyMat: THREE.MeshBasicMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+  dispose: () => void;
+}
+
+const REMOVED_NODE_RE = /wrench|ring thingy|top_103|ground|text/i;
+const REMOVED_MAT_RE = /^(wrench|base|material_0)$/i;
+
+function drawFixerFaceExpression(
+  canvas: HTMLCanvasElement,
+  mode: FriendlyRobotBehaviorState,
+  blink: boolean,
+  eyeCss: string
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Fundo LCD escuro sutil com grade leve
+  ctx.fillStyle = '#07110d';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(134, 239, 172, 0.08)';
+  ctx.lineWidth = 2;
+  for (let x = 16; x < w; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = 16; y < h; y += 16) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = eyeCss;
+  ctx.fillStyle = eyeCss;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (blink) {
+    ctx.lineWidth = 10;
+    for (const ex of [w * 0.32, w * 0.68]) {
+      ctx.beginPath();
+      ctx.moveTo(ex - 26, h * 0.43);
+      ctx.lineTo(ex + 26, h * 0.43);
+      ctx.stroke();
+    }
+  } else if (mode === 'interacao') {
+    // Olhos sorridentes ^ ^ + sorriso feliz (estilo exato da capa do Robot Fixer!)
+    ctx.lineWidth = 12;
+    for (const ex of [w * 0.32, w * 0.68]) {
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.45, 24, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.58, 34, 0.18 * Math.PI, 0.82 * Math.PI);
+    ctx.stroke();
+  } else if (mode === 'trabalho') {
+    // Olhos focados brilhantes + barra de processamento
+    for (const ex of [w * 0.32, w * 0.68]) {
+      ctx.beginPath();
+      ctx.roundRect(ex - 20, h * 0.31, 40, 48, 16);
+      ctx.fill();
+    }
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.33, h * 0.72);
+    ctx.lineTo(w * 0.67, h * 0.72);
+    ctx.stroke();
+  } else {
+    // Repouso: olhinhos calmos + boca neutra simpática
+    for (const ex of [w * 0.32, w * 0.68]) {
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.43, 21, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.61, 22, 0.22 * Math.PI, 0.78 * Math.PI);
+    ctx.stroke();
+  }
+}
+
 /**
- * NÍVEL 1 — ROBÔ COMANDANTE AMIGÁVEL DO NÚCLEO ORQUESTRADOR (~2.7m · Branco Pérola + Dourado)
+ * Monta o Robot Fixer real (`robot_fixer.glb`) mantendo 100% da silhueta e detalhamento
+ * originais (sem peças low-poly acopladas), remove por código a chave inglesa, chão e textos,
+ * ajusta escala grande e imponente por nível e ativa o visor facial expressivo animado!
+ */
+function instantiateFixerGlbTier(opts: {
+  assets: CyberCityAssetBundle;
+  tier: FixerUpgradeTier;
+  pbr: CyberPbrLibrary;
+  pool: SharedRobotGeometryPool;
+  accentHex: number;
+  eyeHex: number;
+}): FixerGlbInstance | null {
+  const gltf = opts.assets.robotFixer;
+  if (!gltf) return null;
+
+  const cloned = SkeletonUtils.clone(gltf.scene) as THREE.Group;
+
+  // Paleta sólida e fosca (ZERO metal espelhado!) fiel ao Robot Fixer original
+  const armorBaseColor =
+    opts.tier === 'orchestrator'
+      ? 0x4b5568 // Titânio médio sólido
+      : opts.tier === 'agent'
+        ? 0x9e382e // Vermelho terracota sólido autêntico do Robot Fixer!
+        : 0x4d6b8e; // Azul-aço sólido para Sub-Agente
+  const jointColor = opts.tier === 'orchestrator' ? 0xd4a024 : 0x2c3442;
+
+  const clonedMats: THREE.Material[] = [];
+  const toHide: THREE.Object3D[] = [];
+
+  cloned.traverse((obj) => {
+    if (obj.name && REMOVED_NODE_RE.test(obj.name)) {
+      toHide.push(obj);
+    }
+    if ((obj as THREE.Mesh).isMesh) {
+      const mesh = obj as THREE.Mesh;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const hasBlockedMat = mats.some((m) => m && m.name && REMOVED_MAT_RE.test(m.name));
+      if (hasBlockedMat) {
+        toHide.push(mesh);
+        return;
+      }
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+
+      const fixedMats = mats.map((m) => {
+        if (!m) return m;
+        const std = m.clone() as THREE.MeshStandardMaterial;
+        clonedMats.push(std);
+        if (std.name === 'Fixer_A') {
+          std.color.setHex(armorBaseColor);
+          std.emissive.setHex(0x000000);
+          std.emissiveIntensity = 0;
+          std.metalness = 0.05;
+          std.roughness = 0.58;
+          std.envMapIntensity = 0.25;
+        } else if (std.name === 'Fixer_B') {
+          std.color.setHex(jointColor);
+          std.emissive.setHex(0x000000);
+          std.emissiveIntensity = 0;
+          std.metalness = 0.08;
+          std.roughness = 0.64;
+          std.envMapIntensity = 0.22;
+        } else if (std.name === 'Fixer_Glass') {
+          std.color.setHex(0x060b09);
+          std.emissive.setHex(0x000000);
+          std.emissiveIntensity = 0;
+          std.metalness = 0.0;
+          std.roughness = 0.35;
+          std.transparent = false;
+          std.opacity = 1;
+          std.side = THREE.FrontSide;
+        }
+        std.needsUpdate = true;
+        return std;
+      });
+      mesh.material = Array.isArray(mesh.material) ? fixedMats : fixedMats[0];
+    }
+  });
+  for (const obj of toHide) {
+    obj.visible = false;
+  }
+
+  // 2. Mede APENAS os meshes visíveis do robô para normalizar altura e apoiar pés em y=0
+  cloned.updateMatrixWorld(true);
+  const box = new THREE.Box3();
+  const meshBox = new THREE.Box3();
+  cloned.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh && obj.visible) {
+      meshBox.setFromObject(obj);
+      if (!meshBox.isEmpty()) box.union(meshBox);
+    }
+  });
+
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+
+  // Escalas grandes e proporcionais aos containers de 8.2m e Núcleo de 10.8m!
+  const targetHeight =
+    opts.tier === 'orchestrator' ? 5.65 : opts.tier === 'agent' ? 4.25 : 3.25;
+  const rawHeight = Math.max(0.2, size.y);
+  const normScale = targetHeight / rawHeight;
+
+  const pivot = new THREE.Group();
+  const bodyGroup = new THREE.Group();
+  pivot.add(bodyGroup);
+
+  cloned.scale.setScalar(normScale);
+  cloned.position.set(
+    -center.x * normScale,
+    -box.min.y * normScale,
+    -center.z * normScale
+  );
+  bodyGroup.add(cloned);
+
+  // 3. Materiais leves de aura e telepatia (sem peças low-poly acopladas!)
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: opts.eyeHex,
+    transparent: true,
+    opacity: 0.36,
+    side: THREE.DoubleSide,
+  });
+
+  const telepathyMat = new THREE.MeshBasicMaterial({
+    color: opts.eyeHex,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const halo = new THREE.Mesh(opts.pool.floorHalo, ringMat);
+  halo.rotation.x = -Math.PI / 2;
+  halo.position.y = 0.02;
+  halo.scale.setScalar(opts.tier === 'orchestrator' ? 3.2 : opts.tier === 'agent' ? 2.3 : 1.75);
+  bodyGroup.add(halo);
+
+  // 4. Localiza a cadeia completa de ossos (Cabeça + Tronco + Ombros + Braços + Cotovelos)
+  let headBone: THREE.Object3D | null = null;
+  let torsoBone: THREE.Object3D | null = null;
+  let upperTorsoBone: THREE.Object3D | null = null;
+  let leftShoulderBone: THREE.Object3D | null = null;
+  let leftUpperArmBone: THREE.Object3D | null = null;
+  let leftForearmBone: THREE.Object3D | null = null;
+  let rightShoulderBone: THREE.Object3D | null = null;
+  let rightUpperArmBone: THREE.Object3D | null = null;
+  let rightForearmBone: THREE.Object3D | null = null;
+
+  cloned.traverse((obj) => {
+    switch (obj.name) {
+      case 'Bone_96':
+        headBone = obj;
+        break;
+      case 'Torso_89':
+        torsoBone = obj;
+        break;
+      case 'Torso.001_66':
+        upperTorsoBone = obj;
+        break;
+      case 'Arm.L_33':
+        leftShoulderBone = obj;
+        break;
+      case 'Arm.L.001_32':
+        leftUpperArmBone = obj;
+        break;
+      case 'Arm.L.002_31':
+        leftForearmBone = obj;
+        break;
+      case 'Arm.R_59':
+        rightShoulderBone = obj;
+        break;
+      case 'Arm.R.001_58':
+        rightUpperArmBone = obj;
+        break;
+      case 'Arm.R.002_57':
+        rightForearmBone = obj;
+        break;
+    }
+  });
+
+  const qOf = (b: THREE.Object3D | null) =>
+    b ? b.quaternion.clone() : new THREE.Quaternion();
+
+  const baseTorsoQuat = qOf(torsoBone);
+  const baseUpperTorsoQuat = qOf(upperTorsoBone);
+  const baseLeftShoulderQuat = qOf(leftShoulderBone);
+  const baseLeftUpperArmQuat = qOf(leftUpperArmBone);
+  const baseLeftForearmQuat = qOf(leftForearmBone);
+  const baseRightShoulderQuat = qOf(rightShoulderBone);
+  const baseRightUpperArmQuat = qOf(rightUpperArmBone);
+  const baseRightForearmQuat = qOf(rightForearmBone);
+
+  // 5. Inicializa pose natural via mixer ANTES de soldar o visor facial no tronco superior (`Torso.001_66`)
+  let mixer: THREE.AnimationMixer | null = null;
+  if (gltf.animations && gltf.animations.length > 0) {
+    mixer = new THREE.AnimationMixer(cloned);
+    const act = mixer.clipAction(gltf.animations[0]);
+    act.play();
+    mixer.setTime(0.45);
+  }
+
+  // Tela LCD Expressiva SOLDADA em `upperTorsoBone` (`Torso.001_66`) após a pose inicial para NUNCA descolar!
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = 256;
+  faceCanvas.height = 256;
+  drawFixerFaceExpression(faceCanvas, 'repouso', false, '#86efac');
+  const faceTex = new THREE.CanvasTexture(faceCanvas);
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+  const faceMat = new THREE.MeshBasicMaterial({
+    map: faceTex,
+    transparent: false,
+    toneMapped: false,
+  });
+
+  const facePlaneGeo = new THREE.PlaneGeometry(targetHeight * 0.088, targetHeight * 0.082);
+  const faceMesh = new THREE.Mesh(facePlaneGeo, faceMat);
+  const faceHost = (upperTorsoBone || torsoBone) as THREE.Object3D | null;
+  if (faceHost) {
+    bodyGroup.updateMatrixWorld(true);
+    const visorWorld = new THREE.Vector3(0, targetHeight * 0.905, targetHeight * 0.072);
+    bodyGroup.localToWorld(visorWorld);
+    faceHost.worldToLocal(visorWorld);
+    faceMesh.position.copy(visorWorld);
+
+    const parentWorldQ = new THREE.Quaternion();
+    const bodyWorldQ = new THREE.Quaternion();
+    faceHost.getWorldQuaternion(parentWorldQ);
+    bodyGroup.getWorldQuaternion(bodyWorldQ);
+    faceMesh.quaternion.copy(parentWorldQ.invert().multiply(bodyWorldQ));
+
+    const invS = 1 / normScale;
+    faceMesh.scale.set(invS, invS, invS);
+    faceHost.add(faceMesh);
+  } else {
+    faceMesh.position.set(0, targetHeight * 0.905, targetHeight * 0.072);
+    bodyGroup.add(faceMesh);
+  }
+
+  // 6. Ondas de Telepatia emitidas da cabeça no estado `trabalho`
+  const telepathyGroup = new THREE.Group();
+  telepathyGroup.position.set(0, targetHeight * 0.98, targetHeight * 0.08);
+  telepathyGroup.visible = false;
+  bodyGroup.add(telepathyGroup);
+
+  const telepathyRings: THREE.Mesh[] = [];
+  for (let i = 0; i < 4; i++) {
+    const ring = new THREE.Mesh(opts.pool.telepathyRing, telepathyMat);
+    telepathyGroup.add(ring);
+    telepathyRings.push(ring);
+  }
+
+  return {
+    pivot,
+    bodyGroup,
+    mixer,
+    torsoBone,
+    upperTorsoBone,
+    leftShoulderBone,
+    leftUpperArmBone,
+    leftForearmBone,
+    rightShoulderBone,
+    rightUpperArmBone,
+    rightForearmBone,
+    baseTorsoQuat,
+    baseUpperTorsoQuat,
+    baseLeftShoulderQuat,
+    baseLeftUpperArmQuat,
+    baseLeftForearmQuat,
+    baseRightShoulderQuat,
+    baseRightUpperArmQuat,
+    baseRightForearmQuat,
+    faceCanvas,
+    faceTex,
+    faceMat,
+    lastFaceKey: '',
+    telepathyGroup,
+    telepathyRings,
+    telepathyMat,
+    ringMat,
+    dispose() {
+      mixer?.stopAllAction();
+      facePlaneGeo.dispose();
+      faceTex.dispose();
+      faceMat.dispose();
+      for (const m of clonedMats) m.dispose();
+      ringMat.dispose();
+      telepathyMat.dispose();
+    },
+  };
+}
+
+const _tmpDeltaQ = new THREE.Quaternion();
+const _tmpDeltaE = new THREE.Euler();
+const _tmpTargetQ = new THREE.Quaternion();
+
+/**
+ * Aplica rotação no espaço do PAI (corpo) via `premultiply`, evitando eixos locais torcidos dos ossos do FBX!
+ */
+function slerpBoneParentSpace(
+  bone: THREE.Object3D | null,
+  baseQuat: THREE.Quaternion,
+  rx: number,
+  ry: number,
+  rz: number,
+  alpha: number
+): void {
+  if (!bone) return;
+  _tmpDeltaE.set(rx, ry, rz, 'XYZ');
+  _tmpDeltaQ.setFromEuler(_tmpDeltaE);
+  _tmpTargetQ.copy(_tmpDeltaQ).multiply(baseQuat);
+  bone.quaternion.slerp(_tmpTargetQ, alpha);
+}
+
+function updateFixerGlb3States(opts: {
+  fixer: FixerGlbInstance;
+  state: { currentYaw: number; headYaw: number; headPitch: number };
+  deltaSec: number;
+  elapsedSec: number;
+  status: MicrojobNodeStatus;
+  phase: number;
+  playerWorldPos?: THREE.Vector3 | null;
+  interactionDistance: number;
+  tmpWorld: THREE.Vector3;
+  tmpLocal: THREE.Vector3;
+}): void {
+  const { fixer, state, deltaSec, elapsedSec, status, phase, playerWorldPos, interactionDistance, tmpWorld, tmpLocal } = opts;
+  const t = elapsedSec + phase;
+  const smooth = Math.min(1, deltaSec * 8.0);
+
+  let mode: FriendlyRobotBehaviorState = status === 'running' ? 'trabalho' : 'repouso';
+  let userYawLocal = 0;
+
+  if (playerWorldPos) {
+    fixer.pivot.getWorldPosition(tmpWorld);
+    const dist = tmpWorld.distanceTo(playerWorldPos);
+    const triggerDist =
+      status === 'running' ? Math.min(6.2, interactionDistance * 0.55) : interactionDistance;
+    if (dist < triggerDist && dist > 0.4) {
+      mode = 'interacao';
+      tmpLocal.copy(playerWorldPos);
+      fixer.pivot.worldToLocal(tmpLocal);
+      userYawLocal = Math.atan2(tmpLocal.x, tmpLocal.z);
+    }
+  }
+
+  // Expressão facial LCD viva
+  const blink = ((t * 0.28) % 1) > 0.94;
+  const eyeCss =
+    status === 'error'
+      ? '#fb7185'
+      : status === 'running'
+        ? '#fbbf24'
+        : '#86efac';
+  const faceKey = `${mode}:${blink ? 1 : 0}:${eyeCss}`;
+  if (fixer.lastFaceKey !== faceKey) {
+    fixer.lastFaceKey = faceKey;
+    drawFixerFaceExpression(fixer.faceCanvas, mode, blink, eyeCss);
+    fixer.faceTex.needsUpdate = true;
+  }
+
+  // Giro suave do corpo inteiro
+  const idleLookYaw = mode === 'repouso' ? Math.sin(t * 0.95) * 0.25 : 0;
+  const targetBodyYaw =
+    mode === 'trabalho'
+      ? 0
+      : mode === 'repouso'
+        ? Math.PI + idleLookYaw
+        : userYawLocal;
+
+  const yawDiff = Math.atan2(
+    Math.sin(targetBodyYaw - state.currentYaw),
+    Math.cos(targetBodyYaw - state.currentYaw)
+  );
+  state.currentYaw += yawDiff * Math.min(1, deltaSec * 6.5);
+  fixer.bodyGroup.rotation.y = state.currentYaw;
+
+  if (mode === 'trabalho') {
+    // ── TRABALHO: ambos os braços erguidos e mexendo bem + telepatia para as telas ──
+    fixer.bodyGroup.position.y = Math.sin(t * 3.0) * 0.03;
+    fixer.telepathyGroup.visible = true;
+    fixer.telepathyRings.forEach((ring, idx) => {
+      const prog = (elapsedSec * 1.15 + idx / 4 + phase * 0.2) % 1;
+      ring.position.z = 0.25 + prog * 2.2;
+      ring.position.y = 0.1 + prog * 0.35;
+      const sc = 0.9 + prog * 2.4;
+      ring.scale.set(sc, sc, 1);
+    });
+    fixer.telepathyMat.opacity = 0.62 + Math.sin(t * 7.0) * 0.18;
+
+    const breathe = Math.sin(t * 2.8) * 0.05;
+    slerpBoneParentSpace(fixer.torsoBone, fixer.baseTorsoQuat, 0.04 + breathe, 0, 0, smooth);
+    slerpBoneParentSpace(fixer.upperTorsoBone, fixer.baseUpperTorsoQuat, -0.05, Math.sin(t * 1.8) * 0.08, 0, smooth);
+
+    // Braço esquerdo (+X) e direito (-X) erguidos e mexendo ativamente em direção às telas!
+    slerpBoneParentSpace(fixer.leftShoulderBone, fixer.baseLeftShoulderQuat, -0.4 + Math.sin(t * 3.8) * 0.18, 0.55, 0.45 + Math.sin(t * 3.8) * 0.24, smooth);
+    slerpBoneParentSpace(fixer.leftUpperArmBone, fixer.baseLeftUpperArmQuat, 0, 0.35, 0.25 + Math.sin(t * 3.8) * 0.2, smooth);
+    slerpBoneParentSpace(fixer.leftForearmBone, fixer.baseLeftForearmQuat, 0.65 + Math.sin(t * 3.8) * 0.32, 0, 0, smooth);
+
+    slerpBoneParentSpace(fixer.rightShoulderBone, fixer.baseRightShoulderQuat, -0.4 + Math.cos(t * 3.8) * 0.18, -0.55, -0.45 - Math.cos(t * 3.8) * 0.24, smooth);
+    slerpBoneParentSpace(fixer.rightUpperArmBone, fixer.baseRightUpperArmQuat, 0, -0.35, -0.25 - Math.cos(t * 3.8) * 0.2, smooth);
+    slerpBoneParentSpace(fixer.rightForearmBone, fixer.baseRightForearmQuat, 0.65 + Math.cos(t * 3.8) * 0.32, 0, 0, smooth);
+  } else if (mode === 'interacao') {
+    // ── INTERAÇÃO (4ª PAREDE): PULINHOS ALEGRES SUAVES + TCHAU BEM VISÍVEL COM O BRAÇO DIREITO! ──
+    fixer.telepathyGroup.visible = false;
+
+    const hopWave = Math.sin(t * 4.6);
+    fixer.bodyGroup.position.y = hopWave > 0 ? Math.sin(hopWave * Math.PI) * 0.22 : 0;
+
+    const sway = Math.sin(t * 2.5) * 0.07;
+    const wave = Math.sin(t * 7.8) * 0.68;
+    slerpBoneParentSpace(fixer.torsoBone, fixer.baseTorsoQuat, Math.sin(t * 4.6) * 0.04, 0, sway * 0.5, smooth);
+    slerpBoneParentSpace(fixer.upperTorsoBone, fixer.baseUpperTorsoQuat, -0.05, Math.sin(t * 2.5) * 0.08, sway, smooth);
+
+    // Braço direito (-X): bem erguido dando TCHAU vigoroso e alegre!
+    slerpBoneParentSpace(fixer.rightShoulderBone, fixer.baseRightShoulderQuat, -0.25, -0.15, -0.92 + wave * 0.22, smooth);
+    slerpBoneParentSpace(fixer.rightUpperArmBone, fixer.baseRightUpperArmQuat, 0, 0, -0.5 + wave * 0.3, smooth);
+    slerpBoneParentSpace(fixer.rightForearmBone, fixer.baseRightForearmQuat, 0.4, 0, -0.9 + wave, smooth);
+
+    // Braço esquerdo (+X): mexendo alegremente acompanhando os pulinhos
+    slerpBoneParentSpace(fixer.leftShoulderBone, fixer.baseLeftShoulderQuat, 0.1, 0, -0.95 + Math.sin(t * 4.6) * 0.22, smooth);
+    slerpBoneParentSpace(fixer.leftUpperArmBone, fixer.baseLeftUpperArmQuat, 0, 0, -0.15, smooth);
+    slerpBoneParentSpace(fixer.leftForearmBone, fixer.baseLeftForearmQuat, 0.35 + Math.sin(t * 4.6) * 0.18, 0, 0, smooth);
+  } else {
+    // ── REPOUSO: pés no chão, respiração + braços mexendo naturalmente ao lado do corpo ──
+    fixer.telepathyGroup.visible = false;
+    fixer.bodyGroup.position.y = 0;
+
+    const breathe = Math.sin(t * 1.9) * 0.04;
+    const lookTwist = Math.sin(t * 1.05) * 0.1;
+    slerpBoneParentSpace(fixer.torsoBone, fixer.baseTorsoQuat, breathe, 0, 0, smooth);
+    slerpBoneParentSpace(fixer.upperTorsoBone, fixer.baseUpperTorsoQuat, breathe * 0.8, lookTwist, Math.sin(t * 0.95) * 0.04, smooth);
+
+    slerpBoneParentSpace(fixer.leftShoulderBone, fixer.baseLeftShoulderQuat, Math.sin(t * 2.0) * 0.16, 0, -1.18, smooth);
+    slerpBoneParentSpace(fixer.leftUpperArmBone, fixer.baseLeftUpperArmQuat, 0, 0, -0.12 + Math.sin(t * 2.0) * 0.08, smooth);
+    slerpBoneParentSpace(fixer.leftForearmBone, fixer.baseLeftForearmQuat, 0.28 + Math.sin(t * 2.0) * 0.16, 0, 0, smooth);
+
+    slerpBoneParentSpace(fixer.rightShoulderBone, fixer.baseRightShoulderQuat, -Math.sin(t * 2.0) * 0.16, 0, 1.18, smooth);
+    slerpBoneParentSpace(fixer.rightUpperArmBone, fixer.baseRightUpperArmQuat, 0, 0, 0.12 - Math.sin(t * 2.0) * 0.08, smooth);
+    slerpBoneParentSpace(fixer.rightForearmBone, fixer.baseRightForearmQuat, 0.28 - Math.sin(t * 2.0) * 0.16, 0, 0, smooth);
+  }
+}
+
+/**
+ * NÍVEL 3 (SUPREMO) — ROBÔ COMANDANTE DO NÚCLEO ORQUESTRADOR (Robot Fixer + Upgrade Pesado Dourado)
  */
 export function createSupremeOrchestratorRobot(
   pbr: CyberPbrLibrary,
   _holo: HologramUniformController,
   pool: SharedRobotGeometryPool
 ): SupremeOrchestratorHandle {
-  const rig = buildFriendlyRobotRig({
+  const root = new THREE.Group();
+  const fallbackRig = buildFriendlyRobotRig({
     pool,
     pbr,
     shellHex: 0xe8edf5,
     trimHex: 0xd9a01b,
-    eyeHex: 0x38bdf8,
-    scale: 1.78,
+    eyeHex: 0xf5b800,
+    scale: 1.95,
   });
+  root.add(fallbackRig.root);
+
+  let fixerInst: FixerGlbInstance | null = null;
+  let activeHex = 0xf5b800;
 
   const state = { currentYaw: 0, headYaw: 0, headPitch: 0, headRoll: 0 };
   const tmpWorld = new THREE.Vector3();
   const tmpLocal = new THREE.Vector3();
 
   return {
-    root: rig.root,
-    attachGlbModel() {},
-    update(deltaSec, elapsedSec, _targetYaw, isRunning, playerWorldPos) {
-      updateFriendlyRobot3States({
-        rig,
-        state,
-        deltaSec,
-        elapsedSec,
-        status: isRunning ? 'running' : 'done',
-        phase: 0.4,
-        playerWorldPos,
-        interactionDistance: 16.5,
-        tmpWorld,
-        tmpLocal,
+    root,
+    attachGlbModel(assets) {
+      if (fixerInst || !assets.robotFixer) return;
+      fixerInst = instantiateFixerGlbTier({
+        assets,
+        tier: 'orchestrator',
+        pbr,
+        pool,
+        accentHex: 0xf5b800,
+        eyeHex: activeHex,
       });
+      if (fixerInst) {
+        fallbackRig.root.visible = false;
+        root.add(fixerInst.pivot);
+      }
+    },
+    update(deltaSec, elapsedSec, _targetYaw, isRunning, playerWorldPos) {
+      if (fixerInst) {
+        updateFixerGlb3States({
+          fixer: fixerInst,
+          state,
+          deltaSec,
+          elapsedSec,
+          status: isRunning ? 'running' : 'done',
+          phase: 0.4,
+          playerWorldPos,
+          interactionDistance: 16.5,
+          tmpWorld,
+          tmpLocal,
+        });
+      } else {
+        updateFriendlyRobot3States({
+          rig: fallbackRig,
+          state,
+          deltaSec,
+          elapsedSec,
+          status: isRunning ? 'running' : 'done',
+          phase: 0.4,
+          playerWorldPos,
+          interactionDistance: 16.5,
+          tmpWorld,
+          tmpLocal,
+        });
+      }
     },
     setStatusColor(hex) {
-      rig.eyeMat.color.setHex(hex);
-      rig.eyeMat.emissive.setHex(hex);
-      rig.ringMat.color.setHex(hex);
-      rig.telepathyMat.color.setHex(hex);
+      activeHex = hex;
+      fallbackRig.eyeMat.color.setHex(hex);
+      fallbackRig.eyeMat.emissive.setHex(hex);
+      fallbackRig.ringMat.color.setHex(hex);
+      fallbackRig.telepathyMat.color.setHex(hex);
+      if (fixerInst) {
+        fixerInst.ringMat.color.setHex(hex);
+        fixerInst.telepathyMat.color.setHex(hex);
+      }
     },
     dispose() {
-      rig.dispose();
+      fixerInst?.dispose();
+      fallbackRig.dispose();
     },
   };
 }
 
 export interface StageAgentRobotHandle {
   root: THREE.Group;
+  attachGlbModel: (assets: CyberCityAssetBundle) => void;
   update: (
     deltaSec: number,
     elapsedSec: number,
@@ -535,7 +1137,7 @@ export interface StageAgentRobotHandle {
 }
 
 /**
- * NÍVEL 2 — ROBÔ AMIGÁVEL DE ETAPA (~1.95m · Branco Pérola + Detalhes por Setor)
+ * NÍVEL 2 (AGENTE DE ETAPA) — Robot Fixer + Upgrade 1 (Mochila Reator + Ombreiras + Antenas)
  */
 export function createStageAgentRobot(
   opts: {
@@ -544,7 +1146,7 @@ export function createStageAgentRobot(
   },
   pbr: CyberPbrLibrary,
   pool: SharedRobotGeometryPool,
-  _assets: CyberCityAssetBundle | null
+  assets: CyberCityAssetBundle | null
 ): StageAgentRobotHandle {
   const trimByArchetype: Record<RobotArchetype, number> = {
     planning: 0x0284c7,
@@ -552,16 +1154,36 @@ export function createStageAgentRobot(
     code: 0x0d9488,
     human: 0xd97706,
   };
-  const eyeHex = STATUS_VISUAL_HEX[opts.status];
+  let activeHex = STATUS_VISUAL_HEX[opts.status];
+  const root = new THREE.Group();
 
-  const rig = buildFriendlyRobotRig({
+  const fallbackRig = buildFriendlyRobotRig({
     pool,
     pbr,
     shellHex: 0xe6ecf5,
     trimHex: trimByArchetype[opts.archetype],
-    eyeHex,
+    eyeHex: activeHex,
     scale: 1.28,
   });
+  root.add(fallbackRig.root);
+
+  let fixerInst: FixerGlbInstance | null = null;
+  const attachGlbModel = (bundle: CyberCityAssetBundle) => {
+    if (fixerInst || !bundle.robotFixer) return;
+    fixerInst = instantiateFixerGlbTier({
+      assets: bundle,
+      tier: 'agent',
+      pbr,
+      pool,
+      accentHex: trimByArchetype[opts.archetype],
+      eyeHex: activeHex,
+    });
+    if (fixerInst) {
+      fallbackRig.root.visible = false;
+      root.add(fixerInst.pivot);
+    }
+  };
+  if (assets) attachGlbModel(assets);
 
   const state = {
     currentYaw: opts.status === 'running' ? 0 : Math.PI,
@@ -573,35 +1195,58 @@ export function createStageAgentRobot(
   const tmpLocal = new THREE.Vector3();
 
   return {
-    root: rig.root,
+    root,
+    attachGlbModel,
     update(deltaSec, elapsedSec, status, phase, playerWorldPos) {
-      updateFriendlyRobot3States({
-        rig,
-        state,
-        deltaSec,
-        elapsedSec,
-        status,
-        phase,
-        playerWorldPos,
-        interactionDistance: 12.0,
-        tmpWorld,
-        tmpLocal,
-      });
+      if (fixerInst) {
+        updateFixerGlb3States({
+          fixer: fixerInst,
+          state,
+          deltaSec,
+          elapsedSec,
+          status,
+          phase,
+          playerWorldPos,
+          interactionDistance: 12.0,
+          tmpWorld,
+          tmpLocal,
+        });
+      } else {
+        updateFriendlyRobot3States({
+          rig: fallbackRig,
+          state,
+          deltaSec,
+          elapsedSec,
+          status,
+          phase,
+          playerWorldPos,
+          interactionDistance: 12.0,
+          tmpWorld,
+          tmpLocal,
+        });
+      }
     },
     setStatusColor(hex) {
-      rig.eyeMat.color.setHex(hex);
-      rig.eyeMat.emissive.setHex(hex);
-      rig.ringMat.color.setHex(hex);
-      rig.telepathyMat.color.setHex(hex);
+      activeHex = hex;
+      fallbackRig.eyeMat.color.setHex(hex);
+      fallbackRig.eyeMat.emissive.setHex(hex);
+      fallbackRig.ringMat.color.setHex(hex);
+      fallbackRig.telepathyMat.color.setHex(hex);
+      if (fixerInst) {
+        fixerInst.ringMat.color.setHex(hex);
+        fixerInst.telepathyMat.color.setHex(hex);
+      }
     },
     dispose() {
-      rig.dispose();
+      fixerInst?.dispose();
+      fallbackRig.dispose();
     },
   };
 }
 
 export interface SubAgentRobotHandle {
   root: THREE.Group;
+  attachGlbModel: (assets: CyberCityAssetBundle) => void;
   update: (
     deltaSec: number,
     elapsedSec: number,
@@ -614,22 +1259,44 @@ export interface SubAgentRobotHandle {
 }
 
 /**
- * NÍVEL 3 — MINI ROBÔ AMIGÁVEL DE SUBTRABALHO (~1.62m · Fofo e Compacto)
+ * NÍVEL 1 (SUB-AGENTE) — Robot Fixer Base Limpo (sem chave inglesa, 1.88m)
  */
 export function createSubAgentRobot(
   status: MicrojobNodeStatus,
   pbr: CyberPbrLibrary,
   pool: SharedRobotGeometryPool,
-  _assets: CyberCityAssetBundle | null
+  assets: CyberCityAssetBundle | null
 ): SubAgentRobotHandle {
-  const rig = buildFriendlyRobotRig({
+  let activeHex = STATUS_VISUAL_HEX[status];
+  const root = new THREE.Group();
+
+  const fallbackRig = buildFriendlyRobotRig({
     pool,
     pbr,
     shellHex: 0xdde5f0,
     trimHex: 0x3b82f6,
-    eyeHex: STATUS_VISUAL_HEX[status],
+    eyeHex: activeHex,
     scale: 1.06,
   });
+  root.add(fallbackRig.root);
+
+  let fixerInst: FixerGlbInstance | null = null;
+  const attachGlbModel = (bundle: CyberCityAssetBundle) => {
+    if (fixerInst || !bundle.robotFixer) return;
+    fixerInst = instantiateFixerGlbTier({
+      assets: bundle,
+      tier: 'subagent',
+      pbr,
+      pool,
+      accentHex: 0x3b82f6,
+      eyeHex: activeHex,
+    });
+    if (fixerInst) {
+      fallbackRig.root.visible = false;
+      root.add(fixerInst.pivot);
+    }
+  };
+  if (assets) attachGlbModel(assets);
 
   const state = {
     currentYaw: status === 'running' ? 0 : Math.PI,
@@ -641,29 +1308,51 @@ export function createSubAgentRobot(
   const tmpLocal = new THREE.Vector3();
 
   return {
-    root: rig.root,
+    root,
+    attachGlbModel,
     update(deltaSec, elapsedSec, st, phase, playerWorldPos) {
-      updateFriendlyRobot3States({
-        rig,
-        state,
-        deltaSec,
-        elapsedSec,
-        status: st,
-        phase,
-        playerWorldPos,
-        interactionDistance: 10.5,
-        tmpWorld,
-        tmpLocal,
-      });
+      if (fixerInst) {
+        updateFixerGlb3States({
+          fixer: fixerInst,
+          state,
+          deltaSec,
+          elapsedSec,
+          status: st,
+          phase,
+          playerWorldPos,
+          interactionDistance: 10.5,
+          tmpWorld,
+          tmpLocal,
+        });
+      } else {
+        updateFriendlyRobot3States({
+          rig: fallbackRig,
+          state,
+          deltaSec,
+          elapsedSec,
+          status: st,
+          phase,
+          playerWorldPos,
+          interactionDistance: 10.5,
+          tmpWorld,
+          tmpLocal,
+        });
+      }
     },
     setStatusColor(hex) {
-      rig.eyeMat.color.setHex(hex);
-      rig.eyeMat.emissive.setHex(hex);
-      rig.ringMat.color.setHex(hex);
-      rig.telepathyMat.color.setHex(hex);
+      activeHex = hex;
+      fallbackRig.eyeMat.color.setHex(hex);
+      fallbackRig.eyeMat.emissive.setHex(hex);
+      fallbackRig.ringMat.color.setHex(hex);
+      fallbackRig.telepathyMat.color.setHex(hex);
+      if (fixerInst) {
+        fixerInst.ringMat.color.setHex(hex);
+        fixerInst.telepathyMat.color.setHex(hex);
+      }
     },
     dispose() {
-      rig.dispose();
+      fixerInst?.dispose();
+      fallbackRig.dispose();
     },
   };
 }

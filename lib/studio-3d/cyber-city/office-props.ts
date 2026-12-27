@@ -32,6 +32,27 @@ export class SharedOfficePropsPool {
   public readonly tealPadMat: THREE.MeshStandardMaterial;
   public readonly operatorMatSurface: THREE.MeshStandardMaterial;
 
+  // Geometrias e materiais compartilhados da Mesa / Painel de Comando Futurista
+  public readonly cmdBaseSlab: THREE.BufferGeometry;
+  public readonly cmdPedestalLeg: THREE.BufferGeometry;
+  public readonly cmdMainDeck: THREE.BufferGeometry;
+  public readonly cmdSlantedPanel: THREE.BufferGeometry;
+  public readonly cmdKeyboardBase: THREE.BufferGeometry;
+  public readonly cmdKeyCap: THREE.BufferGeometry;
+  public readonly cmdSpaceBar: THREE.BufferGeometry;
+  public readonly cmdRoundButton: THREE.BufferGeometry;
+  public readonly cmdSquareButton: THREE.BufferGeometry;
+  public readonly cmdSliderTrack: THREE.BufferGeometry;
+  public readonly cmdSliderKnob: THREE.BufferGeometry;
+  public readonly cmdMiniScreen: THREE.BufferGeometry;
+  public readonly cmdBtnMats: {
+    emerald: THREE.MeshStandardMaterial;
+    amber: THREE.MeshStandardMaterial;
+    cyan: THREE.MeshStandardMaterial;
+    rose: THREE.MeshStandardMaterial;
+    keycap: THREE.MeshStandardMaterial;
+  };
+
   constructor() {
     this.deskTop = this.trackGeo(new RoundedBoxGeometry(4.2, 0.14, 1.38, 3, 0.05));
     this.deskPedestal = this.trackGeo(new RoundedBoxGeometry(0.64, 0.78, 1.12, 2, 0.05));
@@ -63,6 +84,47 @@ export class SharedOfficePropsPool {
     this.operatorMatSurface = this.trackMat(
       new THREE.MeshStandardMaterial({ color: 0x111724, roughness: 0.85, metalness: 0.15 })
     );
+
+    // Painel de Comando Futurista (reutilizado em todos os containers e Orquestrador)
+    this.cmdBaseSlab = this.trackGeo(new RoundedBoxGeometry(4.3, 0.12, 1.35, 2, 0.04));
+    this.cmdPedestalLeg = this.trackGeo(new RoundedBoxGeometry(0.56, 1.28, 0.96, 2, 0.06));
+    this.cmdMainDeck = this.trackGeo(new RoundedBoxGeometry(4.5, 0.16, 1.48, 3, 0.05));
+    this.cmdSlantedPanel = this.trackGeo(new RoundedBoxGeometry(4.2, 0.1, 1.08, 2, 0.03));
+    this.cmdKeyboardBase = this.trackGeo(new RoundedBoxGeometry(1.36, 0.04, 0.52, 2, 0.012));
+    this.cmdKeyCap = this.trackGeo(new THREE.BoxGeometry(0.085, 0.028, 0.085));
+    this.cmdSpaceBar = this.trackGeo(new THREE.BoxGeometry(0.48, 0.028, 0.085));
+    this.cmdRoundButton = this.trackGeo(new THREE.CylinderGeometry(0.052, 0.058, 0.035, 14));
+    this.cmdSquareButton = this.trackGeo(new THREE.BoxGeometry(0.11, 0.032, 0.085));
+    this.cmdSliderTrack = this.trackGeo(new THREE.BoxGeometry(0.035, 0.02, 0.34));
+    this.cmdSliderKnob = this.trackGeo(new THREE.BoxGeometry(0.085, 0.045, 0.065));
+    this.cmdMiniScreen = this.trackGeo(new THREE.PlaneGeometry(0.92, 0.32));
+
+    const mkBtnMat = (hex: number, emissiveInt = 0.85) =>
+      this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: hex,
+          emissive: hex,
+          emissiveIntensity: emissiveInt,
+          roughness: 0.3,
+          metalness: 0.1,
+          toneMapped: true,
+        })
+      );
+    this.cmdBtnMats = {
+      emerald: mkBtnMat(0x10b981),
+      amber: mkBtnMat(0xf5b800),
+      cyan: mkBtnMat(0x38bdf8),
+      rose: mkBtnMat(0xf43f5e),
+      keycap: this.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: 0x334155,
+          emissive: 0x0ea5e9,
+          emissiveIntensity: 0.22,
+          roughness: 0.45,
+          metalness: 0.15,
+        })
+      ),
+    };
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -238,6 +300,121 @@ export function createOrangeWorkstationDesk(
 
   if (opts.compact) {
     g.scale.setScalar(0.84);
+  }
+  return g;
+}
+
+/**
+ * MESA / PAINEL DE COMANDO FUTURISTA COM TECLADO E VÁRIOS BOTÕES LUMINOSOS
+ * - Frente operacional voltada para `+Z` local (de frente para o Robô!).
+ */
+export function createFuturisticCommandConsole(
+  opts: {
+    scale?: number;
+    accentCss?: string;
+    title?: string;
+  },
+  pool: SharedOfficePropsPool,
+  pbr: CyberPbrLibrary
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // Base no piso + 2 pedestais sólidos + tampo amplo
+  const base = new THREE.Mesh(pool.cmdBaseSlab, pbr.heavySteelBeam);
+  base.position.y = 0.06;
+  base.receiveShadow = true;
+  g.add(base);
+
+  for (const sx of [-1.48, 1.48]) {
+    const leg = new THREE.Mesh(pool.cmdPedestalLeg, pool.consoleMat);
+    leg.position.set(sx, 0.72, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+
+  const deck = new THREE.Mesh(pool.cmdMainDeck, pool.consoleMat);
+  deck.position.y = 1.42;
+  deck.castShadow = true;
+  deck.receiveShadow = true;
+  g.add(deck);
+
+  // Painel inclinado voltado para o robô (+Z) com teclado + botões + sliders + mini-display
+  const panelPivot = new THREE.Group();
+  panelPivot.position.set(0, 1.54, 0.06);
+  panelPivot.rotation.x = 0.24;
+  g.add(panelPivot);
+
+  const slanted = new THREE.Mesh(pool.cmdSlantedPanel, pbr.heavySteelBeam);
+  panelPivot.add(slanted);
+
+  // Teclado Mecânico Central Iluminado
+  const kbBase = new THREE.Mesh(pool.cmdKeyboardBase, pbr.starkArmorObsidian);
+  kbBase.position.set(0, 0.06, 0.16);
+  panelPivot.add(kbBase);
+
+  for (let row = 0; row < 3; row++) {
+    for (let col = 0; col < 10; col++) {
+      const key = new THREE.Mesh(pool.cmdKeyCap, pool.cmdBtnMats.keycap);
+      key.position.set(-0.48 + col * 0.106, 0.088, 0.04 + row * 0.11);
+      panelPivot.add(key);
+    }
+  }
+  const spaceBar = new THREE.Mesh(pool.cmdSpaceBar, pool.cmdBtnMats.cyan);
+  spaceBar.position.set(0, 0.088, 0.36);
+  panelPivot.add(spaceBar);
+
+  // Painel Esquerdo: Fileira de Botões Coloridos + Sliders Táticos
+  const btnCycle = [
+    pool.cmdBtnMats.emerald,
+    pool.cmdBtnMats.cyan,
+    pool.cmdBtnMats.amber,
+    pool.cmdBtnMats.rose,
+  ];
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < 4; c++) {
+      const btn = new THREE.Mesh(pool.cmdRoundButton, btnCycle[(r + c) % btnCycle.length]);
+      btn.position.set(-1.68 + c * 0.18, 0.068, 0.02 + r * 0.2);
+      panelPivot.add(btn);
+    }
+  }
+  for (let s = 0; s < 3; s++) {
+    const track = new THREE.Mesh(pool.cmdSliderTrack, pbr.heavySteelBeam);
+    track.position.set(-1.65 + s * 0.22, 0.06, -0.26);
+    const knob = new THREE.Mesh(
+      pool.cmdSliderKnob,
+      s === 1 ? pool.cmdBtnMats.amber : pool.cmdBtnMats.cyan
+    );
+    knob.position.set(-1.65 + s * 0.22, 0.08, -0.26 + (s - 1) * 0.08);
+    panelPivot.add(track, knob);
+  }
+
+  // Painel Direito: Botões Quadrados de Comando + Mini Tela de Status
+  for (let r = 0; r < 2; r++) {
+    for (let c = 0; c < 4; c++) {
+      const sq = new THREE.Mesh(pool.cmdSquareButton, btnCycle[(r * 2 + c) % btnCycle.length]);
+      sq.position.set(1.06 + c * 0.19, 0.068, 0.04 + r * 0.18);
+      panelPivot.add(sq);
+    }
+  }
+
+  const miniScreen = new THREE.Mesh(
+    pool.cmdMiniScreen,
+    pool.createLabelScreenMaterial(opts.title || 'PAINEL', 'COMANDO ATIVO', opts.accentCss || '#38bdf8')
+  );
+  miniScreen.rotation.x = -Math.PI / 2;
+  miniScreen.position.set(1.36, 0.056, -0.26);
+  panelPivot.add(miniScreen);
+
+  const centerScreen = new THREE.Mesh(
+    pool.cmdMiniScreen,
+    pool.createLabelScreenMaterial('TERMINAL', 'CONEXÃO NEURAL', opts.accentCss || '#f5b800')
+  );
+  centerScreen.rotation.x = -Math.PI / 2;
+  centerScreen.position.set(0, 0.056, -0.26);
+  panelPivot.add(centerScreen);
+
+  if (opts.scale && opts.scale !== 1) {
+    g.scale.setScalar(opts.scale);
   }
   return g;
 }

@@ -1692,8 +1692,38 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const rawPrefVid = String(input.preferredVideoModel || 'wan-2.2-5b').trim();
         const preferredVideoModel =
           !rawPrefVid || isLlmModelName(rawPrefVid) ? 'wan-2.2-5b' : rawPrefVid;
-        const reuseBrandAssets = input.reuseBrandAssets !== false;
+        const assetSourcePolicy = String(
+          input.assetSourcePolicy || (input.reuseBrandAssets === false ? 'generate_only' : 'auto')
+        ) as 'auto' | 'prioritize_library' | 'library_only' | 'generate_only';
+        const reuseBrandAssets = assetSourcePolicy !== 'generate_only';
+        const colorInputMode = String(input.colorInputMode || 'auto') as
+          | 'auto'
+          | 'brand'
+          | 'style'
+          | 'neutral';
+        const rawVisualPrefs = Array.isArray(input.visualTypePreferences)
+          ? input.visualTypePreferences.map((v) => String(v).toLowerCase())
+          : ['auto'];
+        const visualTypePreferences = rawVisualPrefs.filter((v) => v !== 'auto');
+        const colorInstruction =
+          colorInputMode === 'brand'
+            ? 'COR DE ENTRADA: use estritamente a COR DA MARCA ativa nos destaques, props e iluminação.'
+            : colorInputMode === 'style'
+              ? `COR DE ENTRADA: use estritamente a paleta nativa do ESTILO VISUAL "${String(jobData.styleId || 'neon-line')}".`
+              : colorInputMode === 'neutral'
+                ? 'COR DE ENTRADA: use paleta NEUTRA / SUGERIDA cinematográfica (tons equilibrados de estúdio sem forçar cor da marca).'
+                : 'COR DE ENTRADA: AUTOMÁTICO (combine inteligentemente a cor da marca e do estilo).';
+        const visualPrefInstruction =
+          visualTypePreferences.length > 0
+            ? `PREFERÊNCIA VISUAL DO USUÁRIO: priorize EXCLUSIVAMENTE os tipos [${visualTypePreferences.join(', ')}] (respeite essa seleção nos ativos gerados).`
+            : 'PREFERÊNCIA VISUAL: AUTOMÁTICO (a IA decide livremente entre imagem, vídeo, objeto, personagem ou ambiente).';
         const plannedAssets: Array<Record<string, unknown>> = [...providedAssets];
+        const validReusedAssets: Array<{
+          assetId: string;
+          label: string;
+          kind: string;
+          reason: string;
+        }> = [];
         let promptUsed = '';
         let modelUsed = target.llmModel;
 
@@ -1703,6 +1733,54 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           const jobTitle = String(jobData.title || jobId);
           const styleId = String(step3TempModel?.styleId || jobData.styleId || 'neon-line');
           const aspectRatio = String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
+
+          // Carrega o catálogo real de ativos reutilizáveis da marca para o PAI decidir semanticamente o que reutilizar vs gerar novo
+          const brandLibraryById = new Map<
+            string,
+            { id: string; name: string; kind: string; format: string; summary: string }
+          >();
+          if (reuseBrandAssets) {
+            try {
+              const libSnap = await adminDb
+                .collection('users')
+                .doc(uid)
+                .collection('brands')
+                .doc(brandId)
+                .collection('assets')
+                .limit(40)
+                .get();
+              for (const d of libSnap.docs) {
+                const dt = d.data() || {};
+                if (dt.reusable !== true) continue;
+                const bKind = String(dt.kind || dt.category || 'image').toLowerCase();
+                const isProcKind = ['environment', 'character', 'object'].includes(bKind);
+                const hasProcSpec = dt.format === 'procedural_code' || Boolean(dt.proceduralSpec);
+                // Ignora documentos legados/corrompidos onde ambiente/personagem/objeto foi salvo como imagem .webp sem proceduralSpec
+                if (isProcKind && !hasProcSpec) continue;
+                const bName = String(dt.name || d.id).trim();
+                const spec = (dt.proceduralSpec || {}) as Record<string, unknown>;
+                const bSummary = String(
+                  spec.description || spec.summary || spec.preset || spec.archetype || dt.prompt || ''
+                )
+                  .slice(0, 90)
+                  .replace(/\s+/g, ' ')
+                  .trim();
+                brandLibraryById.set(d.id, {
+                  id: d.id,
+                  name: bName,
+                  kind: bKind,
+                  format: hasProcSpec ? 'procedural_code' : 'media',
+                  summary: bSummary,
+                });
+              }
+            } catch {
+              // segue sem biblioteca
+            }
+          }
+
+          const brandCatalogLines = Array.from(brandLibraryById.values())
+            .map((b) => `- assetId="${b.id}" | kind=${b.kind} | nome="${b.name}"${b.summary ? ` | desc="${b.summary}"` : ''}`)
+            .join('\n');
 
           const [catalogSnapshot, nobleOverride] = await Promise.all([
             getLiveCloudCatalogSnapshot(),
@@ -1728,12 +1806,24 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                       .map((s) => `${s.order}.${s.headline}`)
                       .join(' | ')}`
                   : '',
-                `Seja caprichoso e estratégico: analise o roteiro e as cenas acima e decida a QUANTIDADE EXATA e os TIPOS ideais de ativos visuais GLOBAIS reutilizáveis (podendo ser 0 se nada for necessário, ou vários do mesmo tipo — ex.: 6 objetos 3D, ou 8 imagens + 2 vídeos, sem obrigar gerar tipos que o vídeo não precisa).`,
+                reuseBrandAssets && brandCatalogLines
+                  ? `BIBLIOTECA EXISTENTE DA MARCA (${brandLibraryById.size} ativos prontos para reutilização em 0ms — use o assetId EXATO em "reusedAssets"):\n${brandCatalogLines}`
+                  : `Reutilização da biblioteca desativada ou biblioteca vazia — retorne "reusedAssets": [].`,
+                assetSourcePolicy === 'generate_only'
+                  ? `POLÍTICA OBRIGATÓRIA — USAR APENAS GERAÇÃO: retorne "reusedAssets": [] e crie 100% ativos inéditos em "assets[]" (sem reutilizar nada da biblioteca).`
+                  : assetSourcePolicy === 'library_only'
+                    ? `POLÍTICA OBRIGATÓRIA — USAR APENAS BIBLIOTECA: selecione os ativos compatíveis em "reusedAssets[]" e retorne "assets": [] (NÃO crie nenhum ativo novo).`
+                    : assetSourcePolicy === 'prioritize_library'
+                      ? `POLÍTICA OBRIGATÓRIA — PRIORIZAR BIBLIOTECA: reutilize ao máximo todos os ativos compatíveis da biblioteca em "reusedAssets[]" e gere em "assets[]" apenas o que realmente faltar.`
+                      : `POLÍTICA — AUTOMÁTICO EQUILIBRADO: reutilize ativos recorrentes compatíveis em "reusedAssets[]" e planeje ativos inéditos específicos para as cenas únicas deste roteiro em "assets[]".`,
+                `Sem placeholders como "<NAME>"; não duplique ativos.`,
                 MIN_GLOBAL_ASSETS > 0
-                  ? `Meta mínima solicitada pelo usuário: pelo menos ${MIN_GLOBAL_ASSETS} ativos.`
-                  : `Sem trava fixa de quantidade: gere apenas o que realmente eleva o resultado final (máximo 15).`,
-                `Use "${target.llmModel}" (Motor de Planejamento & Modelagem) para environment|character|object, "${preferredAssetModel}" (Motor de Imagem) para image|overlay, e "${preferredVideoModel}" (Motor de Vídeo) para video.`,
-                `Retorne JSON contendo "assets": [{"label":"...","kind":"image|video|environment|character|object|overlay","model":"...","prompt":"..."}].`,
+                  ? `Meta mínima combinada solicitada pelo usuário: pelo menos ${MIN_GLOBAL_ASSETS} ativos.`
+                  : `Sem trava fixa de quantidade: inclua apenas o que realmente eleva o resultado final (máximo 15 gerados + até 25 reutilizados).`,
+                `Em "assets[]", use "${target.llmModel}" para environment|character|object, "${preferredAssetModel}" para image|overlay, e "${preferredVideoModel}" para video.`,
+                colorInstruction,
+                visualPrefInstruction,
+                `Retorne JSON: {"colorPaletteApplied":"${colorInputMode}","reusedAssets": [{"assetId":"...","label":"...","kind":"...","reason":"..."}], "assets": [{"label":"...","kind":"image|video|environment|character|object|overlay","model":"...","prompt":"..."}]}.`,
               ]
                 .filter(Boolean)
                 .join('\n'),
@@ -1747,7 +1837,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               model: target.llmModel,
               prompt: promptUsed,
               stage: 'step_5_assets',
-              taskLabel: 'MICROJOB · Planejamento Estratégico de Ativos Globais',
+              taskLabel: 'MICROJOB · Planejamento Estratégico (Reutilizar vs Gerar)',
               jobId,
               brandId,
               uid,
@@ -1755,9 +1845,36 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               schemaName: 'microjob_noble_assets',
             });
             modelUsed = llmOut.modelUsed;
-            const rawList = Array.isArray(llmOut.parsedJson?.assets)
-              ? (llmOut.parsedJson.assets as Array<Record<string, unknown>>)
-              : [];
+
+            // 1. Valida ativos escolhidos para REUTILIZAÇÃO (somente IDs reais da biblioteca da marca, sem duplicatas)
+            const rawReused =
+              assetSourcePolicy === 'generate_only'
+                ? []
+                : Array.isArray(llmOut.parsedJson?.reusedAssets)
+                  ? (llmOut.parsedJson.reusedAssets as Array<Record<string, unknown>>)
+                  : [];
+            const seenReusedIds = new Set<string>();
+            for (const rItem of rawReused.slice(0, 25)) {
+              const rId = String(rItem.assetId || '').trim();
+              if (!rId || seenReusedIds.has(rId)) continue;
+              const catalogEntry = brandLibraryById.get(rId);
+              if (!catalogEntry) continue;
+              seenReusedIds.add(rId);
+              validReusedAssets.push({
+                assetId: catalogEntry.id,
+                label: catalogEntry.name,
+                kind: catalogEntry.kind,
+                reason: String(rItem.reason || 'Compatível com o tema do vídeo').trim(),
+              });
+            }
+
+            // 2. Valida ativos INÉDITOS a gerar pela IA (filtrando placeholders e duplicatas)
+            const rawList =
+              assetSourcePolicy === 'library_only'
+                ? []
+                : Array.isArray(llmOut.parsedJson?.assets)
+                  ? (llmOut.parsedJson.assets as Array<Record<string, unknown>>)
+                  : [];
             for (const item of rawList.slice(0, 15)) {
               const rawLabel = String(item.label || '').trim();
               const rawPrompt = String(item.prompt || '').trim();
@@ -1784,7 +1901,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 model: enforcedModel,
                 prompt: cleanPrompt,
                 aspectRatio,
-                reuseBrandAssets,
+                colorInputMode,
+                reuseBrandAssets: false,
+                mode: 'generate_new',
               });
             }
           } catch (llmErr) {
@@ -1800,7 +1919,28 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           video: 'Vídeo',
           image: 'Imagem',
         };
-        const spawnTasks = plannedAssets.map((asset, idx) => {
+        const spawnTasks: NonNullable<MicrojobExecutionResult['spawnTasks']> = [];
+
+        // Galho 1 (Código · 0ms): 1 subtrabalho agrupando todos os ativos REUTILIZADOS da biblioteca da marca
+        if (validReusedAssets.length > 0) {
+          spawnTasks.push({
+            taskId: 'step_5_asset_item:reused_library',
+            stepCode: 'step_5_asset_item' as MicrojobStepCode,
+            label: `♻️ Reutilizados da Biblioteca (${validReusedAssets.length} ativo${validReusedAssets.length > 1 ? 's' : ''})`,
+            parentTaskId: 'step_5_assets',
+            dependsOn: ['step_5_assets'],
+            recommendedModel: 'Biblioteca da Marca (0ms)',
+            input: {
+              mode: 'reused_bundle',
+              kind: 'reused_bundle',
+              reusedAssets: validReusedAssets,
+              reuseBrandAssets: true,
+            },
+          });
+        }
+
+        // Galhos de Geração (IA): subtrabalhos individuais SOMENTE para ativos inéditos
+        plannedAssets.forEach((asset, idx) => {
           const kindKey = String(asset.kind || 'image').toLowerCase();
           const isVideoKind = kindKey === 'video';
           const isProceduralKind = ['environment', 'character', 'object'].includes(kindKey);
@@ -1810,27 +1950,35 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             : isProceduralKind
               ? modelUsed
               : preferredAssetModel;
-          return {
-            taskId: `step_5_asset_item:${idx + 1}`,
+          spawnTasks.push({
+            taskId: `step_5_asset_item:gen_${idx + 1}`,
             stepCode: 'step_5_asset_item' as MicrojobStepCode,
-            label: `${kindLabel} ${idx + 1}: ${String(asset.label || 'Ativo')}`,
+            label: `✨ ${kindLabel} ${idx + 1}: ${String(asset.label || 'Ativo')}`,
             parentTaskId: 'step_5_assets',
             dependsOn: ['step_5_assets'],
             recommendedModel: enforcedModel,
             input: {
               ...asset,
+              mode: 'generate_new',
               kind: kindKey,
               model: enforcedModel,
-              reuseBrandAssets,
+              reuseBrandAssets: false,
             },
-          };
+          });
         });
+
         result = {
           ok: true,
-          output: { spawnedAssets: spawnTasks.length, minGlobalAssets: MIN_GLOBAL_ASSETS, modelUsed },
+          output: {
+            reusedCount: validReusedAssets.length,
+            generatedCount: plannedAssets.length,
+            spawnedAssets: spawnTasks.length,
+            minGlobalAssets: MIN_GLOBAL_ASSETS,
+            modelUsed,
+          },
           summaryLog:
-            spawnTasks.length > 0
-              ? `Planejamento estratégico concluído: ${spawnTasks.length} ativo(s) global(is) ramificado(s) sob demanda.`
+            validReusedAssets.length > 0 || plannedAssets.length > 0
+              ? `Planejamento estratégico concluído: ${validReusedAssets.length} reutilizado(s) da biblioteca (0ms) + ${plannedAssets.length} inédito(s) para gerar com IA.`
               : `Planejamento estratégico concluído: nenhum ativo global extra necessário para este vídeo.`,
           previewData: promptUsed ? { promptUsed } : undefined,
           spawnTasks,
@@ -1839,6 +1987,81 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_5_asset_item': {
+        // ── MODO LOTE REUTILIZADO DA BIBLIOTECA (0ms · decidido pelo Trabalho Pai) ──
+        if (input.mode === 'reused_bundle' || input.kind === 'reused_bundle') {
+          const requestedReused = Array.isArray(input.reusedAssets)
+            ? (input.reusedAssets as Array<{ assetId: string; label?: string; kind?: string; reason?: string }>)
+            : [];
+          const resolvedItems: Array<Record<string, unknown>> = [];
+          const bundleArtifacts: NonNullable<MicrojobNode['artifacts']> = [];
+
+          for (let i = 0; i < requestedReused.length; i++) {
+            const reqItem = requestedReused[i];
+            if (!reqItem?.assetId) continue;
+            try {
+              const docSnap = await adminDb
+                .collection('users')
+                .doc(uid)
+                .collection('brands')
+                .doc(brandId)
+                .collection('assets')
+                .doc(reqItem.assetId)
+                .get();
+              if (!docSnap.exists) continue;
+              const d = docSnap.data() || {};
+              const itemKind = String(d.kind || reqItem.kind || 'image').toLowerCase();
+              const itemName = String(d.name || reqItem.label || reqItem.assetId);
+              const mediaUrl = typeof (d.mediaUrl || d.url) === 'string' ? String(d.mediaUrl || d.url) : null;
+              const isProc = d.format === 'procedural_code' || Boolean(d.proceduralSpec);
+              const artId = `art_${node.taskId}_${i + 1}`;
+              resolvedItems.push({
+                artifactId: artId,
+                assetId: docSnap.id,
+                name: itemName,
+                kind: itemKind,
+                reason: reqItem.reason || '',
+                format: isProc ? 'procedural_code' : itemKind === 'video' ? 'video' : 'image',
+                model: String(d.model || 'Biblioteca da Marca'),
+                ...(mediaUrl ? { mediaUrl } : {}),
+                ...(d.proceduralSpec ? { proceduralSpec: d.proceduralSpec } : {}),
+              });
+              bundleArtifacts.push({
+                artifactId: artId,
+                agentId: node.taskId,
+                parentTaskId: node.taskId,
+                stepCode: node.stepCode,
+                kind: itemKind === 'video' ? 'video' : !isProc && mediaUrl ? 'image' : 'manifest',
+                versionIndex: i + 1,
+                label: `♻️ ${itemName}`,
+                isSelected: true,
+                createdAt: new Date().toISOString(),
+                durationMs: 0,
+                ...(itemKind === 'video' && mediaUrl ? { videoUrl: mediaUrl } : {}),
+                ...(!isProc && itemKind !== 'video' && mediaUrl ? { imageUrl: mediaUrl } : {}),
+                specs: {
+                  origem: 'Reutilizado da Biblioteca',
+                  tipo: itemKind,
+                  fonte: docSnap.id,
+                },
+              });
+            } catch {
+              // ignora item ausente
+            }
+          }
+          node.artifacts = bundleArtifacts;
+          result = {
+            ok: true,
+            output: {
+              origin: 'reused_brand',
+              reusedFromBrand: true,
+              mode: 'reused_bundle',
+              count: resolvedItems.length,
+              items: resolvedItems,
+            },
+            summaryLog: `${resolvedItems.length} ativo(s) vinculados instantaneamente da biblioteca da marca (0ms IA/GPU).`,
+          };
+          break;
+        }
         const isLlmModelName = (m: string) =>
           /qwen|gemini-2\.|gemini-1\.|llama|deepseek|mistral|claude|gpt-/i.test(m);
         const assetKind = String(input.kind || 'image').toLowerCase();
@@ -2379,6 +2602,22 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
       }
 
       case 'step_6_enrich': {
+        const isLlmName = (m: string) =>
+          /qwen|gemini-2\.|gemini-1\.|llama|deepseek|mistral|claude|gpt-/i.test(m);
+        const rawImg = String(input.preferredAssetModel || DEFAULT_OSS_IMAGE_MODEL).trim();
+        const preferredImageModel = !rawImg || isLlmName(rawImg) ? DEFAULT_OSS_IMAGE_MODEL : rawImg;
+        const rawVid = String(input.preferredVideoModel || 'wan-2.2-5b').trim();
+        const preferredVideoModel = !rawVid || isLlmName(rawVid) ? 'wan-2.2-5b' : rawVid;
+        const assetSourcePolicy = String(
+          input.assetSourcePolicy || (input.reuseBrandAssets === false ? 'generate_only' : 'auto')
+        );
+        const contrastPreset = String(input.contrastPreset || 'auto');
+        const colorInputMode = String(input.colorInputMode || 'auto');
+        const visualTypePreferences = Array.isArray(input.visualTypePreferences)
+          ? input.visualTypePreferences.map((v) => String(v))
+          : ['auto'];
+        const minGlobalAssets = Number(input.minGlobalAssets ?? 0);
+
         const step3Node = graph.nodes.find((n) => n.stepCode === 'step_3_temp_model');
         const step3TempModel = step3Node?.previewData?.tempModel as TempModelArtifact | undefined;
         const sourceScenes =
@@ -2404,6 +2643,13 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               engineMode,
               effectId: sc.effectId,
               effectName: sc.effectName,
+              imageModel: preferredImageModel,
+              videoModel: preferredVideoModel,
+              assetSourcePolicy,
+              contrastPreset,
+              colorInputMode,
+              visualTypePreferences,
+              minGlobalAssets,
             },
           };
         });
@@ -2435,18 +2681,38 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           ? formatEffectSchemaForPrompt(variableSchema)
           : 'headline(3-28c), subtitle(8-64c)';
         const mediaSlots = variableSchema?.mediaSlots || [];
+        const visualSlots = variableSchema?.visualSlots || [];
+        const visualSlotByName = new Map(visualSlots.map((v) => [v.slot, v]));
 
-        // 2. Coleta ativos globais gerados na Etapa 5 + biblioteca reutilizável da marca
-        const step5Assets: Array<{ id: string; kind: string; label: string; url: string }> = [];
+        // 2. Coleta SOMENTE ativos válidos (sem thumbnails, sem procedurais corrompidos, com tipo + orientação + dimensões)
+        const step5Assets: Array<{
+          id: string;
+          kind: string;
+          label: string;
+          url: string;
+          aspectRatio: string;
+          orientation: string;
+          width?: number;
+          height?: number;
+        }> = [];
         for (const n of graph.nodes) {
           if (n.stepCode === 'step_5_asset_item' && n.status === 'done') {
+            const nKind = String(n.input?.kind || '').toLowerCase();
+            if (['environment', 'character', 'object'].includes(nKind)) continue;
             const url = String(n.previewData?.imageUrl || n.previewData?.videoUrl || n.output?.mediaUrl || '').trim();
-            if (url) {
+            if (url && !/thumb|_thumb/i.test(url)) {
               step5Assets.push({
                 id: n.taskId,
-                kind: String(n.input?.kind || 'image'),
+                kind: nKind || 'image',
                 label: n.label,
                 url,
+                aspectRatio: String(n.input?.aspectRatio || jobData.aspectRatio || '9:16'),
+                orientation:
+                  String(n.input?.aspectRatio || '9:16') === '16:9'
+                    ? 'landscape'
+                    : String(n.input?.aspectRatio || '9:16') === '1:1'
+                      ? 'square'
+                      : 'portrait',
               });
             }
           }
@@ -2458,17 +2724,31 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             .collection('brands')
             .doc(brandId)
             .collection('assets')
-            .limit(24)
+            .limit(32)
             .get();
           for (const d of brandAssetsSnap.docs) {
             const data = (d.data() || {}) as Record<string, unknown>;
+            if (data.reusable === false || data.reusableForSlots === false || data.isThumbnail === true) continue;
+            if (data.corruptedLegacyProceduralImage === true) continue;
+            const dKind = String(data.kind || data.category || 'image').toLowerCase();
+            if (['environment', 'character', 'object'].includes(dKind)) continue;
             const url = String(data.mediaUrl || data.url || '').trim();
-            if (url && !step5Assets.some((a) => a.url === url)) {
+            const dName = String(data.name || d.id);
+            const w = Number(data.width || 0);
+            const h = Number(data.height || 0);
+            if (!url || /thumb|_thumb/i.test(url) || /thumb/i.test(dName)) continue;
+            if (/<[^>]+>/.test(dName) || /<[^>]+>/.test(dKind)) continue;
+            if (w > 0 && h > 0 && Math.min(w, h) < 320) continue;
+            if (!step5Assets.some((a) => a.url === url)) {
               step5Assets.push({
                 id: d.id,
-                kind: String(data.kind || data.category || 'image'),
-                label: String(data.name || d.id),
+                kind: dKind,
+                label: dName,
                 url,
+                aspectRatio: String(data.aspectRatio || '9:16'),
+                orientation: String(data.orientation || 'portrait'),
+                ...(w > 0 ? { width: w } : {}),
+                ...(h > 0 ? { height: h } : {}),
               });
             }
           }
@@ -2481,6 +2761,11 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         ).trim();
         const styleId = String(step3TempModel?.styleId || jobData.styleId || 'neon-line');
 
+        const sceneColorInputMode = String(input.colorInputMode || 'auto');
+        const sceneVisualPrefs = Array.isArray(input.visualTypePreferences)
+          ? input.visualTypePreferences.map((v) => String(v)).filter((v) => v !== 'auto')
+          : [];
+        const sceneMinAssets = Number(input.minGlobalAssets ?? 0);
         const enrichPrompt = await buildStudioPromptForStep('scene_enrichment', {
           uid,
           brandId,
@@ -2491,16 +2776,34 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           instruction: [
             `Cena ${idx + 1} · Efeito: "${effectMeta?.name || effectId}" (${effectId}) · Estilo: "${styleId}".`,
             `Texto narrado nesta cena: "${sceneNarration}"`,
+            `COR DE ENTRADA: "${sceneColorInputMode}" (${sceneColorInputMode === 'brand' ? 'use a cor da marca' : sceneColorInputMode === 'style' ? 'use a cor do estilo' : sceneColorInputMode === 'neutral' ? 'use cor neutra/sugerida' : 'automático'}).`,
+            sceneVisualPrefs.length > 0
+              ? `PREFERÊNCIA VISUAL (MULTI-SELEÇÃO): priorize [${sceneVisualPrefs.join(', ')}] nesta cena.`
+              : `PREFERÊNCIA VISUAL: automático (imagem, vídeo ou objeto conforme a cena).`,
+            sceneMinAssets > 0 ? `META DE QUANTIDADE SUGERIDA: ${sceneMinAssets} ativos no projeto.` : '',
             `VARIÁVEIS OBRIGATÓRIAS DESTE EFEITO (respeite rigorosamente min-max caracteres): ${schemaSummary}`,
             mediaSlots.length > 0
-              ? `SLOTS DE MÍDIA DESTE EFEITO: [${mediaSlots.join(', ')}]. Para cada slot, escolha uma URL da biblioteca disponível abaixo OU forneça um prompt curto em inglês para gerar uma imagem específica para esta cena.`
+              ? `SLOTS VISUAIS DESTE EFEITO (tipo, tamanho do frame no palco e aspectRatio obrigatórios): ${
+                  visualSlots.length > 0
+                    ? JSON.stringify(
+                        visualSlots.map((v) => ({
+                          slot: v.slot,
+                          role: v.role,
+                          acceptedTypes: v.acceptedTypes,
+                          frame: `${v.frameWidth}x${v.frameHeight}`,
+                          aspectRatio: v.aspectRatio,
+                          orientation: v.orientation,
+                        }))
+                      )
+                    : `[${mediaSlots.join(', ')}]`
+                }. Para cada slot, escolha uma URL da biblioteca SOMENTE se o tema E a orientação forem compatíveis; caso contrário, use "source":"generate" com um prompt visual específico em inglês para esta cena.`
               : '',
             step5Assets.length > 0
               ? `BIBLIOTECA DE ATIVOS DA MARCA / ETAPA 5 DISPONÍVEIS: ${JSON.stringify(step5Assets.slice(0, 12))}`
               : '',
             extraObs,
             `Responda SOMENTE com JSON válido no formato:`,
-            `{"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
+            `{"colorPaletteApplied":"${sceneColorInputMode}","preferredVisualTypes":${JSON.stringify(sceneVisualPrefs.length > 0 ? sceneVisualPrefs : ['auto'])},"variablesOverride":{"headline":"...","subtitle":"...","badge":"...","items":["..."]},"mediaBindings":{${mediaSlots.map((s) => `"${s}":{"source":"library|generate","assetUrl":"<url se library>","prompt":"<prompt em inglês se generate>"}`).join(',')}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":["<ids da Etapa 5 usados nesta cena>"]}`,
           ]
             .filter(Boolean)
             .join('\n'),
@@ -2540,19 +2843,71 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           variableSchema
         );
 
-        // 4. Resolve mediaOverrides para cada [data-media-slot] (biblioteca/Etapa 5 ou geração GPU com cache + salvamento na marca)
+        // 4. Resolve mediaOverrides + registra múltiplos artefatos por cena (reutilizados ou gerados)
+        const scenePolicy = String(input.assetSourcePolicy || 'auto');
         const mediaOverrides: Record<string, string> = {};
+        const sceneArtifacts: NonNullable<MicrojobNode['artifacts']> = [];
         const rawBindings = (parsedJson?.mediaBindings || {}) as Record<string, Record<string, unknown>>;
+        const slotImageModel = String(input.imageModel || DEFAULT_OSS_IMAGE_MODEL).trim();
+
         for (const slotName of mediaSlots) {
           const binding = rawBindings[slotName];
-          if (binding?.source === 'library' && typeof binding.assetUrl === 'string' && binding.assetUrl.startsWith('http')) {
-            mediaOverrides[slotName] = binding.assetUrl;
-            continue;
+          const vMeta = visualSlotByName.get(slotName);
+          const targetAspect = (vMeta?.aspectRatio === '16:9' || vMeta?.aspectRatio === '1:1' || vMeta?.aspectRatio === '9:16'
+            ? vMeta.aspectRatio
+            : vMeta?.orientation === 'landscape'
+              ? '16:9'
+              : vMeta?.orientation === 'square'
+                ? '1:1'
+                : String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16'));
+
+          // 4a. Valida se o ativo de biblioteca escolhido é real, NÃO é thumbnail e tem orientação compatível
+          if (
+            scenePolicy !== 'generate_only' &&
+            binding?.source === 'library' &&
+            typeof binding.assetUrl === 'string' &&
+            binding.assetUrl.startsWith('http')
+          ) {
+            const matchedLib = step5Assets.find((a) => a.url === binding.assetUrl);
+            const orientOk =
+              !matchedLib ||
+              !vMeta ||
+              matchedLib.orientation === vMeta.orientation ||
+              matchedLib.orientation === 'square' ||
+              vMeta.orientation === 'square';
+            if (matchedLib && orientOk) {
+              mediaOverrides[slotName] = binding.assetUrl;
+              sceneArtifacts.push({
+                artifactId: `art_${node.taskId}_${slotName}`,
+                agentId: node.taskId,
+                parentTaskId: node.taskId,
+                stepCode: node.stepCode,
+                kind: matchedLib.kind === 'video' ? 'video' : 'image',
+                versionIndex: sceneArtifacts.length + 1,
+                label: `♻️ ${slotName} (${matchedLib.label})`,
+                isSelected: true,
+                createdAt: new Date().toISOString(),
+                ...(matchedLib.kind === 'video' ? { videoUrl: binding.assetUrl } : { imageUrl: binding.assetUrl }),
+                specs: {
+                  origem: 'Reutilizado da Biblioteca',
+                  slot: slotName,
+                  frame: vMeta ? `${vMeta.frameWidth}x${vMeta.frameHeight} (${vMeta.aspectRatio})` : targetAspect,
+                },
+              });
+              continue;
+            }
           }
-          if (binding?.source === 'generate' && typeof binding.prompt === 'string' && binding.prompt.trim() && target.gpuWorkerUrl) {
-            const slotPrompt = binding.prompt.trim();
-            const slotImageModel = String(input.imageModel || DEFAULT_OSS_IMAGE_MODEL).trim();
-            const slotAspectRatio = String(step3TempModel?.aspectRatio || jobData.aspectRatio || '9:16');
+
+          // 4b. Geração dedicada na GPU quando não houve match fiel na biblioteca (nunca joga imagem aleatória genérica!)
+          const fallbackScenePrompt = `${sceneNarration.slice(0, 120) || String(jobData.title || 'Studio scene')}, ${vMeta?.role || 'hero'} visual for ${styleId.replace(/[-_]/g, ' ')} aesthetic, dramatic studio lighting, ultra sharp, no text, no letters, no watermark`;
+          const effectivePrompt =
+            typeof binding?.prompt === 'string' && binding.prompt.trim().length >= 8
+              ? `${binding.prompt.trim()}, no text, no letters, no watermark`
+              : fallbackScenePrompt;
+
+          if (scenePolicy !== 'library_only' && target.gpuWorkerUrl) {
+            const slotPrompt = effectivePrompt;
+            const slotAspectRatio = targetAspect;
             const specHash = buildMediaCacheHash({
               kind: 'image',
               model: slotImageModel,
@@ -2564,7 +2919,26 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             const cacheRef = adminDb.collection('ai_media_cache').doc(specHash);
             const cacheSnap = await cacheRef.get();
             if (cacheSnap.exists && typeof cacheSnap.data()?.mediaUrl === 'string') {
-              mediaOverrides[slotName] = String(cacheSnap.data()?.mediaUrl);
+              const cUrl = String(cacheSnap.data()?.mediaUrl);
+              mediaOverrides[slotName] = cUrl;
+              sceneArtifacts.push({
+                artifactId: `art_${node.taskId}_${slotName}`,
+                agentId: node.taskId,
+                parentTaskId: node.taskId,
+                stepCode: node.stepCode,
+                kind: 'image',
+                versionIndex: sceneArtifacts.length + 1,
+                label: `⚡ ${slotName} (Cache)`,
+                isSelected: true,
+                createdAt: new Date().toISOString(),
+                imageUrl: cUrl,
+                specs: {
+                  origem: 'Cache',
+                  slot: slotName,
+                  modelo: slotImageModel,
+                  frame: vMeta ? `${vMeta.frameWidth}x${vMeta.frameHeight} (${vMeta.aspectRatio})` : slotAspectRatio,
+                },
+              });
               continue;
             }
             try {
@@ -2605,6 +2979,19 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 });
                 if (mediaUrl) {
                   mediaOverrides[slotName] = mediaUrl;
+                  sceneArtifacts.push({
+                    artifactId: `art_${node.taskId}_${slotName}`,
+                    agentId: node.taskId,
+                    parentTaskId: node.taskId,
+                    stepCode: node.stepCode,
+                    kind: 'image',
+                    versionIndex: sceneArtifacts.length + 1,
+                    label: `✨ ${slotName} (${slotImageModel})`,
+                    isSelected: true,
+                    createdAt: new Date().toISOString(),
+                    imageUrl: mediaUrl,
+                    specs: { origem: 'Gerado pela IA', slot: slotName, modelo: slotImageModel },
+                  });
                   await cacheRef.set({ specHash, kind: 'image', model: slotImageModel, mediaUrl, createdAt: new Date().toISOString() }, { merge: true });
                   await adminDb
                     .collection('users')
@@ -2618,8 +3005,18 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                         id: `asset_${specHash.slice(0, 16)}`,
                         scope: 'user_brand',
                         reusable: true,
+                        reusableForSlots: true,
+                        isThumbnail: false,
                         kind: 'image',
+                        mediaType: 'image',
                         category: 'scene_media',
+                        aspectRatio: slotAspectRatio,
+                        orientation:
+                          slotAspectRatio === '16:9'
+                            ? 'landscape'
+                            : slotAspectRatio === '1:1'
+                              ? 'square'
+                              : 'portrait',
                         name: `Cena ${idx + 1} · ${slotName}`,
                         model: slotImageModel,
                         prompt: slotPrompt,
@@ -2633,13 +3030,30 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 }
               }
             } catch {
-              // fallback para ativo da Etapa 5 abaixo
+              // não substitui silenciosamente por imagem aleatória fora de contexto
             }
           }
-          if (!mediaOverrides[slotName] && step5Assets.length > 0) {
-            mediaOverrides[slotName] = step5Assets[idx % step5Assets.length].url;
-          }
         }
+        if (sceneArtifacts.length === 0) {
+          sceneArtifacts.push({
+            artifactId: `art_${node.taskId}_manifest`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: 'manifest',
+            versionIndex: 1,
+            label: `Cena ${idx + 1} · ${effectMeta?.name || effectId}`,
+            isSelected: true,
+            createdAt: new Date().toISOString(),
+            specs: {
+              origem: 'Enriquecimento IA',
+              efeito: effectId,
+              variáveis: `${Object.keys(variablesOverride).length} preenchidas`,
+              modelo: modelUsed,
+            },
+          });
+        }
+        node.artifacts = sceneArtifacts;
 
         const rawContrast = (parsedJson?.colorContrast || {}) as Record<string, unknown>;
         const colorContrast = {
@@ -2882,7 +3296,12 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         };
     }
 
-    node.status = result.requiresUserApproval ? 'waiting_approval' : 'done';
+    const hasSpawnedTasks = Array.isArray(result.spawnTasks) && result.spawnTasks.length > 0;
+    node.status = result.requiresUserApproval
+      ? 'waiting_approval'
+      : hasSpawnedTasks
+        ? 'running'
+        : 'done';
     node.executionNature = STEP_EXECUTION_META[node.stepCode]?.nature || 'code';
     node.output = result.output;
     node.summaryLog = result.summaryLog;
@@ -3173,6 +3592,27 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             ...(prev?.artifacts && prev.artifacts.length > 0 ? { artifacts: prev.artifacts } : {}),
           });
           existingIds.add(st.taskId);
+        }
+      }
+    }
+
+    // Se este nó é um subtrabalho filho, só marca o Trabalho Pai como `done` quando TODOS os filhos concluírem
+    if (node.parentTaskId) {
+      const siblings = graph.nodes.filter((n) => n.parentTaskId === node.parentTaskId);
+      const parentNode = graph.nodes.find((n) => n.taskId === node.parentTaskId);
+      if (parentNode && siblings.length > 0) {
+        const allSiblingsDone = siblings.every((s) => s.status === 'done' || s.status === 'skipped');
+        if (allSiblingsDone) {
+          parentNode.status = 'done';
+          parentNode.finishedAt = new Date().toISOString();
+          if (parentNode.startedAt) {
+            const pStart = Date.parse(parentNode.startedAt);
+            if (Number.isFinite(pStart)) {
+              parentNode.durationMs = Math.max(parentNode.durationMs || 0, Date.now() - pStart);
+            }
+          }
+        } else if (parentNode.status === 'done') {
+          parentNode.status = 'running';
         }
       }
     }

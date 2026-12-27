@@ -30,7 +30,11 @@ import {
 import { CyberPbrLibrary } from './pbr-materials';
 import {
   createHologramController,
+  createVerticalLogsScreenHandle,
+  createVerticalStatusTvHandle,
   type HologramUniformController,
+  type VerticalLogsScreenHandle,
+  type VerticalStatusTvHandle,
 } from './hologram-shader';
 import {
   createSupremeOrchestratorRobot,
@@ -54,7 +58,10 @@ import {
   buildOrbitalSpaceEnvironment,
   type SpaceEnvironmentHandle,
 } from './space-environment';
-import { SharedOfficePropsPool } from './office-props';
+import {
+  createFuturisticCommandConsole,
+  SharedOfficePropsPool,
+} from './office-props';
 import {
   buildBatchScaleCityLayout,
   buildSingleJobCityLayout,
@@ -146,6 +153,8 @@ export class CyberCityEngine {
 
   private readonly orchestratorRobot: SupremeOrchestratorHandle;
   private readonly plazaRingMat: THREE.MeshStandardMaterial;
+  private orchestratorLogsScreen: VerticalLogsScreenHandle | null = null;
+  private orchestratorStatusTv: VerticalStatusTvHandle | null = null;
   private floorDeckGroup: THREE.Group | null = null;
   private readonly baseHallSize = BUILDING_FLOOR_SIZE;
   private isSkyscraperMode = false;
@@ -322,21 +331,20 @@ export class CyberCityEngine {
     // 6. OrbitControls leve e intuitivo:
     //    Botão Esquerdo = Mover p/ cima, baixo, esquerda e direita (`screenSpacePanning = true`)
     //    Botão Direito  = Girar câmera (arrastar p/ baixo sobe; arrastar p/ esquerda vai p/ direita)
-    //    Scroll         = Ir exclusivamente para frente e para trás (`zoomToCursor = false`)
+    //    Scroll         = Ir exclusivamente para frente e para trás no plano do chão (y constante!)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.12;
     this.controls.enableRotate = true;
-    this.controls.enableZoom = true;
+    this.controls.enableZoom = false;
     this.controls.enablePan = true;
     this.controls.screenSpacePanning = true;
-    this.controls.zoomSpeed = 1.55;
     this.controls.rotateSpeed = 1.05;
     this.controls.panSpeed = 1.25;
     this.controls.zoomToCursor = false;
     this.controls.mouseButtons = {
       LEFT: THREE.MOUSE.PAN,
-      MIDDLE: THREE.MOUSE.DOLLY,
+      MIDDLE: THREE.MOUSE.PAN,
       RIGHT: THREE.MOUSE.ROTATE,
     };
     this.controls.target.copy(this.savedOrbitalTarget);
@@ -386,9 +394,21 @@ export class CyberCityEngine {
     this.boundOnPointerUp = this.handlePointerUp.bind(this);
     this.boundOnContextMenu = this.handleContextMenu.bind(this);
     this.boundOnWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      this.camTransition.active = false;
+      const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion);
+      forward.y = 0;
+      if (forward.lengthSq() < 1e-4) {
+        forward.set(0, 1, 0).applyQuaternion(this.camera.quaternion);
+        forward.y = 0;
+      }
+      forward.normalize();
+      const step = THREE.MathUtils.clamp(-e.deltaY * 0.045, -14, 14);
       if (this.navConfig.mode === 'orbital') {
-        e.preventDefault();
-        this.camTransition.active = false;
+        this.camera.position.addScaledVector(forward, step);
+        this.controls.target.addScaledVector(forward, step);
+      } else {
+        this.camera.position.addScaledVector(forward, step * 0.45);
       }
     };
     this.boundOnPointerLeave = () => this.callbacks.onHover?.(null);
@@ -436,6 +456,11 @@ export class CyberCityEngine {
     }
 
     this.orchestratorRobot.attachGlbModel(bundle);
+    for (const entry of this.detailedContainers.values()) {
+      entry.handle.attachGlbModel(bundle);
+    }
+    this.rebuildPickablesCache();
+    this.renderer.shadowMap.needsUpdate = true;
   }
 
   private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
@@ -625,37 +650,72 @@ export class CyberCityEngine {
     roofRim.position.y = H;
     group.add(roofRim);
 
-    // 3 TELAS PANORÂMICAS 1024×512 ELEVADAS EM y = 5.75m (1.7m acima do capacete do Comandante · ZERO sobreposição!)
-    const screenTitles = [
-      { title: 'NÚCLEO CENTRAL', sub: 'Orquestrador IA', color: '#f5b800' },
-      { title: 'FLUXO NEURAL', sub: 'Etapas & Sinapses', color: '#38bdf8' },
-      { title: 'TELEMETRIA', sub: 'Artefatos Oficiais', color: '#10b981' },
-    ];
-    for (let i = 0; i < 3; i++) {
-      const ang = -Math.PI / 2 + (i - 1) * 0.82;
-      const scrR = 6.75;
-      const scrY = 5.75;
-      const scrFrame = new THREE.Mesh(
-        this.trackGeo(new RoundedBoxGeometry(3.6, 1.96, 0.12, 2, 0.03)),
-        this.pbr.heavySteelBeam
-      );
-      scrFrame.position.set(Math.cos(ang) * scrR, scrY, Math.sin(ang) * scrR);
-      scrFrame.lookAt(0, 2.8, 5.0);
-      group.add(scrFrame);
+    // 2 TELÕES GIGANTES VERTICAIS LADO A LADO NA PAREDE NORTE (-Z), IDÊNTICOS AOS DEMAIS CONTAINERS!
+    const logsScreen = createVerticalLogsScreenHandle(this.holo, {
+      mode: 'blueprint',
+      code: 'CORE-00',
+      title: 'Núcleo Orquestrador',
+      subtitle: 'Comando Central · Pipeline 3D',
+      accentCss: '#f5b800',
+      accentHex: 0xf5b800,
+      progressPct: 45,
+      lines: [
+        'STATUS: OPERACIONAL · NÚCLEO CENTRAL',
+        'SINAPSE: ORQUESTRADOR CONECTADO',
+        'MODO: EXECUÇÃO PARALELA & CONTROLE',
+        'CLIQUE NO CONTAINER P/ FOCO IMEDIATO',
+      ],
+    });
+    const statusTv = createVerticalStatusTvHandle(this.holo, {
+      code: 'CORE-00',
+      title: 'Núcleo Orquestrador',
+      status: 'running',
+      accentCss: '#f5b800',
+      accentHex: 0xf5b800,
+      progressPct: 45,
+    });
+    this.orchestratorLogsScreen = logsScreen;
+    this.orchestratorStatusTv = statusTv;
 
-      const scrFace = new THREE.Mesh(
-        this.trackGeo(new THREE.PlaneGeometry(3.44, 1.8)),
-        this.officePropsPool.createLabelScreenMaterial(
-          screenTitles[i].title,
-          screenTitles[i].sub,
-          screenTitles[i].color
-        )
-      );
-      scrFace.position.copy(scrFrame.position);
-      scrFace.quaternion.copy(scrFrame.quaternion);
-      scrFace.translateZ(0.068);
-      group.add(scrFace);
-    }
+    const giantTvW = 5.6;
+    const giantTvH = H - 1.25;
+    const giantBezel = 0.22;
+    const backZ = -(sideApothem - 0.85);
+    const centerY = 0.4 + giantTvH / 2 + 0.2;
+
+    const tvBackGeo = this.trackGeo(new THREE.BoxGeometry(giantTvW + 0.14, giantTvH + 0.14, 0.14));
+    const tvBezelHGeo = this.trackGeo(new THREE.BoxGeometry(giantTvW, giantBezel, 0.12));
+    const tvBezelVGeo = this.trackGeo(new THREE.BoxGeometry(giantBezel, giantTvH, 0.12));
+    const tvPlaneGeo = this.trackGeo(
+      new THREE.PlaneGeometry(giantTvW - giantBezel * 2, giantTvH - giantBezel * 2)
+    );
+
+    const mountGiantTv = (offsetX: number, screenMat: THREE.Material) => {
+      const grp = new THREE.Group();
+      grp.position.set(offsetX, centerY, backZ);
+
+      const back = new THREE.Mesh(tvBackGeo, this.pbr.starkArmorObsidian);
+      back.position.z = -0.06;
+      back.castShadow = true;
+
+      const bTop = new THREE.Mesh(tvBezelHGeo, this.pbr.gunmetalArmor);
+      bTop.position.set(0, giantTvH / 2 - giantBezel / 2, 0.04);
+      const bBot = new THREE.Mesh(tvBezelHGeo, this.pbr.gunmetalArmor);
+      bBot.position.set(0, -(giantTvH / 2 - giantBezel / 2), 0.04);
+      const bL = new THREE.Mesh(tvBezelVGeo, this.pbr.gunmetalArmor);
+      bL.position.set(-(giantTvW / 2 - giantBezel / 2), 0, 0.04);
+      const bR = new THREE.Mesh(tvBezelVGeo, this.pbr.gunmetalArmor);
+      bR.position.set(giantTvW / 2 - giantBezel / 2, 0, 0.04);
+
+      const face = new THREE.Mesh(tvPlaneGeo, screenMat);
+      face.position.z = 0.09;
+
+      grp.add(back, bTop, bBot, bL, bR, face);
+      group.add(grp);
+    };
+
+    mountGiantTv(-(giantTvW / 2 + 0.14), logsScreen.material);
+    mountGiantTv(giantTvW / 2 + 0.14, statusTv.material);
 
     // Placa Superior do Núcleo Orquestrador
     const signTex = this.pbr.createIndustrialSignTexture(
@@ -684,9 +744,19 @@ export class CyberCityEngine {
     totemFace.position.set(0, H + 0.86, sideApothem + 0.11);
     group.add(totemFrame, totemFace);
 
-    // Robô Orquestrador Comandante (~3.05m) no centro do Octógono
+    // Mesa / Painel de Comando Futurista do Orquestrador na frente dos 2 telões gigantes
+    const orchConsole = createFuturisticCommandConsole(
+      { scale: 1.48, accentCss: '#f5b800', title: 'CORE-00' },
+      this.officePropsPool,
+      this.pbr
+    );
+    orchConsole.position.set(0, 0.4, -(sideApothem - 3.35));
+    group.add(orchConsole);
+
+    // Robô Orquestrador Comandante (~5.65m) sempre em pé na frente do painel de comando e das telas
     const robot = createSupremeOrchestratorRobot(this.pbr, this.holo, this.robotPool);
-    robot.root.position.y = 0.4;
+    robot.root.position.set(0, 0.4, -(sideApothem - 5.55));
+    robot.root.rotation.y = Math.PI;
     group.add(robot.root);
 
     this.scene.add(group);
@@ -834,6 +904,35 @@ export class CyberCityEngine {
       this.orchestratorRobot.setStatusColor(orchHex);
       this.plazaRingMat.color.setHex(orchHex);
       this.plazaRingMat.emissive.setHex(orchHex);
+
+      const doneCount = snapshot.graph.nodes.filter((n) => n.status === 'done').length;
+      const totalCount = Math.max(1, snapshot.graph.nodes.length);
+      const pct = Math.round((doneCount / totalCount) * 100);
+      const orchStatus = snapshot.graph.state === 'error' ? 'error' : this.isCityRunning ? 'running' : doneCount === totalCount ? 'done' : 'waiting_approval';
+      const orchCss = orchStatus === 'error' ? '#f43f5e' : orchStatus === 'done' ? '#10b981' : '#f5b800';
+      this.orchestratorLogsScreen?.updateContent({
+        mode: 'blueprint',
+        code: 'CORE-00',
+        title: snapshot.planning.jobTitle || 'Núcleo Orquestrador',
+        subtitle: `${doneCount}/${totalCount} nós concluídos`,
+        accentCss: orchCss,
+        accentHex: orchHex,
+        progressPct: pct,
+        lines: [
+          `ESTADO: ${orchStatus.toUpperCase()} · ${pct}%`,
+          `MODO: ${snapshot.executionMode.toUpperCase()}`,
+          `ETAPAS CONCLUÍDAS: ${doneCount} / ${totalCount}`,
+          `ESTILO: ${snapshot.planning.styleId || 'Obsidian'}`,
+        ],
+      });
+      this.orchestratorStatusTv?.updateContent({
+        code: 'CORE-00',
+        title: snapshot.planning.jobTitle || 'Núcleo Orquestrador',
+        status: orchStatus,
+        accentCss: orchCss,
+        accentHex: orchHex,
+        progressPct: pct,
+      });
     } else {
       const running = snapshot.items.some((i) => i.status === 'running');
       this.isCityRunning = running;
@@ -1415,6 +1514,19 @@ export class CyberCityEngine {
     }
     this.camTransition.targetPos.set(0, 152, 12);
     this.camTransition.targetLook.set(0, 0, 0);
+    this.camTransition.active = true;
+  }
+
+  public focusCameraTo(
+    pos: [number, number, number],
+    lookAt: [number, number, number]
+  ): void {
+    if (this.navConfig.mode === 'first_person') {
+      this.enterFirstPersonAt(pos, lookAt);
+      return;
+    }
+    this.camTransition.targetPos.set(pos[0], pos[1], pos[2]);
+    this.camTransition.targetLook.set(lookAt[0], lookAt[1], lookAt[2]);
     this.camTransition.active = true;
   }
 

@@ -28,7 +28,10 @@ import {
   type Artifact3DHandle,
   type SharedArtifactGeometryPool,
 } from './artifacts';
-import type { SharedOfficePropsPool } from './office-props';
+import {
+  createFuturisticCommandConsole,
+  type SharedOfficePropsPool,
+} from './office-props';
 
 /**
  * CONTAINERS RETANGULARES DE VIDRO LIMPOS (APENAS 4 COLUNAS DE CANTO + 2 TELÕES LED NO FUNDO!)
@@ -164,6 +167,7 @@ export interface ModularContainerHandle {
   root: THREE.Group;
   spec: ContainerSlotSpec;
   collisionBox: ContainerCollisionBox;
+  attachGlbModel: (assets: CyberCityAssetBundle) => void;
   syncSpec: (next: ContainerSlotSpec) => void;
   update: (
     deltaSec: number,
@@ -198,6 +202,7 @@ export function createModularGlassContainer(
     assets,
     containerPool,
     robotPool,
+    officePropsPool,
     worldPosition,
     rotationY,
     registerPickable,
@@ -339,25 +344,14 @@ export function createModularGlassContainer(
   mountFlatBackTv(-(tvW / 2 + 0.08), logsScreen.material);
   mountFlatBackTv(tvW / 2 + 0.08, statusTv.material);
 
-  // ── 3. LATERAIS & FRENTE EM VIDRO CRISTALINO SEM COLUNAS INTERMEDIÁRIAS (PORTA FRONTAL ABERTA) ──
+  // ── 3. APENAS LATERAIS EM VIDRO CRISTALINO · PAREDE FRONTAL (+Z) 100% ABERTA! ──
   const leftGlass = new THREE.Mesh(rectGeo.sideGlass, pbr.tensionGlass);
   leftGlass.rotation.y = Math.PI / 2;
   leftGlass.position.set(-(W / 2 - 0.14), innerCenterY, 0);
   const rightGlass = new THREE.Mesh(rectGeo.sideGlass, pbr.tensionGlass);
   rightGlass.rotation.y = Math.PI / 2;
   rightGlass.position.set(W / 2 - 0.14, innerCenterY, 0);
-
-  const wingW = Math.max(0.6, (W - colThick * 2 - doorW) / 2);
-  const wingX = doorW / 2 + wingW / 2;
-  const frontGlassL = new THREE.Mesh(rectGeo.frontWingGlass, pbr.tensionGlass);
-  frontGlassL.position.set(-wingX, innerCenterY, D / 2 - 0.14);
-  const frontGlassR = new THREE.Mesh(rectGeo.frontWingGlass, pbr.tensionGlass);
-  frontGlassR.position.set(wingX, innerCenterY, D / 2 - 0.14);
-
-  const innerH = H - 0.68;
-  const topTransom = new THREE.Mesh(rectGeo.frontTopGlass, pbr.tensionGlass);
-  topTransom.position.set(0, floorY + doorH + Math.max(0.4, innerH - doorH) / 2, D / 2 - 0.14);
-  root.add(leftGlass, rightGlass, frontGlassL, frontGlassR, topTransom);
+  root.add(leftGlass, rightGlass);
 
   // Placa de identificação superior (acima da moldura, zero obstrução!)
   const buildFasciaSub = (s: ContainerSlotSpec) =>
@@ -389,17 +383,30 @@ export function createModularGlassContainer(
   signFaceB.position.z = D / 2 - 0.18;
   structureGroup.add(signFrame, signFaceF, signFaceB);
 
-  // ── 4. ROBÔ AMIGÁVEL INTERATIVO (3 ESTADOS: TRABALHO/TELEPATIA · REPOUSO · INTERAÇÃO 4ª PAREDE) ──
-  // Posicionado no centro do container com `root.rotation.y = Math.PI`:
-  // -> No estado `trabalho`, olha para `-Z` (de frente para os 2 telões) com braços erguidos + telepatia!
-  // -> No estado `repouso`, gira 180° para `+Z` (de costas para os 2 telões)!
-  // -> No estado `interacao`, olha direto para a câmera do usuário e acena!
+  // ── 3b. MESA / PAINEL DE COMANDO FUTURISTA NA FRENTE DOS 2 TELÕES (VOLTADA P/ O ROBÔ +Z) ──
+  const consoleZ = isPod ? -(D / 2 - 1.75) : -(D / 2 - 2.05);
+  const cmdConsole = createFuturisticCommandConsole(
+    {
+      scale: isPod ? 0.86 : 1.08,
+      accentCss: statusCss,
+      title: spec.code,
+    },
+    officePropsPool,
+    pbr
+  );
+  cmdConsole.position.set(0, floorY, consoleZ);
+  root.add(cmdConsole);
+
+  // ── 4. ROBÔ SEMPRE EM PÉ NA FRENTE DO PAINEL DE COMANDO E DAS TELAS ──
+  // - `trabalho`: virado para o painel e os 2 telões (-Z)
+  // - `repouso`: de costas para a tela, virado para a frente/porta aberta do container (+Z)
+  // - `interacao`: virado para o usuário, dando pulinhos e tchau!
   let stageRobot: StageAgentRobotHandle | null = null;
   let specialistRobot: SubAgentRobotHandle | null = null;
 
   if (isPod) {
     specialistRobot = createSubAgentRobot(spec.status, pbr, robotPool, assets);
-    specialistRobot.root.position.set(0, floorY, 0.55);
+    specialistRobot.root.position.set(0, floorY, -(D / 2 - 3.35));
     specialistRobot.root.rotation.y = Math.PI;
     root.add(specialistRobot.root);
   } else {
@@ -409,7 +416,7 @@ export function createModularGlassContainer(
       robotPool,
       assets
     );
-    stageRobot.root.position.set(0, floorY, 0.75);
+    stageRobot.root.position.set(0, floorY, -(D / 2 - 4.05));
     stageRobot.root.rotation.y = Math.PI;
     root.add(stageRobot.root);
   }
@@ -461,17 +468,27 @@ export function createModularGlassContainer(
     rotationY,
     halfW: W / 2,
     halfD: D / 2,
-    doorHalfW: doorW / 2 - 0.25,
+    doorHalfW: W / 2 - 0.35,
     deskLocalX: 0,
-    deskLocalZ: 0.65,
-    deskHalfW: 0.85,
-    deskHalfD: 0.85,
+    deskLocalZ: consoleZ,
+    deskHalfW: isPod ? 1.95 : 2.45,
+    deskHalfD: isPod ? 0.7 : 0.85,
   };
 
   return {
     id: spec.id,
     root,
     collisionBox,
+    attachGlbModel(nextAssets) {
+      if (stageRobot) {
+        stageRobot.attachGlbModel(nextAssets);
+        registerPickable(stageRobot.root, containerMeta);
+      }
+      if (specialistRobot) {
+        specialistRobot.attachGlbModel(nextAssets);
+        registerPickable(specialistRobot.root, containerMeta);
+      }
+    },
     get spec() {
       return spec;
     },

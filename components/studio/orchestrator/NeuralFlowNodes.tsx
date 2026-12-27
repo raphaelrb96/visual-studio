@@ -512,7 +512,7 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
 
   return (
     <div
-      className={`group relative w-[274px] rounded-2xl border px-3.5 py-3 transition-all duration-200 cursor-pointer backdrop-blur-md ${
+      className={`group relative w-[274px] min-h-[248px] rounded-2xl border px-3.5 py-3.5 transition-all duration-200 cursor-pointer backdrop-blur-md flex flex-col justify-between ${
         isSelected
           ? 'border-[#F5B800] bg-gradient-to-b from-amber-950/50 via-[#15110a]/95 to-[#0b0a07]/95 shadow-[0_0_34px_rgba(245,184,0,0.4)] ring-1 ring-[#F5B800]/60 scale-[1.02]'
           : `${st.border} ${st.bg} ${st.glow} hover:border-amber-400/60 hover:bg-zinc-900/95`
@@ -573,10 +573,10 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
         </div>
 
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-extrabold text-white leading-snug truncate">
+          <div className="text-[13px] font-extrabold text-white leading-snug">
             {node.label.replace(/^\d+\.\s*/, '')}
           </div>
-          <p className="text-[10px] text-zinc-400 line-clamp-2 leading-tight mt-0.5">
+          <p className="text-[10.5px] text-zinc-400 leading-snug mt-1">
             {shortPurpose}
           </p>
         </div>
@@ -608,7 +608,7 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
           <span className="truncate font-semibold">{officialArtifactSummary}</span>
         </div>
       ) : node.summaryLog ? (
-        <p className="mt-2 text-[9.5px] text-zinc-400 line-clamp-1 font-mono bg-black/30 px-2 py-1 rounded-md border border-white/5">
+        <p className="mt-2 text-[9.5px] text-zinc-400 line-clamp-2 leading-snug font-mono bg-black/30 px-2 py-1.5 rounded-md border border-white/5">
           {node.summaryLog}
         </p>
       ) : null}
@@ -654,7 +654,7 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
  * NÍVEL 2 — CARD ENRIQUECIDO DO AGENTE (258px · Especificações Completas + Timestamps)
  */
 export function NeuralAgentBranchNode({ data }: NodeProps<Node<AgentBranchNodeData>>) {
-  const { agent, artifactCount, hasOfficialArtifact, isSelected, isBusy } = data;
+  const { agent, subtaskNode, artifactCount, hasOfficialArtifact, isSelected, isBusy } = data;
   const st = NODE_STATUS_META[agent.status];
   const runningNow = isBusy || agent.status === 'running';
   const specEntries = Object.entries(agent.specs || {}).slice(0, 4);
@@ -722,7 +722,11 @@ export function NeuralAgentBranchNode({ data }: NodeProps<Node<AgentBranchNodeDa
             ) : (
               <Clock className="w-3 h-3 text-zinc-500" />
             )}
-            <strong className="text-zinc-200">{formatExecMs(agent.durationMs)}</strong>
+            <LiveRunningTimer
+              startedAt={subtaskNode?.startedAt || agent.lastRunAt}
+              durationMs={agent.durationMs}
+              isRunning={runningNow}
+            />
           </span>
           <span>· {agent.runsCount}x</span>
           <span>· {formatShortTime(agent.lastRunAt)}</span>

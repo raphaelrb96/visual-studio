@@ -126,7 +126,7 @@ async function main() {
     for (const ef of chunk) {
       const rawHtml = String(ef.htmlTemplate || '');
       const rawCss = String(ef.cssTemplate || '');
-      const schema = extractEffectVariableSchema(rawHtml);
+      const schema = extractEffectVariableSchema(rawHtml, rawCss);
       const cleanCss = sanitizeEffectCssToBrandTokens(rawCss);
       const cleanHtml = sanitizeEffectHtmlToBrandTokens(rawHtml);
       const hadFixedColors = cleanCss !== rawCss || cleanHtml !== rawHtml;
@@ -143,6 +143,7 @@ async function main() {
           htmlTemplate: cleanHtml,
           cssTemplate: cleanCss,
           variableSchema: schema,
+          visualSlots: schema.visualSlots || [],
           variableSummary: formatEffectSchemaForPrompt(schema),
           brandColorSanitizedAt: new Date().toISOString(),
         },
@@ -158,6 +159,7 @@ async function main() {
         variableSummary: formatEffectSchemaForPrompt(schema),
         slots: schema.slots,
         mediaSlots: schema.mediaSlots,
+        visualSlots: schema.visualSlots || [],
       });
     }
 
