@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MicrojobNodeStatus } from '@/lib/microjobs/types';
 import { STATUS_VISUAL_HEX, type RobotArchetype } from './types';
 import type { CyberPbrLibrary } from './pbr-materials';
@@ -8,89 +7,130 @@ import type { CyberCityAssetBundle } from './asset-loader';
 import type { HologramUniformController } from './hologram-shader';
 
 /**
- * ROBÔ AMIGÁVEL INTERATIVO (ESTILO INFANTIL / ASTRO-BOT / BAYMAX) COM 3 ESTADOS REAIS
+ * ROBÔS AUTORAIS ARTICULADOS DE ALTA FIDELIDADE (MESMO TAMANHO 3.85m NOS 3 NÍVEIS!)
  *
- * 1. ESTADO `trabalho` (`status === 'running'`):
- *    - Fica DE FRENTE PARA OS 2 TELÕES.
- *    - Ergue os dois braços para cima/frente e emite ONDAS DE TELEPATIA concêntricas saindo
- *      da cabeça e da antena luminosa diretamente em direção aos telões!
- * 2. ESTADO `repouso` (`status !== 'running'` e usuário distante):
- *    - Gira 180° ficando DE COSTAS PARA OS TELÕES, piscando os olhinhos LED, olhando ao redor
- *      com curiosidade e balançando suavemente.
- * 3. ESTADO `interacao` (4ª Parede com o Usuário):
- *    - Quando o usuário se aproxima (ou em `waiting_approval`), gira suavemente para OLHAR
- *      DIRETAMENTE PARA A CÂMERA DO USUÁRIO, sorri com os olhos LED (^ ^), dá pulinhos sutis
- *      de entusiasmo e acena amigavelmente com a mão direita!
+ * - Todos os 3 níveis (Sub-Agente, Agente da Etapa e Orquestrador Supremo) têm a MESMA ALTURA (~3.85m),
+ *   diferenciados por força, blindagem, turbinagem e equipamentos integrados!
+ * - Acabamento 100% fosco/acetinado sólido (metalness <= 0.16, roughness >= 0.46) — ZERO aspecto metálico transparente.
+ * - Cadeia articular completa:
+ *   - Pernas funcionais (quadril + coxa + pistão + joelho + canela + tornozelo + pé) para caminhar e pular.
+ *   - Tronco + Cabeça detalhada com Visor OLED 512×512 soldado em `headPivot` (4 expressões + piscadas).
+ *   - Braços articulados + Mão com 5 DEDOS articulados em cada mão + `rightWeaponMount` para o Rifle Laser!
  */
 
 export type FriendlyRobotBehaviorState = 'trabalho' | 'repouso' | 'interacao';
-export type FixerUpgradeTier = 'subagent' | 'agent' | 'orchestrator';
+export type RobotHierarchyTier = 'subagent' | 'agent' | 'orchestrator';
+export type RobotFaceMood = 'repouso' | 'trabalho' | 'interacao' | 'laser_combat';
+
+export interface OrchestratorMissionPose {
+  action: 'walk' | 'pickup' | 'aim' | 'fire';
+  worldYaw?: number;
+  recoil?: number;
+  walkPhase?: number;
+  aimPitch?: number;
+}
 
 export class SharedRobotGeometryPool {
   private readonly geos: THREE.BufferGeometry[] = [];
 
   public readonly floorHalo: THREE.BufferGeometry;
-
-  // Cabeça grande e arredondada estilo robô infantil amigável
-  public readonly headShell: THREE.BufferGeometry;
-  public readonly faceScreen: THREE.BufferGeometry;
-  public readonly eyeOval: THREE.BufferGeometry;
-  public readonly cheekBlush: THREE.BufferGeometry;
-  public readonly earCap: THREE.BufferGeometry;
-  public readonly antennaStem: THREE.BufferGeometry;
-  public readonly antennaOrb: THREE.BufferGeometry;
-  public readonly neckRing: THREE.BufferGeometry;
-
-  // Corpo arredondado amigável + emblema no peito
-  public readonly torsoBody: THREE.BufferGeometry;
-  public readonly chestBadgeFrame: THREE.BufferGeometry;
-  public readonly chestBadgeCore: THREE.BufferGeometry;
-  public readonly bellyTrim: THREE.BufferGeometry;
-
-  // Braços fofos arredondados + mãos/luvas
-  public readonly shoulderBall: THREE.BufferGeometry;
-  public readonly armCapsule: THREE.BufferGeometry;
-  public readonly handMitten: THREE.BufferGeometry;
-
-  // Perninhas curtas + botas arredondadas
-  public readonly legCapsule: THREE.BufferGeometry;
-  public readonly bootRounded: THREE.BufferGeometry;
-
-  // Ondas de Telepatia emitidas pela cabeça no estado `trabalho`
   public readonly telepathyRing: THREE.BufferGeometry;
-  public readonly telepathyBeamDot: THREE.BufferGeometry;
+
+  // Pernas & Pés funcionais
+  public readonly pelvisBlock: THREE.BufferGeometry;
+  public readonly hipJoint: THREE.BufferGeometry;
+  public readonly thighShell: THREE.BufferGeometry;
+  public readonly pistonRod: THREE.BufferGeometry;
+  public readonly kneeCap: THREE.BufferGeometry;
+  public readonly shinArmor: THREE.BufferGeometry;
+  public readonly bootMain: THREE.BufferGeometry;
+  public readonly bootToe: THREE.BufferGeometry;
+
+  // Tronco & Cabeça detalhada
+  public readonly waistCore: THREE.BufferGeometry;
+  public readonly chestCore: THREE.BufferGeometry;
+  public readonly chestSubPlate: THREE.BufferGeometry;
+  public readonly chestOrchPlate: THREE.BufferGeometry;
+  public readonly arcRing: THREE.BufferGeometry;
+  public readonly arcCore: THREE.BufferGeometry;
+  public readonly neckColumn: THREE.BufferGeometry;
+  public readonly helmetMain: THREE.BufferGeometry;
+  public readonly helmetEarPod: THREE.BufferGeometry;
+  public readonly helmetVisorBezel: THREE.BufferGeometry;
+  public readonly facePlane: THREE.BufferGeometry;
+  public readonly antennaStem: THREE.BufferGeometry;
+  public readonly antennaTip: THREE.BufferGeometry;
+  public readonly orchCrown: THREE.BufferGeometry;
+
+  // Braços & Mão com 5 Dedos Articulados
+  public readonly shoulderBall: THREE.BufferGeometry;
+  public readonly upperArmMesh: THREE.BufferGeometry;
+  public readonly elbowJoint: THREE.BufferGeometry;
+  public readonly forearmMesh: THREE.BufferGeometry;
+  public readonly forearmShield: THREE.BufferGeometry;
+  public readonly palmMesh: THREE.BufferGeometry;
+  public readonly fingerProx: THREE.BufferGeometry;
+  public readonly fingerDist: THREE.BufferGeometry;
+  public readonly thumbSeg: THREE.BufferGeometry;
+
+  // Upgrades de Hierarquia (Agente & Orquestrador)
+  public readonly pauldronAgent: THREE.BufferGeometry;
+  public readonly pauldronOrch: THREE.BufferGeometry;
+  public readonly pauldronTrim: THREE.BufferGeometry;
+  public readonly packCompact: THREE.BufferGeometry;
+  public readonly packReactorCell: THREE.BufferGeometry;
+  public readonly orchThrusterPod: THREE.BufferGeometry;
+  public readonly orchThrusterNozzle: THREE.BufferGeometry;
+  public readonly orchWingFin: THREE.BufferGeometry;
 
   constructor() {
-    this.floorHalo = this.track(new THREE.RingGeometry(0.48, 0.62, 28));
+    this.floorHalo = this.track(new THREE.RingGeometry(0.62, 0.78, 32));
+    this.telepathyRing = this.track(new THREE.TorusGeometry(0.28, 0.016, 8, 28));
 
-    // Cabeça arredondada fofa (grande e simpática!)
-    this.headShell = this.track(new RoundedBoxGeometry(0.56, 0.44, 0.46, 4, 0.16));
-    this.faceScreen = this.track(new RoundedBoxGeometry(0.46, 0.3, 0.06, 3, 0.08));
-    this.eyeOval = this.track(new THREE.CapsuleGeometry(0.044, 0.045, 6, 12));
-    this.cheekBlush = this.track(new THREE.CircleGeometry(0.032, 12));
-    this.earCap = this.track(new THREE.CylinderGeometry(0.11, 0.11, 0.07, 18));
-    this.antennaStem = this.track(new THREE.CylinderGeometry(0.016, 0.022, 0.18, 10));
-    this.antennaOrb = this.track(new THREE.SphereGeometry(0.052, 14, 12));
-    this.neckRing = this.track(new THREE.CylinderGeometry(0.13, 0.16, 0.09, 16));
+    // Escala base ~2.20m -> multiplicada por 1.75 => 3.85m exatos!
+    this.pelvisBlock = this.track(new RoundedBoxGeometry(0.46, 0.2, 0.3, 3, 0.05));
+    this.hipJoint = this.track(new THREE.SphereGeometry(0.11, 12, 10));
+    this.thighShell = this.track(new RoundedBoxGeometry(0.19, 0.44, 0.22, 3, 0.05));
+    this.pistonRod = this.track(new THREE.CylinderGeometry(0.032, 0.032, 0.38, 10));
+    this.kneeCap = this.track(new RoundedBoxGeometry(0.16, 0.16, 0.16, 2, 0.04));
+    this.shinArmor = this.track(new RoundedBoxGeometry(0.18, 0.46, 0.21, 3, 0.045));
+    this.bootMain = this.track(new RoundedBoxGeometry(0.21, 0.12, 0.32, 3, 0.04));
+    this.bootToe = this.track(new RoundedBoxGeometry(0.19, 0.09, 0.14, 2, 0.03));
 
-    // Corpo rechonchudo e suave
-    this.torsoBody = this.track(new RoundedBoxGeometry(0.54, 0.6, 0.42, 4, 0.18));
-    this.chestBadgeFrame = this.track(new RoundedBoxGeometry(0.24, 0.16, 0.04, 2, 0.04));
-    this.chestBadgeCore = this.track(new RoundedBoxGeometry(0.18, 0.1, 0.03, 2, 0.025));
-    this.bellyTrim = this.track(new THREE.TorusGeometry(0.22, 0.022, 8, 24));
+    this.waistCore = this.track(new RoundedBoxGeometry(0.36, 0.22, 0.26, 3, 0.05));
+    this.chestCore = this.track(new RoundedBoxGeometry(0.54, 0.52, 0.36, 4, 0.09));
+    this.chestSubPlate = this.track(new RoundedBoxGeometry(0.32, 0.22, 0.06, 2, 0.02));
+    this.chestOrchPlate = this.track(new RoundedBoxGeometry(0.64, 0.44, 0.42, 4, 0.08));
+    this.arcRing = this.track(new THREE.TorusGeometry(0.1, 0.022, 10, 24));
+    this.arcCore = this.track(new THREE.CircleGeometry(0.075, 20));
+    this.neckColumn = this.track(new THREE.CylinderGeometry(0.1, 0.12, 0.14, 14));
 
-    // Braços & Mãos arredondadas
-    this.shoulderBall = this.track(new THREE.SphereGeometry(0.085, 12, 10));
-    this.armCapsule = this.track(new THREE.CapsuleGeometry(0.068, 0.24, 6, 12));
-    this.handMitten = this.track(new THREE.SphereGeometry(0.082, 12, 10));
+    this.helmetMain = this.track(new RoundedBoxGeometry(0.44, 0.4, 0.42, 4, 0.11));
+    this.helmetEarPod = this.track(new THREE.CylinderGeometry(0.1, 0.1, 0.07, 16));
+    this.helmetVisorBezel = this.track(new RoundedBoxGeometry(0.38, 0.27, 0.06, 3, 0.04));
+    this.facePlane = this.track(new THREE.PlaneGeometry(0.33, 0.22));
+    this.antennaStem = this.track(new THREE.CylinderGeometry(0.014, 0.018, 0.18, 8));
+    this.antennaTip = this.track(new THREE.SphereGeometry(0.03, 10, 8));
+    this.orchCrown = this.track(new RoundedBoxGeometry(0.16, 0.12, 0.38, 2, 0.03));
 
-    // Pernas & Botas fofas
-    this.legCapsule = this.track(new THREE.CapsuleGeometry(0.076, 0.22, 6, 12));
-    this.bootRounded = this.track(new RoundedBoxGeometry(0.18, 0.13, 0.26, 3, 0.055));
+    this.shoulderBall = this.track(new THREE.SphereGeometry(0.11, 12, 10));
+    this.upperArmMesh = this.track(new RoundedBoxGeometry(0.15, 0.34, 0.16, 3, 0.04));
+    this.elbowJoint = this.track(new THREE.SphereGeometry(0.085, 10, 8));
+    this.forearmMesh = this.track(new RoundedBoxGeometry(0.14, 0.32, 0.15, 3, 0.04));
+    this.forearmShield = this.track(new RoundedBoxGeometry(0.07, 0.26, 0.18, 2, 0.02));
+    this.palmMesh = this.track(new RoundedBoxGeometry(0.11, 0.11, 0.06, 2, 0.02));
+    this.fingerProx = this.track(new RoundedBoxGeometry(0.024, 0.065, 0.024, 1, 0.008));
+    this.fingerDist = this.track(new RoundedBoxGeometry(0.021, 0.055, 0.021, 1, 0.007));
+    this.thumbSeg = this.track(new RoundedBoxGeometry(0.026, 0.06, 0.026, 1, 0.008));
 
-    // Ondas concêntricas de telepatia saindo da cabeça
-    this.telepathyRing = this.track(new THREE.TorusGeometry(0.24, 0.014, 8, 28));
-    this.telepathyBeamDot = this.track(new THREE.SphereGeometry(0.032, 8, 8));
+    this.pauldronAgent = this.track(new RoundedBoxGeometry(0.24, 0.18, 0.26, 3, 0.045));
+    this.pauldronOrch = this.track(new RoundedBoxGeometry(0.32, 0.24, 0.34, 3, 0.055));
+    this.pauldronTrim = this.track(new THREE.BoxGeometry(0.24, 0.032, 0.28));
+    this.packCompact = this.track(new RoundedBoxGeometry(0.34, 0.36, 0.14, 3, 0.04));
+    this.packReactorCell = this.track(new THREE.CylinderGeometry(0.05, 0.05, 0.32, 12));
+    this.orchThrusterPod = this.track(new THREE.CylinderGeometry(0.11, 0.14, 0.42, 14));
+    this.orchThrusterNozzle = this.track(new THREE.CylinderGeometry(0.085, 0.115, 0.1, 14));
+    this.orchWingFin = this.track(new RoundedBoxGeometry(0.24, 0.56, 0.05, 2, 0.02));
   }
 
   private track<T extends THREE.BufferGeometry>(g: T): T {
@@ -104,75 +144,249 @@ export class SharedRobotGeometryPool {
   }
 }
 
-interface FriendlyRobotRig {
+interface FingerRig {
+  proximal: THREE.Group;
+  distal: THREE.Group;
+}
+
+interface HandRig {
+  wristPivot: THREE.Group;
+  thumbPivot: THREE.Group;
+  fingers: FingerRig[];
+  weaponMount: THREE.Group;
+}
+
+interface LegRig {
+  hipPivot: THREE.Group;
+  kneePivot: THREE.Group;
+  anklePivot: THREE.Group;
+}
+
+interface ArmRig {
+  shoulderPivot: THREE.Group;
+  elbowPivot: THREE.Group;
+  hand: HandRig;
+}
+
+interface CustomRobotRig {
   root: THREE.Group;
   bodyPivot: THREE.Group;
-  upperBody: THREE.Group;
+  pelvisPivot: THREE.Group;
+  waistPivot: THREE.Group;
+  chestPivot: THREE.Group;
   headPivot: THREE.Group;
-  leftEye: THREE.Mesh;
-  rightEye: THREE.Mesh;
-  antennaOrb: THREE.Mesh;
-  leftArmPivot: THREE.Group;
-  rightArmPivot: THREE.Group;
+  leftLeg: LegRig;
+  rightLeg: LegRig;
+  leftArm: ArmRig;
+  rightArm: ArmRig;
+  arcRingMesh: THREE.Mesh | null;
+  thrusterGlowMat: THREE.MeshStandardMaterial | null;
+  faceCanvas: HTMLCanvasElement;
+  faceTex: THREE.CanvasTexture;
+  lastFaceKey: string;
   telepathyGroup: THREE.Group;
   telepathyRings: THREE.Mesh[];
-  eyeMat: THREE.MeshStandardMaterial;
-  accentMat: THREE.MeshStandardMaterial;
-  shellMat: THREE.MeshPhysicalMaterial;
-  ringMat: THREE.MeshBasicMaterial;
   telepathyMat: THREE.MeshBasicMaterial;
+  ringMat: THREE.MeshBasicMaterial;
+  accentMat: THREE.MeshStandardMaterial;
   dispose: () => void;
 }
 
-function buildFriendlyRobotRig(opts: {
+function drawDetailedFaceExpression(
+  canvas: HTMLCanvasElement,
+  mood: RobotFaceMood,
+  blink: boolean,
+  accentCss: string
+): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Fundo OLED profundo + matriz de subpixels discreta
+  ctx.fillStyle = '#050910';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 2;
+  for (let x = 24; x < w; x += 24) {
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+  for (let y = 24; y < h; y += 24) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  const primary = mood === 'laser_combat' ? '#ff3b30' : accentCss;
+  ctx.strokeStyle = primary;
+  ctx.fillStyle = primary;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (blink && mood !== 'laser_combat') {
+    ctx.lineWidth = 14;
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.beginPath();
+      ctx.moveTo(ex - 42, h * 0.44);
+      ctx.lineTo(ex + 42, h * 0.44);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.68, 34, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+    return;
+  }
+
+  if (mood === 'interacao') {
+    // Bochechas fofas sutis + Olhos sorridentes ^ ^ + Sorriso amplo
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.28)';
+    for (const bx of [w * 0.18, w * 0.82]) {
+      ctx.beginPath();
+      ctx.ellipse(bx, h * 0.62, 24, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 16;
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.48, 36, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.62, 52, 0.16 * Math.PI, 0.84 * Math.PI);
+    ctx.stroke();
+  } else if (mood === 'laser_combat') {
+    // Modo Combate Laser: olhos vermelhos intensos > < + mira tática central!
+    ctx.lineWidth = 16;
+    // Sobrancelhas cerradas
+    ctx.beginPath();
+    ctx.moveTo(w * 0.18, h * 0.26);
+    ctx.lineTo(w * 0.42, h * 0.38);
+    ctx.moveTo(w * 0.82, h * 0.26);
+    ctx.lineTo(w * 0.58, h * 0.38);
+    ctx.stroke();
+
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.beginPath();
+      ctx.roundRect(ex - 36, h * 0.38, 72, 40, 14);
+      ctx.fill();
+    }
+    // Grade vocal de alerta
+    ctx.lineWidth = 10;
+    for (let i = -2; i <= 2; i++) {
+      const bx = w * 0.5 + i * 26;
+      ctx.beginPath();
+      ctx.moveTo(bx, h * 0.72);
+      ctx.lineTo(bx, h * 0.82);
+      ctx.stroke();
+    }
+  } else if (mood === 'trabalho') {
+    // Modo Trabalho: olhos concentrados com brilho de pupila + sobrancelhas + barra de dados
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.21, h * 0.25);
+    ctx.lineTo(w * 0.4, h * 0.29);
+    ctx.moveTo(w * 0.79, h * 0.25);
+    ctx.lineTo(w * 0.6, h * 0.29);
+    ctx.stroke();
+
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.roundRect(ex - 34, h * 0.33, 68, 76, 24);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex - 12, h * 0.41, 11, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.34, h * 0.76);
+    ctx.lineTo(w * 0.66, h * 0.76);
+    ctx.stroke();
+  } else {
+    // Modo Repouso: olhos expressivos grandes com pupila + sorriso simpático
+    for (const ex of [w * 0.31, w * 0.69]) {
+      ctx.fillStyle = primary;
+      ctx.beginPath();
+      ctx.arc(ex, h * 0.44, 36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ex - 11, h * 0.39, 10, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 11;
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.65, 36, 0.2 * Math.PI, 0.8 * Math.PI);
+    ctx.stroke();
+  }
+}
+
+function buildCustomArticulatedRobotRig(opts: {
   pool: SharedRobotGeometryPool;
-  pbr: CyberPbrLibrary;
-  shellHex: number;
+  tier: RobotHierarchyTier;
+  armorHex: number;
+  jointHex: number;
   trimHex: number;
   eyeHex: number;
-  scale: number;
-}): FriendlyRobotRig {
-  const { pool, pbr, shellHex, trimHex, eyeHex, scale } = opts;
+}): CustomRobotRig {
+  const { pool, tier, armorHex, jointHex, trimHex, eyeHex } = opts;
+  const isAgent = tier === 'agent';
+  const isOrch = tier === 'orchestrator';
+
   const root = new THREE.Group();
   const bodyPivot = new THREE.Group();
-  bodyPivot.scale.setScalar(scale);
+  // MESMA ALTURA (~3.85m) em todos os 3 níveis!
+  bodyPivot.scale.setScalar(1.75);
   root.add(bodyPivot);
 
-  const shellMat = new THREE.MeshPhysicalMaterial({
-    color: shellHex,
-    metalness: 0.18,
-    roughness: 0.28,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.18,
-    envMapIntensity: 0.65,
+  // Materiais 100% FOSC0 / ACETINADO SÓLIDO (nunca metal escuro refletindo o vazio!)
+  const armorMat = new THREE.MeshStandardMaterial({
+    color: armorHex,
+    metalness: 0.08,
+    roughness: 0.52,
+    envMapIntensity: 0.26,
   });
-
-  const accentMat = new THREE.MeshStandardMaterial({
+  const jointMat = new THREE.MeshStandardMaterial({
+    color: jointHex,
+    metalness: 0.14,
+    roughness: 0.58,
+    envMapIntensity: 0.22,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
     color: trimHex,
-    metalness: 0.35,
-    roughness: 0.35,
-    envMapIntensity: 0.6,
+    metalness: 0.16,
+    roughness: 0.44,
+    envMapIntensity: 0.3,
   });
-
-  const faceGlassMat = pbr.starkJointCarbon;
-
-  const eyeMat = new THREE.MeshStandardMaterial({
+  const accentMat = new THREE.MeshStandardMaterial({
     color: eyeHex,
     emissive: eyeHex,
-    emissiveIntensity: 1.15,
-    roughness: 0.15,
+    emissiveIntensity: 1.05,
+    metalness: 0.05,
+    roughness: 0.25,
     toneMapped: true,
   });
-
   const ringMat = new THREE.MeshBasicMaterial({
     color: eyeHex,
     transparent: true,
-    opacity: 0.36,
+    opacity: 0.38,
     side: THREE.DoubleSide,
   });
-
   const telepathyMat = new THREE.MeshBasicMaterial({
-    color: 0x38bdf8,
+    color: eyeHex,
     transparent: true,
     opacity: 0.72,
     blending: THREE.AdditiveBlending,
@@ -185,152 +399,362 @@ function buildFriendlyRobotRig(opts: {
   halo.position.y = 0.02;
   bodyPivot.add(halo);
 
-  // 1. Perninhas curtas + Botas arredondadas fofas (y = 0 .. 0.44m)
-  for (const side of [-1, 1] as const) {
-    const boot = new THREE.Mesh(pool.bootRounded, accentMat);
-    boot.position.set(side * 0.145, 0.065, 0.03);
-    boot.castShadow = true;
+  // ── 1. PELVIS & PERNAS FUNCIONAIS (QUADRIL -> JOELHO -> TORNOZELO -> PÉ) ──
+  const pelvisPivot = new THREE.Group();
+  pelvisPivot.position.set(0, 1.08, 0);
+  bodyPivot.add(pelvisPivot);
 
-    const leg = new THREE.Mesh(pool.legCapsule, shellMat);
-    leg.position.set(side * 0.145, 0.27, 0);
-    leg.castShadow = true;
-    bodyPivot.add(boot, leg);
+  const pelvisMesh = new THREE.Mesh(pool.pelvisBlock, jointMat);
+  pelvisMesh.castShadow = true;
+  pelvisPivot.add(pelvisMesh);
+
+  const buildLeg = (side: -1 | 1): LegRig => {
+    const hipPivot = new THREE.Group();
+    hipPivot.position.set(side * 0.16, -0.06, 0);
+    pelvisPivot.add(hipPivot);
+
+    const hipBall = new THREE.Mesh(pool.hipJoint, jointMat);
+    const thigh = new THREE.Mesh(pool.thighShell, armorMat);
+    thigh.position.set(0, -0.22, 0);
+    thigh.castShadow = true;
+    if (isOrch) thigh.scale.set(1.22, 1, 1.18);
+    else if (isAgent) thigh.scale.set(1.1, 1, 1.08);
+
+    const piston = new THREE.Mesh(pool.pistonRod, trimMat);
+    piston.position.set(side * 0.095, -0.22, -0.05);
+    hipPivot.add(hipBall, thigh, piston);
+
+    const kneePivot = new THREE.Group();
+    kneePivot.position.set(0, -0.46, 0);
+    hipPivot.add(kneePivot);
+
+    const kneeCap = new THREE.Mesh(pool.kneeCap, isOrch ? trimMat : jointMat);
+    kneeCap.position.set(0, 0, 0.04);
+    const shin = new THREE.Mesh(pool.shinArmor, armorMat);
+    shin.position.set(0, -0.24, 0);
+    shin.castShadow = true;
+    if (isOrch) shin.scale.set(1.2, 1, 1.18);
+    else if (isAgent) shin.scale.set(1.08, 1, 1.08);
+    kneePivot.add(kneeCap, shin);
+
+    const anklePivot = new THREE.Group();
+    anklePivot.position.set(0, -0.48, 0);
+    kneePivot.add(anklePivot);
+
+    const bootMain = new THREE.Mesh(pool.bootMain, jointMat);
+    bootMain.position.set(0, -0.02, 0.03);
+    bootMain.castShadow = true;
+    const bootToe = new THREE.Mesh(pool.bootToe, isOrch ? trimMat : armorMat);
+    bootToe.position.set(0, -0.035, 0.17);
+    anklePivot.add(bootMain, bootToe);
+
+    return { hipPivot, kneePivot, anklePivot };
+  };
+
+  const leftLeg = buildLeg(-1);
+  const rightLeg = buildLeg(1);
+
+  // ── 2. CINTURA & TRONCO (DIFERENCIADOS POR NÍVEL DE FORÇA E TURBINAGEM!) ──
+  const waistPivot = new THREE.Group();
+  waistPivot.position.set(0, 0.14, 0);
+  pelvisPivot.add(waistPivot);
+
+  const waistMesh = new THREE.Mesh(pool.waistCore, jointMat);
+  waistMesh.position.y = 0.08;
+  waistPivot.add(waistMesh);
+
+  const chestPivot = new THREE.Group();
+  chestPivot.position.set(0, 0.22, 0);
+  waistPivot.add(chestPivot);
+
+  let arcRingMesh: THREE.Mesh | null = null;
+  let thrusterGlowMat: THREE.MeshStandardMaterial | null = null;
+
+  if (isOrch) {
+    // ORQUESTRADOR: o mais musculoso, blindado e turbinado!
+    const heavyChest = new THREE.Mesh(pool.chestOrchPlate, armorMat);
+    heavyChest.position.y = 0.24;
+    heavyChest.castShadow = true;
+    chestPivot.add(heavyChest);
+
+    const arcRing = new THREE.Mesh(pool.arcRing, trimMat);
+    arcRing.position.set(0, 0.27, 0.215);
+    const arcCore = new THREE.Mesh(pool.arcCore, accentMat);
+    arcCore.position.set(0, 0.27, 0.218);
+    chestPivot.add(arcRing, arcCore);
+    arcRingMesh = arcRing;
+
+    // Turbinas / Propulsores Dorsais Duplos + Asas Douradas
+    thrusterGlowMat = new THREE.MeshStandardMaterial({
+      color: 0xf5b800,
+      emissive: 0xf5b800,
+      emissiveIntensity: 1.25,
+      roughness: 0.2,
+    });
+    for (const side of [-1, 1] as const) {
+      const pod = new THREE.Mesh(pool.orchThrusterPod, jointMat);
+      pod.position.set(side * 0.18, 0.26, -0.25);
+      pod.rotation.x = 0.14;
+      const nozzle = new THREE.Mesh(pool.orchThrusterNozzle, thrusterGlowMat);
+      nozzle.position.set(side * 0.18, 0.04, -0.28);
+      nozzle.rotation.x = 0.14;
+      const wing = new THREE.Mesh(pool.orchWingFin, trimMat);
+      wing.position.set(side * 0.36, 0.34, -0.24);
+      wing.rotation.set(-0.12, side * -0.25, side * -0.28);
+      chestPivot.add(pod, nozzle, wing);
+    }
+  } else {
+    const chest = new THREE.Mesh(pool.chestCore, armorMat);
+    chest.position.y = 0.23;
+    if (isAgent) chest.scale.set(1.12, 1.04, 1.08);
+    chest.castShadow = true;
+    chestPivot.add(chest);
+
+    const chestPlate = new THREE.Mesh(pool.chestSubPlate, isAgent ? trimMat : jointMat);
+    chestPlate.position.set(0, 0.26, 0.18);
+    const chestBar = new THREE.Mesh(pool.arcCore, accentMat);
+    chestBar.scale.set(0.85, 0.45, 1);
+    chestBar.position.set(0, 0.26, 0.215);
+    chestPivot.add(chestPlate, chestBar);
+
+    // Mochila: compacta no Sub-Agente; Reator Duplo no Agente
+    const pack = new THREE.Mesh(pool.packCompact, jointMat);
+    pack.position.set(0, 0.24, -0.22);
+    chestPivot.add(pack);
+    if (isAgent) {
+      for (const side of [-1, 1] as const) {
+        const cell = new THREE.Mesh(pool.packReactorCell, accentMat);
+        cell.position.set(side * 0.11, 0.25, -0.28);
+        chestPivot.add(cell);
+      }
+    }
   }
 
-  // 2. Corpo Arredondado Amigável (y = 0.46 .. 1.06m)
-  const upperBody = new THREE.Group();
-  upperBody.position.set(0, 0.46, 0);
-  bodyPivot.add(upperBody);
-
-  const torso = new THREE.Mesh(pool.torsoBody, shellMat);
-  torso.position.y = 0.3;
-  torso.castShadow = true;
-  upperBody.add(torso);
-
-  const chestFrame = new THREE.Mesh(pool.chestBadgeFrame, accentMat);
-  chestFrame.position.set(0, 0.34, 0.205);
-  const chestCore = new THREE.Mesh(pool.chestBadgeCore, eyeMat);
-  chestCore.position.set(0, 0.34, 0.22);
-  upperBody.add(chestFrame, chestCore);
-
-  // 3. Cabeça Grande e Fofa com Olhinhos LED Expressivos + Antena Luminosa
-  const neck = new THREE.Mesh(pool.neckRing, accentMat);
-  neck.position.set(0, 0.62, 0);
-  upperBody.add(neck);
+  // ── 3. PESCOÇO & CABEÇA COM VISOR OLED SOLDADO EM `headPivot` ──
+  const neck = new THREE.Mesh(pool.neckColumn, jointMat);
+  neck.position.set(0, 0.52, 0);
+  chestPivot.add(neck);
 
   const headPivot = new THREE.Group();
-  headPivot.position.set(0, 0.88, 0);
-  upperBody.add(headPivot);
+  headPivot.position.set(0, 0.74, 0);
+  chestPivot.add(headPivot);
 
-  const headShell = new THREE.Mesh(pool.headShell, shellMat);
-  headShell.castShadow = true;
-  headPivot.add(headShell);
+  const helmet = new THREE.Mesh(pool.helmetMain, armorMat);
+  helmet.castShadow = true;
+  headPivot.add(helmet);
 
-  const faceScreen = new THREE.Mesh(pool.faceScreen, faceGlassMat);
-  faceScreen.position.set(0, 0.01, 0.215);
-  headPivot.add(faceScreen);
-
-  const leftEye = new THREE.Mesh(pool.eyeOval, eyeMat);
-  leftEye.position.set(-0.105, 0.025, 0.25);
-  const rightEye = new THREE.Mesh(pool.eyeOval, eyeMat);
-  rightEye.position.set(0.105, 0.025, 0.25);
-  headPivot.add(leftEye, rightEye);
-
-  // Fones laterais arredondados (orelhinhas de robô infantil)
   for (const side of [-1, 1] as const) {
-    const ear = new THREE.Mesh(pool.earCap, accentMat);
+    const ear = new THREE.Mesh(pool.helmetEarPod, isOrch ? trimMat : jointMat);
     ear.rotation.z = Math.PI / 2;
-    ear.position.set(side * 0.295, 0.01, 0);
+    ear.position.set(side * 0.23, 0, 0);
     headPivot.add(ear);
   }
 
-  // Antena simpática no topo da cabeça
-  const antStem = new THREE.Mesh(pool.antennaStem, accentMat);
-  antStem.position.set(0, 0.29, 0);
-  const antennaOrb = new THREE.Mesh(pool.antennaOrb, eyeMat);
-  antennaOrb.position.set(0, 0.4, 0);
-  headPivot.add(antStem, antennaOrb);
+  if (isOrch) {
+    const crown = new THREE.Mesh(pool.orchCrown, trimMat);
+    crown.position.set(0, 0.23, 0);
+    headPivot.add(crown);
+  } else if (isAgent) {
+    for (const side of [-1, 1] as const) {
+      const ant = new THREE.Mesh(pool.antennaStem, trimMat);
+      ant.position.set(side * 0.15, 0.26, -0.04);
+      const tip = new THREE.Mesh(pool.antennaTip, accentMat);
+      tip.position.set(side * 0.15, 0.36, -0.04);
+      headPivot.add(ant, tip);
+    }
+  } else {
+    const ant = new THREE.Mesh(pool.antennaStem, jointMat);
+    ant.position.set(0, 0.25, -0.02);
+    const tip = new THREE.Mesh(pool.antennaTip, accentMat);
+    tip.position.set(0, 0.34, -0.02);
+    headPivot.add(ant, tip);
+  }
 
-  // ── ONDAS DE TELEPATIA (saem da testa/antena em direção à frente `+Z` no estado `trabalho`!) ──
+  // Moldura + Visor Facial OLED 512×512 SOLDADO diretamente em `headPivot` (NUNCA descola!)
+  const visorBezel = new THREE.Mesh(pool.helmetVisorBezel, jointMat);
+  visorBezel.position.set(0, 0, 0.2);
+  headPivot.add(visorBezel);
+
+  const faceCanvas = document.createElement('canvas');
+  faceCanvas.width = 512;
+  faceCanvas.height = 512;
+  drawDetailedFaceExpression(faceCanvas, 'repouso', false, '#86efac');
+  const faceTex = new THREE.CanvasTexture(faceCanvas);
+  faceTex.colorSpace = THREE.SRGBColorSpace;
+  const faceMat = new THREE.MeshBasicMaterial({ map: faceTex, toneMapped: false });
+  const faceMesh = new THREE.Mesh(pool.facePlane, faceMat);
+  faceMesh.position.set(0, 0, 0.234);
+  headPivot.add(faceMesh);
+
+  // Ondas de Telepatia saindo da cabeça
   const telepathyGroup = new THREE.Group();
-  telepathyGroup.position.set(0, 0.18, 0.24);
+  telepathyGroup.position.set(0, 0.18, 0.18);
   telepathyGroup.visible = false;
   headPivot.add(telepathyGroup);
 
   const telepathyRings: THREE.Mesh[] = [];
   for (let i = 0; i < 4; i++) {
-    const ring = new THREE.Mesh(pool.telepathyRing, telepathyMat);
-    telepathyGroup.add(ring);
-    telepathyRings.push(ring);
+    const r = new THREE.Mesh(pool.telepathyRing, telepathyMat);
+    telepathyGroup.add(r);
+    telepathyRings.push(r);
   }
 
-  // 4. Braços Amigáveis Articulados
-  const buildArm = (side: -1 | 1) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(side * 0.34, 0.46, 0);
-    upperBody.add(pivot);
+  // ── 4. BRAÇOS ARTICULADOS + MÃO COM 5 DEDOS ARTICULADOS + ENCAIXE DO RIFLE LASER ──
+  const buildArm = (side: -1 | 1): ArmRig => {
+    const shoulderX = isOrch ? side * 0.42 : isAgent ? side * 0.36 : side * 0.32;
+    const shoulderPivot = new THREE.Group();
+    shoulderPivot.position.set(shoulderX, 0.42, 0);
+    chestPivot.add(shoulderPivot);
 
-    const shoulder = new THREE.Mesh(pool.shoulderBall, accentMat);
-    const arm = new THREE.Mesh(pool.armCapsule, shellMat);
-    arm.position.set(side * 0.03, -0.17, 0);
-    arm.castShadow = true;
+    const sBall = new THREE.Mesh(pool.shoulderBall, jointMat);
+    shoulderPivot.add(sBall);
 
-    const hand = new THREE.Mesh(pool.handMitten, accentMat);
-    hand.position.set(side * 0.03, -0.35, 0.02);
-    pivot.add(shoulder, arm, hand);
-    return pivot;
+    // Ombreira acoplada ao ombro conforme hierarquia
+    if (isOrch) {
+      const pOrch = new THREE.Mesh(pool.pauldronOrch, armorMat);
+      pOrch.position.set(side * 0.05, 0.08, 0);
+      pOrch.rotation.z = side * -0.2;
+      const pTrim = new THREE.Mesh(pool.pauldronTrim, trimMat);
+      pTrim.position.set(side * 0.05, 0.18, 0);
+      pTrim.rotation.z = side * -0.2;
+      shoulderPivot.add(pOrch, pTrim);
+    } else if (isAgent) {
+      const pAgent = new THREE.Mesh(pool.pauldronAgent, trimMat);
+      pAgent.position.set(side * 0.04, 0.07, 0);
+      pAgent.rotation.z = side * -0.18;
+      shoulderPivot.add(pAgent);
+    }
+
+    const upperArm = new THREE.Mesh(pool.upperArmMesh, armorMat);
+    upperArm.position.set(0, -0.19, 0);
+    upperArm.castShadow = true;
+    shoulderPivot.add(upperArm);
+
+    const elbowPivot = new THREE.Group();
+    elbowPivot.position.set(0, -0.37, 0);
+    shoulderPivot.add(elbowPivot);
+
+    const elbow = new THREE.Mesh(pool.elbowJoint, jointMat);
+    const forearm = new THREE.Mesh(pool.forearmMesh, armorMat);
+    forearm.position.set(0, -0.18, 0);
+    forearm.castShadow = true;
+    elbowPivot.add(elbow, forearm);
+
+    if (isAgent || isOrch) {
+      const shield = new THREE.Mesh(pool.forearmShield, isOrch ? trimMat : jointMat);
+      shield.position.set(side * 0.08, -0.18, 0);
+      elbowPivot.add(shield);
+    }
+
+    const wristPivot = new THREE.Group();
+    wristPivot.position.set(0, -0.36, 0);
+    elbowPivot.add(wristPivot);
+
+    const palm = new THREE.Mesh(pool.palmMesh, jointMat);
+    palm.position.set(0, -0.055, 0);
+    wristPivot.add(palm);
+
+    // Polegar articulado
+    const thumbPivot = new THREE.Group();
+    thumbPivot.position.set(-side * 0.052, -0.035, 0.025);
+    thumbPivot.rotation.z = side * -0.55;
+    wristPivot.add(thumbPivot);
+    const thumbMesh = new THREE.Mesh(pool.thumbSeg, trimMat);
+    thumbMesh.position.y = -0.028;
+    thumbPivot.add(thumbMesh);
+
+    // 4 Dedos articulados (indicador, médio, anelar, mínimo) com falange proximal e distal!
+    const fingers: FingerRig[] = [];
+    for (let f = 0; f < 4; f++) {
+      const fx = -0.038 + f * 0.025;
+      const prox = new THREE.Group();
+      prox.position.set(0, -0.105, fx);
+      wristPivot.add(prox);
+
+      const proxMesh = new THREE.Mesh(pool.fingerProx, armorMat);
+      proxMesh.position.y = -0.03;
+      prox.add(proxMesh);
+
+      const dist = new THREE.Group();
+      dist.position.set(0, -0.062, 0);
+      prox.add(dist);
+
+      const distMesh = new THREE.Mesh(pool.fingerDist, trimMat);
+      distMesh.position.y = -0.025;
+      dist.add(distMesh);
+
+      fingers.push({ proximal: prox, distal: dist });
+    }
+
+    const weaponMount = new THREE.Group();
+    weaponMount.position.set(0, -0.075, 0.035);
+    wristPivot.add(weaponMount);
+
+    return {
+      shoulderPivot,
+      elbowPivot,
+      hand: { wristPivot, thumbPivot, fingers, weaponMount },
+    };
   };
 
-  const leftArmPivot = buildArm(-1);
-  const rightArmPivot = buildArm(1);
+  const leftArm = buildArm(-1);
+  const rightArm = buildArm(1);
 
   return {
     root,
     bodyPivot,
-    upperBody,
+    pelvisPivot,
+    waistPivot,
+    chestPivot,
     headPivot,
-    leftEye,
-    rightEye,
-    antennaOrb,
-    leftArmPivot,
-    rightArmPivot,
+    leftLeg,
+    rightLeg,
+    leftArm,
+    rightArm,
+    arcRingMesh,
+    thrusterGlowMat,
+    faceCanvas,
+    faceTex,
+    lastFaceKey: '',
     telepathyGroup,
     telepathyRings,
-    eyeMat,
-    accentMat,
-    shellMat,
-    ringMat,
     telepathyMat,
+    ringMat,
+    accentMat,
     dispose() {
-      shellMat.dispose();
+      faceTex.dispose();
+      faceMat.dispose();
+      armorMat.dispose();
+      jointMat.dispose();
+      trimMat.dispose();
       accentMat.dispose();
-      eyeMat.dispose();
       ringMat.dispose();
       telepathyMat.dispose();
+      thrusterGlowMat?.dispose();
     },
   };
 }
 
-/**
- * Máquina de 3 Estados do Robô Amigável:
- * - `trabalho`: DE FRENTE PARA AS TELAS (`facingAngle = 0`), braços erguidos, ondas de telepatia saindo da cabeça!
- * - `repouso`: DE COSTAS PARA AS TELAS (`facingAngle = Math.PI`), respirando, piscando e olhando curioso.
- * - `interacao`: Vira-se para a CÂMERA DO USUÁRIO (4ª parede), sorri com os olhos e acena feliz!
- */
-function updateFriendlyRobot3States(params: {
-  rig: FriendlyRobotRig;
-  state: {
-    currentYaw: number;
-    headYaw: number;
-    headPitch: number;
-    headRoll: number;
-  };
+function setHandCurl(hand: HandRig, curlRad: number, spreadRad: number, alpha: number): void {
+  hand.thumbPivot.rotation.x = THREE.MathUtils.lerp(hand.thumbPivot.rotation.x, curlRad * 0.7, alpha);
+  hand.fingers.forEach((f, idx) => {
+    const spread = (idx - 1.5) * spreadRad;
+    f.proximal.rotation.z = THREE.MathUtils.lerp(f.proximal.rotation.z, curlRad, alpha);
+    f.proximal.rotation.x = THREE.MathUtils.lerp(f.proximal.rotation.x, spread, alpha);
+    f.distal.rotation.z = THREE.MathUtils.lerp(f.distal.rotation.z, curlRad * 0.9, alpha);
+  });
+}
+
+function updateCustomRobot3States(opts: {
+  rig: CustomRobotRig;
+  state: { currentYaw: number };
   deltaSec: number;
   elapsedSec: number;
   status: MicrojobNodeStatus;
   phase: number;
   playerWorldPos?: THREE.Vector3 | null;
   interactionDistance: number;
+  missionOverride: OrchestratorMissionPose | null;
   tmpWorld: THREE.Vector3;
   tmpLocal: THREE.Vector3;
 }): void {
@@ -343,125 +767,250 @@ function updateFriendlyRobot3States(params: {
     phase,
     playerWorldPos,
     interactionDistance,
+    missionOverride,
     tmpWorld,
     tmpLocal,
-  } = params;
+  } = opts;
+  const t = elapsedSec + phase;
+  const smooth = Math.min(1, deltaSec * 8.5);
 
-  const t = elapsedSec + phase * 3.17;
-  const smooth = Math.min(1, deltaSec * 5.8);
-
-  // 1. Determina o estado atual (`trabalho` | `repouso` | `interacao`)
-  let mode: FriendlyRobotBehaviorState = status === 'running' ? 'trabalho' : 'repouso';
-  let userYawLocal = 0;
-  let userPitchLocal = 0;
-
-  if (status === 'waiting_approval') {
-    mode = 'interacao';
-    userYawLocal = Math.PI; // voltado para a frente do container chamando atenção
+  if (rig.arcRingMesh) {
+    rig.arcRingMesh.rotation.z += deltaSec * (missionOverride ? 3.2 : 1.1);
+  }
+  if (rig.thrusterGlowMat) {
+    rig.thrusterGlowMat.emissiveIntensity = missionOverride?.action === 'walk' ? 2.1 : 1.05;
   }
 
-  if (playerWorldPos) {
+  let mode: FriendlyRobotBehaviorState = status === 'running' ? 'trabalho' : 'repouso';
+  let userYawLocal = 0;
+
+  if (!missionOverride && playerWorldPos) {
     rig.root.getWorldPosition(tmpWorld);
     const dist = tmpWorld.distanceTo(playerWorldPos);
-    // Se o usuário chegou perto, entra no estado `interacao` (quebra a 4ª parede e acena!)
-    // OBS: quando está em `trabalho` (`running`), só interrompe para interagir se o usuário entrar bem perto (< 6.5m)
-    const triggerDist = status === 'running' ? Math.min(6.2, interactionDistance * 0.55) : interactionDistance;
+    const triggerDist =
+      status === 'running' ? Math.min(6.4, interactionDistance * 0.55) : interactionDistance;
     if (dist < triggerDist && dist > 0.4) {
       mode = 'interacao';
       tmpLocal.copy(playerWorldPos);
       rig.root.worldToLocal(tmpLocal);
       userYawLocal = Math.atan2(tmpLocal.x, tmpLocal.z);
-      const horiz = Math.max(0.8, Math.hypot(tmpLocal.x, tmpLocal.z));
-      userPitchLocal = THREE.MathUtils.clamp(-Math.atan2(tmpLocal.y - 1.35, horiz), -0.35, 0.35);
     }
   }
 
-  // 2. Rotação suave do corpo conforme o estado
-  // No container, `root.rotation.y = Math.PI` -> `bodyPivot.rotation.y = 0` olha p/ `-Z` (TELAS), `Math.PI` olha p/ `+Z` (PORTA/COSTAS p/ telas)
+  const faceMood: RobotFaceMood = missionOverride
+    ? 'laser_combat'
+    : mode;
+
+  const blink = ((t * 0.27) % 1) > 0.94;
+  const eyeCss =
+    status === 'error'
+      ? '#fb7185'
+      : status === 'running'
+        ? '#fbbf24'
+        : '#67e8f9';
+  const faceKey = `${faceMood}:${blink ? 1 : 0}:${eyeCss}`;
+  if (rig.lastFaceKey !== faceKey) {
+    rig.lastFaceKey = faceKey;
+    drawDetailedFaceExpression(rig.faceCanvas, faceMood, blink, eyeCss);
+    rig.faceTex.needsUpdate = true;
+  }
+
+  // ── MODO MISSÃO DO ORQUESTRADOR (CAMINHAR / PEGAR ARMA / MIRAR / ATIRAR LASER!) ──
+  if (missionOverride) {
+    rig.telepathyGroup.visible = false;
+    const targetYaw = missionOverride.worldYaw ?? 0;
+    const diff = Math.atan2(
+      Math.sin(targetYaw - state.currentYaw),
+      Math.cos(targetYaw - state.currentYaw)
+    );
+    state.currentYaw += diff * Math.min(1, deltaSec * 9.0);
+    rig.bodyPivot.rotation.y = state.currentYaw;
+
+    if (missionOverride.action === 'walk') {
+      const wp = missionOverride.walkPhase ?? t * 6.5;
+      const stride = Math.sin(wp);
+      const liftL = Math.max(0, Math.cos(wp));
+      const liftR = Math.max(0, -Math.cos(wp));
+
+      rig.pelvisPivot.position.y = 1.08 + Math.abs(Math.sin(wp)) * 0.05;
+      rig.waistPivot.rotation.set(0.08, stride * 0.1, 0);
+      rig.chestPivot.rotation.set(0.06, -stride * 0.08, 0);
+      rig.headPivot.rotation.set(-0.06, 0, 0);
+
+      rig.leftLeg.hipPivot.rotation.x = stride * 0.52;
+      rig.leftLeg.kneePivot.rotation.x = liftL * 0.65;
+      rig.leftLeg.anklePivot.rotation.x = -stride * 0.22;
+
+      rig.rightLeg.hipPivot.rotation.x = -stride * 0.52;
+      rig.rightLeg.kneePivot.rotation.x = liftR * 0.65;
+      rig.rightLeg.anklePivot.rotation.x = stride * 0.22;
+
+      // Braço direito segura o rifle se equipado; braço esquerdo faz contra-passo
+      rig.leftArm.shoulderPivot.rotation.set(-stride * 0.45, 0, 0.14);
+      rig.leftArm.elbowPivot.rotation.set(-0.45, 0, 0);
+      setHandCurl(rig.leftArm.hand, -0.35, 0.04, smooth);
+
+      rig.rightArm.shoulderPivot.rotation.set(-0.65 + stride * 0.15, 0.12, -0.14);
+      rig.rightArm.elbowPivot.rotation.set(-0.75, 0, 0);
+      setHandCurl(rig.rightArm.hand, -1.05, 0.02, smooth);
+    } else if (missionOverride.action === 'pickup') {
+      rig.pelvisPivot.position.y = 1.08;
+      rig.waistPivot.rotation.set(0.08, -0.2, 0);
+      rig.chestPivot.rotation.set(0.06, -0.15, 0);
+      rig.headPivot.rotation.set(0.05, -0.15, 0);
+      rig.leftLeg.hipPivot.rotation.x = 0;
+      rig.leftLeg.kneePivot.rotation.x = 0;
+      rig.rightLeg.hipPivot.rotation.x = 0;
+      rig.rightLeg.kneePivot.rotation.x = 0;
+
+      rig.rightArm.shoulderPivot.rotation.set(-1.15, -0.15, -0.15);
+      rig.rightArm.elbowPivot.rotation.set(-0.45, 0, 0);
+      setHandCurl(rig.rightArm.hand, -1.1, 0.02, smooth);
+      rig.leftArm.shoulderPivot.rotation.set(-0.2, 0, 0.18);
+      rig.leftArm.elbowPivot.rotation.set(-0.4, 0, 0);
+    } else {
+      // AIM ou FIRE: postura tática firme + Rifle Laser apontado para o alvo + recuo!
+      const recoil = missionOverride.recoil ?? 0;
+      const aimPitch = missionOverride.aimPitch ?? 0;
+
+      rig.pelvisPivot.position.y = 1.02;
+      rig.waistPivot.rotation.set(0.05 - recoil * 0.12, -0.12, 0);
+      rig.chestPivot.rotation.set(0.04 - recoil * 0.1, -0.08, 0);
+      rig.headPivot.rotation.set(-0.04 + aimPitch * 0.35, 0.12, 0);
+
+      rig.leftLeg.hipPivot.rotation.set(-0.22, 0.1, 0.08);
+      rig.leftLeg.kneePivot.rotation.x = 0.28;
+      rig.rightLeg.hipPivot.rotation.set(0.18, -0.1, -0.08);
+      rig.rightLeg.kneePivot.rotation.x = 0.18;
+
+      // Braço direito aponta o Rifle para frente (+Z)
+      rig.rightArm.shoulderPivot.rotation.set(-Math.PI / 2 + aimPitch - recoil * 0.18, 0.12, -0.05);
+      rig.rightArm.elbowPivot.rotation.set(-0.18, 0, 0);
+      rig.rightArm.hand.wristPivot.rotation.set(0.18, 0, 0);
+      setHandCurl(rig.rightArm.hand, -1.15, 0.01, smooth);
+
+      // Braço esquerdo apoia a empunhadura frontal do Rifle
+      rig.leftArm.shoulderPivot.rotation.set(-Math.PI / 2 + 0.1 + aimPitch - recoil * 0.15, -0.42, 0.12);
+      rig.leftArm.elbowPivot.rotation.set(-0.45, 0, 0);
+      setHandCurl(rig.leftArm.hand, -1.0, 0.02, smooth);
+    }
+    return;
+  }
+
+  // ── 3 ESTADOS NORMAIS (TRABALHO / REPOUSO / INTERAÇÃO 4ª PAREDE) ──
+  const idleLookYaw = mode === 'repouso' ? Math.sin(t * 0.95) * 0.24 : 0;
   const targetBodyYaw =
-    mode === 'trabalho' ? 0 : mode === 'repouso' ? Math.PI : userYawLocal;
+    mode === 'trabalho' ? 0 : mode === 'repouso' ? Math.PI + idleLookYaw : userYawLocal;
 
   const yawDiff = Math.atan2(
     Math.sin(targetBodyYaw - state.currentYaw),
     Math.cos(targetBodyYaw - state.currentYaw)
   );
-  state.currentYaw += yawDiff * Math.min(1, deltaSec * 7.0);
+  state.currentYaw += yawDiff * Math.min(1, deltaSec * 6.5);
   rig.bodyPivot.rotation.y = state.currentYaw;
 
-  // 3. Piscada natural dos olhinhos LED a cada ~3.8s
-  const blinkPhase = (t * 0.27) % 1;
-  const blinkScaleY = blinkPhase > 0.94 ? 0.14 : 1.0;
-
-  // 4. Animação específica de cada um dos 3 estados!
   if (mode === 'trabalho') {
-    // ── ESTADO TRABALHO: DE FRENTE PARA AS TELAS + BRAÇOS ERGUIDOS + TELEPATIA NA CABEÇA! ──
+    // De frente para o painel de comando e telas: braços e 5 dedos operando o console + telepatia!
     rig.telepathyGroup.visible = true;
     rig.telepathyRings.forEach((ring, idx) => {
       const prog = (elapsedSec * 1.15 + idx / 4 + phase * 0.2) % 1;
-      ring.position.z = 0.12 + prog * 1.85;
-      ring.position.y = 0.08 + prog * 0.35;
-      const sc = 0.45 + prog * 1.55;
+      ring.position.z = 0.12 + prog * 1.65;
+      ring.position.y = 0.08 + prog * 0.28;
+      const sc = 0.55 + prog * 1.65;
       ring.scale.set(sc, sc, 1);
     });
     rig.telepathyMat.opacity = 0.62 + Math.sin(t * 7.0) * 0.18;
 
-    // Flutuação leve de concentração psíquica + ambos os braços bem erguidos emitindo sinal telepático
-    rig.upperBody.position.y = 0.46 + Math.sin(t * 4.2) * 0.025;
-    rig.leftArmPivot.rotation.set(-2.55 + Math.sin(t * 5.0) * 0.14, 0.12, -0.42);
-    rig.rightArmPivot.rotation.set(-2.55 + Math.cos(t * 5.0) * 0.14, -0.12, 0.42);
+    rig.pelvisPivot.position.y = THREE.MathUtils.lerp(rig.pelvisPivot.position.y, 1.08, smooth);
+    rig.waistPivot.rotation.set(0.08, Math.sin(t * 1.8) * 0.05, 0);
+    rig.chestPivot.rotation.set(0.08, Math.sin(t * 2.2) * 0.06, 0);
+    rig.headPivot.rotation.set(-0.08, Math.sin(t * 1.6) * 0.08, 0);
 
-    state.headYaw = THREE.MathUtils.lerp(state.headYaw, Math.sin(t * 2.2) * 0.14, smooth);
-    state.headPitch = THREE.MathUtils.lerp(state.headPitch, -0.14, smooth);
-    state.headRoll = THREE.MathUtils.lerp(state.headRoll, Math.sin(t * 3.1) * 0.06, smooth);
+    rig.leftLeg.hipPivot.rotation.set(0, 0, 0.04);
+    rig.leftLeg.kneePivot.rotation.x = 0.06;
+    rig.rightLeg.hipPivot.rotation.set(0, 0, -0.04);
+    rig.rightLeg.kneePivot.rotation.x = 0.06;
 
-    // Olhos bem abertos e focados + antena brilhando
-    rig.leftEye.scale.set(1.08, 1.12 * blinkScaleY, 1);
-    rig.rightEye.scale.set(1.08, 1.12 * blinkScaleY, 1);
-    rig.antennaOrb.scale.setScalar(1.18 + Math.sin(t * 10.0) * 0.15);
+    // Braços estendidos sobre o painel de comando digitando/apertando botões com os dedos!
+    const typeL = Math.sin(t * 5.2);
+    const typeR = Math.cos(t * 5.2);
+    rig.leftArm.shoulderPivot.rotation.set(-0.82 + typeL * 0.14, 0.12, 0.14);
+    rig.leftArm.elbowPivot.rotation.set(-0.72 + typeL * 0.18, 0, 0);
+    rig.leftArm.hand.wristPivot.rotation.set(typeL * 0.22, 0, 0);
+    setHandCurl(rig.leftArm.hand, -0.55 + typeL * 0.25, 0.06, smooth);
+
+    rig.rightArm.shoulderPivot.rotation.set(-0.82 + typeR * 0.14, -0.12, -0.14);
+    rig.rightArm.elbowPivot.rotation.set(-0.72 + typeR * 0.18, 0, 0);
+    rig.rightArm.hand.wristPivot.rotation.set(typeR * 0.22, 0, 0);
+    setHandCurl(rig.rightArm.hand, -0.55 + typeR * 0.25, 0.06, smooth);
   } else if (mode === 'interacao') {
-    // ── ESTADO INTERAÇÃO: 4ª PAREDE COM O USUÁRIO (ACENO FELIZ + OLHOS SORRIDENTES + PULINHOS) ──
+    // Virado para o usuário: pulinhos elásticos com flexão de joelho + tchau com braço e 5 dedos!
     rig.telepathyGroup.visible = false;
 
-    const hop = Math.abs(Math.sin(t * 4.5)) * 0.06;
-    rig.upperBody.position.y = 0.46 + hop;
+    const hop = Math.max(0, Math.sin(t * 4.8));
+    const hopHeight = hop * hop * 0.18;
+    const kneeBend = (1 - hop) * 0.18;
 
-    // Braço direito erguido acenando alegremente para o usuário!
-    rig.rightArmPivot.rotation.set(-2.35, -0.15, -0.45 + Math.sin(t * 9.5) * 0.38);
-    rig.leftArmPivot.rotation.set(-0.35 + Math.sin(t * 3.0) * 0.12, 0.1, 0.25);
+    rig.pelvisPivot.position.y = 1.08 + hopHeight - kneeBend * 0.15;
+    rig.waistPivot.rotation.set(0.04, 0, Math.sin(t * 2.4) * 0.05);
+    rig.chestPivot.rotation.set(-0.04, Math.sin(t * 2.4) * 0.07, Math.sin(t * 2.4) * 0.05);
+    rig.headPivot.rotation.set(-0.05, 0, Math.sin(t * 2.8) * 0.09);
 
-    state.headYaw = THREE.MathUtils.lerp(state.headYaw, 0, smooth);
-    state.headPitch = THREE.MathUtils.lerp(state.headPitch, userPitchLocal, smooth);
-    state.headRoll = THREE.MathUtils.lerp(state.headRoll, Math.sin(t * 3.4) * 0.12, smooth);
+    rig.leftLeg.hipPivot.rotation.set(-kneeBend * 0.6, 0, 0.06);
+    rig.leftLeg.kneePivot.rotation.x = kneeBend * 1.2;
+    rig.leftLeg.anklePivot.rotation.x = -kneeBend * 0.6;
+    rig.rightLeg.hipPivot.rotation.set(-kneeBend * 0.6, 0, -0.06);
+    rig.rightLeg.kneePivot.rotation.x = kneeBend * 1.2;
+    rig.rightLeg.anklePivot.rotation.x = -kneeBend * 0.6;
 
-    // Olhos sorridentes fofos (largos e achatadinhos estilo ^ ^)
-    rig.leftEye.scale.set(1.22, 0.52, 1);
-    rig.rightEye.scale.set(1.22, 0.52, 1);
-    rig.antennaOrb.scale.setScalar(1.05);
+    // Braço direito erguido dando TCHAU vigoroso (ombro + cotovelo + pulso + 5 dedos abertos!)
+    const wave = Math.sin(t * 7.8) * 0.45;
+    rig.rightArm.shoulderPivot.rotation.set(-0.35, 0, -2.55 + wave * 0.25);
+    rig.rightArm.elbowPivot.rotation.set(-0.4, 0, -0.45 + wave * 0.75);
+    rig.rightArm.hand.wristPivot.rotation.set(0, 0, wave * 0.38);
+    setHandCurl(rig.rightArm.hand, -0.15, 0.14, smooth);
+
+    // Braço esquerdo balançando alegremente
+    rig.leftArm.shoulderPivot.rotation.set(-0.2 + Math.sin(t * 4.8) * 0.22, 0, 0.24);
+    rig.leftArm.elbowPivot.rotation.set(-0.45, 0, 0);
+    rig.leftArm.hand.wristPivot.rotation.set(0, 0, 0);
+    setHandCurl(rig.leftArm.hand, -0.35, 0.06, smooth);
   } else {
-    // ── ESTADO REPOUSO: DE COSTAS PARA AS TELAS, RELAXADO E CURIOSO ──
+    // Repouso: de costas para as telas olhando para a frente aberta, respirando e mexendo braços
     rig.telepathyGroup.visible = false;
 
-    rig.upperBody.position.y = 0.46 + Math.sin(t * 2.1) * 0.016;
-    rig.leftArmPivot.rotation.set(-0.15 + Math.sin(t * 1.8) * 0.08, 0, 0.16);
-    rig.rightArmPivot.rotation.set(-0.15 + Math.cos(t * 1.8) * 0.08, 0, -0.16);
+    const breathe = Math.sin(t * 1.9);
+    rig.pelvisPivot.position.y = 1.08 + breathe * 0.015;
+    rig.waistPivot.rotation.set(breathe * 0.03, Math.sin(t * 0.9) * 0.08, 0);
+    rig.chestPivot.rotation.set(breathe * 0.04, Math.sin(t * 0.9) * 0.07, 0);
+    rig.headPivot.rotation.set(0.03, Math.sin(t * 1.1) * 0.18, Math.sin(t * 0.8) * 0.05);
 
-    const idleLook = Math.sin(t * 0.75) * 0.38;
-    const idleTilt = Math.sin(t * 0.55) * 0.1;
-    state.headYaw = THREE.MathUtils.lerp(state.headYaw, idleLook, smooth);
-    state.headPitch = THREE.MathUtils.lerp(state.headPitch, 0.04, smooth);
-    state.headRoll = THREE.MathUtils.lerp(state.headRoll, idleTilt, smooth);
+    rig.leftLeg.hipPivot.rotation.set(0, 0, 0.04);
+    rig.leftLeg.kneePivot.rotation.x = 0.05;
+    rig.leftLeg.anklePivot.rotation.x = 0;
+    rig.rightLeg.hipPivot.rotation.set(0, 0, -0.04);
+    rig.rightLeg.kneePivot.rotation.x = 0.05;
+    rig.rightLeg.anklePivot.rotation.x = 0;
 
-    rig.leftEye.scale.set(1.0, blinkScaleY, 1);
-    rig.rightEye.scale.set(1.0, blinkScaleY, 1);
-    rig.antennaOrb.scale.setScalar(0.95);
+    rig.leftArm.shoulderPivot.rotation.set(breathe * 0.12, 0, 0.16);
+    rig.leftArm.elbowPivot.rotation.set(-0.32 + breathe * 0.12, 0, 0);
+    rig.leftArm.hand.wristPivot.rotation.set(0, 0, 0);
+    setHandCurl(rig.leftArm.hand, -0.45, 0.04, smooth);
+
+    rig.rightArm.shoulderPivot.rotation.set(-breathe * 0.12, 0, -0.16);
+    rig.rightArm.elbowPivot.rotation.set(-0.32 - breathe * 0.12, 0, 0);
+    rig.rightArm.hand.wristPivot.rotation.set(0, 0, 0);
+    setHandCurl(rig.rightArm.hand, -0.45, 0.04, smooth);
   }
-
-  rig.headPivot.rotation.set(state.headPitch, state.headYaw, state.headRoll);
 }
 
 export interface SupremeOrchestratorHandle {
   root: THREE.Group;
   attachGlbModel: (assets: CyberCityAssetBundle) => void;
+  setMissionOverride: (override: OrchestratorMissionPose | null) => void;
+  attachWeapon: (weapon: THREE.Object3D, muzzlePoint: THREE.Object3D) => void;
+  detachWeapon: () => void;
+  getWeaponMuzzleWorldPos: (out: THREE.Vector3) => THREE.Vector3;
   update: (
     deltaSec: number,
     elapsedSec: number,
@@ -473,651 +1022,85 @@ export interface SupremeOrchestratorHandle {
   dispose: () => void;
 }
 
-interface FixerGlbInstance {
-  pivot: THREE.Group;
-  bodyGroup: THREE.Group;
-  mixer: THREE.AnimationMixer | null;
-  torsoBone: THREE.Object3D | null;
-  upperTorsoBone: THREE.Object3D | null;
-  leftShoulderBone: THREE.Object3D | null;
-  leftUpperArmBone: THREE.Object3D | null;
-  leftForearmBone: THREE.Object3D | null;
-  rightShoulderBone: THREE.Object3D | null;
-  rightUpperArmBone: THREE.Object3D | null;
-  rightForearmBone: THREE.Object3D | null;
-  baseTorsoQuat: THREE.Quaternion;
-  baseUpperTorsoQuat: THREE.Quaternion;
-  baseLeftShoulderQuat: THREE.Quaternion;
-  baseLeftUpperArmQuat: THREE.Quaternion;
-  baseLeftForearmQuat: THREE.Quaternion;
-  baseRightShoulderQuat: THREE.Quaternion;
-  baseRightUpperArmQuat: THREE.Quaternion;
-  baseRightForearmQuat: THREE.Quaternion;
-  faceCanvas: HTMLCanvasElement;
-  faceTex: THREE.CanvasTexture;
-  faceMat: THREE.MeshBasicMaterial;
-  lastFaceKey: string;
-  telepathyGroup: THREE.Group;
-  telepathyRings: THREE.Mesh[];
-  telepathyMat: THREE.MeshBasicMaterial;
-  ringMat: THREE.MeshBasicMaterial;
-  dispose: () => void;
-}
-
-const REMOVED_NODE_RE = /wrench|ring thingy|top_103|ground|text/i;
-const REMOVED_MAT_RE = /^(wrench|base|material_0)$/i;
-
-function drawFixerFaceExpression(
-  canvas: HTMLCanvasElement,
-  mode: FriendlyRobotBehaviorState,
-  blink: boolean,
-  eyeCss: string
-): void {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const w = canvas.width;
-  const h = canvas.height;
-  ctx.clearRect(0, 0, w, h);
-
-  // Fundo LCD escuro sutil com grade leve
-  ctx.fillStyle = '#07110d';
-  ctx.fillRect(0, 0, w, h);
-
-  ctx.strokeStyle = 'rgba(134, 239, 172, 0.08)';
-  ctx.lineWidth = 2;
-  for (let x = 16; x < w; x += 16) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = 16; y < h; y += 16) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
-
-  ctx.strokeStyle = eyeCss;
-  ctx.fillStyle = eyeCss;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  if (blink) {
-    ctx.lineWidth = 10;
-    for (const ex of [w * 0.32, w * 0.68]) {
-      ctx.beginPath();
-      ctx.moveTo(ex - 26, h * 0.43);
-      ctx.lineTo(ex + 26, h * 0.43);
-      ctx.stroke();
-    }
-  } else if (mode === 'interacao') {
-    // Olhos sorridentes ^ ^ + sorriso feliz (estilo exato da capa do Robot Fixer!)
-    ctx.lineWidth = 12;
-    for (const ex of [w * 0.32, w * 0.68]) {
-      ctx.beginPath();
-      ctx.arc(ex, h * 0.45, 24, Math.PI * 1.15, Math.PI * 1.85);
-      ctx.stroke();
-    }
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.58, 34, 0.18 * Math.PI, 0.82 * Math.PI);
-    ctx.stroke();
-  } else if (mode === 'trabalho') {
-    // Olhos focados brilhantes + barra de processamento
-    for (const ex of [w * 0.32, w * 0.68]) {
-      ctx.beginPath();
-      ctx.roundRect(ex - 20, h * 0.31, 40, 48, 16);
-      ctx.fill();
-    }
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(w * 0.33, h * 0.72);
-    ctx.lineTo(w * 0.67, h * 0.72);
-    ctx.stroke();
-  } else {
-    // Repouso: olhinhos calmos + boca neutra simpática
-    for (const ex of [w * 0.32, w * 0.68]) {
-      ctx.beginPath();
-      ctx.arc(ex, h * 0.43, 21, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.arc(w * 0.5, h * 0.61, 22, 0.22 * Math.PI, 0.78 * Math.PI);
-    ctx.stroke();
-  }
-}
-
 /**
- * Monta o Robot Fixer real (`robot_fixer.glb`) mantendo 100% da silhueta e detalhamento
- * originais (sem peças low-poly acopladas), remove por código a chave inglesa, chão e textos,
- * ajusta escala grande e imponente por nível e ativa o visor facial expressivo animado!
- */
-function instantiateFixerGlbTier(opts: {
-  assets: CyberCityAssetBundle;
-  tier: FixerUpgradeTier;
-  pbr: CyberPbrLibrary;
-  pool: SharedRobotGeometryPool;
-  accentHex: number;
-  eyeHex: number;
-}): FixerGlbInstance | null {
-  const gltf = opts.assets.robotFixer;
-  if (!gltf) return null;
-
-  const cloned = SkeletonUtils.clone(gltf.scene) as THREE.Group;
-
-  // Paleta sólida e fosca (ZERO metal espelhado!) fiel ao Robot Fixer original
-  const armorBaseColor =
-    opts.tier === 'orchestrator'
-      ? 0x4b5568 // Titânio médio sólido
-      : opts.tier === 'agent'
-        ? 0x9e382e // Vermelho terracota sólido autêntico do Robot Fixer!
-        : 0x4d6b8e; // Azul-aço sólido para Sub-Agente
-  const jointColor = opts.tier === 'orchestrator' ? 0xd4a024 : 0x2c3442;
-
-  const clonedMats: THREE.Material[] = [];
-  const toHide: THREE.Object3D[] = [];
-
-  cloned.traverse((obj) => {
-    if (obj.name && REMOVED_NODE_RE.test(obj.name)) {
-      toHide.push(obj);
-    }
-    if ((obj as THREE.Mesh).isMesh) {
-      const mesh = obj as THREE.Mesh;
-      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      const hasBlockedMat = mats.some((m) => m && m.name && REMOVED_MAT_RE.test(m.name));
-      if (hasBlockedMat) {
-        toHide.push(mesh);
-        return;
-      }
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-
-      const fixedMats = mats.map((m) => {
-        if (!m) return m;
-        const std = m.clone() as THREE.MeshStandardMaterial;
-        clonedMats.push(std);
-        if (std.name === 'Fixer_A') {
-          std.color.setHex(armorBaseColor);
-          std.emissive.setHex(0x000000);
-          std.emissiveIntensity = 0;
-          std.metalness = 0.05;
-          std.roughness = 0.58;
-          std.envMapIntensity = 0.25;
-        } else if (std.name === 'Fixer_B') {
-          std.color.setHex(jointColor);
-          std.emissive.setHex(0x000000);
-          std.emissiveIntensity = 0;
-          std.metalness = 0.08;
-          std.roughness = 0.64;
-          std.envMapIntensity = 0.22;
-        } else if (std.name === 'Fixer_Glass') {
-          std.color.setHex(0x060b09);
-          std.emissive.setHex(0x000000);
-          std.emissiveIntensity = 0;
-          std.metalness = 0.0;
-          std.roughness = 0.35;
-          std.transparent = false;
-          std.opacity = 1;
-          std.side = THREE.FrontSide;
-        }
-        std.needsUpdate = true;
-        return std;
-      });
-      mesh.material = Array.isArray(mesh.material) ? fixedMats : fixedMats[0];
-    }
-  });
-  for (const obj of toHide) {
-    obj.visible = false;
-  }
-
-  // 2. Mede APENAS os meshes visíveis do robô para normalizar altura e apoiar pés em y=0
-  cloned.updateMatrixWorld(true);
-  const box = new THREE.Box3();
-  const meshBox = new THREE.Box3();
-  cloned.traverse((obj) => {
-    if ((obj as THREE.Mesh).isMesh && obj.visible) {
-      meshBox.setFromObject(obj);
-      if (!meshBox.isEmpty()) box.union(meshBox);
-    }
-  });
-
-  const size = new THREE.Vector3();
-  const center = new THREE.Vector3();
-  box.getSize(size);
-  box.getCenter(center);
-
-  // Escalas grandes e proporcionais aos containers de 8.2m e Núcleo de 10.8m!
-  const targetHeight =
-    opts.tier === 'orchestrator' ? 5.65 : opts.tier === 'agent' ? 4.25 : 3.25;
-  const rawHeight = Math.max(0.2, size.y);
-  const normScale = targetHeight / rawHeight;
-
-  const pivot = new THREE.Group();
-  const bodyGroup = new THREE.Group();
-  pivot.add(bodyGroup);
-
-  cloned.scale.setScalar(normScale);
-  cloned.position.set(
-    -center.x * normScale,
-    -box.min.y * normScale,
-    -center.z * normScale
-  );
-  bodyGroup.add(cloned);
-
-  // 3. Materiais leves de aura e telepatia (sem peças low-poly acopladas!)
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: opts.eyeHex,
-    transparent: true,
-    opacity: 0.36,
-    side: THREE.DoubleSide,
-  });
-
-  const telepathyMat = new THREE.MeshBasicMaterial({
-    color: opts.eyeHex,
-    transparent: true,
-    opacity: 0.72,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-
-  const halo = new THREE.Mesh(opts.pool.floorHalo, ringMat);
-  halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.02;
-  halo.scale.setScalar(opts.tier === 'orchestrator' ? 3.2 : opts.tier === 'agent' ? 2.3 : 1.75);
-  bodyGroup.add(halo);
-
-  // 4. Localiza a cadeia completa de ossos (Cabeça + Tronco + Ombros + Braços + Cotovelos)
-  let headBone: THREE.Object3D | null = null;
-  let torsoBone: THREE.Object3D | null = null;
-  let upperTorsoBone: THREE.Object3D | null = null;
-  let leftShoulderBone: THREE.Object3D | null = null;
-  let leftUpperArmBone: THREE.Object3D | null = null;
-  let leftForearmBone: THREE.Object3D | null = null;
-  let rightShoulderBone: THREE.Object3D | null = null;
-  let rightUpperArmBone: THREE.Object3D | null = null;
-  let rightForearmBone: THREE.Object3D | null = null;
-
-  cloned.traverse((obj) => {
-    switch (obj.name) {
-      case 'Bone_96':
-        headBone = obj;
-        break;
-      case 'Torso_89':
-        torsoBone = obj;
-        break;
-      case 'Torso.001_66':
-        upperTorsoBone = obj;
-        break;
-      case 'Arm.L_33':
-        leftShoulderBone = obj;
-        break;
-      case 'Arm.L.001_32':
-        leftUpperArmBone = obj;
-        break;
-      case 'Arm.L.002_31':
-        leftForearmBone = obj;
-        break;
-      case 'Arm.R_59':
-        rightShoulderBone = obj;
-        break;
-      case 'Arm.R.001_58':
-        rightUpperArmBone = obj;
-        break;
-      case 'Arm.R.002_57':
-        rightForearmBone = obj;
-        break;
-    }
-  });
-
-  const qOf = (b: THREE.Object3D | null) =>
-    b ? b.quaternion.clone() : new THREE.Quaternion();
-
-  const baseTorsoQuat = qOf(torsoBone);
-  const baseUpperTorsoQuat = qOf(upperTorsoBone);
-  const baseLeftShoulderQuat = qOf(leftShoulderBone);
-  const baseLeftUpperArmQuat = qOf(leftUpperArmBone);
-  const baseLeftForearmQuat = qOf(leftForearmBone);
-  const baseRightShoulderQuat = qOf(rightShoulderBone);
-  const baseRightUpperArmQuat = qOf(rightUpperArmBone);
-  const baseRightForearmQuat = qOf(rightForearmBone);
-
-  // 5. Inicializa pose natural via mixer ANTES de soldar o visor facial no tronco superior (`Torso.001_66`)
-  let mixer: THREE.AnimationMixer | null = null;
-  if (gltf.animations && gltf.animations.length > 0) {
-    mixer = new THREE.AnimationMixer(cloned);
-    const act = mixer.clipAction(gltf.animations[0]);
-    act.play();
-    mixer.setTime(0.45);
-  }
-
-  // Tela LCD Expressiva SOLDADA em `upperTorsoBone` (`Torso.001_66`) após a pose inicial para NUNCA descolar!
-  const faceCanvas = document.createElement('canvas');
-  faceCanvas.width = 256;
-  faceCanvas.height = 256;
-  drawFixerFaceExpression(faceCanvas, 'repouso', false, '#86efac');
-  const faceTex = new THREE.CanvasTexture(faceCanvas);
-  faceTex.colorSpace = THREE.SRGBColorSpace;
-  const faceMat = new THREE.MeshBasicMaterial({
-    map: faceTex,
-    transparent: false,
-    toneMapped: false,
-  });
-
-  const facePlaneGeo = new THREE.PlaneGeometry(targetHeight * 0.088, targetHeight * 0.082);
-  const faceMesh = new THREE.Mesh(facePlaneGeo, faceMat);
-  const faceHost = (upperTorsoBone || torsoBone) as THREE.Object3D | null;
-  if (faceHost) {
-    bodyGroup.updateMatrixWorld(true);
-    const visorWorld = new THREE.Vector3(0, targetHeight * 0.905, targetHeight * 0.072);
-    bodyGroup.localToWorld(visorWorld);
-    faceHost.worldToLocal(visorWorld);
-    faceMesh.position.copy(visorWorld);
-
-    const parentWorldQ = new THREE.Quaternion();
-    const bodyWorldQ = new THREE.Quaternion();
-    faceHost.getWorldQuaternion(parentWorldQ);
-    bodyGroup.getWorldQuaternion(bodyWorldQ);
-    faceMesh.quaternion.copy(parentWorldQ.invert().multiply(bodyWorldQ));
-
-    const invS = 1 / normScale;
-    faceMesh.scale.set(invS, invS, invS);
-    faceHost.add(faceMesh);
-  } else {
-    faceMesh.position.set(0, targetHeight * 0.905, targetHeight * 0.072);
-    bodyGroup.add(faceMesh);
-  }
-
-  // 6. Ondas de Telepatia emitidas da cabeça no estado `trabalho`
-  const telepathyGroup = new THREE.Group();
-  telepathyGroup.position.set(0, targetHeight * 0.98, targetHeight * 0.08);
-  telepathyGroup.visible = false;
-  bodyGroup.add(telepathyGroup);
-
-  const telepathyRings: THREE.Mesh[] = [];
-  for (let i = 0; i < 4; i++) {
-    const ring = new THREE.Mesh(opts.pool.telepathyRing, telepathyMat);
-    telepathyGroup.add(ring);
-    telepathyRings.push(ring);
-  }
-
-  return {
-    pivot,
-    bodyGroup,
-    mixer,
-    torsoBone,
-    upperTorsoBone,
-    leftShoulderBone,
-    leftUpperArmBone,
-    leftForearmBone,
-    rightShoulderBone,
-    rightUpperArmBone,
-    rightForearmBone,
-    baseTorsoQuat,
-    baseUpperTorsoQuat,
-    baseLeftShoulderQuat,
-    baseLeftUpperArmQuat,
-    baseLeftForearmQuat,
-    baseRightShoulderQuat,
-    baseRightUpperArmQuat,
-    baseRightForearmQuat,
-    faceCanvas,
-    faceTex,
-    faceMat,
-    lastFaceKey: '',
-    telepathyGroup,
-    telepathyRings,
-    telepathyMat,
-    ringMat,
-    dispose() {
-      mixer?.stopAllAction();
-      facePlaneGeo.dispose();
-      faceTex.dispose();
-      faceMat.dispose();
-      for (const m of clonedMats) m.dispose();
-      ringMat.dispose();
-      telepathyMat.dispose();
-    },
-  };
-}
-
-const _tmpDeltaQ = new THREE.Quaternion();
-const _tmpDeltaE = new THREE.Euler();
-const _tmpTargetQ = new THREE.Quaternion();
-
-/**
- * Aplica rotação no espaço do PAI (corpo) via `premultiply`, evitando eixos locais torcidos dos ossos do FBX!
- */
-function slerpBoneParentSpace(
-  bone: THREE.Object3D | null,
-  baseQuat: THREE.Quaternion,
-  rx: number,
-  ry: number,
-  rz: number,
-  alpha: number
-): void {
-  if (!bone) return;
-  _tmpDeltaE.set(rx, ry, rz, 'XYZ');
-  _tmpDeltaQ.setFromEuler(_tmpDeltaE);
-  _tmpTargetQ.copy(_tmpDeltaQ).multiply(baseQuat);
-  bone.quaternion.slerp(_tmpTargetQ, alpha);
-}
-
-function updateFixerGlb3States(opts: {
-  fixer: FixerGlbInstance;
-  state: { currentYaw: number; headYaw: number; headPitch: number };
-  deltaSec: number;
-  elapsedSec: number;
-  status: MicrojobNodeStatus;
-  phase: number;
-  playerWorldPos?: THREE.Vector3 | null;
-  interactionDistance: number;
-  tmpWorld: THREE.Vector3;
-  tmpLocal: THREE.Vector3;
-}): void {
-  const { fixer, state, deltaSec, elapsedSec, status, phase, playerWorldPos, interactionDistance, tmpWorld, tmpLocal } = opts;
-  const t = elapsedSec + phase;
-  const smooth = Math.min(1, deltaSec * 8.0);
-
-  let mode: FriendlyRobotBehaviorState = status === 'running' ? 'trabalho' : 'repouso';
-  let userYawLocal = 0;
-
-  if (playerWorldPos) {
-    fixer.pivot.getWorldPosition(tmpWorld);
-    const dist = tmpWorld.distanceTo(playerWorldPos);
-    const triggerDist =
-      status === 'running' ? Math.min(6.2, interactionDistance * 0.55) : interactionDistance;
-    if (dist < triggerDist && dist > 0.4) {
-      mode = 'interacao';
-      tmpLocal.copy(playerWorldPos);
-      fixer.pivot.worldToLocal(tmpLocal);
-      userYawLocal = Math.atan2(tmpLocal.x, tmpLocal.z);
-    }
-  }
-
-  // Expressão facial LCD viva
-  const blink = ((t * 0.28) % 1) > 0.94;
-  const eyeCss =
-    status === 'error'
-      ? '#fb7185'
-      : status === 'running'
-        ? '#fbbf24'
-        : '#86efac';
-  const faceKey = `${mode}:${blink ? 1 : 0}:${eyeCss}`;
-  if (fixer.lastFaceKey !== faceKey) {
-    fixer.lastFaceKey = faceKey;
-    drawFixerFaceExpression(fixer.faceCanvas, mode, blink, eyeCss);
-    fixer.faceTex.needsUpdate = true;
-  }
-
-  // Giro suave do corpo inteiro
-  const idleLookYaw = mode === 'repouso' ? Math.sin(t * 0.95) * 0.25 : 0;
-  const targetBodyYaw =
-    mode === 'trabalho'
-      ? 0
-      : mode === 'repouso'
-        ? Math.PI + idleLookYaw
-        : userYawLocal;
-
-  const yawDiff = Math.atan2(
-    Math.sin(targetBodyYaw - state.currentYaw),
-    Math.cos(targetBodyYaw - state.currentYaw)
-  );
-  state.currentYaw += yawDiff * Math.min(1, deltaSec * 6.5);
-  fixer.bodyGroup.rotation.y = state.currentYaw;
-
-  if (mode === 'trabalho') {
-    // ── TRABALHO: ambos os braços erguidos e mexendo bem + telepatia para as telas ──
-    fixer.bodyGroup.position.y = Math.sin(t * 3.0) * 0.03;
-    fixer.telepathyGroup.visible = true;
-    fixer.telepathyRings.forEach((ring, idx) => {
-      const prog = (elapsedSec * 1.15 + idx / 4 + phase * 0.2) % 1;
-      ring.position.z = 0.25 + prog * 2.2;
-      ring.position.y = 0.1 + prog * 0.35;
-      const sc = 0.9 + prog * 2.4;
-      ring.scale.set(sc, sc, 1);
-    });
-    fixer.telepathyMat.opacity = 0.62 + Math.sin(t * 7.0) * 0.18;
-
-    const breathe = Math.sin(t * 2.8) * 0.05;
-    slerpBoneParentSpace(fixer.torsoBone, fixer.baseTorsoQuat, 0.04 + breathe, 0, 0, smooth);
-    slerpBoneParentSpace(fixer.upperTorsoBone, fixer.baseUpperTorsoQuat, -0.05, Math.sin(t * 1.8) * 0.08, 0, smooth);
-
-    // Braço esquerdo (+X) e direito (-X) erguidos e mexendo ativamente em direção às telas!
-    slerpBoneParentSpace(fixer.leftShoulderBone, fixer.baseLeftShoulderQuat, -0.4 + Math.sin(t * 3.8) * 0.18, 0.55, 0.45 + Math.sin(t * 3.8) * 0.24, smooth);
-    slerpBoneParentSpace(fixer.leftUpperArmBone, fixer.baseLeftUpperArmQuat, 0, 0.35, 0.25 + Math.sin(t * 3.8) * 0.2, smooth);
-    slerpBoneParentSpace(fixer.leftForearmBone, fixer.baseLeftForearmQuat, 0.65 + Math.sin(t * 3.8) * 0.32, 0, 0, smooth);
-
-    slerpBoneParentSpace(fixer.rightShoulderBone, fixer.baseRightShoulderQuat, -0.4 + Math.cos(t * 3.8) * 0.18, -0.55, -0.45 - Math.cos(t * 3.8) * 0.24, smooth);
-    slerpBoneParentSpace(fixer.rightUpperArmBone, fixer.baseRightUpperArmQuat, 0, -0.35, -0.25 - Math.cos(t * 3.8) * 0.2, smooth);
-    slerpBoneParentSpace(fixer.rightForearmBone, fixer.baseRightForearmQuat, 0.65 + Math.cos(t * 3.8) * 0.32, 0, 0, smooth);
-  } else if (mode === 'interacao') {
-    // ── INTERAÇÃO (4ª PAREDE): PULINHOS ALEGRES SUAVES + TCHAU BEM VISÍVEL COM O BRAÇO DIREITO! ──
-    fixer.telepathyGroup.visible = false;
-
-    const hopWave = Math.sin(t * 4.6);
-    fixer.bodyGroup.position.y = hopWave > 0 ? Math.sin(hopWave * Math.PI) * 0.22 : 0;
-
-    const sway = Math.sin(t * 2.5) * 0.07;
-    const wave = Math.sin(t * 7.8) * 0.68;
-    slerpBoneParentSpace(fixer.torsoBone, fixer.baseTorsoQuat, Math.sin(t * 4.6) * 0.04, 0, sway * 0.5, smooth);
-    slerpBoneParentSpace(fixer.upperTorsoBone, fixer.baseUpperTorsoQuat, -0.05, Math.sin(t * 2.5) * 0.08, sway, smooth);
-
-    // Braço direito (-X): bem erguido dando TCHAU vigoroso e alegre!
-    slerpBoneParentSpace(fixer.rightShoulderBone, fixer.baseRightShoulderQuat, -0.25, -0.15, -0.92 + wave * 0.22, smooth);
-    slerpBoneParentSpace(fixer.rightUpperArmBone, fixer.baseRightUpperArmQuat, 0, 0, -0.5 + wave * 0.3, smooth);
-    slerpBoneParentSpace(fixer.rightForearmBone, fixer.baseRightForearmQuat, 0.4, 0, -0.9 + wave, smooth);
-
-    // Braço esquerdo (+X): mexendo alegremente acompanhando os pulinhos
-    slerpBoneParentSpace(fixer.leftShoulderBone, fixer.baseLeftShoulderQuat, 0.1, 0, -0.95 + Math.sin(t * 4.6) * 0.22, smooth);
-    slerpBoneParentSpace(fixer.leftUpperArmBone, fixer.baseLeftUpperArmQuat, 0, 0, -0.15, smooth);
-    slerpBoneParentSpace(fixer.leftForearmBone, fixer.baseLeftForearmQuat, 0.35 + Math.sin(t * 4.6) * 0.18, 0, 0, smooth);
-  } else {
-    // ── REPOUSO: pés no chão, respiração + braços mexendo naturalmente ao lado do corpo ──
-    fixer.telepathyGroup.visible = false;
-    fixer.bodyGroup.position.y = 0;
-
-    const breathe = Math.sin(t * 1.9) * 0.04;
-    const lookTwist = Math.sin(t * 1.05) * 0.1;
-    slerpBoneParentSpace(fixer.torsoBone, fixer.baseTorsoQuat, breathe, 0, 0, smooth);
-    slerpBoneParentSpace(fixer.upperTorsoBone, fixer.baseUpperTorsoQuat, breathe * 0.8, lookTwist, Math.sin(t * 0.95) * 0.04, smooth);
-
-    slerpBoneParentSpace(fixer.leftShoulderBone, fixer.baseLeftShoulderQuat, Math.sin(t * 2.0) * 0.16, 0, -1.18, smooth);
-    slerpBoneParentSpace(fixer.leftUpperArmBone, fixer.baseLeftUpperArmQuat, 0, 0, -0.12 + Math.sin(t * 2.0) * 0.08, smooth);
-    slerpBoneParentSpace(fixer.leftForearmBone, fixer.baseLeftForearmQuat, 0.28 + Math.sin(t * 2.0) * 0.16, 0, 0, smooth);
-
-    slerpBoneParentSpace(fixer.rightShoulderBone, fixer.baseRightShoulderQuat, -Math.sin(t * 2.0) * 0.16, 0, 1.18, smooth);
-    slerpBoneParentSpace(fixer.rightUpperArmBone, fixer.baseRightUpperArmQuat, 0, 0, 0.12 - Math.sin(t * 2.0) * 0.08, smooth);
-    slerpBoneParentSpace(fixer.rightForearmBone, fixer.baseRightForearmQuat, 0.28 - Math.sin(t * 2.0) * 0.16, 0, 0, smooth);
-  }
-}
-
-/**
- * NÍVEL 3 (SUPREMO) — ROBÔ COMANDANTE DO NÚCLEO ORQUESTRADOR (Robot Fixer + Upgrade Pesado Dourado)
+ * NÍVEL 3 — ORQUESTRADOR SUPREMO (3.85m · Obsidiana + Dourado · Peitoral Pesado + Núcleo Arc + Turbinas)
  */
 export function createSupremeOrchestratorRobot(
-  pbr: CyberPbrLibrary,
+  _pbr: CyberPbrLibrary,
   _holo: HologramUniformController,
   pool: SharedRobotGeometryPool
 ): SupremeOrchestratorHandle {
-  const root = new THREE.Group();
-  const fallbackRig = buildFriendlyRobotRig({
+  const rig = buildCustomArticulatedRobotRig({
     pool,
-    pbr,
-    shellHex: 0xe8edf5,
+    tier: 'orchestrator',
+    armorHex: 0x252c3a,
+    jointHex: 0x161b24,
     trimHex: 0xd9a01b,
     eyeHex: 0xf5b800,
-    scale: 1.95,
   });
-  root.add(fallbackRig.root);
 
-  let fixerInst: FixerGlbInstance | null = null;
-  let activeHex = 0xf5b800;
-
-  const state = { currentYaw: 0, headYaw: 0, headPitch: 0, headRoll: 0 };
+  const state = { currentYaw: 0 };
   const tmpWorld = new THREE.Vector3();
   const tmpLocal = new THREE.Vector3();
+  let missionOverride: OrchestratorMissionPose | null = null;
+  let activeWeapon: THREE.Object3D | null = null;
+  let activeMuzzle: THREE.Object3D | null = null;
 
   return {
-    root,
-    attachGlbModel(assets) {
-      if (fixerInst || !assets.robotFixer) return;
-      fixerInst = instantiateFixerGlbTier({
-        assets,
-        tier: 'orchestrator',
-        pbr,
-        pool,
-        accentHex: 0xf5b800,
-        eyeHex: activeHex,
-      });
-      if (fixerInst) {
-        fallbackRig.root.visible = false;
-        root.add(fixerInst.pivot);
+    root: rig.root,
+    attachGlbModel() {},
+    setMissionOverride(override) {
+      missionOverride = override;
+    },
+    attachWeapon(weapon, muzzlePoint) {
+      if (activeWeapon && activeWeapon.parent === rig.rightArm.hand.weaponMount) {
+        rig.rightArm.hand.weaponMount.remove(activeWeapon);
       }
+      activeWeapon = weapon;
+      activeMuzzle = muzzlePoint;
+      weapon.position.set(0, 0, 0);
+      // Aponta o cano (+Z do rifle) para frente quando o braço aponta (-Math.PI/2 em X no ombro)
+      weapon.rotation.set(Math.PI / 2, 0, 0);
+      rig.rightArm.hand.weaponMount.add(weapon);
+    },
+    detachWeapon() {
+      if (activeWeapon && activeWeapon.parent === rig.rightArm.hand.weaponMount) {
+        rig.rightArm.hand.weaponMount.remove(activeWeapon);
+      }
+      activeWeapon = null;
+      activeMuzzle = null;
+    },
+    getWeaponMuzzleWorldPos(out) {
+      if (activeMuzzle) {
+        activeMuzzle.getWorldPosition(out);
+      } else {
+        rig.rightArm.hand.weaponMount.getWorldPosition(out);
+      }
+      return out;
     },
     update(deltaSec, elapsedSec, _targetYaw, isRunning, playerWorldPos) {
-      if (fixerInst) {
-        updateFixerGlb3States({
-          fixer: fixerInst,
-          state,
-          deltaSec,
-          elapsedSec,
-          status: isRunning ? 'running' : 'done',
-          phase: 0.4,
-          playerWorldPos,
-          interactionDistance: 16.5,
-          tmpWorld,
-          tmpLocal,
-        });
-      } else {
-        updateFriendlyRobot3States({
-          rig: fallbackRig,
-          state,
-          deltaSec,
-          elapsedSec,
-          status: isRunning ? 'running' : 'done',
-          phase: 0.4,
-          playerWorldPos,
-          interactionDistance: 16.5,
-          tmpWorld,
-          tmpLocal,
-        });
-      }
+      updateCustomRobot3States({
+        rig,
+        state,
+        deltaSec,
+        elapsedSec,
+        status: isRunning ? 'running' : 'done',
+        phase: 0.4,
+        playerWorldPos,
+        interactionDistance: 16.5,
+        missionOverride,
+        tmpWorld,
+        tmpLocal,
+      });
     },
     setStatusColor(hex) {
-      activeHex = hex;
-      fallbackRig.eyeMat.color.setHex(hex);
-      fallbackRig.eyeMat.emissive.setHex(hex);
-      fallbackRig.ringMat.color.setHex(hex);
-      fallbackRig.telepathyMat.color.setHex(hex);
-      if (fixerInst) {
-        fixerInst.ringMat.color.setHex(hex);
-        fixerInst.telepathyMat.color.setHex(hex);
-      }
+      rig.accentMat.color.setHex(hex);
+      rig.accentMat.emissive.setHex(hex);
+      rig.ringMat.color.setHex(hex);
+      rig.telepathyMat.color.setHex(hex);
     },
     dispose() {
-      fixerInst?.dispose();
-      fallbackRig.dispose();
+      rig.dispose();
     },
   };
 }
@@ -1137,16 +1120,16 @@ export interface StageAgentRobotHandle {
 }
 
 /**
- * NÍVEL 2 (AGENTE DE ETAPA) — Robot Fixer + Upgrade 1 (Mochila Reator + Ombreiras + Antenas)
+ * NÍVEL 2 — AGENTE DA ETAPA (3.85m · Vermelho Terracota · Ombreiras Blindadas + Mochila Reator + Antenas Duplas)
  */
 export function createStageAgentRobot(
   opts: {
     archetype: RobotArchetype;
     status: MicrojobNodeStatus;
   },
-  pbr: CyberPbrLibrary,
+  _pbr: CyberPbrLibrary,
   pool: SharedRobotGeometryPool,
-  assets: CyberCityAssetBundle | null
+  _assets: CyberCityAssetBundle | null
 ): StageAgentRobotHandle {
   const trimByArchetype: Record<RobotArchetype, number> = {
     planning: 0x0284c7,
@@ -1154,92 +1137,46 @@ export function createStageAgentRobot(
     code: 0x0d9488,
     human: 0xd97706,
   };
-  let activeHex = STATUS_VISUAL_HEX[opts.status];
-  const root = new THREE.Group();
 
-  const fallbackRig = buildFriendlyRobotRig({
+  const rig = buildCustomArticulatedRobotRig({
     pool,
-    pbr,
-    shellHex: 0xe6ecf5,
+    tier: 'agent',
+    armorHex: 0x9e352b,
+    jointHex: 0x242c38,
     trimHex: trimByArchetype[opts.archetype],
-    eyeHex: activeHex,
-    scale: 1.28,
+    eyeHex: STATUS_VISUAL_HEX[opts.status],
   });
-  root.add(fallbackRig.root);
 
-  let fixerInst: FixerGlbInstance | null = null;
-  const attachGlbModel = (bundle: CyberCityAssetBundle) => {
-    if (fixerInst || !bundle.robotFixer) return;
-    fixerInst = instantiateFixerGlbTier({
-      assets: bundle,
-      tier: 'agent',
-      pbr,
-      pool,
-      accentHex: trimByArchetype[opts.archetype],
-      eyeHex: activeHex,
-    });
-    if (fixerInst) {
-      fallbackRig.root.visible = false;
-      root.add(fixerInst.pivot);
-    }
-  };
-  if (assets) attachGlbModel(assets);
-
-  const state = {
-    currentYaw: opts.status === 'running' ? 0 : Math.PI,
-    headYaw: 0,
-    headPitch: 0,
-    headRoll: 0,
-  };
+  const state = { currentYaw: opts.status === 'running' ? 0 : Math.PI };
   const tmpWorld = new THREE.Vector3();
   const tmpLocal = new THREE.Vector3();
 
   return {
-    root,
-    attachGlbModel,
+    root: rig.root,
+    attachGlbModel() {},
     update(deltaSec, elapsedSec, status, phase, playerWorldPos) {
-      if (fixerInst) {
-        updateFixerGlb3States({
-          fixer: fixerInst,
-          state,
-          deltaSec,
-          elapsedSec,
-          status,
-          phase,
-          playerWorldPos,
-          interactionDistance: 12.0,
-          tmpWorld,
-          tmpLocal,
-        });
-      } else {
-        updateFriendlyRobot3States({
-          rig: fallbackRig,
-          state,
-          deltaSec,
-          elapsedSec,
-          status,
-          phase,
-          playerWorldPos,
-          interactionDistance: 12.0,
-          tmpWorld,
-          tmpLocal,
-        });
-      }
+      updateCustomRobot3States({
+        rig,
+        state,
+        deltaSec,
+        elapsedSec,
+        status,
+        phase,
+        playerWorldPos,
+        interactionDistance: 12.5,
+        missionOverride: null,
+        tmpWorld,
+        tmpLocal,
+      });
     },
     setStatusColor(hex) {
-      activeHex = hex;
-      fallbackRig.eyeMat.color.setHex(hex);
-      fallbackRig.eyeMat.emissive.setHex(hex);
-      fallbackRig.ringMat.color.setHex(hex);
-      fallbackRig.telepathyMat.color.setHex(hex);
-      if (fixerInst) {
-        fixerInst.ringMat.color.setHex(hex);
-        fixerInst.telepathyMat.color.setHex(hex);
-      }
+      rig.accentMat.color.setHex(hex);
+      rig.accentMat.emissive.setHex(hex);
+      rig.ringMat.color.setHex(hex);
+      rig.telepathyMat.color.setHex(hex);
     },
     dispose() {
-      fixerInst?.dispose();
-      fallbackRig.dispose();
+      rig.dispose();
     },
   };
 }
@@ -1259,100 +1196,53 @@ export interface SubAgentRobotHandle {
 }
 
 /**
- * NÍVEL 1 (SUB-AGENTE) — Robot Fixer Base Limpo (sem chave inglesa, 1.88m)
+ * NÍVEL 1 — SUB-AGENTE (3.85m · Azul-Aço Ágil · Chassi Esbelto + Mochila Compacta)
  */
 export function createSubAgentRobot(
   status: MicrojobNodeStatus,
-  pbr: CyberPbrLibrary,
+  _pbr: CyberPbrLibrary,
   pool: SharedRobotGeometryPool,
-  assets: CyberCityAssetBundle | null
+  _assets: CyberCityAssetBundle | null
 ): SubAgentRobotHandle {
-  let activeHex = STATUS_VISUAL_HEX[status];
-  const root = new THREE.Group();
-
-  const fallbackRig = buildFriendlyRobotRig({
+  const rig = buildCustomArticulatedRobotRig({
     pool,
-    pbr,
-    shellHex: 0xdde5f0,
-    trimHex: 0x3b82f6,
-    eyeHex: activeHex,
-    scale: 1.06,
+    tier: 'subagent',
+    armorHex: 0x4e6c90,
+    jointHex: 0x262e3c,
+    trimHex: 0x38bdf8,
+    eyeHex: STATUS_VISUAL_HEX[status],
   });
-  root.add(fallbackRig.root);
 
-  let fixerInst: FixerGlbInstance | null = null;
-  const attachGlbModel = (bundle: CyberCityAssetBundle) => {
-    if (fixerInst || !bundle.robotFixer) return;
-    fixerInst = instantiateFixerGlbTier({
-      assets: bundle,
-      tier: 'subagent',
-      pbr,
-      pool,
-      accentHex: 0x3b82f6,
-      eyeHex: activeHex,
-    });
-    if (fixerInst) {
-      fallbackRig.root.visible = false;
-      root.add(fixerInst.pivot);
-    }
-  };
-  if (assets) attachGlbModel(assets);
-
-  const state = {
-    currentYaw: status === 'running' ? 0 : Math.PI,
-    headYaw: 0,
-    headPitch: 0,
-    headRoll: 0,
-  };
+  const state = { currentYaw: status === 'running' ? 0 : Math.PI };
   const tmpWorld = new THREE.Vector3();
   const tmpLocal = new THREE.Vector3();
 
   return {
-    root,
-    attachGlbModel,
+    root: rig.root,
+    attachGlbModel() {},
     update(deltaSec, elapsedSec, st, phase, playerWorldPos) {
-      if (fixerInst) {
-        updateFixerGlb3States({
-          fixer: fixerInst,
-          state,
-          deltaSec,
-          elapsedSec,
-          status: st,
-          phase,
-          playerWorldPos,
-          interactionDistance: 10.5,
-          tmpWorld,
-          tmpLocal,
-        });
-      } else {
-        updateFriendlyRobot3States({
-          rig: fallbackRig,
-          state,
-          deltaSec,
-          elapsedSec,
-          status: st,
-          phase,
-          playerWorldPos,
-          interactionDistance: 10.5,
-          tmpWorld,
-          tmpLocal,
-        });
-      }
+      updateCustomRobot3States({
+        rig,
+        state,
+        deltaSec,
+        elapsedSec,
+        status: st,
+        phase,
+        playerWorldPos,
+        interactionDistance: 11.5,
+        missionOverride: null,
+        tmpWorld,
+        tmpLocal,
+      });
     },
     setStatusColor(hex) {
-      activeHex = hex;
-      fallbackRig.eyeMat.color.setHex(hex);
-      fallbackRig.eyeMat.emissive.setHex(hex);
-      fallbackRig.ringMat.color.setHex(hex);
-      fallbackRig.telepathyMat.color.setHex(hex);
-      if (fixerInst) {
-        fixerInst.ringMat.color.setHex(hex);
-        fixerInst.telepathyMat.color.setHex(hex);
-      }
+      rig.accentMat.color.setHex(hex);
+      rig.accentMat.emissive.setHex(hex);
+      rig.ringMat.color.setHex(hex);
+      rig.telepathyMat.color.setHex(hex);
     },
     dispose() {
-      fixerInst?.dispose();
-      fallbackRig.dispose();
+      rig.dispose();
     },
   };
 }

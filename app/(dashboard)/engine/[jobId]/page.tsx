@@ -565,6 +565,7 @@ export default function JobDetailsPage() {
         initialProviderProfile={job.providerProfile}
         isAdmin={isAdminRoute}
         editorHref={editorHref}
+        onDeleteJob={handleDeleteJob}
       />
 
       {/* ═══════════════════════════════════════════════════════════════════════

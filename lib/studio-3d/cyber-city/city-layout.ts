@@ -260,11 +260,11 @@ export function buildSingleJobCityLayout(
   const artifactOctagons: StandaloneArtifactOctagonSpec[] = [];
   const synapseLinks: NeuralSynapseLink3D[] = [];
 
-  const R_CORE_OCTAGON = 9.0;
-  // Espaçamento mínimo garantido (zero sobreposição de containers e zero linhas sob containers!)
-  const STAGE_MIN_ARC = CONTAINER_W + 9.0; // >= 9.0m de folga livre entre etapas vizinhas
-  const SUB_SLOT_ARC = AGENT_POD_W + 5.2;  // >= 5.2m de folga livre entre sub-agentes vizinhos
-  const ART_SLOT_ARC = ART_BOX_W + 4.4;    // >= 4.4m de folga livre entre módulos Data Center
+  const R_CORE_OCTAGON = 16.5;
+  // Mega-Espaçamento ampliado em todos os níveis (zero sobreposição + amplo espaço para o Orquestrador marchar e atirar!)
+  const STAGE_MIN_ARC = CONTAINER_W + 15.0; // >= 15.0m de folga livre entre etapas vizinhas
+  const SUB_SLOT_ARC = AGENT_POD_W + 9.0;   // >= 9.0m de folga livre entre sub-agentes vizinhos
+  const ART_SLOT_ARC = ART_BOX_W + 7.5;     // >= 7.5m de folga livre entre módulos Data Center
 
   // 1. Fatia angular proporcional à demanda de cada etapa (etapas com 5+ sub-trabalhos ganham mais arco!)
   const weights = stageCols.map((col) => {
@@ -295,24 +295,24 @@ export function buildSingleJobCityLayout(
     for (const w of wedges) w.angle += northShift;
   }
 
-  // 2. Raios dinâmicos em 3 anéis concêntricos desobstruídos (TODAS as linhas correm em corredores livres!)
-  let reqRStage = 46;
-  let reqRAgent = 74;
-  let reqRArt = 96;
+  // 2. Raios dinâmicos em 3 anéis concêntricos super-amplos e desobstruídos
+  let reqRStage = 66;
+  let reqRAgent = 102;
+  let reqRArt = 132;
   for (const w of wedges) {
     const safeW = Math.max(0.18, w.wedgeAngle);
     reqRStage = Math.max(reqRStage, STAGE_MIN_ARC / safeW);
     if (w.nSub > 0) {
-      reqRAgent = Math.max(reqRAgent, (w.nSub * SUB_SLOT_ARC + 7.0) / safeW);
+      reqRAgent = Math.max(reqRAgent, (w.nSub * SUB_SLOT_ARC + 10.0) / safeW);
     }
     if (w.nArt > 0) {
-      reqRArt = Math.max(reqRArt, (w.nArt * ART_SLOT_ARC + 6.0) / safeW);
+      reqRArt = Math.max(reqRArt, (w.nArt * ART_SLOT_ARC + 8.0) / safeW);
     }
   }
 
   const R_STAGE = Math.ceil(reqRStage);
-  const R_AGENT = Math.max(R_STAGE + 24, Math.ceil(reqRAgent));
-  const R_ART = Math.max(R_AGENT + 20, Math.ceil(reqRArt));
+  const R_AGENT = Math.max(R_STAGE + 34, Math.ceil(reqRAgent));
+  const R_ART = Math.max(R_AGENT + 28, Math.ceil(reqRArt));
 
   const STAGE_TRIM = CONTAINER_D / 2 + 0.35;
   const AGENT_TRIM = AGENT_POD_D / 2 + 0.35;
@@ -420,6 +420,13 @@ export function buildSingleJobCityLayout(
       accentHex: TOWER_DEFINITIONS[col.towerId].accentHex,
       isSelected: isStageSelected,
       isScalable: SCALABLE_SUBCORE_IDS.has(col.taskId),
+      engineLabel: activeEngine,
+      durationSec: col.node.durationMs ? +(col.node.durationMs / 1000).toFixed(1) : undefined,
+      attempts: col.node.attempts,
+      summaryLog: col.node.summaryLog || meta?.shortPurpose || cleanTitle,
+      artifactsSummary: col.allArtifacts.map(
+        (a) => `${a.isSelected ? '★ ' : ''}${a.label} (${a.kind})`
+      ),
       screenLines: stageLines,
       subAgents: subSpecs,
       artifacts: artSpecs,
@@ -484,6 +491,8 @@ export function buildSingleJobCityLayout(
         const agentPodSpec: ContainerSlotSpec = {
           id: `pod_${slot.id}`,
           selectionId: slot.id,
+          parentTaskId: col.taskId,
+          subKind: slot.subtaskNode ? 'node' : 'branch',
           towerId: col.towerId,
           nodeTier: 'specialist_agent',
           code: 'SUB-AGENTE',
@@ -496,6 +505,13 @@ export function buildSingleJobCityLayout(
           accentHex: TOWER_DEFINITIONS[col.towerId].accentHex,
           isSelected: isAgentSelected,
           isScalable: false,
+          engineLabel: slot.branch.engine,
+          durationSec: slot.branch.durationMs ? +(slot.branch.durationMs / 1000).toFixed(1) : undefined,
+          attempts: slot.branch.runsCount,
+          summaryLog: slot.subtaskNode?.summaryLog || `${slot.branch.label} · ${slot.branch.status.toUpperCase()}`,
+          artifactsSummary: slot.artifacts.map(
+            (a) => `${a.isSelected ? '★ ' : ''}${a.label} (${a.kind})`
+          ),
           screenLines: [
             `MOTOR: ${slot.branch.engine.slice(0, 32)}`,
             `EXECUÇÕES: ${slot.branch.runsCount}x · ${slot.branch.status.toUpperCase()}`,
@@ -570,6 +586,7 @@ export function buildSingleJobCityLayout(
           artifactOctagons.push({
             id: art.artifactId,
             selectionId: art.artifactId,
+            parentTaskId: col.taskId,
             towerId: col.towerId,
             label: art.label,
             subtitle: art.isSelected

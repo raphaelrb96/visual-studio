@@ -100,6 +100,7 @@ interface JobNodeGraphCanvasProps {
   isAdmin?: boolean;
   editorHref?: string;
   onGraphUpdate?: (graph: MicrojobGraphState) => void;
+  onDeleteJob?: () => Promise<void> | void;
 }
 
 type CanvasViewMode = 'flow' | 'base3d' | 'virtual3d';
@@ -375,6 +376,7 @@ export function JobNodeGraphCanvas({
   isAdmin = false,
   editorHref,
   onGraphUpdate,
+  onDeleteJob,
 }: JobNodeGraphCanvasProps) {
   const { user } = useAuth();
   const [graph, setGraph] = useState<MicrojobGraphState>(
@@ -1098,6 +1100,62 @@ export function JobNodeGraphCanvas({
     }
   };
 
+  const handleDeleteArtifact = async (parentTaskId: string, artifactId: string) => {
+    const nextGraph: MicrojobGraphState = {
+      ...graph,
+      nodes: graph.nodes.map((n) => {
+        if (n.taskId !== parentTaskId) return n;
+        const nextArtifacts = (n.artifacts || []).filter((a) => a.artifactId !== artifactId);
+        return { ...n, artifacts: nextArtifacts };
+      }),
+    };
+    setGraph(nextGraph);
+    if (selectedSelectionId === artifactId) {
+      setSelectedSelectionId(parentTaskId);
+    }
+    try {
+      const targetUid = uid || user?.uid;
+      if (targetUid && brandId && jobId) {
+        await updateDoc(doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId), {
+          microjobGraph: nextGraph,
+        });
+      }
+      setToastSuccess('Artefato destruído permanentemente.');
+    } catch {
+      setApiBannerError('Não foi possível salvar a exclusão do artefato no servidor.');
+    }
+  };
+
+  const handleDeleteStageBranch = async (taskId: string) => {
+    const nextGraph: MicrojobGraphState = {
+      ...graph,
+      nodes: graph.nodes
+        .filter((n) => !(n.category === 'subtask' && n.parentTaskId === taskId))
+        .map((n) => {
+          if (n.taskId !== taskId) return n;
+          return {
+            ...n,
+            status: 'pending',
+            agentBranches: [],
+            artifacts: [],
+          };
+        }),
+    };
+    setGraph(nextGraph);
+    setSelectedSelectionId(taskId);
+    try {
+      const targetUid = uid || user?.uid;
+      if (targetUid && brandId && jobId) {
+        await updateDoc(doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId), {
+          microjobGraph: nextGraph,
+        });
+      }
+      setToastSuccess('Galho inteiro marcado para destruição sequencial.');
+    } catch {
+      setApiBannerError('Não foi possível salvar a exclusão do galho no servidor.');
+    }
+  };
+
   const providerLabel =
     providerProfile === 'gemini_platform'
       ? 'Gemini Plataforma'
@@ -1512,6 +1570,10 @@ export function JobNodeGraphCanvas({
               setViewMode(nextMode === 'first_person' ? 'virtual3d' : 'base3d')
             }
             onSelectId={setSelectedSelectionId}
+            onDeleteSubjob={handleDeleteSubjob}
+            onDeleteArtifact={handleDeleteArtifact}
+            onDeleteStageBranch={handleDeleteStageBranch}
+            onDeleteJob={onDeleteJob}
           />
         )}
       </div>

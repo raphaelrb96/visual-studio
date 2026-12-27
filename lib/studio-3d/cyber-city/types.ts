@@ -255,6 +255,8 @@ export interface ContainerSlotSpec {
   attempts?: number;
   summaryLog?: string;
   artifactsSummary?: string[];
+  parentTaskId?: string;
+  subKind?: 'branch' | 'node';
   /** Índice vertical do andar (0 no trabalho individual; 0..N-1 no modo lote) */
   floorLabel?: string;
   batchId?: string;
@@ -269,6 +271,7 @@ export interface ContainerSlotSpec {
 export interface StandaloneArtifactOctagonSpec {
   id: string;
   selectionId: string;
+  parentTaskId?: string;
   towerId: DepartmentTowerId;
   label: string;
   subtitle: string;

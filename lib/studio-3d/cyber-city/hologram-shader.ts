@@ -29,15 +29,15 @@ const CRISP_DISPLAY_FRAGMENT = /* glsl */ `
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    float scan = sin(vUv.y * 320.0 - uTime * 2.2) * 0.018 + 0.982;
+    float scan = sin(vUv.y * 420.0 - uTime * 2.0) * 0.008 + 0.992;
     float sweep = 1.0 - smoothstep(0.0, 0.03, abs(fract(vUv.y - uTime * 0.09) - 0.5));
-    vec3 sweepTint = uAccent * (sweep * 0.06);
+    vec3 sweepTint = uAccent * (sweep * 0.05);
 
     vec2 edge = smoothstep(vec2(0.0), vec2(0.014), vUv) * smoothstep(vec2(0.0), vec2(0.014), 1.0 - vUv);
     float border = 1.0 - edge.x * edge.y;
 
-    vec3 col = mix(tex.rgb * scan + sweepTint, uAccent * 0.65, border * 0.7);
-    gl_FragColor = vec4(col * 0.88, clamp(tex.a * uOpacity + border * 0.35, 0.0, 0.98));
+    vec3 col = mix(tex.rgb * scan + sweepTint, uAccent * 0.72, border * 0.72);
+    gl_FragColor = vec4(col, clamp(tex.a * uOpacity + border * 0.35, 0.0, 0.98));
   }
 `;
 
@@ -56,15 +56,15 @@ const LIVE_STATUS_TV_FRAGMENT = /* glsl */ `
 
   void main() {
     vec4 tex = texture2D(uMap, vUv);
-    vec3 baseCol = tex.rgb * 0.9;
+    vec3 baseCol = tex.rgb;
 
-    // Zona central dedicada à animação vetorial em tempo real (vUv.y entre 0.30 e 0.74)
-    vec2 center = vec2(0.5, 0.52);
+    // Zona superior dedicada à animação vetorial em tempo real (vUv.y entre 0.50 e 0.86)
+    vec2 center = vec2(0.5, 0.67);
     vec2 p = (vUv - center) * vec2(1.0, 1.333);
     float dist = length(p);
     float ang = atan(p.y, p.x);
 
-    float animMask = smoothstep(0.36, 0.28, abs(vUv.y - 0.52)) * smoothstep(0.47, 0.41, abs(vUv.x - 0.5));
+    float animMask = smoothstep(0.24, 0.19, abs(vUv.y - 0.67)) * smoothstep(0.46, 0.40, abs(vUv.x - 0.5));
     vec3 fx = vec3(0.0);
 
     if (uStateMode > 0.5 && uStateMode < 1.5) {
@@ -97,12 +97,12 @@ const LIVE_STATUS_TV_FRAGMENT = /* glsl */ `
       fx += uAccent * (radarBeam + outerR + midR + dotBreath);
     }
 
-    float scan = sin(vUv.y * 340.0 - uTime * 1.8) * 0.015 + 0.985;
+    float scan = sin(vUv.y * 420.0 - uTime * 1.8) * 0.008 + 0.992;
     vec2 edge = smoothstep(vec2(0.0), vec2(0.012), vUv) * smoothstep(vec2(0.0), vec2(0.012), 1.0 - vUv);
     float border = 1.0 - edge.x * edge.y;
 
-    vec3 col = mix(baseCol * scan + fx * animMask, uAccent * 0.65, border * 0.75);
-    gl_FragColor = vec4(col * 0.86, 0.98);
+    vec3 col = mix(baseCol * scan + fx * animMask, uAccent * 0.72, border * 0.75);
+    gl_FragColor = vec4(col, 0.98);
   }
 `;
 
@@ -250,8 +250,29 @@ export function createOpticalFlowMaterial(
   return mat;
 }
 
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let curr = '';
+  for (const word of words) {
+    const test = curr ? `${curr} ${word}` : word;
+    if (ctx.measureText(test).width > maxWidth && curr) {
+      lines.push(curr);
+      curr = word;
+    } else {
+      curr = test;
+    }
+  }
+  if (curr) lines.push(curr);
+  return lines;
+}
+
 /**
- * Desenha o TELÃO VERTICAL ESQUERDO (768×1024): LOGS REAIS & TELEMETRIA DE PRODUÇÃO
+ * TELÃO VERTICAL ESQUERDO HD (1024×1360): DASHBOARD DE TELEMETRIA & LOGS REAIS
  */
 export function drawVerticalLogsScreenCanvas(
   canvas: HTMLCanvasElement,
@@ -263,6 +284,11 @@ export function drawVerticalLogsScreenCanvas(
     accentCss: string;
     progressPct: number;
     lines: string[];
+    statusLabel?: string;
+    engineLabel?: string;
+    durationLabel?: string;
+    subCountLabel?: string;
+    artCountLabel?: string;
   }
 ): void {
   const ctx = canvas.getContext('2d')!;
@@ -270,97 +296,124 @@ export function drawVerticalLogsScreenCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  // Fundo escuro profundo estilo monitor OLED industrial
-  ctx.fillStyle = '#060911';
+  ctx.fillStyle = '#060a12';
   ctx.fillRect(0, 0, w, h);
 
-  // Grade técnica ultra-discreta
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
-  ctx.lineWidth = 1;
-  for (let x = 0; x < w; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, h);
-    ctx.stroke();
-  }
-  for (let y = 0; y < h; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(w, y);
-    ctx.stroke();
-  }
-
-  // Cabeçalho Superior
-  ctx.fillStyle = '#0c1220';
-  ctx.fillRect(0, 0, w, 148);
+  // Cabeçalho alto contraste
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(0, 0, w, 198);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, 0, 14, 148);
-  ctx.fillRect(0, 144, w, 4);
+  ctx.fillRect(0, 0, 18, 198);
+  ctx.fillRect(0, 194, w, 4);
 
-  ctx.font = '800 26px monospace';
+  ctx.font = '900 30px monospace';
   ctx.fillStyle = opts.accentCss;
-  ctx.fillText(`LOGS AO VIVO · ${opts.code.toUpperCase()}`, 34, 48);
+  ctx.fillText(opts.code.toUpperCase(), 42, 54);
 
-  ctx.font = '900 38px Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillText(opts.title.slice(0, 26), 34, 98);
+  // Badge de status à direita
+  const stBadge = (opts.statusLabel || `${Math.round(opts.progressPct)}%`).toUpperCase();
+  ctx.fillStyle = opts.accentCss;
+  ctx.fillRect(w - 260, 24, 224, 46);
+  ctx.font = '900 26px Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#050810';
+  ctx.textAlign = 'center';
+  ctx.fillText(stBadge.slice(0, 12), w - 148, 56);
+  ctx.textAlign = 'left';
 
-  ctx.font = '600 22px monospace';
+  ctx.font = '900 46px Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(opts.title.slice(0, 26), 42, 118);
+
+  ctx.font = '600 28px monospace';
   ctx.fillStyle = '#94a3b8';
-  ctx.fillText(opts.subtitle.slice(0, 44), 34, 130);
+  ctx.fillText(opts.subtitle.slice(0, 42), 42, 166);
 
-  // Bloco Console de Logs Reais
-  ctx.fillStyle = '#090e19';
-  ctx.fillRect(28, 178, w - 56, 650);
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(28, 178, w - 56, 650);
+  // Grid 2x2 de Métricas Reais (se disponíveis)
+  const cards = [
+    { k: 'MOTOR / IA', v: opts.engineLabel || 'Núcleo Studio' },
+    { k: 'DURAÇÃO / CICLO', v: opts.durationLabel || `${Math.round(opts.progressPct)}%` },
+    { k: 'SUB-AGENTES', v: opts.subCountLabel || '—' },
+    { k: 'ARTEFATOS', v: opts.artCountLabel || '—' },
+  ];
+  const cardW = (w - 96) / 2;
+  const cardH = 112;
+  cards.forEach((c, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const cx = 36 + col * (cardW + 24);
+    const cy = 222 + row * (cardH + 18);
+    ctx.fillStyle = '#0c1322';
+    ctx.fillRect(cx, cy, cardW, cardH);
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(cx, cy, cardW, cardH);
 
-  ctx.fillStyle = '#111a2b';
-  ctx.fillRect(28, 178, w - 56, 48);
-  ctx.font = '800 21px monospace';
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText('TERMINAL NEURAL · SAÍDA DE EXECUÇÃO', 48, 210);
+    ctx.font = '800 21px monospace';
+    ctx.fillStyle = '#64748b';
+    ctx.fillText(c.k, cx + 20, cy + 38);
 
-  const rawLines = opts.lines.length > 0 ? opts.lines : ['Aguardando dados do núcleo...'];
-  const paddedLines = [
-    ...rawLines,
-    `PROGRESSO ATUAL: ${Math.round(opts.progressPct)}%`,
-    `SINCRONIA CLOUD: ATIVA`,
-  ].slice(0, 10);
-
-  paddedLines.forEach((line, idx) => {
-    const y = 276 + idx * 54;
-    ctx.font = '700 20px monospace';
-    ctx.fillStyle = '#475569';
-    ctx.fillText(`[${String(idx + 1).padStart(2, '0')}]`, 46, y);
-
-    ctx.font = idx === 0 ? '800 23px monospace' : '600 22px monospace';
-    ctx.fillStyle = idx === 0 ? '#f8fafc' : '#cbd5e1';
-    ctx.fillText(line.slice(0, 38), 116, y);
+    ctx.font = '800 32px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillText(String(c.v).slice(0, 18), cx + 20, cy + 86);
   });
 
-  // Barra de Progresso Rodapé
-  ctx.fillStyle = '#0c1220';
-  ctx.fillRect(28, 860, w - 56, 120);
+  // Bloco Console de Logs Reais com word-wrap nítido
+  const logTop = 486;
+  const logH = 660;
+  ctx.fillStyle = '#090f1c';
+  ctx.fillRect(36, logTop, w - 72, logH);
   ctx.strokeStyle = '#1e293b';
-  ctx.strokeRect(28, 860, w - 56, 120);
+  ctx.lineWidth = 3;
+  ctx.strokeRect(36, logTop, w - 72, logH);
 
+  ctx.fillStyle = '#111b2e';
+  ctx.fillRect(36, logTop, w - 72, 56);
   ctx.font = '800 24px monospace';
-  ctx.fillStyle = '#cbd5e1';
-  ctx.fillText('EXECUÇÃO DO MÓDULO', 52, 904);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillText(`${Math.round(opts.progressPct)}%`, w - 130, 904);
+  ctx.fillText('SAÍDA & LOGS REAIS DE EXECUÇÃO', 58, logTop + 37);
+
+  ctx.font = '600 26px monospace';
+  const wrappedLines: string[] = [];
+  for (const raw of opts.lines) {
+    const parts = wrapCanvasText(ctx, raw, w - 160);
+    for (const p of parts) wrappedLines.push(p);
+    if (wrappedLines.length >= 11) break;
+  }
+
+  wrappedLines.slice(0, 11).forEach((line, idx) => {
+    const y = logTop + 104 + idx * 50;
+    ctx.font = '700 22px monospace';
+    ctx.fillStyle = '#475569';
+    ctx.fillText(`${String(idx + 1).padStart(2, '0')}`, 56, y);
+
+    ctx.font = idx === 0 ? '800 27px monospace' : '600 26px monospace';
+    ctx.fillStyle = idx === 0 ? '#ffffff' : '#cbd5e1';
+    ctx.fillText(line, 108, y);
+  });
+
+  // Rodapé de Progresso
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(36, 1170, w - 72, 152);
+  ctx.strokeStyle = '#1e293b';
+  ctx.strokeRect(36, 1170, w - 72, 152);
+
+  ctx.font = '800 28px monospace';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('PROGRESSO DA ETAPA', 64, 1222);
+  ctx.font = '900 44px monospace';
+  ctx.fillStyle = opts.accentCss;
+  ctx.textAlign = 'right';
+  ctx.fillText(`${Math.round(opts.progressPct)}%`, w - 64, 1226);
+  ctx.textAlign = 'left';
 
   ctx.fillStyle = '#1e293b';
-  ctx.fillRect(52, 928, w - 104, 24);
+  ctx.fillRect(64, 1254, w - 128, 34);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(52, 928, ((w - 104) * Math.max(4, Math.min(100, opts.progressPct))) / 100, 24);
+  ctx.fillRect(64, 1254, ((w - 128) * Math.max(4, Math.min(100, opts.progressPct))) / 100, 34);
 }
 
 /**
- * Desenha o TELÃO VERTICAL DIREITO (768×1024): FEEDBACK ANIMADO DE STATUS
- * (A animação vetorial central roda a 60 FPS no shader GLSL!)
+ * TELÃO VERTICAL DIREITO HD (1024×1360): TELEMETRIA GPU 60 FPS + ARTEFATOS REAIS
  */
 export function drawVerticalStatusTvCanvas(
   canvas: HTMLCanvasElement,
@@ -370,6 +423,7 @@ export function drawVerticalStatusTvCanvas(
     status: MicrojobNodeStatus;
     accentCss: string;
     progressPct: number;
+    artifactLines?: string[];
   }
 ): void {
   const ctx = canvas.getContext('2d')!;
@@ -377,18 +431,17 @@ export function drawVerticalStatusTvCanvas(
   const h = canvas.height;
   ctx.clearRect(0, 0, w, h);
 
-  ctx.fillStyle = '#060911';
+  ctx.fillStyle = '#060a12';
   ctx.fillRect(0, 0, w, h);
 
-  // Cabeçalho
-  ctx.fillStyle = '#0c1220';
-  ctx.fillRect(0, 0, w, 130);
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(0, 0, w, 174);
   ctx.fillStyle = opts.accentCss;
-  ctx.fillRect(0, 126, w, 4);
+  ctx.fillRect(0, 170, w, 4);
 
-  ctx.font = '800 24px monospace';
+  ctx.font = '800 28px monospace';
   ctx.fillStyle = '#94a3b8';
-  ctx.fillText(`TELEMETRIA VISUAL · ${opts.code.toUpperCase()}`, 34, 48);
+  ctx.fillText(`TELEMETRIA VISUAL · ${opts.code.toUpperCase()}`, 42, 56);
 
   const statusHeadline =
     opts.status === 'running'
@@ -401,47 +454,150 @@ export function drawVerticalStatusTvCanvas(
             ? 'ALERTA DE ERRO'
             : 'AGUARDANDO TRABALHO';
 
-  ctx.font = '900 40px Inter, system-ui, sans-serif';
+  ctx.font = '900 48px Inter, system-ui, sans-serif';
   ctx.fillStyle = opts.accentCss;
-  ctx.fillText(statusHeadline, 34, 102);
+  ctx.fillText(statusHeadline, 42, 126);
 
-  // Moldura central onde o shader GLSL renderiza a animação ao vivo (radar / ondas / energia)
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(42, 176, w - 84, 520);
+  // Moldura superior onde o shader GLSL anima a 60 FPS (y: 204..676)
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(42, 204, w - 84, 472);
 
-  // Rodapé descritivo
-  ctx.fillStyle = '#0b111e';
-  ctx.fillRect(42, 730, w - 84, 240);
+  // Bloco inferior: Artefatos & Status Real (y: 708..1320)
+  ctx.fillStyle = '#0b1220';
+  ctx.fillRect(42, 708, w - 84, 612);
   ctx.strokeStyle = '#1e293b';
-  ctx.strokeRect(42, 730, w - 84, 240);
+  ctx.strokeRect(42, 708, w - 84, 612);
 
-  ctx.font = '800 32px Inter, system-ui, sans-serif';
-  ctx.fillStyle = '#f1f5f9';
-  ctx.fillText(opts.title.slice(0, 26), 68, 792);
+  ctx.font = '900 38px Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText(opts.title.slice(0, 26), 72, 774);
 
-  const subHint =
-    opts.status === 'running'
-      ? 'Robô agente transmitindo em tempo real...'
-      : opts.status === 'done'
-        ? 'Etapa validada e sincronizada no núcleo.'
-        : opts.status === 'waiting_approval'
-          ? 'Pronto para revisão no painel lateral.'
-          : opts.status === 'error'
-            ? 'Falha detectada — clique p/ diagnosticar.'
-            : 'Agente em repouso aguardando disparo.';
-
-  ctx.font = '600 24px monospace';
-  ctx.fillStyle = '#94a3b8';
-  ctx.fillText(subHint.slice(0, 42), 68, 846);
-
-  ctx.font = '800 46px monospace';
+  ctx.font = '800 24px monospace';
   ctx.fillStyle = opts.accentCss;
-  ctx.fillText(`${Math.round(opts.progressPct)}%`, 68, 926);
+  ctx.fillText('ARTEFATOS & ENTREGAS REAIS', 72, 830);
 
-  ctx.font = '700 22px monospace';
-  ctx.fillStyle = '#64748b';
-  ctx.fillText('SINAL TELEPÁTICO ROBÔ ⇄ TELÃO', 215, 920);
+  const arts = (opts.artifactLines || []).slice(0, 4);
+  if (arts.length === 0) {
+    ctx.font = '600 28px monospace';
+    ctx.fillStyle = '#64748b';
+    ctx.fillText('Nenhum artefato gerado nesta etapa ainda.', 72, 912);
+  } else {
+    arts.forEach((line, idx) => {
+      const ay = 898 + idx * 66;
+      const isOff = line.includes('★');
+      ctx.fillStyle = isOff ? 'rgba(16, 185, 129, 0.14)' : 'rgba(30, 41, 59, 0.55)';
+      ctx.fillRect(72, ay - 36, w - 144, 52);
+      ctx.font = isOff ? '800 28px monospace' : '600 26px monospace';
+      ctx.fillStyle = isOff ? '#34d399' : '#e2e8f0';
+      ctx.fillText(line.slice(0, 38), 90, ay);
+    });
+  }
+
+  ctx.font = '900 66px monospace';
+  ctx.fillStyle = opts.accentCss;
+  ctx.fillText(`${Math.round(opts.progressPct)}%`, 72, 1268);
+
+  ctx.font = '700 25px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText('SINCRONIA EM TEMPO REAL · ATIVA', 290, 1258);
+}
+
+/**
+ * TELÃO CENTRAL GIGANTE DO SUPER OCTÓGONO (1024×1360): MAPA EXECUTIVO DAS 11 ETAPAS
+ */
+export function drawOrchestratorMasterScreenCanvas(
+  canvas: HTMLCanvasElement,
+  opts: {
+    jobTitle: string;
+    styleLabel: string;
+    aspectRatio: string;
+    executionMode: string;
+    progressPct: number;
+    stages: Array<{ code: string; label: string; status: MicrojobNodeStatus }>;
+  }
+): void {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.fillStyle = '#050912';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = '#0e1628';
+  ctx.fillRect(0, 0, w, 224);
+  ctx.fillStyle = '#f5b800';
+  ctx.fillRect(0, 0, w, 10);
+  ctx.fillRect(0, 220, w, 4);
+
+  ctx.font = '900 30px monospace';
+  ctx.fillStyle = '#f5b800';
+  ctx.fillText('CORE-00 · COMANDO CENTRAL DO PROJETO', 44, 58);
+
+  ctx.font = '900 48px Inter, system-ui, sans-serif';
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(opts.jobTitle.slice(0, 26), 44, 124);
+
+  ctx.font = '700 26px monospace';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(
+    `ESTILO: ${opts.styleLabel.slice(0, 16)} · ${opts.aspectRatio} · ${opts.executionMode.toUpperCase()}`,
+    44,
+    180
+  );
+
+  // Lista real das etapas do Pipeline
+  const statusColor = (st: MicrojobNodeStatus) =>
+    st === 'done'
+      ? '#10b981'
+      : st === 'running'
+        ? '#f5b800'
+        : st === 'waiting_approval'
+          ? '#38bdf8'
+          : st === 'error'
+            ? '#f43f5e'
+            : '#475569';
+
+  opts.stages.slice(0, 11).forEach((st, idx) => {
+    const sy = 264 + idx * 84;
+    const col = statusColor(st.status);
+    ctx.fillStyle = st.status === 'running' ? 'rgba(245, 184, 0, 0.14)' : '#0b1220';
+    ctx.fillRect(40, sy, w - 80, 68);
+    ctx.strokeStyle = st.status === 'running' ? '#f5b800' : '#1e293b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(40, sy, w - 80, 68);
+
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(76, sy + 34, 13, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.font = '800 28px Inter, system-ui, sans-serif';
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillText(`${st.code} · ${st.label.slice(0, 24)}`, 110, sy + 43);
+
+    ctx.font = '800 22px monospace';
+    ctx.fillStyle = col;
+    ctx.textAlign = 'right';
+    ctx.fillText(st.status.toUpperCase(), w - 64, sy + 42);
+    ctx.textAlign = 'left';
+  });
+
+  // Barra global inferior
+  ctx.fillStyle = '#0d1424';
+  ctx.fillRect(40, 1200, w - 80, 124);
+  ctx.font = '900 32px monospace';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('PROGRESSO GLOBAL', 68, 1252);
+  ctx.fillStyle = '#f5b800';
+  ctx.textAlign = 'right';
+  ctx.fillText(`${Math.round(opts.progressPct)}%`, w - 68, 1254);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(68, 1274, w - 136, 28);
+  ctx.fillStyle = '#f5b800';
+  ctx.fillRect(68, 1274, ((w - 136) * Math.max(4, Math.min(100, opts.progressPct))) / 100, 28);
 }
 
 function mapStatusToShaderMode(status: MicrojobNodeStatus): number {
@@ -463,6 +619,11 @@ export interface VerticalLogsScreenHandle {
     accentHex: number;
     progressPct: number;
     lines: string[];
+    statusLabel?: string;
+    engineLabel?: string;
+    durationLabel?: string;
+    subCountLabel?: string;
+    artCountLabel?: string;
   }) => void;
 }
 
@@ -477,11 +638,16 @@ export function createVerticalLogsScreenHandle(
     accentHex: number;
     progressPct: number;
     lines: string[];
+    statusLabel?: string;
+    engineLabel?: string;
+    durationLabel?: string;
+    subCountLabel?: string;
+    artCountLabel?: string;
   }
 ): VerticalLogsScreenHandle {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 1024;
+  canvas.width = 1024;
+  canvas.height = 1360;
   drawVerticalLogsScreenCanvas(canvas, initial);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -496,7 +662,7 @@ export function createVerticalLogsScreenHandle(
       uMap: { value: texture },
       uAccent: { value: new THREE.Color(initial.accentHex) },
       uTime: controller.uTime,
-      uOpacity: { value: 0.98 },
+      uOpacity: { value: 0.99 },
     },
     transparent: false,
     depthWrite: true,
@@ -524,6 +690,7 @@ export interface VerticalStatusTvHandle {
     accentCss: string;
     accentHex: number;
     progressPct: number;
+    artifactLines?: string[];
   }) => void;
 }
 
@@ -536,11 +703,12 @@ export function createVerticalStatusTvHandle(
     accentCss: string;
     accentHex: number;
     progressPct: number;
+    artifactLines?: string[];
   }
 ): VerticalStatusTvHandle {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 1024;
+  canvas.width = 1024;
+  canvas.height = 1360;
   drawVerticalStatusTvCanvas(canvas, initial);
 
   const texture = new THREE.CanvasTexture(canvas);
@@ -571,6 +739,64 @@ export function createVerticalStatusTvHandle(
       texture.needsUpdate = true;
       (material.uniforms.uAccent.value as THREE.Color).setHex(opts.accentHex);
       material.uniforms.uStateMode.value = mapStatusToShaderMode(opts.status);
+    },
+  };
+}
+
+export interface OrchestratorMasterScreenHandle {
+  material: THREE.ShaderMaterial;
+  updateContent: (opts: {
+    jobTitle: string;
+    styleLabel: string;
+    aspectRatio: string;
+    executionMode: string;
+    progressPct: number;
+    stages: Array<{ code: string; label: string; status: MicrojobNodeStatus }>;
+  }) => void;
+}
+
+export function createOrchestratorMasterScreenHandle(
+  controller: HologramUniformController,
+  initial: {
+    jobTitle: string;
+    styleLabel: string;
+    aspectRatio: string;
+    executionMode: string;
+    progressPct: number;
+    stages: Array<{ code: string; label: string; status: MicrojobNodeStatus }>;
+  }
+): OrchestratorMasterScreenHandle {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 1360;
+  drawOrchestratorMasterScreenCanvas(canvas, initial);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  controller.registerTexture(texture);
+
+  const material = new THREE.ShaderMaterial({
+    vertexShader: CRISP_DISPLAY_VERTEX,
+    fragmentShader: CRISP_DISPLAY_FRAGMENT,
+    uniforms: {
+      uMap: { value: texture },
+      uAccent: { value: new THREE.Color(0xf5b800) },
+      uTime: controller.uTime,
+      uOpacity: { value: 0.99 },
+    },
+    transparent: false,
+    depthWrite: true,
+    side: THREE.FrontSide,
+    toneMapped: true,
+  });
+  controller.registerMaterial(material);
+
+  return {
+    material,
+    updateContent(opts) {
+      drawOrchestratorMasterScreenCanvas(canvas, opts);
+      texture.needsUpdate = true;
     },
   };
 }

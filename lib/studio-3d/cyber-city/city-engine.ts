@@ -21,6 +21,7 @@ import {
   type NavigationConfig,
   type NavigationMode,
   type NeuralSynapseLink3D,
+  type OrchestratorPurgeState,
   type PickableMeta,
 } from './types';
 import {
@@ -30,9 +31,11 @@ import {
 import { CyberPbrLibrary } from './pbr-materials';
 import {
   createHologramController,
+  createOrchestratorMasterScreenHandle,
   createVerticalLogsScreenHandle,
   createVerticalStatusTvHandle,
   type HologramUniformController,
+  type OrchestratorMasterScreenHandle,
   type VerticalLogsScreenHandle,
   type VerticalStatusTvHandle,
 } from './hologram-shader';
@@ -59,9 +62,19 @@ import {
   type SpaceEnvironmentHandle,
 } from './space-environment';
 import {
-  createFuturisticCommandConsole,
+  createOrchestratorArsenalRack,
+  createOrchestratorMasterConsole,
   SharedOfficePropsPool,
+  type OrchestratorArsenalHandle,
+  type OrchestratorMasterConsoleHandle,
 } from './office-props';
+import {
+  createContainerExplosionManager,
+  createLaserBeamHandle,
+  createLaserRifleMesh,
+  type ContainerExplosionManager,
+  type LaserBeamHandle,
+} from './laser-destruction';
 import {
   buildBatchScaleCityLayout,
   buildSingleJobCityLayout,
@@ -75,6 +88,7 @@ export interface CyberCityEngineCallbacks {
   onTelemetry?: (stats: CityTelemetryStats) => void;
   onPointerLockChange?: (locked: boolean) => void;
   onNavigationModeChange?: (mode: NavigationMode) => void;
+  onPurgeStateChange?: (state: OrchestratorPurgeState) => void;
 }
 
 /**
@@ -154,10 +168,56 @@ export class CyberCityEngine {
   private readonly orchestratorRobot: SupremeOrchestratorHandle;
   private readonly plazaRingMat: THREE.MeshStandardMaterial;
   private orchestratorLogsScreen: VerticalLogsScreenHandle | null = null;
+  private orchestratorMasterScreen: OrchestratorMasterScreenHandle | null = null;
   private orchestratorStatusTv: VerticalStatusTvHandle | null = null;
+  private orchestratorMasterConsole: OrchestratorMasterConsoleHandle | null = null;
+  private orchestratorArsenal: OrchestratorArsenalHandle | null = null;
+  private readonly laserBeam: LaserBeamHandle;
+  private readonly explosionManager: ContainerExplosionManager;
+  private orchestratorRifle: {
+    root: THREE.Group;
+    muzzlePoint: THREE.Object3D;
+    dispose: () => void;
+  } | null = null;
   private floorDeckGroup: THREE.Group | null = null;
   private readonly baseHallSize = BUILDING_FLOOR_SIZE;
   private isSkyscraperMode = false;
+
+  // Purga Laser 1 por 1 (destruição de sub-agentes, artefatos ou trabalho inteiro!)
+  private hasSyncedOnce = false;
+  private readonly doomedContainers = new Map<
+    string,
+    { handle: ModularContainerHandle; pos: THREE.Vector3; label: string; accentHex: number }
+  >();
+  private readonly doomedArtifacts = new Map<
+    string,
+    { handle: StandaloneArtifactOctagonHandle; pos: THREE.Vector3; label: string; accentHex: number }
+  >();
+  private readonly purgeQueue: Array<{
+    key: string;
+    kind: 'container' | 'artifact';
+    pos: THREE.Vector3;
+    label: string;
+    accentHex: number;
+  }> = [];
+  private purgePhase: OrchestratorPurgeState['phase'] = 'idle';
+  private purgeTimer = 0;
+  private purgeWalkPhase = 0;
+  private purgeTotalCount = 0;
+  private purgeCompletedCount = 0;
+  private purgeActiveTarget: {
+    key: string;
+    kind: 'container' | 'artifact';
+    pos: THREE.Vector3;
+    label: string;
+    accentHex: number;
+  } | null = null;
+  private purgeWeaponEquipped = false;
+  private purgeOnComplete: (() => void) | null = null;
+  private readonly orchestratorHomePos = new THREE.Vector3(0, 0.4, -2.5);
+  private readonly arsenalWorldPos = new THREE.Vector3(8.2, 0.4, -1.2);
+  private readonly purgeCurrentPos = new THREE.Vector3(0, 0.4, -2.5);
+  private purgeCurrentYaw = Math.PI;
 
   private assets: CyberCityAssetBundle | null = null;
   private assetsLoaded = false;
@@ -195,8 +255,8 @@ export class CyberCityEngine {
   // Navegação Híbrida: Base 3D (Orbital) + Virtual (1ª Pessoa Jogo)
   private navConfig: NavigationConfig = { ...DEFAULT_NAVIGATION_CONFIG };
   private hasInitializedFirstPersonPos = false;
-  private readonly savedOrbitalPos = new THREE.Vector3(0, 62, 112);
-  private readonly savedOrbitalTarget = new THREE.Vector3(0, 1.5, 0);
+  private readonly savedOrbitalPos = new THREE.Vector3(0, 88, 158);
+  private readonly savedOrbitalTarget = new THREE.Vector3(0, 2.0, 0);
   private lastHoverRaycastMs = 0;
   private fpYaw = 0;
   private fpPitch = -0.04;
@@ -256,10 +316,10 @@ export class CyberCityEngine {
     // 1. Cena Industrial Escura Confortável (atmosfera cinematográfica sem clarão agressivo)
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x090c14);
-    this.scene.fog = new THREE.FogExp2(0x090c14, 0.00085);
+    this.scene.fog = new THREE.FogExp2(0x090c14, 0.00042);
 
-    // 2. Câmera com `near = 0.12` para entrar dentro dos hexágonos sem cortar os telões
-    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.12, 950);
+    // 2. Câmera com `near = 0.12` e `far = 1600` para o Mega Ambiente expandido
+    this.camera = new THREE.PerspectiveCamera(46, width / height, 0.12, 1600);
     this.camera.position.copy(this.savedOrbitalPos);
 
     // 3. WebGLRenderer Calibrado com exposição confortável (0.78 -> sem brilho exagerado!)
@@ -380,6 +440,9 @@ export class CyberCityEngine {
     const plaza = this.buildControlCoreHub();
     this.orchestratorRobot = plaza.robot;
     this.plazaRingMat = plaza.ringMat;
+    this.laserBeam = createLaserBeamHandle(this.scene);
+    this.explosionManager = createContainerExplosionManager(this.scene);
+    this.orchestratorRifle = createLaserRifleMesh(this.pbr);
 
     this.scene.add(this.synapsesRoot);
     this.scene.add(this.containersRoot);
@@ -540,7 +603,7 @@ export class CyberCityEngine {
         side: THREE.DoubleSide,
       })
     );
-    for (const r of [46.0, 74.0, 96.0]) {
+    for (const r of [66.0, 102.0, 132.0]) {
       const ring = new THREE.Mesh(
         this.trackGeo(new THREE.RingGeometry(r - 0.14, r + 0.14, 96)),
         guideMat
@@ -552,9 +615,7 @@ export class CyberCityEngine {
   }
 
   /**
-   * CÁPSULA OCTOGONAL CENTRAL DO ORQUESTRADOR (8 LADOS IGUAIS AO OCTÓGONO DOURADO DA ABA FLUXO!)
-   * - Vidro espelhado 100% cristalino apenas com as 8 colunas de canto + portal frontal Sul aberto para entrada!
-   * - 3 Telas de Alta Resolução (1024×512) com 1.64m de vão livre entre elas (ZERO obstrução!).
+   * SUPER CÁPSULA OCTOGONAL DO ORQUESTRADOR (R=16.5m · H=12.2m · 3 TELÕES GIGANTES HD · SUPER PAINEL C/ BOTÃO VERMELHO · ARSENAL LASER)
    */
   private buildControlCoreHub(): {
     robot: SupremeOrchestratorHandle;
@@ -564,8 +625,8 @@ export class CyberCityEngine {
     const group = new THREE.Group();
     group.position.set(def.position[0], def.position[1], def.position[2]);
 
-    const R = 9.2;
-    const H = 9.6;
+    const R = 16.5;
+    const H = 12.2;
 
     const baseOct = new THREE.Mesh(
       this.trackGeo(new THREE.CylinderGeometry(R + 0.5, R + 0.85, 0.32, 8)),
@@ -629,13 +690,13 @@ export class CyberCityEngine {
         panel.lookAt(0, H / 2 + 0.05, 0);
         group.add(panel);
       } else {
-        // Portal Sul Aberto para Entrada a Pé + Transom superior de vidro
+        // Portal Sul Aberto para Entrada a Pé + Saída Livre do Orquestrador Laser
         const topPortalGlass = new THREE.Mesh(
-          this.trackGeo(new THREE.PlaneGeometry(sideWidth, H - 4.5)),
+          this.trackGeo(new THREE.PlaneGeometry(sideWidth, H - 6.0)),
           this.pbr.tensionGlass
         );
-        topPortalGlass.position.set(fx, 4.3 + (H - 4.5) / 2, fz);
-        topPortalGlass.lookAt(0, 4.3 + (H - 4.5) / 2, 0);
+        topPortalGlass.position.set(fx, 6.0 + (H - 6.0) / 2, fz);
+        topPortalGlass.lookAt(0, 6.0 + (H - 6.0) / 2, 0);
         group.add(topPortalGlass);
       }
     }
@@ -650,52 +711,62 @@ export class CyberCityEngine {
     roofRim.position.y = H;
     group.add(roofRim);
 
-    // 2 TELÕES GIGANTES VERTICAIS LADO A LADO NA PAREDE NORTE (-Z), IDÊNTICOS AOS DEMAIS CONTAINERS!
+    // 3 TELÕES GIGANTES VERTICAIS HD NAS 3 FACES DO FUNDO (NOROESTE · NORTE · NORDESTE)
     const logsScreen = createVerticalLogsScreenHandle(this.holo, {
       mode: 'blueprint',
-      code: 'CORE-00',
-      title: 'Núcleo Orquestrador',
-      subtitle: 'Comando Central · Pipeline 3D',
+      code: 'CORE-00 · LOGS',
+      title: 'Logs do Orquestrador',
+      subtitle: 'Terminal Central em Tempo Real',
       accentCss: '#f5b800',
       accentHex: 0xf5b800,
       progressPct: 45,
-      lines: [
-        'STATUS: OPERACIONAL · NÚCLEO CENTRAL',
-        'SINAPSE: ORQUESTRADOR CONECTADO',
-        'MODO: EXECUÇÃO PARALELA & CONTROLE',
-        'CLIQUE NO CONTAINER P/ FOCO IMEDIATO',
-      ],
+      lines: ['Aguardando logs do servidor...'],
+      statusLabel: 'ONLINE',
+      engineLabel: 'Orquestrador',
+    });
+    const masterScreen = createOrchestratorMasterScreenHandle(this.holo, {
+      jobTitle: 'Núcleo Orquestrador',
+      styleLabel: 'Obsidian',
+      aspectRatio: '9:16',
+      executionMode: 'manual',
+      progressPct: 0,
+      stages: [],
     });
     const statusTv = createVerticalStatusTvHandle(this.holo, {
-      code: 'CORE-00',
-      title: 'Núcleo Orquestrador',
+      code: 'CORE-00 · ENTREGAS',
+      title: 'Artefatos & Telemetria',
       status: 'running',
-      accentCss: '#f5b800',
-      accentHex: 0xf5b800,
+      accentCss: '#10b981',
+      accentHex: 0x10b981,
       progressPct: 45,
+      artifactLines: [],
     });
     this.orchestratorLogsScreen = logsScreen;
+    this.orchestratorMasterScreen = masterScreen;
     this.orchestratorStatusTv = statusTv;
 
-    const giantTvW = 5.6;
-    const giantTvH = H - 1.25;
-    const giantBezel = 0.22;
-    const backZ = -(sideApothem - 0.85);
-    const centerY = 0.4 + giantTvH / 2 + 0.2;
+    const giantTvW = 7.4;
+    const giantTvH = H - 1.8;
+    const giantBezel = 0.24;
+    const tvDist = sideApothem - 1.25;
+    const centerY = 0.4 + giantTvH / 2 + 0.35;
 
-    const tvBackGeo = this.trackGeo(new THREE.BoxGeometry(giantTvW + 0.14, giantTvH + 0.14, 0.14));
+    const tvBackGeo = this.trackGeo(new THREE.BoxGeometry(giantTvW + 0.16, giantTvH + 0.16, 0.16));
     const tvBezelHGeo = this.trackGeo(new THREE.BoxGeometry(giantTvW, giantBezel, 0.12));
     const tvBezelVGeo = this.trackGeo(new THREE.BoxGeometry(giantBezel, giantTvH, 0.12));
     const tvPlaneGeo = this.trackGeo(
       new THREE.PlaneGeometry(giantTvW - giantBezel * 2, giantTvH - giantBezel * 2)
     );
 
-    const mountGiantTv = (offsetX: number, screenMat: THREE.Material) => {
+    const mountCoreGiantTv = (angleRad: number, screenMat: THREE.Material) => {
       const grp = new THREE.Group();
-      grp.position.set(offsetX, centerY, backZ);
+      const tx = Math.cos(angleRad) * tvDist;
+      const tz = Math.sin(angleRad) * tvDist;
+      grp.position.set(tx, centerY, tz);
+      grp.lookAt(0, centerY, 0);
 
       const back = new THREE.Mesh(tvBackGeo, this.pbr.starkArmorObsidian);
-      back.position.z = -0.06;
+      back.position.z = -0.07;
       back.castShadow = true;
 
       const bTop = new THREE.Mesh(tvBezelHGeo, this.pbr.gunmetalArmor);
@@ -708,21 +779,23 @@ export class CyberCityEngine {
       bR.position.set(giantTvW / 2 - giantBezel / 2, 0, 0.04);
 
       const face = new THREE.Mesh(tvPlaneGeo, screenMat);
-      face.position.z = 0.09;
+      face.position.z = 0.095;
 
       grp.add(back, bTop, bBot, bL, bR, face);
       group.add(grp);
     };
 
-    mountGiantTv(-(giantTvW / 2 + 0.14), logsScreen.material);
-    mountGiantTv(giantTvW / 2 + 0.14, statusTv.material);
+    // Noroeste (-135°) = Logs Reais · Norte (-90°) = Mapa Executivo · Nordeste (-45°) = Telemetria & Artefatos
+    mountCoreGiantTv((-Math.PI * 3) / 4, logsScreen.material);
+    mountCoreGiantTv(-Math.PI / 2, masterScreen.material);
+    mountCoreGiantTv(-Math.PI / 4, statusTv.material);
 
     // Placa Superior do Núcleo Orquestrador
     const signTex = this.pbr.createIndustrialSignTexture(
       def.code,
-      'NÚCLEO ORQUESTRADOR',
+      'SUPER NÚCLEO ORQUESTRADOR',
       '#f5b800',
-      'COMANDO CENTRAL · PORTAL ABERTO P/ EXPLORAÇÃO'
+      '3 TELÕES HD · PAINEL DE COMANDO · ARSENAL LASER'
     );
     const signMat = this.trackMat(
       new THREE.MeshStandardMaterial({
@@ -736,26 +809,47 @@ export class CyberCityEngine {
       })
     );
     const totemFrame = new THREE.Mesh(
-      this.trackGeo(new RoundedBoxGeometry(7.2, 1.48, 0.2, 2, 0.04)),
+      this.trackGeo(new RoundedBoxGeometry(9.6, 1.68, 0.22, 2, 0.04)),
       this.pbr.heavySteelBeam
     );
-    totemFrame.position.set(0, H + 0.86, sideApothem);
-    const totemFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(6.95, 1.32)), signMat);
-    totemFace.position.set(0, H + 0.86, sideApothem + 0.11);
+    totemFrame.position.set(0, H + 0.96, sideApothem);
+    const totemFace = new THREE.Mesh(this.trackGeo(new THREE.PlaneGeometry(9.3, 1.5)), signMat);
+    totemFace.position.set(0, H + 0.96, sideApothem + 0.12);
     group.add(totemFrame, totemFace);
 
-    // Mesa / Painel de Comando Futurista do Orquestrador na frente dos 2 telões gigantes
-    const orchConsole = createFuturisticCommandConsole(
-      { scale: 1.48, accentCss: '#f5b800', title: 'CORE-00' },
-      this.officePropsPool,
-      this.pbr
-    );
-    orchConsole.position.set(0, 0.4, -(sideApothem - 3.35));
-    group.add(orchConsole);
+    const registerCorePickable = (obj: THREE.Object3D, meta: PickableMeta) => {
+      obj.traverse((child) => {
+        if ((child as THREE.Mesh).isMesh) {
+          child.userData.pickMeta = meta;
+          this.staticPickableMeshes.push(child);
+        }
+      });
+    };
 
-    // Robô Orquestrador Comandante (~5.65m) sempre em pé na frente do painel de comando e das telas
+    // Super Painel Panorâmico + Super Botão Vermelho HD "DELETAR TRABALHO"
+    const masterConsole = createOrchestratorMasterConsole(
+      this.officePropsPool,
+      this.pbr,
+      registerCorePickable
+    );
+    masterConsole.group.position.set(0, 0.4, -5.6);
+    group.add(masterConsole.group);
+    this.orchestratorMasterConsole = masterConsole;
+
+    // Arsenal Tático na lateral Leste interna do Super Octógono
+    const arsenal = createOrchestratorArsenalRack(
+      this.officePropsPool,
+      this.pbr,
+      registerCorePickable
+    );
+    arsenal.group.position.set(10.6, 0.4, -1.2);
+    arsenal.group.rotation.y = -Math.PI / 2;
+    group.add(arsenal.group);
+    this.orchestratorArsenal = arsenal;
+
+    // Robô Orquestrador Supremo (3.85m, mesmo tamanho com armadura e turbinas!) no posto central
     const robot = createSupremeOrchestratorRobot(this.pbr, this.holo, this.robotPool);
-    robot.root.position.set(0, 0.4, -(sideApothem - 5.55));
+    robot.root.position.copy(this.orchestratorHomePos);
     robot.root.rotation.y = Math.PI;
     group.add(robot.root);
 
@@ -881,8 +975,8 @@ export class CyberCityEngine {
       this.floorDeckGroup.scale.set(floorScale, 1, floorScale);
     }
     this.controls.maxDistance = this.isSkyscraperMode
-      ? 360
-      : Math.max(215, this.spaceEnv.halfWidth * 1.65);
+      ? 420
+      : Math.max(320, this.spaceEnv.halfWidth * 1.75);
     if (this.isSkyscraperMode && !prevSkyscraper && this.navConfig.mode === 'orbital') {
       this.camera.position.set(155, 84, 195);
       this.controls.target.set(0, 42, 0);
@@ -890,7 +984,7 @@ export class CyberCityEngine {
     }
     this.renderer.shadowMap.needsUpdate = true;
 
-    // 1. Atualiza estado visual do Orquestrador Singleton
+    // 1. Atualiza estado visual do Orquestrador Singleton + 3 TELÕES GIGANTES HD
     if (snapshot.mode === 'single_job') {
       this.isCityRunning =
         snapshot.graph.state === 'running' ||
@@ -905,33 +999,79 @@ export class CyberCityEngine {
       this.plazaRingMat.color.setHex(orchHex);
       this.plazaRingMat.emissive.setHex(orchHex);
 
+      const stageNodes = snapshot.graph.nodes.filter((n) => n.category !== 'subtask');
       const doneCount = snapshot.graph.nodes.filter((n) => n.status === 'done').length;
       const totalCount = Math.max(1, snapshot.graph.nodes.length);
       const pct = Math.round((doneCount / totalCount) * 100);
-      const orchStatus = snapshot.graph.state === 'error' ? 'error' : this.isCityRunning ? 'running' : doneCount === totalCount ? 'done' : 'waiting_approval';
-      const orchCss = orchStatus === 'error' ? '#f43f5e' : orchStatus === 'done' ? '#10b981' : '#f5b800';
+      const orchStatus =
+        snapshot.graph.state === 'error'
+          ? 'error'
+          : this.isCityRunning
+            ? 'running'
+            : doneCount === totalCount
+              ? 'done'
+              : 'waiting_approval';
+      const orchCss =
+        orchStatus === 'error' ? '#f43f5e' : orchStatus === 'done' ? '#10b981' : '#f5b800';
+
+      const liveLogLines =
+        snapshot.liveLogs && snapshot.liveLogs.length > 0
+          ? snapshot.liveLogs
+              .slice(-8)
+              .reverse()
+              .map((l) => `[${l.step}] ${l.message}`)
+          : [
+              `ESTADO: ${orchStatus.toUpperCase()} (${pct}%)`,
+              `MODO: ${snapshot.executionMode.toUpperCase()}`,
+              `ETAPAS CONCLUÍDAS: ${doneCount} / ${totalCount}`,
+              `ESTILO: ${snapshot.planning.styleId || 'Obsidian Studio'}`,
+            ];
+
       this.orchestratorLogsScreen?.updateContent({
         mode: 'blueprint',
-        code: 'CORE-00',
+        code: 'CORE-00 · LOGS',
         title: snapshot.planning.jobTitle || 'Núcleo Orquestrador',
-        subtitle: `${doneCount}/${totalCount} nós concluídos`,
+        subtitle: `${doneCount}/${totalCount} nós concluídos · ${snapshot.executionMode.toUpperCase()}`,
         accentCss: orchCss,
         accentHex: orchHex,
         progressPct: pct,
-        lines: [
-          `ESTADO: ${orchStatus.toUpperCase()} · ${pct}%`,
-          `MODO: ${snapshot.executionMode.toUpperCase()}`,
-          `ETAPAS CONCLUÍDAS: ${doneCount} / ${totalCount}`,
-          `ESTILO: ${snapshot.planning.styleId || 'Obsidian'}`,
-        ],
+        lines: liveLogLines,
+        statusLabel: orchStatus.toUpperCase(),
+        engineLabel: snapshot.planning.styleId || 'Obsidian',
+        durationLabel: snapshot.planning.aspectRatio || '9:16',
+        subCountLabel: `${snapshot.graph.nodes.filter((n) => n.category === 'subtask').length}`,
+        artCountLabel: `${layout.artifactOctagons.length}`,
       });
+
+      this.orchestratorMasterScreen?.updateContent({
+        jobTitle: snapshot.planning.jobTitle || 'Núcleo Orquestrador',
+        styleLabel: snapshot.planning.styleId || 'Obsidian',
+        aspectRatio: snapshot.planning.aspectRatio || '9:16',
+        executionMode: snapshot.executionMode,
+        progressPct: pct,
+        stages: stageNodes.map((n, i) => ({
+          code: `E${String(i + 1).padStart(2, '0')}`,
+          label: n.label.replace(/^\d+\.\s*/, ''),
+          status: n.status,
+        })),
+      });
+
+      const officialArts = layout.artifactOctagons
+        .filter((a) => a.isOfficial)
+        .slice(0, 4)
+        .map((a) => `★ ${a.label}`);
+
       this.orchestratorStatusTv?.updateContent({
-        code: 'CORE-00',
-        title: snapshot.planning.jobTitle || 'Núcleo Orquestrador',
+        code: 'CORE-00 · ENTREGAS',
+        title: snapshot.planning.jobTitle || 'Artefatos & Telemetria',
         status: orchStatus,
         accentCss: orchCss,
         accentHex: orchHex,
         progressPct: pct,
+        artifactLines:
+          officialArts.length > 0
+            ? officialArts
+            : layout.artifactOctagons.slice(0, 4).map((a) => a.label),
       });
     } else {
       const running = snapshot.items.some((i) => i.status === 'running');
@@ -971,13 +1111,43 @@ export class CyberCityEngine {
     }
 
     // 4. Diff incremental dos Containers de Vidro (Etapas + Agentes Especialistas)
+    //    Se um sub-agente for removido após o 1º carregamento, agenda destruição com Raio Laser (1 por 1)!
     const nextIds = new Set(detailedSlots.map((s) => s.spec.id));
     let pickablesDirty = false;
+    const newlyDoomed: Array<{
+      key: string;
+      kind: 'container' | 'artifact';
+      pos: THREE.Vector3;
+      label: string;
+      accentHex: number;
+    }> = [];
 
     for (const [id, entry] of this.detailedContainers.entries()) {
       if (!nextIds.has(id)) {
-        this.containersRoot.remove(entry.handle.root);
-        entry.handle.dispose();
+        if (
+          this.hasSyncedOnce &&
+          snapshot.mode === 'single_job' &&
+          entry.handle.spec.nodeTier === 'specialist_agent'
+        ) {
+          const pos = entry.handle.root.position.clone();
+          const accentHex = STATUS_VISUAL_HEX[entry.handle.spec.status] || 0x38bdf8;
+          this.doomedContainers.set(id, {
+            handle: entry.handle,
+            pos,
+            label: entry.handle.spec.title,
+            accentHex,
+          });
+          newlyDoomed.push({
+            key: id,
+            kind: 'container',
+            pos,
+            label: entry.handle.spec.title,
+            accentHex,
+          });
+        } else {
+          this.containersRoot.remove(entry.handle.root);
+          entry.handle.dispose();
+        }
         this.detailedContainers.delete(id);
         pickablesDirty = true;
       }
@@ -992,6 +1162,14 @@ export class CyberCityEngine {
     };
 
     for (const slot of detailedSlots) {
+      // Se um container que estava condenado reapareceu, cancela da fila
+      const doomedC = this.doomedContainers.get(slot.spec.id);
+      if (doomedC) {
+        this.containersRoot.remove(doomedC.handle.root);
+        doomedC.handle.dispose();
+        this.doomedContainers.delete(slot.spec.id);
+      }
+
       const topologyKey = `${slot.spec.nodeTier || 'stage'}:${slot.spec.robotArchetype}`;
       const existing = this.detailedContainers.get(slot.spec.id);
 
@@ -1027,16 +1205,40 @@ export class CyberCityEngine {
       }
     }
 
-    // 5. Diff incremental dos Pedestais Octogonais de Artefatos Digitais (Nível 3)
+    // 5. Diff incremental dos Pedestais de Artefatos Digitais (Nível 3)
     const nextArtIds = new Set(layout.artifactOctagons.map((a) => a.id));
     for (const [id, handle] of this.artifactOctagons.entries()) {
       if (!nextArtIds.has(id)) {
-        this.artifactsRoot.remove(handle.root);
-        handle.dispose();
+        if (this.hasSyncedOnce && snapshot.mode === 'single_job') {
+          const pos = handle.root.position.clone();
+          this.doomedArtifacts.set(id, {
+            handle,
+            pos,
+            label: id,
+            accentHex: 0x10b981,
+          });
+          newlyDoomed.push({
+            key: id,
+            kind: 'artifact',
+            pos,
+            label: 'Artefato Data Center',
+            accentHex: 0x10b981,
+          });
+        } else {
+          this.artifactsRoot.remove(handle.root);
+          handle.dispose();
+        }
         this.artifactOctagons.delete(id);
         pickablesDirty = true;
       }
     }
+
+    if (newlyDoomed.length > 0) {
+      // Ordena: artefatos primeiro, depois sub-agentes (eliminando 1 por 1 com o laser!)
+      newlyDoomed.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'artifact' ? -1 : 1));
+      this.enqueuePurgeTargets(newlyDoomed);
+    }
+    this.hasSyncedOnce = true;
 
     for (const artSpec of layout.artifactOctagons) {
       const existingArt = this.artifactOctagons.get(artSpec.id);
@@ -1483,9 +1685,9 @@ export class CyberCityEngine {
         this.camTransition.targetPos.set(155, 84, 195);
         this.camTransition.targetLook.set(0, 42, 0);
       } else {
-        // Trabalho específico sem teto: visão aberta ampla de longe sobre todo o pavimento
-        this.camTransition.targetPos.set(0, 62, 112);
-        this.camTransition.targetLook.set(0, 1.5, 0);
+        // Trabalho específico sem teto: visão aberta ampla de longe sobre todo o mega pavimento
+        this.camTransition.targetPos.set(0, 88, 158);
+        this.camTransition.targetLook.set(0, 2.0, 0);
       }
       this.camTransition.active = true;
       return;
@@ -1512,7 +1714,7 @@ export class CyberCityEngine {
     if (this.navConfig.mode === 'first_person') {
       this.setNavigationMode('orbital');
     }
-    this.camTransition.targetPos.set(0, 152, 12);
+    this.camTransition.targetPos.set(0, 225, 18);
     this.camTransition.targetLook.set(0, 0, 0);
     this.camTransition.active = true;
   }
@@ -1583,6 +1785,377 @@ export class CyberCityEngine {
     this.composer.setPixelRatio(dpr);
     this.gtaoPass.enabled = tier === 'high';
     this.bloomPass.enabled = tier !== 'low';
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // PURGA SEQUENCIAL COM RAIO LASER (1 POR 1: ARTEFATOS -> SUB-AGENTES -> ETAPAS)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  private emitPurgeState(): void {
+    this.callbacks.onPurgeStateChange?.({
+      active: this.purgePhase !== 'idle',
+      phase: this.purgePhase,
+      currentTargetLabel: this.purgeActiveTarget?.label || '',
+      completedCount: this.purgeCompletedCount,
+      totalCount: this.purgeTotalCount,
+    });
+  }
+
+  private enqueuePurgeTargets(
+    targets: Array<{
+      key: string;
+      kind: 'container' | 'artifact';
+      pos: THREE.Vector3;
+      label: string;
+      accentHex: number;
+    }>
+  ): void {
+    if (targets.length === 0) return;
+    for (const t of targets) {
+      this.purgeQueue.push(t);
+    }
+    this.purgeTotalCount += targets.length;
+
+    if (this.purgePhase === 'idle') {
+      this.purgeCompletedCount = 0;
+      this.purgeTotalCount = targets.length;
+      this.purgeCurrentPos.copy(this.orchestratorRobot.root.position);
+      this.purgeCurrentYaw = Math.PI;
+      this.purgePhase = this.purgeWeaponEquipped ? 'walking_to_target' : 'walking_to_arsenal';
+      this.purgeTimer = 0;
+    }
+    this.emitPurgeState();
+  }
+
+  public triggerFullJobPurgeSequence(onComplete: () => void): void {
+    this.purgeOnComplete = onComplete;
+    const batch: Array<{
+      key: string;
+      kind: 'container' | 'artifact';
+      pos: THREE.Vector3;
+      label: string;
+      accentHex: number;
+    }> = [];
+
+    // 1. Artefatos Data Center primeiro
+    for (const [id, art] of this.artifactOctagons.entries()) {
+      const pos = art.root.position.clone();
+      this.doomedArtifacts.set(id, { handle: art, pos, label: id, accentHex: 0x10b981 });
+      batch.push({ key: id, kind: 'artifact', pos, label: 'Artefato Data Center', accentHex: 0x10b981 });
+    }
+    this.artifactOctagons.clear();
+
+    // 2. Sub-agentes em seguida
+    for (const [id, entry] of this.detailedContainers.entries()) {
+      if (entry.handle.spec.nodeTier === 'specialist_agent') {
+        const pos = entry.handle.root.position.clone();
+        const accentHex = STATUS_VISUAL_HEX[entry.handle.spec.status] || 0x38bdf8;
+        this.doomedContainers.set(id, {
+          handle: entry.handle,
+          pos,
+          label: entry.handle.spec.title,
+          accentHex,
+        });
+        batch.push({ key: id, kind: 'container', pos, label: entry.handle.spec.title, accentHex });
+        this.detailedContainers.delete(id);
+      }
+    }
+
+    // 3. Etapas principais por último (limitado aos primeiros 4 se houver muitos, para ritmo cinematográfico fluido)
+    let stageAdded = 0;
+    for (const [id, entry] of this.detailedContainers.entries()) {
+      if (stageAdded >= 4 && batch.length >= 6) break;
+      const pos = entry.handle.root.position.clone();
+      const accentHex = STATUS_VISUAL_HEX[entry.handle.spec.status] || 0xf5b800;
+      this.doomedContainers.set(id, {
+        handle: entry.handle,
+        pos,
+        label: entry.handle.spec.title,
+        accentHex,
+      });
+      batch.push({ key: id, kind: 'container', pos, label: entry.handle.spec.title, accentHex });
+      this.detailedContainers.delete(id);
+      stageAdded += 1;
+    }
+
+    if (batch.length === 0) {
+      onComplete();
+      this.purgeOnComplete = null;
+      return;
+    }
+    this.enqueuePurgeTargets(batch);
+  }
+
+  public skipPurgeSequence(): void {
+    this.laserBeam.hide();
+    for (const c of this.doomedContainers.values()) {
+      this.containersRoot.remove(c.handle.root);
+      c.handle.dispose();
+    }
+    this.doomedContainers.clear();
+    for (const a of this.doomedArtifacts.values()) {
+      this.artifactsRoot.remove(a.handle.root);
+      a.handle.dispose();
+    }
+    this.doomedArtifacts.clear();
+    this.purgeQueue.length = 0;
+    this.purgeActiveTarget = null;
+
+    if (this.purgeWeaponEquipped) {
+      this.orchestratorRobot.detachWeapon();
+      this.orchestratorArsenal?.rackRifleVisible(true);
+      this.purgeWeaponEquipped = false;
+    }
+    this.orchestratorRobot.setMissionOverride(null);
+    this.orchestratorRobot.root.position.copy(this.orchestratorHomePos);
+    this.orchestratorRobot.root.rotation.y = Math.PI;
+    this.purgePhase = 'idle';
+    this.emitPurgeState();
+
+    const cb = this.purgeOnComplete;
+    this.purgeOnComplete = null;
+    cb?.();
+  }
+
+  public focusOnOrchestratorMission(): void {
+    if (this.navConfig.mode === 'first_person') return;
+    const pos = this.orchestratorRobot.root.position;
+    const target = this.purgeActiveTarget?.pos || pos;
+    const mid = pos.clone().lerp(target, 0.35);
+    this.camTransition.targetLook.set(mid.x, 3.2, mid.z);
+    this.camTransition.targetPos.set(pos.x + 22, 18, pos.z + 26);
+    this.camTransition.active = true;
+  }
+
+  private destroyDoomedTarget(target: {
+    key: string;
+    kind: 'container' | 'artifact';
+    pos: THREE.Vector3;
+    label: string;
+    accentHex: number;
+  }): void {
+    if (target.kind === 'container') {
+      const doomed = this.doomedContainers.get(target.key);
+      if (doomed) {
+        this.explosionManager.spawnExplosion(doomed.pos, doomed.accentHex, 10.5);
+        this.containersRoot.remove(doomed.handle.root);
+        doomed.handle.dispose();
+        this.doomedContainers.delete(target.key);
+      }
+    } else {
+      const doomed = this.doomedArtifacts.get(target.key);
+      if (doomed) {
+        this.explosionManager.spawnExplosion(doomed.pos, doomed.accentHex, 7.5);
+        this.artifactsRoot.remove(doomed.handle.root);
+        doomed.handle.dispose();
+        this.doomedArtifacts.delete(target.key);
+      }
+    }
+    this.purgeCompletedCount += 1;
+    this.renderer.shadowMap.needsUpdate = true;
+    this.emitPurgeState();
+  }
+
+  private updateOrchestratorPurgeSequence(delta: number, elapsed: number): boolean {
+    if (this.purgePhase === 'idle') return false;
+
+    this.purgeTimer += delta;
+    const speedWalk = 26.0; // marcha ágil entre containers no mega pavimento!
+    const muzzleOut = new THREE.Vector3();
+
+    const moveToward = (dest: THREE.Vector3, stopDist: number): boolean => {
+      const dx = dest.x - this.purgeCurrentPos.x;
+      const dz = dest.z - this.purgeCurrentPos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= stopDist) return true;
+      const step = Math.min(dist - stopDist, speedWalk * delta);
+      const ux = dx / dist;
+      const uz = dz / dist;
+      this.purgeCurrentPos.x += ux * step;
+      this.purgeCurrentPos.z += uz * step;
+      this.purgeCurrentYaw = Math.atan2(ux, uz);
+      this.purgeWalkPhase += delta * 9.5;
+      return dist - step <= stopDist + 0.15;
+    };
+
+    if (this.purgePhase === 'walking_to_arsenal') {
+      const arrived = moveToward(this.arsenalWorldPos, 0.4);
+      this.orchestratorRobot.root.position.copy(this.purgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.purgeCurrentYaw,
+        walkPhase: this.purgeWalkPhase,
+      });
+      if (arrived) {
+        this.purgePhase = 'picking_weapon';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+    } else if (this.purgePhase === 'picking_weapon') {
+      const lookArsenalYaw = Math.atan2(10.6 - this.purgeCurrentPos.x, -1.2 - this.purgeCurrentPos.z);
+      this.orchestratorRobot.setMissionOverride({
+        action: 'pickup',
+        worldYaw: lookArsenalYaw,
+      });
+      if (this.purgeTimer >= 0.42) {
+        if (this.orchestratorRifle && !this.purgeWeaponEquipped) {
+          this.orchestratorArsenal?.rackRifleVisible(false);
+          this.orchestratorRobot.attachWeapon(
+            this.orchestratorRifle.root,
+            this.orchestratorRifle.muzzlePoint
+          );
+          this.purgeWeaponEquipped = true;
+        }
+        this.purgeActiveTarget = this.purgeQueue.shift() || null;
+        if (!this.purgeActiveTarget) {
+          this.purgePhase = 'returning_to_arsenal';
+        } else {
+          this.purgePhase = 'walking_to_target';
+        }
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+    } else if (this.purgePhase === 'walking_to_target') {
+      if (!this.purgeActiveTarget) {
+        this.purgeActiveTarget = this.purgeQueue.shift() || null;
+      }
+      if (!this.purgeActiveTarget) {
+        this.purgePhase = 'returning_to_arsenal';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+        return true;
+      }
+      // Para a uma distância de tiro limpa (~20m do alvo)
+      const arrived = moveToward(this.purgeActiveTarget.pos, 20.0);
+      this.orchestratorRobot.root.position.copy(this.purgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.purgeCurrentYaw,
+        walkPhase: this.purgeWalkPhase,
+      });
+      if (arrived) {
+        this.purgePhase = 'aiming';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+    } else if (this.purgePhase === 'aiming') {
+      const tPos = this.purgeActiveTarget!.pos;
+      const aimYaw = Math.atan2(tPos.x - this.purgeCurrentPos.x, tPos.z - this.purgeCurrentPos.z);
+      this.orchestratorRobot.setMissionOverride({
+        action: 'aim',
+        worldYaw: aimYaw,
+        aimPitch: 0.04,
+      });
+      this.orchestratorRobot.update(delta, elapsed, aimYaw, true, null);
+      this.orchestratorRobot.getWeaponMuzzleWorldPos(muzzleOut);
+      this.laserBeam.setCharging(muzzleOut, Math.min(1, this.purgeTimer / 0.38));
+
+      if (this.purgeTimer >= 0.4) {
+        this.purgePhase = 'firing';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+      return true;
+    } else if (this.purgePhase === 'firing') {
+      const target = this.purgeActiveTarget!;
+      const aimYaw = Math.atan2(target.pos.x - this.purgeCurrentPos.x, target.pos.z - this.purgeCurrentPos.z);
+      const recoil = Math.sin(this.purgeTimer * 36) * 0.45 + 0.35;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'fire',
+        worldYaw: aimYaw,
+        recoil,
+        aimPitch: 0.04,
+      });
+      this.orchestratorRobot.update(delta, elapsed, aimYaw, true, null);
+      this.orchestratorRobot.getWeaponMuzzleWorldPos(muzzleOut);
+
+      const impact = new THREE.Vector3(target.pos.x, target.pos.y + 3.2, target.pos.z);
+      this.laserBeam.setFiring(muzzleOut, impact, elapsed);
+
+      // Tremor no container condenado sob o Raio Laser!
+      const doomedC = this.doomedContainers.get(target.key);
+      if (doomedC) {
+        doomedC.handle.root.position.set(
+          target.pos.x + (Math.random() - 0.5) * 0.45,
+          target.pos.y,
+          target.pos.z + (Math.random() - 0.5) * 0.45
+        );
+      }
+      const doomedA = this.doomedArtifacts.get(target.key);
+      if (doomedA) {
+        doomedA.handle.root.position.set(
+          target.pos.x + (Math.random() - 0.5) * 0.35,
+          target.pos.y,
+          target.pos.z + (Math.random() - 0.5) * 0.35
+        );
+      }
+
+      if (this.purgeTimer >= 0.72) {
+        this.laserBeam.hide();
+        this.destroyDoomedTarget(target);
+        this.purgeActiveTarget = this.purgeQueue.shift() || null;
+        this.purgePhase = this.purgeActiveTarget ? 'walking_to_target' : 'returning_to_arsenal';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+      return true;
+    } else if (this.purgePhase === 'returning_to_arsenal') {
+      const arrived = moveToward(this.arsenalWorldPos, 0.4);
+      this.orchestratorRobot.root.position.copy(this.purgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.purgeCurrentYaw,
+        walkPhase: this.purgeWalkPhase,
+      });
+      if (arrived) {
+        this.purgePhase = 'storing_weapon';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+    } else if (this.purgePhase === 'storing_weapon') {
+      const lookArsenalYaw = Math.atan2(10.6 - this.purgeCurrentPos.x, -1.2 - this.purgeCurrentPos.z);
+      this.orchestratorRobot.setMissionOverride({
+        action: 'pickup',
+        worldYaw: lookArsenalYaw,
+      });
+      if (this.purgeTimer >= 0.36) {
+        if (this.purgeWeaponEquipped) {
+          this.orchestratorRobot.detachWeapon();
+          this.orchestratorArsenal?.rackRifleVisible(true);
+          this.purgeWeaponEquipped = false;
+        }
+        this.purgePhase = 'returning_to_post';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+      }
+    } else if (this.purgePhase === 'returning_to_post') {
+      const arrived = moveToward(this.orchestratorHomePos, 0.2);
+      this.orchestratorRobot.root.position.copy(this.purgeCurrentPos);
+      this.orchestratorRobot.root.rotation.y = 0;
+      this.orchestratorRobot.setMissionOverride({
+        action: 'walk',
+        worldYaw: this.purgeCurrentYaw,
+        walkPhase: this.purgeWalkPhase,
+      });
+      if (arrived) {
+        this.orchestratorRobot.setMissionOverride(null);
+        this.orchestratorRobot.root.position.copy(this.orchestratorHomePos);
+        this.orchestratorRobot.root.rotation.y = Math.PI;
+        this.purgePhase = 'idle';
+        this.purgeTimer = 0;
+        this.emitPurgeState();
+
+        const cb = this.purgeOnComplete;
+        this.purgeOnComplete = null;
+        cb?.();
+      }
+    }
+
+    this.orchestratorRobot.update(delta, elapsed, this.purgeCurrentYaw, true, null);
+    return true;
   }
 
   private pickAtClientPoint(clientX: number, clientY: number): PickableMeta | null {
@@ -1732,19 +2305,27 @@ export class CyberCityEngine {
     const elapsed = this.clock.getElapsedTime();
 
     this.holo.update(elapsed);
+    this.orchestratorMasterConsole?.update(elapsed);
+    this.explosionManager.update(delta);
     // Sem teto na Base 3D de trabalho específico (para ver de longe); teto ativo no Virtual e no Universo do Edifício em Lote!
     this.spaceEnv.setOverheadVisible(this.isSkyscraperMode || this.navConfig.mode === 'first_person');
     this.spaceEnv.update(elapsed);
 
     // Passa a posição da câmera em ambos os modos: permite interação de 4ª parede ao caminhar (Virtual) ou dar zoom próximo (Base 3D)
     const playerPos = this.camera.position;
-    this.orchestratorRobot.update(
-      delta,
-      elapsed,
-      this.activeTargetYaw,
-      this.isCityRunning,
-      playerPos
-    );
+    const inPurge = this.updateOrchestratorPurgeSequence(delta, elapsed);
+    if (!inPurge) {
+      this.orchestratorRobot.update(
+        delta,
+        elapsed,
+        this.activeTargetYaw,
+        this.isCityRunning,
+        playerPos
+      );
+    } else {
+      this.plazaRingMat.color.setHex(0xff3b30);
+      this.plazaRingMat.emissive.setHex(0xff3b30);
+    }
 
     // Anima pulsos de energia viajando pelas conexões sinápticas retilíneas
     for (const p of this.synapsePulses) {
@@ -1781,13 +2362,13 @@ export class CyberCityEngine {
       }
       this.controls.update();
 
-      // Em trabalho específico (sem teto): permite zoom out amplo até 145m de altura mantendo foco no pavimento
+      // Em trabalho específico (sem teto): permite zoom out amplo até 280m de altura no mega pavimento
       if (!this.isSkyscraperMode) {
-        const limitX = this.spaceEnv.halfWidth + 24;
-        const limitZ = this.spaceEnv.halfDepth + 24;
+        const limitX = this.spaceEnv.halfWidth + 32;
+        const limitZ = this.spaceEnv.halfDepth + 32;
         this.camera.position.x = THREE.MathUtils.clamp(this.camera.position.x, -limitX, limitX);
         this.camera.position.z = THREE.MathUtils.clamp(this.camera.position.z, -limitZ, limitZ);
-        this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 2.0, 185);
+        this.camera.position.y = THREE.MathUtils.clamp(this.camera.position.y, 2.0, 280);
         this.controls.target.x = THREE.MathUtils.clamp(this.controls.target.x, -this.spaceEnv.halfWidth, this.spaceEnv.halfWidth);
         this.controls.target.z = THREE.MathUtils.clamp(this.controls.target.z, -this.spaceEnv.halfDepth, this.spaceEnv.halfDepth);
         this.controls.target.y = THREE.MathUtils.clamp(this.controls.target.y, 0, 120);
@@ -1856,6 +2437,17 @@ export class CyberCityEngine {
       art.dispose();
     }
     this.artifactOctagons.clear();
+
+    for (const c of this.doomedContainers.values()) c.handle.dispose();
+    this.doomedContainers.clear();
+    for (const a of this.doomedArtifacts.values()) a.handle.dispose();
+    this.doomedArtifacts.clear();
+
+    this.orchestratorMasterConsole?.dispose();
+    this.orchestratorArsenal?.dispose();
+    this.orchestratorRifle?.dispose();
+    this.laserBeam.dispose();
+    this.explosionManager.dispose();
 
     for (const d of this.synapseDisposables) d.dispose();
     this.synapseDisposables.length = 0;

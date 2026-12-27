@@ -12,9 +12,9 @@ import type { CyberPbrLibrary } from './pbr-materials';
  *   o outro (`FLOOR_STEP_Y = 18.5m`), formando visualmente um EDIFÍCIO / ARRANHA-CÉU GIGANTE!
  */
 
-export const BUILDING_FLOOR_SIZE = 176;
-export const BUILDING_FLOOR_HEIGHT = 18.0;
-export const BUILDING_FLOOR_STEP_Y = 18.5;
+export const BUILDING_FLOOR_SIZE = 290;
+export const BUILDING_FLOOR_HEIGHT = 24.0;
+export const BUILDING_FLOOR_STEP_Y = 24.5;
 
 export interface SkyscraperFloorSpec {
   floorIndex: number;
@@ -394,7 +394,7 @@ export function buildOrbitalSpaceEnvironment(
       return activeFloorBaseY;
     },
     ensureBounds(requiredRadius: number, _requiredHeight: number) {
-      const targetScaleXZ = Math.max(1.0, (requiredRadius + 16) / halfWBase);
+      const targetScaleXZ = Math.max(1.0, (requiredRadius + 28) / halfWBase);
       if (Math.abs(targetScaleXZ - currentScaleXZ) > 0.02) {
         currentScaleXZ = targetScaleXZ;
         enclosureRoot.scale.set(currentScaleXZ, 1, currentScaleXZ);

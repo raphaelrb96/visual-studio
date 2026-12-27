@@ -291,7 +291,18 @@ export function createModularGlassContainer(
   selectBar.visible = spec.isSelected;
   root.add(selectBar);
 
-  // ── 2. PAREDE DO FUNDO (`-Z`): 2 TELÕES ULTRA HD PLANOS LADO A LADO (100% LEGÍVEIS!) ──
+  // ── 2. PAREDE DO FUNDO (`-Z`): 2 TELÕES ULTRA HD PLANOS LADO A LADO (1024×1360) ──
+  const buildStatusLabel = (st: string) =>
+    st === 'done'
+      ? 'CONCLUÍDO'
+      : st === 'running'
+        ? 'EXECUTANDO'
+        : st === 'waiting_approval'
+          ? 'APROVAÇÃO'
+          : st === 'error'
+            ? 'ERRO'
+            : 'PENDENTE';
+
   const logsScreen: VerticalLogsScreenHandle = createVerticalLogsScreenHandle(holo, {
     mode: spec.screenMode,
     code: spec.code,
@@ -300,7 +311,13 @@ export function createModularGlassContainer(
     accentCss: statusCss,
     accentHex: accentColor,
     progressPct: spec.progressPct,
-    lines: spec.screenLines,
+    lines: spec.summaryLog ? [spec.summaryLog, ...spec.screenLines] : spec.screenLines,
+    statusLabel: buildStatusLabel(spec.status),
+    engineLabel: spec.engineLabel || 'Núcleo Studio',
+    durationLabel:
+      typeof spec.durationSec === 'number' ? `${spec.durationSec}s` : `${Math.round(spec.progressPct)}%`,
+    subCountLabel: isPod ? `${spec.attempts || 0} exec` : `${spec.subAgents.length}`,
+    artCountLabel: `${spec.artifacts.length || spec.artifactsSummary?.length || 0}`,
   });
 
   const statusTv: VerticalStatusTvHandle = createVerticalStatusTvHandle(holo, {
@@ -310,6 +327,7 @@ export function createModularGlassContainer(
     accentCss: statusCss,
     accentHex: accentColor,
     progressPct: spec.progressPct,
+    artifactLines: spec.artifactsSummary,
   });
 
   const tvW = (W - colThick * 2 - 0.36) / 2;
@@ -387,7 +405,7 @@ export function createModularGlassContainer(
   const consoleZ = isPod ? -(D / 2 - 1.75) : -(D / 2 - 2.05);
   const cmdConsole = createFuturisticCommandConsole(
     {
-      scale: isPod ? 0.86 : 1.08,
+      scale: isPod ? 0.92 : 1.12,
       accentCss: statusCss,
       title: spec.code,
     },
@@ -454,6 +472,8 @@ export function createModularGlassContainer(
     batchId: spec.batchId,
     itemIndex: spec.itemIndex,
     planId: spec.planId,
+    parentTaskId: spec.parentTaskId,
+    subKind: spec.subKind,
     worldPosition: [worldPosition[0], worldPosition[1] + H * 0.45, worldPosition[2]],
     walkInPosition,
     walkInLookAt,
@@ -528,7 +548,15 @@ export function createModularGlassContainer(
           accentCss: nextCss,
           accentHex: next.status === 'pending' ? next.accentHex : nextHex,
           progressPct: next.progressPct,
-          lines: next.screenLines,
+          lines: next.summaryLog ? [next.summaryLog, ...next.screenLines] : next.screenLines,
+          statusLabel: buildStatusLabel(next.status),
+          engineLabel: next.engineLabel || 'Núcleo Studio',
+          durationLabel:
+            typeof next.durationSec === 'number'
+              ? `${next.durationSec}s`
+              : `${Math.round(next.progressPct)}%`,
+          subCountLabel: isPod ? `${next.attempts || 0} exec` : `${next.subAgents.length}`,
+          artCountLabel: `${next.artifacts.length || next.artifactsSummary?.length || 0}`,
         });
 
         statusTv.updateContent({
@@ -538,6 +566,7 @@ export function createModularGlassContainer(
           accentCss: nextCss,
           accentHex: next.status === 'pending' ? next.accentHex : nextHex,
           progressPct: next.progressPct,
+          artifactLines: next.artifactsSummary,
         });
 
         const nextSignTex = pbr.createIndustrialSignTexture(
@@ -688,6 +717,7 @@ export function createStandaloneArtifactOctagon(
     towerId: spec.towerId,
     isOfficial: spec.isOfficial,
     badge: spec.isOfficial ? 'OFICIAL' : 'DATA CENTER',
+    parentTaskId: spec.parentTaskId,
     worldPosition: [spec.position[0], spec.position[1] + H * 0.5, spec.position[2]],
     walkInPosition: [
       spec.position[0] + sinR * (D / 2 + 2.4),

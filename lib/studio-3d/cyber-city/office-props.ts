@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { CyberPbrLibrary } from './pbr-materials';
+import { createLaserRifleMesh } from './laser-destruction';
+import type { PickableMeta } from './types';
 
 /**
  * ESTAÇÕES DE COMPUTADOR FUTURISTAS COM FRENTE E VERSO REAIS (1024×512)
@@ -417,4 +419,373 @@ export function createFuturisticCommandConsole(
     g.scale.setScalar(opts.scale);
   }
   return g;
+}
+
+export interface OrchestratorMasterConsoleHandle {
+  group: THREE.Group;
+  redButtonWorldPos: THREE.Vector3;
+  update: (elapsedSec: number) => void;
+  dispose: () => void;
+}
+
+/**
+ * SUPER PAINEL PANORÂMICO DO ORQUESTRADOR (3 MÓDULOS CURVOS · ~8.6m) + SUPER BOTÃO VERMELHO HD "DELETAR TRABALHO"
+ */
+export function createOrchestratorMasterConsole(
+  pool: SharedOfficePropsPool,
+  pbr: CyberPbrLibrary,
+  registerPickable: (obj: THREE.Object3D, meta: PickableMeta) => void
+): OrchestratorMasterConsoleHandle {
+  const localGeos: THREE.BufferGeometry[] = [];
+  const localMats: THREE.Material[] = [];
+  const localTexs: THREE.Texture[] = [];
+  const tg = <T extends THREE.BufferGeometry>(g: T): T => {
+    localGeos.push(g);
+    return g;
+  };
+  const tm = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const group = new THREE.Group();
+
+  // Módulo Central (maior, altura ergonômica p/ robô de 3.85m) + 2 Alas Anguladas (±24°)
+  const centerMod = createFuturisticCommandConsole(
+    { scale: 1.18, accentCss: '#f5b800', title: 'CORE-00' },
+    pool,
+    pbr
+  );
+  group.add(centerMod);
+
+  const leftWing = createFuturisticCommandConsole(
+    { scale: 1.05, accentCss: '#38bdf8', title: 'TELEMETRIA' },
+    pool,
+    pbr
+  );
+  leftWing.position.set(-4.35, 0, 0.95);
+  leftWing.rotation.y = 0.42;
+  group.add(leftWing);
+
+  const rightWing = createFuturisticCommandConsole(
+    { scale: 1.05, accentCss: '#10b981', title: 'SINAPSES' },
+    pool,
+    pbr
+  );
+  rightWing.position.set(4.35, 0, 0.95);
+  rightWing.rotation.y = -0.42;
+  group.add(rightWing);
+
+  // ── SUPER BOTÃO VERMELHO DE ALTA DEFINIÇÃO ("DELETAR TRABALHO") ──
+  const btnPedestalGroup = new THREE.Group();
+  btnPedestalGroup.position.set(3.25, 0, 1.55);
+  btnPedestalGroup.rotation.y = -0.35;
+  group.add(btnPedestalGroup);
+
+  // Pedestal chanfrado com faixa de alerta
+  const pedBase = new THREE.Mesh(
+    tg(new RoundedBoxGeometry(1.32, 0.24, 1.32, 2, 0.04)),
+    pbr.heavySteelBeam
+  );
+  pedBase.position.y = 0.12;
+  pedBase.castShadow = true;
+
+  // Textura listrada amarelo/preto de alerta industrial
+  const hazardCanvas = document.createElement('canvas');
+  hazardCanvas.width = 256;
+  hazardCanvas.height = 64;
+  const hctx = hazardCanvas.getContext('2d')!;
+  hctx.fillStyle = '#111827';
+  hctx.fillRect(0, 0, 256, 64);
+  hctx.fillStyle = '#f59e0b';
+  for (let x = -64; x < 320; x += 36) {
+    hctx.beginPath();
+    hctx.moveTo(x, 0);
+    hctx.lineTo(x + 18, 0);
+    hctx.lineTo(x - 10, 64);
+    hctx.lineTo(x - 28, 64);
+    hctx.closePath();
+    hctx.fill();
+  }
+  const hazardTex = new THREE.CanvasTexture(hazardCanvas);
+  hazardTex.colorSpace = THREE.SRGBColorSpace;
+  localTexs.push(hazardTex);
+  const hazardMat = tm(
+    new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.55, metalness: 0.1 })
+  );
+
+  const pedCol = new THREE.Mesh(
+    tg(new RoundedBoxGeometry(0.92, 1.36, 0.92, 2, 0.05)),
+    pool.consoleMat
+  );
+  pedCol.position.y = 0.92;
+  pedCol.castShadow = true;
+
+  const hazardBand = new THREE.Mesh(
+    tg(new THREE.BoxGeometry(0.98, 0.18, 0.98)),
+    hazardMat
+  );
+  hazardBand.position.y = 1.48;
+
+  const topHousing = new THREE.Mesh(
+    tg(new RoundedBoxGeometry(1.12, 0.2, 1.12, 3, 0.04)),
+    pbr.starkArmorObsidian
+  );
+  topHousing.position.y = 1.66;
+
+  // Botão Cogumelo Vermelho HD Pulsante
+  const redButtonMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xff1e2d,
+      emissive: 0xe11d48,
+      emissiveIntensity: 1.35,
+      roughness: 0.22,
+      metalness: 0.08,
+      toneMapped: true,
+    })
+  );
+  const domeRim = new THREE.Mesh(
+    tg(new THREE.TorusGeometry(0.36, 0.045, 10, 28)),
+    pbr.heavySteelBeam
+  );
+  domeRim.rotation.x = Math.PI / 2;
+  domeRim.position.y = 1.78;
+
+  const redButtonStem = new THREE.Mesh(
+    tg(new THREE.CylinderGeometry(0.18, 0.22, 0.18, 20)),
+    pbr.heavySteelBeam
+  );
+  redButtonStem.position.y = 1.82;
+
+  const redButtonCap = new THREE.Mesh(
+    tg(new THREE.CylinderGeometry(0.31, 0.29, 0.16, 28)),
+    redButtonMat
+  );
+  redButtonCap.position.y = 1.94;
+
+  // Placa Frontal HD "DELETAR TRABALHO"
+  const labelCanvas = document.createElement('canvas');
+  labelCanvas.width = 512;
+  labelCanvas.height = 192;
+  const lctx = labelCanvas.getContext('2d')!;
+  lctx.fillStyle = '#14060a';
+  lctx.fillRect(0, 0, 512, 192);
+  lctx.strokeStyle = '#ff2e43';
+  lctx.lineWidth = 10;
+  lctx.strokeRect(8, 8, 496, 176);
+  lctx.fillStyle = '#ff2e43';
+  lctx.font = '900 42px Inter, system-ui, sans-serif';
+  lctx.textAlign = 'center';
+  lctx.fillText('DELETAR', 256, 82);
+  lctx.fillStyle = '#ffffff';
+  lctx.font = '900 42px Inter, system-ui, sans-serif';
+  lctx.fillText('TRABALHO', 256, 142);
+
+  const labelTex = new THREE.CanvasTexture(labelCanvas);
+  labelTex.colorSpace = THREE.SRGBColorSpace;
+  localTexs.push(labelTex);
+  const labelMat = tm(
+    new THREE.MeshBasicMaterial({ map: labelTex, toneMapped: false })
+  );
+  const labelPlate = new THREE.Mesh(tg(new THREE.PlaneGeometry(0.84, 0.32)), labelMat);
+  labelPlate.position.set(0, 1.02, 0.47);
+
+  btnPedestalGroup.add(
+    pedBase,
+    pedCol,
+    hazardBand,
+    topHousing,
+    domeRim,
+    redButtonStem,
+    redButtonCap,
+    labelPlate
+  );
+
+  registerPickable(btnPedestalGroup, {
+    selectionId: 'action_delete_job',
+    kind: 'delete_job_button',
+    label: 'BOTÃO VERMELHO · Deletar Trabalho',
+    subtitle: 'Clique para acionar a purga total com o Orquestrador Laser',
+    status: 'error',
+    towerId: 'orchestrator',
+    badge: 'PURGA',
+    worldPosition: [3.25, 1.9, -4.0],
+    walkInPosition: [3.25, 2.15, -1.2],
+    walkInLookAt: [3.25, 1.85, -4.0],
+  });
+
+  const redButtonWorldPos = new THREE.Vector3();
+
+  return {
+    group,
+    redButtonWorldPos,
+    update(elapsedSec) {
+      redButtonMat.emissiveIntensity = 1.05 + Math.sin(elapsedSec * 4.5) * 0.45;
+      redButtonCap.position.y = 1.94 + Math.sin(elapsedSec * 4.5) * 0.012;
+    },
+    dispose() {
+      for (const g of localGeos) g.dispose();
+      for (const m of localMats) m.dispose();
+      for (const t of localTexs) t.dispose();
+    },
+  };
+}
+
+export interface OrchestratorArsenalHandle {
+  group: THREE.Group;
+  rackRifleVisible: (visible: boolean) => void;
+  pickupSpotLocal: THREE.Vector3;
+  dispose: () => void;
+}
+
+/**
+ * ARSENAL TÁTICO DO ORQUESTRADOR (Estante Blindada com Rifle Laser Principal + Armas Secundárias)
+ */
+export function createOrchestratorArsenalRack(
+  pool: SharedOfficePropsPool,
+  pbr: CyberPbrLibrary,
+  registerPickable: (obj: THREE.Object3D, meta: PickableMeta) => void
+): OrchestratorArsenalHandle {
+  const localGeos: THREE.BufferGeometry[] = [];
+  const localMats: THREE.Material[] = [];
+  const localTexs: THREE.Texture[] = [];
+  const tg = <T extends THREE.BufferGeometry>(g: T): T => {
+    localGeos.push(g);
+    return g;
+  };
+  const tm = <T extends THREE.Material>(m: T): T => {
+    localMats.push(m);
+    return m;
+  };
+
+  const group = new THREE.Group();
+  const W = 4.6;
+  const H = 4.5;
+  const D = 1.35;
+
+  const base = new THREE.Mesh(
+    tg(new RoundedBoxGeometry(W, 0.28, D, 2, 0.04)),
+    pbr.heavySteelBeam
+  );
+  base.position.y = 0.14;
+  base.receiveShadow = true;
+  group.add(base);
+
+  const backWall = new THREE.Mesh(
+    tg(new RoundedBoxGeometry(W - 0.24, H - 0.3, 0.16, 2, 0.03)),
+    pool.consoleMat
+  );
+  backWall.position.set(0, H / 2 + 0.1, -(D / 2 - 0.14));
+  backWall.castShadow = true;
+  group.add(backWall);
+
+  for (const sx of [-(W / 2 - 0.16), W / 2 - 0.16]) {
+    const col = new THREE.Mesh(
+      tg(new RoundedBoxGeometry(0.28, H, D - 0.1, 2, 0.04)),
+      pbr.heavySteelBeam
+    );
+    col.position.set(sx, H / 2, 0);
+    col.castShadow = true;
+    group.add(col);
+  }
+
+  // 3 Prateleiras iluminadas
+  const rackGlowMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0xff3b30,
+      emissive: 0xdc2626,
+      emissiveIntensity: 0.9,
+      roughness: 0.3,
+      toneMapped: true,
+    })
+  );
+  for (const sy of [1.15, 2.3, 3.45]) {
+    const shelf = new THREE.Mesh(
+      tg(new RoundedBoxGeometry(W - 0.56, 0.1, D - 0.25, 2, 0.02)),
+      pbr.starkArmorObsidian
+    );
+    shelf.position.set(0, sy, 0.05);
+    const strip = new THREE.Mesh(
+      tg(new THREE.BoxGeometry(W - 0.65, 0.04, 0.05)),
+      rackGlowMat
+    );
+    strip.position.set(0, sy, D / 2 - 0.09);
+    group.add(shelf, strip);
+  }
+
+  // Rifle Laser Principal na prateleira do meio (y = 2.52m — altura da mão do Orquestrador!)
+  const rackRifle = createLaserRifleMesh(pbr);
+  rackRifle.root.position.set(-0.55, 2.56, 0.15);
+  rackRifle.root.rotation.set(0, Math.PI / 2, 0);
+  group.add(rackRifle.root);
+
+  // Rifle Secundário na prateleira superior
+  const spareRifle = createLaserRifleMesh(pbr);
+  spareRifle.root.position.set(-0.55, 3.72, 0.15);
+  spareRifle.root.rotation.set(0, Math.PI / 2, 0);
+  spareRifle.root.scale.setScalar(0.88);
+  group.add(spareRifle.root);
+
+  // Células de Energia na prateleira inferior
+  const cellMat = tm(
+    new THREE.MeshStandardMaterial({
+      color: 0x38bdf8,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 1.0,
+      roughness: 0.2,
+    })
+  );
+  for (let i = 0; i < 4; i++) {
+    const cell = new THREE.Mesh(tg(new THREE.CylinderGeometry(0.16, 0.16, 0.58, 14)), cellMat);
+    cell.position.set(-1.2 + i * 0.8, 1.5, 0.12);
+    group.add(cell);
+  }
+
+  // Letreiro Superior "ARSENAL · PURGA LASER"
+  const signCanvas = document.createElement('canvas');
+  signCanvas.width = 512;
+  signCanvas.height = 128;
+  const sctx = signCanvas.getContext('2d')!;
+  sctx.fillStyle = '#0c0f17';
+  sctx.fillRect(0, 0, 512, 128);
+  sctx.strokeStyle = '#ff3b30';
+  sctx.lineWidth = 8;
+  sctx.strokeRect(6, 6, 500, 116);
+  sctx.fillStyle = '#ff5247';
+  sctx.font = '900 34px Inter, system-ui, sans-serif';
+  sctx.textAlign = 'center';
+  sctx.fillText('ARSENAL · PURGA LASER', 256, 78);
+
+  const signTex = new THREE.CanvasTexture(signCanvas);
+  signTex.colorSpace = THREE.SRGBColorSpace;
+  localTexs.push(signTex);
+  const signMat = tm(new THREE.MeshBasicMaterial({ map: signTex, toneMapped: false }));
+  const signMesh = new THREE.Mesh(tg(new THREE.PlaneGeometry(3.8, 0.78)), signMat);
+  signMesh.position.set(0, H + 0.35, 0.12);
+  group.add(signMesh);
+
+  registerPickable(group, {
+    selectionId: 'arsenal_rack_core',
+    kind: 'arsenal_rack',
+    label: 'Arsenal Tático · Armas Laser',
+    subtitle: 'Equipamento de purga do Orquestrador Supremo',
+    status: 'waiting_approval',
+    towerId: 'orchestrator',
+    badge: 'ARSENAL',
+  });
+
+  return {
+    group,
+    rackRifleVisible(visible) {
+      rackRifle.root.visible = visible;
+    },
+    pickupSpotLocal: new THREE.Vector3(0, 0, 2.4),
+    dispose() {
+      rackRifle.dispose();
+      spareRifle.dispose();
+      for (const g of localGeos) g.dispose();
+      for (const m of localMats) m.dispose();
+      for (const t of localTexs) t.dispose();
+    },
+  };
 }

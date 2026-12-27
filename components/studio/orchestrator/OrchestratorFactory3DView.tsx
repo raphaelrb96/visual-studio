@@ -18,7 +18,9 @@ import {
   Sliders,
   Sparkles,
   Terminal,
+  Trash2,
   X,
+  Zap,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -38,6 +40,7 @@ import {
   type ContextMenuEventPayload,
   type NavigationConfig,
   type NavigationMode,
+  type OrchestratorPurgeState,
   type PickableMeta,
   type PlanningOverviewData,
 } from '@/lib/studio-3d/cyber-city/types';
@@ -54,6 +57,10 @@ export interface OrchestratorFactory3DViewProps {
   onToggleExecutionMode: (mode: 'auto' | 'manual') => void;
   onNavigationModeChange?: (mode: NavigationMode) => void;
   onSelectId: (id: string) => void;
+  onDeleteSubjob?: (parentTaskId: string, subId: string, kind: 'branch' | 'node') => void;
+  onDeleteArtifact?: (parentTaskId: string, artifactId: string) => void;
+  onDeleteStageBranch?: (taskId: string) => void;
+  onDeleteJob?: () => Promise<void> | void;
 }
 
 const QUALITY_LABELS: Record<CityQualityTier, string> = {
@@ -73,6 +80,10 @@ export function OrchestratorFactory3DView({
   onToggleExecutionMode,
   onNavigationModeChange,
   onSelectId,
+  onDeleteSubjob,
+  onDeleteArtifact,
+  onDeleteStageBranch,
+  onDeleteJob,
 }: OrchestratorFactory3DViewProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<CyberCityEngine | null>(null);
@@ -86,6 +97,14 @@ export function OrchestratorFactory3DView({
   const [activePreset, setActivePreset] = useState<CameraPresetId | 'top_down'>('overview');
   const [logsDrawerOpen, setLogsDrawerOpen] = useState(false);
   const [planningDrawerOpen, setPlanningDrawerOpen] = useState(false);
+  const [confirmDeleteJobOpen, setConfirmDeleteJobOpen] = useState(false);
+  const [purgeState, setPurgeState] = useState<OrchestratorPurgeState>({
+    active: false,
+    phase: 'idle',
+    currentTargetLabel: '',
+    completedCount: 0,
+    totalCount: 0,
+  });
   const [qualityTier, setQualityTier] = useState<CityQualityTier>('medium');
   const [navConfig, setNavConfig] = useState<NavigationConfig>({
     ...DEFAULT_NAVIGATION_CONFIG,
@@ -150,6 +169,14 @@ export function OrchestratorFactory3DView({
           setPlanningDrawerOpen(false);
           setLogsDrawerOpen(false);
 
+          if (meta.kind === 'delete_job_button') {
+            if (meta.walkInPosition && meta.walkInLookAt) {
+              engine.focusCameraTo(meta.walkInPosition, meta.walkInLookAt);
+            }
+            setConfirmDeleteJobOpen(true);
+            return;
+          }
+
           if (engine.getNavigationConfig().mode === 'first_person') {
             if (meta.walkInPosition && meta.walkInLookAt) {
               engine.enterFirstPersonAt(meta.walkInPosition, meta.walkInLookAt);
@@ -188,6 +215,9 @@ export function OrchestratorFactory3DView({
           setTelemetry(stats);
           setQualityTier(stats.qualityTier);
         },
+        onPurgeStateChange: (nextPurge) => {
+          setPurgeState(nextPurge);
+        },
       },
       'medium'
     );
@@ -220,8 +250,9 @@ export function OrchestratorFactory3DView({
       planning: resolvedPlanning,
       selectedSelectionId,
       executionMode,
+      liveLogs,
     });
-  }, [graph, resolvedPlanning, selectedSelectionId, executionMode]);
+  }, [graph, resolvedPlanning, selectedSelectionId, executionMode, liveLogs]);
 
   const handleUpdateNavConfig = (patch: Partial<NavigationConfig>) => {
     setNavConfig((prev) => ({ ...prev, ...patch }));
@@ -429,6 +460,52 @@ export function OrchestratorFactory3DView({
               <Eye className="w-3.5 h-3.5 text-sky-400" />
               <span>Inspecionar no painel lateral</span>
             </button>
+
+            {contextMenu.meta.kind === 'agent' && contextMenu.meta.parentTaskId && onDeleteSubjob && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteSubjob(
+                    contextMenu.meta.parentTaskId!,
+                    contextMenu.meta.selectionId,
+                    contextMenu.meta.subKind || 'branch'
+                  );
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-rose-300 hover:bg-rose-500/20 font-bold transition"
+              >
+                <Zap className="w-3.5 h-3.5 text-rose-400" />
+                <span>Destruir Sub-Agente (Raio Laser)</span>
+              </button>
+            )}
+
+            {contextMenu.meta.kind === 'artifact' && contextMenu.meta.parentTaskId && onDeleteArtifact && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteArtifact(contextMenu.meta.parentTaskId!, contextMenu.meta.selectionId);
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-rose-300 hover:bg-rose-500/20 font-bold transition"
+              >
+                <Zap className="w-3.5 h-3.5 text-rose-400" />
+                <span>Destruir Artefato (Raio Laser)</span>
+              </button>
+            )}
+
+            {contextMenu.meta.kind === 'stage' && onDeleteStageBranch && (
+              <button
+                type="button"
+                onClick={() => {
+                  onDeleteStageBranch(contextMenu.meta.selectionId);
+                  setContextMenu(null);
+                }}
+                className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-left text-rose-300 hover:bg-rose-500/20 font-bold transition"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-rose-400" />
+                <span>Destruir Galho Inteiro (1 por 1)</span>
+              </button>
+            )}
 
             {contextMenu.meta.kind === 'orchestrator' && (
               <>
@@ -641,6 +718,85 @@ export function OrchestratorFactory3DView({
               {TOWER_DEFINITIONS[hovered.meta.towerId].shortName}
             </span>
             <span className="text-zinc-500">Botão dir.: opções</span>
+          </div>
+        </div>
+      )}
+
+      {/* BANNER TÁTICO DE PURGA LASER EM ANDAMENTO */}
+      {purgeState.active && (
+        <div className="absolute top-28 left-1/2 -translate-x-1/2 z-40 flex items-center gap-3 px-4 py-2 rounded-2xl border border-rose-500/60 bg-[#18070b]/95 backdrop-blur-xl shadow-2xl text-xs">
+          <Zap className="w-4 h-4 text-rose-400 animate-pulse shrink-0" />
+          <div className="font-mono">
+            <span className="font-black text-rose-300 uppercase">
+              Orquestrador em Purga Laser
+            </span>
+            <span className="text-zinc-300 ml-2">
+              {purgeState.completedCount}/{purgeState.totalCount}
+              {purgeState.currentTargetLabel ? ` · ${purgeState.currentTargetLabel}` : ''}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => engineRef.current?.focusOnOrchestratorMission()}
+            className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-200 font-bold transition"
+          >
+            Seguir
+          </button>
+          <button
+            type="button"
+            onClick={() => engineRef.current?.skipPurgeSequence()}
+            className="px-2 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold transition"
+          >
+            Pular
+          </button>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO DO SUPER BOTÃO VERMELHO (DELETAR TRABALHO) */}
+      {confirmDeleteJobOpen && (
+        <div
+          className="absolute inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          onClick={() => setConfirmDeleteJobOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-rose-500/60 bg-[#0d080c] p-5 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/20 border border-rose-500/40 flex items-center justify-center">
+                <Trash2 className="w-5 h-5 text-rose-400" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-white uppercase tracking-wide">
+                  Destruir Trabalho Completo?
+                </h3>
+                <p className="text-xs text-zinc-400">
+                  O Orquestrador pegará o Rifle Laser no Arsenal e destruirá o projeto!
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteJobOpen(false)}
+                className="px-3.5 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-200 transition"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteJobOpen(false);
+                  engineRef.current?.triggerFullJobPurgeSequence(() => {
+                    void onDeleteJob?.();
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-black text-white shadow-lg transition"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                CONFIRMAR PURGA LASER
+              </button>
+            </div>
           </div>
         </div>
       )}
