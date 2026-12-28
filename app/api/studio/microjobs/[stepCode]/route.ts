@@ -75,9 +75,24 @@ export async function POST(
           for (const st of tasks) {
             try {
               const snap = await jobRef.get();
-              const paused = Boolean(snap.data()?.microjobGraph?.pauseRequested);
+              const gData = snap.data()?.microjobGraph as
+                | { pauseRequested?: boolean; nodes?: Array<{ taskId: string; status: string }> }
+                | undefined;
+              const paused = Boolean(gData?.pauseRequested);
               if (paused) {
-                await jobRef.update({ 'microjobGraph.pauseRequested': false }).catch(() => {});
+                // Ao pausar, tira o nó pai de `running` para `pending` para parar o spinner
+                const updatedNodes = Array.isArray(gData?.nodes)
+                  ? gData!.nodes.map((n) =>
+                      n.status === 'running' ? { ...n, status: 'pending' } : n
+                    )
+                  : undefined;
+                await jobRef
+                  .update({
+                    'microjobGraph.pauseRequested': false,
+                    'microjobGraph.state': 'idle',
+                    ...(updatedNodes ? { 'microjobGraph.nodes': updatedNodes } : {}),
+                  })
+                  .catch(() => {});
                 return false;
               }
               const childExec = await executeMicrojobStep({
@@ -90,6 +105,31 @@ export async function POST(
                 providerProfile: resolvedProviderProfile,
                 isAdmin,
               });
+              if (!childExec.result.ok) {
+                // Interrompe a fila ao ocorrer erro para não continuar queimando etapas com falha
+                const errSnap = await jobRef.get();
+                const errGraph = errSnap.data()?.microjobGraph as
+                  | { nodes?: Array<{ taskId: string; status: string; error?: string }> }
+                  | undefined;
+                if (Array.isArray(errGraph?.nodes)) {
+                  const fixedNodes = errGraph.nodes.map((n) =>
+                    n.status === 'running'
+                      ? {
+                          ...n,
+                          status: 'error',
+                          error: childExec.result.error || 'Falha em subtrabalho filho.',
+                        }
+                      : n
+                  );
+                  await jobRef
+                    .update({
+                      'microjobGraph.state': 'error',
+                      'microjobGraph.nodes': fixedNodes,
+                    })
+                    .catch(() => {});
+                }
+                return false;
+              }
               const nestedSpawns = Array.isArray(childExec.result.spawnTasks)
                 ? childExec.result.spawnTasks
                 : [];

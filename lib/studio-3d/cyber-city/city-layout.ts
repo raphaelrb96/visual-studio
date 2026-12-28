@@ -266,13 +266,16 @@ export function buildSingleJobCityLayout(
   const SUB_SLOT_ARC = AGENT_POD_W + 9.0;   // >= 9.0m de folga livre entre sub-agentes vizinhos
   const ART_SLOT_ARC = ART_BOX_W + 7.5;     // >= 7.5m de folga livre entre módulos Data Center
 
-  // 1. Fatia angular proporcional à demanda de cada etapa (etapas com 5+ sub-trabalhos ganham mais arco!)
+  // 1. Fatia angular proporcional à demanda de cada etapa (considerando sub-agentes e largura dos seus artefatos filhos)
   const weights = stageCols.map((col) => {
     const nSub = col.agentSlots.length;
-    const nArt = col.allArtifacts.length;
-    const wSub = nSub > 0 ? (nSub * SUB_SLOT_ARC + 7.0) / STAGE_MIN_ARC : 1.0;
-    const wArt = nArt > 0 ? (nArt * ART_SLOT_ARC + 6.0) / (STAGE_MIN_ARC * 1.35) : 1.0;
-    return Math.max(1.0, wSub, wArt);
+    const subSpanSum = col.agentSlots.reduce((acc, s) => {
+      const colsNeeded = Math.min(3, Math.max(1, s.artifacts.length));
+      const artSpan = s.artifacts.length > 0 ? colsNeeded * (ART_BOX_W + 2.6) : 0;
+      return acc + Math.max(SUB_SLOT_ARC, artSpan);
+    }, 0);
+    const wSub = nSub > 0 ? (subSpanSum + 7.0) / STAGE_MIN_ARC : 1.0;
+    return Math.max(1.0, wSub);
   });
   const totalWeight = Math.max(1, weights.reduce((acc, w) => acc + w, 0));
 
@@ -295,24 +298,27 @@ export function buildSingleJobCityLayout(
     for (const w of wedges) w.angle += northShift;
   }
 
-  // 2. Raios dinâmicos em 3 anéis concêntricos super-amplos e desobstruídos
+  // 2. Raios dinâmicos em 3 anéis concêntricos: artefatos ficam logo atrás de seu próprio sub-agente pai
   let reqRStage = 66;
   let reqRAgent = 102;
-  let reqRArt = 132;
-  for (const w of wedges) {
+  for (let i = 0; i < wedges.length; i++) {
+    const w = wedges[i];
+    const col = stageCols[i];
     const safeW = Math.max(0.18, w.wedgeAngle);
     reqRStage = Math.max(reqRStage, STAGE_MIN_ARC / safeW);
     if (w.nSub > 0) {
-      reqRAgent = Math.max(reqRAgent, (w.nSub * SUB_SLOT_ARC + 10.0) / safeW);
-    }
-    if (w.nArt > 0) {
-      reqRArt = Math.max(reqRArt, (w.nArt * ART_SLOT_ARC + 8.0) / safeW);
+      const subSpanSum = col.agentSlots.reduce((acc, s) => {
+        const colsNeeded = Math.min(3, Math.max(1, s.artifacts.length));
+        const artSpan = s.artifacts.length > 0 ? colsNeeded * (ART_BOX_W + 2.6) : 0;
+        return acc + Math.max(SUB_SLOT_ARC, artSpan);
+      }, 0);
+      reqRAgent = Math.max(reqRAgent, (subSpanSum + 10.0) / safeW);
     }
   }
 
   const R_STAGE = Math.ceil(reqRStage);
   const R_AGENT = Math.max(R_STAGE + 34, Math.ceil(reqRAgent));
-  const R_ART = Math.max(R_AGENT + 28, Math.ceil(reqRArt));
+  const R_ART = R_AGENT + AGENT_POD_D / 2 + ART_BOX_D / 2 + 7.5;
 
   const STAGE_TRIM = CONTAINER_D / 2 + 0.35;
   const AGENT_TRIM = AGENT_POD_D / 2 + 0.35;
@@ -555,73 +561,98 @@ export function buildSingleJobCityLayout(
         });
       });
 
-      // ── NÍVEL 3 EM ARCO ÚNICO DESOBSTRUÍDO: MÓDULOS DATA CENTER DE ARTEFATOS ──
+      // ── NÍVEL 3 CONTEXTUAL: ARTEFATOS POSICIONADOS DIRETAMENTE ATRÁS DO PRÓPRIO SUB-AGENTE PAI ──
       if (col.allArtifacts.length > 0) {
-        const nArt = col.allArtifacts.length;
-        const maxUsableArtWedge = Math.max(0.01, wedge.wedgeAngle - 4.5 / R_ART);
-        const artAngleStep =
-          nArt <= 1 ? 0 : Math.min(maxUsableArtWedge / nArt, (ART_SLOT_ARC + 1.4) / R_ART);
+        const subSlotMaxAngle =
+          col.agentSlots.length <= 1
+            ? Math.max(0.08, wedge.wedgeAngle - 4.0 / R_ART)
+            : Math.min(
+                (wedge.wedgeAngle - 3.5 / R_AGENT) / col.agentSlots.length,
+                (SUB_SLOT_ARC + 4.5) / R_ART
+              );
 
-        col.allArtifacts.forEach((art, artIdx) => {
-          const parentPos = agentPosMap.get(art.agentId);
-          const artAngle =
-            nArt === 1 && parentPos
-              ? parentPos.angle
-              : angle + (artIdx - (nArt - 1) / 2) * artAngleStep;
-          const artCos = Math.cos(artAngle);
-          const artSin = Math.sin(artAngle);
-          const artX = artCos * R_ART;
-          const artZ = artSin * R_ART;
-          const artRotY = Math.atan2(-artCos, -artSin);
-          const isArtSelected = selectedSelectionId === art.artifactId;
+        const artifactsByAgent = new Map<string, MicrojobArtifactRecord[]>();
+        for (const art of col.allArtifacts) {
+          const list = artifactsByAgent.get(art.agentId) || [];
+          list.push(art);
+          artifactsByAgent.set(art.agentId, list);
+        }
 
-          maxExtentRadius = Math.max(maxExtentRadius, R_ART + ART_BOX_D + 12);
-
-          const detailMetric = art.durationSec
-            ? `${art.durationSec}s`
-            : art.bgmName
-              ? art.bgmName.slice(0, 22)
-              : art.kind;
-
-          artifactOctagons.push({
-            id: art.artifactId,
-            selectionId: art.artifactId,
-            parentTaskId: col.taskId,
-            towerId: col.towerId,
-            label: art.label,
-            subtitle: art.isSelected
-              ? `★ Data Center Oficial · ${cleanTitle}`
-              : `Módulo Data Center (${art.kind})`,
-            metaLine: `${detailMetric} · v${art.versionIndex}`,
-            family: mapArtifactKindToFamily(art.kind),
-            kind: art.kind,
-            isOfficial: art.isSelected,
-            isSelected: isArtSelected,
-            position: [artX, 0, artZ],
-            rotationY: artRotY,
-          });
-
+        for (const [agentId, arts] of artifactsByAgent.entries()) {
+          const parentPos = agentPosMap.get(agentId);
+          const baseAngle = parentPos ? parentPos.angle : angle;
           const sourceX = parentPos ? parentPos.x : cosA * R_AGENT;
           const sourceZ = parentPos ? parentPos.z : sinA * R_AGENT;
-          const artEdge = resolveSynapseStatusAndHex('done', isArtSelected, art.isSelected);
-          const artSeg = makeTrimmedLinkEndpoint(
-            sourceX,
-            sourceZ,
-            artX,
-            artZ,
-            AGENT_TRIM + 0.4,
-            ART_TRIM + 0.4
-          );
-          synapseLinks.push({
-            id: `syn-art-${col.taskId}-${art.artifactId}`,
-            from: artSeg.from,
-            to: artSeg.to,
-            variant: 'artifact',
-            colorHex: artEdge.hex,
-            status: artEdge.status,
-            animatedPulse: isArtSelected || art.isSelected,
+
+          const rowSpacing = ART_BOX_D + 3.4;
+
+          arts.forEach((art, idxInParent) => {
+            const row = Math.floor(idxInParent / 3);
+            const colInRow = idxInParent % 3;
+            const itemsInThisRow = Math.min(3, arts.length - row * 3);
+            const radiusRow = R_ART + row * rowSpacing;
+
+            const desiredStep = (ART_BOX_W + 2.6) / radiusRow;
+            const maxStepInSlot =
+              itemsInThisRow <= 1
+                ? 0
+                : Math.min(desiredStep, subSlotMaxAngle / Math.max(1, itemsInThisRow - 1));
+            const artAngle =
+              baseAngle + (colInRow - (itemsInThisRow - 1) / 2) * maxStepInSlot;
+
+            const artCos = Math.cos(artAngle);
+            const artSin = Math.sin(artAngle);
+            const artX = artCos * radiusRow;
+            const artZ = artSin * radiusRow;
+            const artRotY = Math.atan2(-artCos, -artSin);
+            const isArtSelected = selectedSelectionId === art.artifactId;
+
+            maxExtentRadius = Math.max(maxExtentRadius, radiusRow + ART_BOX_D + 10);
+
+            const detailMetric = art.durationSec
+              ? `${art.durationSec}s`
+              : art.bgmName
+                ? art.bgmName.slice(0, 22)
+                : art.kind;
+
+            artifactOctagons.push({
+              id: art.artifactId,
+              selectionId: art.artifactId,
+              parentTaskId: col.taskId,
+              towerId: col.towerId,
+              label: art.label,
+              subtitle: art.isSelected
+                ? `★ Data Center Oficial · ${cleanTitle}`
+                : `Módulo Data Center (${art.kind})`,
+              metaLine: `${detailMetric} · v${art.versionIndex}`,
+              family: mapArtifactKindToFamily(art.kind),
+              kind: art.kind,
+              isOfficial: art.isSelected,
+              isSelected: isArtSelected,
+              position: [artX, 0, artZ],
+              rotationY: artRotY,
+            });
+
+            const artEdge = resolveSynapseStatusAndHex('done', isArtSelected, art.isSelected);
+            const artSeg = makeTrimmedLinkEndpoint(
+              sourceX,
+              sourceZ,
+              artX,
+              artZ,
+              AGENT_TRIM + 0.4,
+              ART_TRIM + 0.4
+            );
+            synapseLinks.push({
+              id: `syn-art-${col.taskId}-${art.artifactId}`,
+              from: artSeg.from,
+              to: artSeg.to,
+              variant: 'artifact',
+              colorHex: artEdge.hex,
+              status: artEdge.status,
+              animatedPulse: isArtSelected || art.isSelected,
+            });
           });
-        });
+        }
       }
     }
   });

@@ -597,6 +597,39 @@ export default function MediaFilesVaultPanel() {
     await deleteDoc(doc(db, 'users', user.uid, 'brands', activeBrandId, 'assets', assetId));
   };
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  const toggleSelectAsset = (assetId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(assetId)) next.delete(assetId);
+      else next.add(assetId);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (!user?.uid || !activeBrandId || scope !== 'brand' || selectedIds.size === 0 || bulkDeleting) {
+      return;
+    }
+    const ids = Array.from(selectedIds);
+    if (!window.confirm(`Excluir permanentemente ${ids.length} mídia(s) selecionada(s)?`)) {
+      return;
+    }
+    setBulkDeleting(true);
+    try {
+      await Promise.all(
+        ids.map((id) =>
+          deleteDoc(doc(db, 'users', user.uid, 'brands', activeBrandId, 'assets', id)).catch(() => {})
+        )
+      );
+      setSelectedIds(new Set());
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const handleCopyUrl = async (asset: ResolvedAsset) => {
     if (!asset.url) return;
     await navigator.clipboard.writeText(asset.url);
@@ -823,21 +856,93 @@ export default function MediaFilesVaultPanel() {
           Nenhum arquivo encontrado em <strong>{activeTypeMeta.label}</strong>.
         </div>
       ) : (
+        <>
+        {scope === 'brand' && displayedAssets.length > 0 && (
+          <div className="mb-3 px-3.5 py-2.5 rounded-xl bg-[#0a0a0a] border border-zinc-800/90 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedIds.size === displayedAssets.length) {
+                    setSelectedIds(new Set());
+                  } else {
+                    setSelectedIds(new Set(displayedAssets.map((a) => a.id)));
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[11px] font-bold text-zinc-200 transition"
+              >
+                {selectedIds.size === displayedAssets.length
+                  ? 'Desmarcar todos'
+                  : `Selecionar todos (${displayedAssets.length})`}
+              </button>
+              {selectedIds.size > 0 && (
+                <span className="text-xs font-semibold text-zinc-400">
+                  {selectedIds.size} selecionado(s)
+                </span>
+              )}
+            </div>
+            {selectedIds.size > 0 && (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIds(new Set())}
+                  className="px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-zinc-300 hover:text-white"
+                >
+                  Limpar
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkDeleting}
+                  onClick={() => void handleBulkDelete()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black disabled:opacity-60 transition"
+                >
+                  {bulkDeleting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  Excluir selecionados ({selectedIds.size})
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {displayedAssets.map((asset) => {
             const isEss = essentialIds.has(asset.id);
             const isFav = favoriteIds.has(asset.id);
+            const isChecked = selectedIds.has(asset.id);
             const favMeta = favoriteAssetsMap.get(asset.id);
             return (
               <div
                 key={asset.id}
-                className={`rounded-2xl bg-[#0a0a0a] border overflow-hidden flex flex-col justify-between ${
-                  isEss ? 'border-emerald-400/50' : isFav ? 'border-gold-400/40' : 'border-zinc-800'
+                className={`rounded-2xl bg-[#0a0a0a] border overflow-hidden flex flex-col justify-between transition ${
+                  isChecked
+                    ? 'border-rose-500/70 ring-1 ring-rose-500/50'
+                    : isEss
+                      ? 'border-emerald-400/50'
+                      : isFav
+                        ? 'border-gold-400/40'
+                        : 'border-zinc-800'
                 }`}
               >
                 <div className="aspect-video bg-[#050505] flex items-center justify-center overflow-hidden relative">
+                  {scope === 'brand' && (
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-2 left-2 z-20 flex items-center justify-center w-6 h-6 rounded-lg bg-black/70 border border-zinc-700 hover:border-gold-400 cursor-pointer"
+                      title="Selecionar para exclusão em massa"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => toggleSelectAsset(asset.id)}
+                        className="w-3.5 h-3.5 accent-rose-500 cursor-pointer"
+                      />
+                    </label>
+                  )}
                   {isEss && (
-                    <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-emerald-500/90 text-black text-[9px] font-black uppercase tracking-wider shadow">
+                    <span className={`absolute top-2 ${scope === 'brand' ? 'left-10' : 'left-2'} z-10 px-2 py-0.5 rounded-md bg-emerald-500/90 text-black text-[9px] font-black uppercase tracking-wider shadow`}>
                       ESSENCIAL
                     </span>
                   )}
@@ -970,6 +1075,7 @@ export default function MediaFilesVaultPanel() {
             );
           })}
         </div>
+        </>
       )}
     </div>
   );

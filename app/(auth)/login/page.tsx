@@ -59,10 +59,8 @@ export default function LoginPage() {
         <div className="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-8 pr-4">
           <div>
             <Link href="/" className="inline-flex items-center gap-3 group mb-8">
-              <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-gold-500 via-gold-600 to-gold-400 p-[1.5px] shadow-xl shadow-gold-500/20 group-hover:scale-105 transition-transform duration-300">
-                <div className="w-full h-full bg-[#0a0a0a] rounded-2xl flex items-center justify-center">
-                  <Film className="w-6 h-6 text-gold-400" />
-                </div>
+              <div className="w-12 h-12 rounded-2xl overflow-hidden border border-gold-500/40 shadow-xl shadow-gold-500/20 group-hover:scale-105 transition-transform duration-300 shrink-0">
+                <img src="/brand/logo.jpg" alt="Vídeo Turbo" className="w-full h-full object-cover" />
               </div>
               <div>
                 <span className="text-xl font-black tracking-tight text-white block">Visual Studio</span>

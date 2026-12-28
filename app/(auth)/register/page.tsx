@@ -70,8 +70,8 @@ function RegisterContent() {
         <div className="hidden lg:flex lg:col-span-5 flex-col justify-between space-y-6 pr-2">
           <div>
             <Link href="/" className="inline-flex items-center gap-3 group mb-8">
-              <div className="w-11 h-11 rounded-xl bg-gradient-to-b from-white/10 via-zinc-900 to-black border border-white/15 group-hover:border-gold-400/70 flex items-center justify-center shadow-[0_0_24px_rgba(212,175,55,0.2)] transition-all">
-                <BrandLogoIcon className="w-5 h-5 text-gold-400" />
+              <div className="w-11 h-11 rounded-xl overflow-hidden border border-gold-500/40 group-hover:border-gold-400/70 shadow-[0_0_24px_rgba(212,175,55,0.2)] transition-all shrink-0">
+                <img src="/brand/logo.jpg" alt="Vídeo Turbo" className="w-full h-full object-cover" />
               </div>
               <span className="text-xl font-bold tracking-tight text-white">Vídeo Turbo</span>
             </Link>

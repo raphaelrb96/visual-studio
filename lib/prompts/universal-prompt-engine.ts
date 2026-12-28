@@ -423,14 +423,10 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   noble_assets: {
     kind: 'noble_assets',
     label: 'Geração de Ativos Nobres (2D/2.5D)',
-    description: 'Gera ativos nobres inéditos (ambientes 2.5D, personagens, objetos e cenas) sob demanda.',
+    description: 'Planeja e gera ativos nobres inéditos (imagens, vídeos, ambientes 2.5D, personagens e objetos) 100% ancorados na narração real das cenas.',
     defaultSkills: ['impeccable-visual-qa'],
     defaultTopics: [
       'brand_identity',
-      'styles',
-      'worlds',
-      'characters',
-      'objects',
       'ondemand_assets',
       'schema_noble_assets',
     ],
@@ -443,6 +439,33 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     defaultSkills: ['video-script-architect'],
     defaultTopics: ['brand_identity', 'sound_design_bgm', 'schema_bgm_selection'],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.bgm_selection,
+  },
+  image_generation_envelope: {
+    kind: 'image_generation_envelope',
+    label: 'Encapador de Geração · Imagem & Overlay (GPU)',
+    description:
+      'Empacota todo conceito visual de imagem/overlay nas Etapas 5 e 6 com estilo conceitual, paleta real da marca, enquadramento, quadro único (anti-grid) e óptica de estúdio antes de enviar à GPU.',
+    defaultSkills: ['impeccable-visual-qa'],
+    defaultTopics: ['brand_identity', 'schema_image_generation_envelope'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.image_generation_envelope,
+  },
+  video_generation_envelope: {
+    kind: 'video_generation_envelope',
+    label: 'Encapador de Geração · Vídeo (GPU)',
+    description:
+      'Empacota todo conceito de vídeo generativo nas Etapas 5 e 6 com estilo conceitual, paleta da marca, enquadramento, movimento de câmera 24fps e física cinematográfica antes de enviar à GPU.',
+    defaultSkills: ['impeccable-visual-qa'],
+    defaultTopics: ['brand_identity', 'schema_video_generation_envelope'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.video_generation_envelope,
+  },
+  procedural_generation_envelope: {
+    kind: 'procedural_generation_envelope',
+    label: 'Encapador de Geração · Procedural (Ambiente, Personagem, Objeto)',
+    description:
+      'Empacota todo conceito de Ambiente 2D/2.5D, Personagem 2D ou Objeto 2D nas Etapas 5 e 6 com tema, estilo conceitual, paleta real da marca e especificações técnicas antes da modelagem.',
+    defaultSkills: ['impeccable-visual-qa'],
+    defaultTopics: ['brand_identity', 'schema_procedural_generation_envelope'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.procedural_generation_envelope,
   },
   narration_expand: {
     kind: 'narration_expand',
@@ -707,7 +730,7 @@ export function buildUniversalPrompt(args: {
   // Header / System Preamble (100% estático)
   systemSections.push(
     override?.systemPreamble?.trim() ||
-      `Você é o Diretor Criativo & Orquestrador Técnico do Visual Studio v12.0 (${meta.label}).\nArquitetura 100% Cloud-First, Híbrida 2D/2.5D + Three.js/WebGL + GSAP (suporte a SVG, HTML/CSS, GSAP e Three.js/WebGL para interfaces e efeitos visuais 2.5D), tinta plum #241726, sombras violeta #5B5173 e Narrativa-Primeiro.`
+      `Você é o Diretor Criativo & Orquestrador Técnico da Vídeo Turbo v13.0 (${meta.label}).\nArquitetura 100% Cloud-First, Híbrida 2D/2.5D + Three.js/WebGL + GSAP (suporte a SVG, HTML/CSS, GSAP e Three.js/WebGL para interfaces e efeitos visuais 2.5D), paleta fiel à identidade da marca ativa e Narrativa-Primeiro.`
   );
 
   // Contexto imediato da chamada (dinâmico -> userPrompt)

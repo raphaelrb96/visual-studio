@@ -35,7 +35,10 @@ export type UniversalPromptKind =
   | 'queue_dispatch'
   | 'brand_enrich'
   | 'narration_expand'
-  | 'bgm_selection';
+  | 'bgm_selection'
+  | 'image_generation_envelope'
+  | 'video_generation_envelope'
+  | 'procedural_generation_envelope';
 
 // ============================================================================
 // 1. ETAPA 1 — PLANEJAMENTO GERAL (`planning`)
@@ -470,6 +473,18 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
   "duckingDb": -12,
   "rationale": "Motivo curto explicando por que esta trilha combina com o ritmo e a emoção da narrativa"
 }`,
+
+  image_generation_envelope: `{{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{COMPOSICAO}}, {{OPTICA}}`,
+
+  video_generation_envelope: `{{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}`,
+
+  procedural_generation_envelope: `[ENVELOPE DE GERAÇÃO · {{TIPO}} · {{ESCOPO}}]
+TEMA DO VÍDEO: "{{TEMA_VIDEO}}"
+CONCEITO PLANEJADO PELA IA: {{CONCEITO_IA}}
+DIREÇÃO ESTÉTICA CONCEITUAL ({{STYLE_ID}}): {{ESTILO_CONCEITUAL}}
+PALETA DA MARCA ({{BRAND_NAME}} · modo={{COLOR_MODE}}): {{PALETA_MARCA}}
+ENQUADRAMENTO: {{ENQUADRAMENTO}}
+{{ESPECIFICACOES_TECNICAS}}`,
 
   narration_expand: `{
   "fullNarration": "Texto completo contínuo em PT-BR natural, rítmico e sem clichês de IA, dimensionado exatamente para a duração alvo (~2,5 palavras/segundo).",
@@ -973,6 +988,33 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     desc: 'Injeta a tipagem oficial de seleção de trilha sonora (`bgmAssetId`, `bgmMood`, `volume`, `duckingDb` e justificativa).',
     commands:
       '- Retorne **APENAS JSON válido** escolhendo **obrigatoriamente** um `bgmAssetId` existente na lista fornecida no prompt.',
+  },
+  image_generation_envelope: {
+    kind: 'image_generation_envelope',
+    topicId: 'schema_image_generation_envelope',
+    varName: '{{SCHEMA_IMAGE_GENERATION_ENVELOPE}}',
+    label: 'Envelope · Motor de Imagem / Overlay (GPU)',
+    desc: 'Template vivo que encapa todo conceito de imagem/overlay antes de enviar à GPU (SDXL-Turbo / FLUX). Variáveis: {{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{COMPOSICAO}}, {{OPTICA}}.',
+    commands:
+      '- Edite o **System Preamble** para alterar a estrutura do envelope enviado à GPU.\n- Use **Instruções Extras** para acrescentar diretrizes fixas de iluminação/qualidade.\n- Use **Regras Negativas** (1 termo por linha) para higienizar palavras proibidas antes do envio.',
+  },
+  video_generation_envelope: {
+    kind: 'video_generation_envelope',
+    topicId: 'schema_video_generation_envelope',
+    varName: '{{SCHEMA_VIDEO_GENERATION_ENVELOPE}}',
+    label: 'Envelope · Motor de Vídeo (GPU)',
+    desc: 'Template vivo que encapa todo conceito de vídeo generativo antes de enviar à GPU (Wan / LTX). Variáveis: {{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}.',
+    commands:
+      '- Edite o **System Preamble** para controlar a cinematografia, física de câmera e ritmo de movimento enviados ao motor de vídeo.',
+  },
+  procedural_generation_envelope: {
+    kind: 'procedural_generation_envelope',
+    topicId: 'schema_procedural_generation_envelope',
+    varName: '{{SCHEMA_PROCEDURAL_GENERATION_ENVELOPE}}',
+    label: 'Envelope · Motores Procedurais (Ambiente, Personagem, Objeto)',
+    desc: 'Template vivo que encapa o conceito de Ambiente 2D/2.5D, Personagem 2D e Objeto 2D antes da modelagem pelo LLM.',
+    commands:
+      '- Edite o **System Preamble** ou **Instruções Extras** para ajustar o pacote de especificações técnicas enviado aos agentes de Ambiente, Personagem e Objeto.',
   },
 };
 

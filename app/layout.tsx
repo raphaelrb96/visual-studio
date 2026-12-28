@@ -5,6 +5,10 @@ import { AuthProvider } from './lib/AuthContext';
 export const metadata: Metadata = {
   title: 'Vídeo Turbo | Estúdio de Produção de Vídeos',
   description: 'Plataforma modular de planejamento, identidade visual, biblioteca de mídias e geração de vídeos profissionais.',
+  icons: {
+    icon: '/brand/logo.jpg',
+    apple: '/brand/logo.jpg',
+  },
 };
 
 export default function RootLayout({

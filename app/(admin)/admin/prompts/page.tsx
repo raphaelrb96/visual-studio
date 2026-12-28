@@ -225,6 +225,9 @@ const PROMPT_USAGE_REF: Record<UniversalPromptKind, { where: string; route: stri
   reference_extract_8in1: { where: 'Extrator 8-em-1 de Referência', route: 'POST /api/studio/effects/extract' },
   brand_enrich: { where: 'Marcas · Enriquecimento IA', route: '/brands → /api/studio/brands/enrich' },
   narration_expand: { where: 'Roteiro · Expansão de Narração', route: '/create → Expansão de fala PT-BR' },
+  image_generation_envelope: { where: 'Etapas 5 e 6 · Encapador de Imagem/Overlay (GPU)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
+  video_generation_envelope: { where: 'Etapas 5 e 6 · Encapador de Vídeo (GPU)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
+  procedural_generation_envelope: { where: 'Etapas 5 e 6 · Encapador Procedural (2D/2.5D)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
 };
 
 function extractVariables(text: string): string[] {

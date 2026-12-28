@@ -2,6 +2,12 @@ import { NextResponse } from 'next/server';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { adminDb } from '@/app/lib/firebase-admin';
+import { getVisualStyleById } from '@/lib/visual-styles';
+import {
+  wrapGenerationPromptEnvelope,
+  type GenerationEnvelopeKind,
+} from '@/lib/prompts/generation-envelope';
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
 import {
   getGlobalSkillOverrides,
@@ -76,6 +82,100 @@ export async function POST(request: Request) {
       getPromptTemplateOverride(body.kind, Boolean(body.forceRefresh)),
       getGlobalSkillOverrides(Boolean(body.forceRefresh)),
     ]);
+
+    // Encapadores de Geração (Prompt Studio): interpola ao vivo {{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, etc.
+    if (
+      body.kind === 'image_generation_envelope' ||
+      body.kind === 'video_generation_envelope' ||
+      body.kind === 'procedural_generation_envelope'
+    ) {
+      const styleId = String(mergedParams.styleId || 'pixar-3d');
+      let styleConceptual = '';
+      try {
+        const stSnap = await adminDb.collection('styles').doc(styleId).get();
+        if (stSnap.exists) {
+          const sd = (stSnap.data() || {}) as Record<string, unknown>;
+          const aiDir = (sd.aiDirectives || {}) as Record<string, unknown>;
+          styleConceptual = [
+            String(aiDir.imagePromptPrefix || '').trim(),
+            String(aiDir.lightingDirective || '').trim(),
+            String(sd.description || '').trim(),
+          ]
+            .filter(Boolean)
+            .join(', ');
+        }
+      } catch {
+        // fallback builtin
+      }
+      if (!styleConceptual) {
+        const builtin = getVisualStyleById(styleId);
+        styleConceptual =
+          [builtin?.aiDirectives?.imagePromptPrefix, builtin?.description].filter(Boolean).join(', ') ||
+          'cinematic studio aesthetic, expressive lighting, clean editorial craft';
+      }
+
+      let brandName = String(mergedParams.brandId || 'Marca Ativa');
+      let brandPrimaryHex = '';
+      let brandAccentHex = '';
+      let brandBgHex = '';
+      if (mergedParams.uid && mergedParams.brandId) {
+        try {
+          const bSnap = await adminDb
+            .collection('users')
+            .doc(mergedParams.uid)
+            .collection('brands')
+            .doc(mergedParams.brandId)
+            .get();
+          if (bSnap.exists) {
+            const bd = (bSnap.data() || {}) as Record<string, unknown>;
+            const pal = (bd.palette || bd.colors || {}) as Record<string, unknown>;
+            brandName = String(bd.name || brandName);
+            brandPrimaryHex = String(bd.primaryColor || pal.primary || '');
+            brandAccentHex = String(bd.accentColor || bd.secondaryColor || pal.accent || pal.secondary || '');
+            brandBgHex = String(bd.backgroundColor || pal.background || '');
+          }
+        } catch {
+          // segue com fallback
+        }
+      }
+
+      const rawSubKind = String((body.params as Record<string, unknown> | undefined)?.assetKind || '').toLowerCase();
+      const envKind: GenerationEnvelopeKind =
+        body.kind === 'video_generation_envelope'
+          ? 'video'
+          : body.kind === 'procedural_generation_envelope'
+            ? rawSubKind === 'character' || rawSubKind === 'object'
+              ? rawSubKind
+              : 'environment'
+            : rawSubKind === 'overlay'
+              ? 'overlay'
+              : 'image';
+
+      const wrapped = wrapGenerationPromptEnvelope({
+        kind: envKind,
+        rawConcept: String(mergedParams.idea || mergedParams.title || 'Studio visual concept'),
+        videoTitle: String(mergedParams.title || 'Vídeo'),
+        styleId,
+        styleConceptualDirective: styleConceptual,
+        aspectRatio: String(mergedParams.aspectRatio || '9:16'),
+        colorInputMode: String((body.params as Record<string, unknown> | undefined)?.colorInputMode || 'auto'),
+        brandName,
+        brandPrimaryHex,
+        brandAccentHex,
+        brandBgHex,
+        promptStudioOverride: override,
+      });
+
+      return NextResponse.json({
+        ok: true,
+        kind: body.kind,
+        prompt: wrapped.displayPrompt,
+        motorPrompt: wrapped.motorPrompt,
+        estimatedTokens: Math.ceil(wrapped.displayPrompt.length / 4),
+        activeTopics: override?.enabledTopics || [],
+        snapshotFetchedAtIso: snapshot.fetchedAtIso,
+      });
+    }
 
     const inferredOrigin = (() => {
       try {

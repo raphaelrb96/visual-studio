@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Square,
   Star,
+  Trash2,
   Upload,
 } from 'lucide-react';
 import {
@@ -51,6 +52,52 @@ export default function AdminMediaStoragePage() {
   const [mediaScope, setMediaScope] = useState<'global' | 'brands'>('global');
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('video-turbo');
   const [previewFile, setPreviewFile] = useState<StorageFileItem | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  const toggleSelectPath = (storagePath: string) => {
+    setSelectedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(storagePath)) next.delete(storagePath);
+      else next.add(storagePath);
+      return next;
+    });
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedPaths.size === 0 || bulkDeleting) return;
+    const targets = files.filter((f) => selectedPaths.has(f.storagePath));
+    if (targets.length === 0) return;
+    if (
+      !window.confirm(
+        `Excluir permanentemente ${targets.length} arquivo(s) selecionado(s) do Storage e Firestore?`
+      )
+    ) {
+      return;
+    }
+    setBulkDeleting(true);
+    try {
+      await Promise.all(
+        targets.map(async (file) => {
+          const params = new URLSearchParams({ path: file.storagePath });
+          if (file.firestoreDoc) {
+            params.set('collection', file.firestoreDoc.collection);
+            params.set('docId', file.firestoreDoc.id);
+          }
+          await fetch(`/api/admin/storage/object?${params.toString()}`, {
+            method: 'DELETE',
+          }).catch(() => {});
+        })
+      );
+      setSelectedPaths(new Set());
+      if (selectedFile && selectedPaths.has(selectedFile.storagePath)) {
+        setSelectedFile(null);
+      }
+      await loadDir(prefix);
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
 
   const scopeMode: 'global' | 'users' = prefix.startsWith('users/') ? 'users' : 'global';
 
@@ -290,6 +337,39 @@ export default function AdminMediaStoragePage() {
               <Star className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-gold-400' : ''}`} />
               Favoritos
             </button>
+
+            <div className="ml-auto flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedPaths.size === files.length && files.length > 0) {
+                    setSelectedPaths(new Set());
+                  } else {
+                    setSelectedPaths(new Set(files.map((f) => f.storagePath)));
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl text-xs font-bold border border-zinc-800 bg-zinc-950 text-zinc-300 hover:text-white transition"
+              >
+                {selectedPaths.size > 0 && selectedPaths.size === files.length
+                  ? 'Desmarcar todos'
+                  : 'Selecionar todos'}
+              </button>
+              {selectedPaths.size > 0 && (
+                <button
+                  type="button"
+                  disabled={bulkDeleting}
+                  onClick={() => void handleBulkDelete()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black bg-rose-600 hover:bg-rose-500 text-white transition disabled:opacity-60"
+                >
+                  {bulkDeleting ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  Excluir selecionados ({selectedPaths.size})
+                </button>
+              )}
+            </div>
           </div>
 
           {loading ? (
@@ -326,9 +406,25 @@ export default function AdminMediaStoragePage() {
                     <div
                       key={file.storagePath}
                       onClick={() => setPreviewFile(file)}
-                      className="cursor-pointer rounded-xl border border-zinc-800 bg-[#111111]/85 hover:border-gold-500/50 overflow-hidden flex flex-col group transition-all"
+                      className={`cursor-pointer rounded-xl border bg-[#111111]/85 overflow-hidden flex flex-col group transition-all ${
+                        selectedPaths.has(file.storagePath)
+                          ? 'border-rose-500/70 ring-1 ring-rose-500/50'
+                          : 'border-zinc-800 hover:border-gold-500/50'
+                      }`}
                     >
                       <div className="aspect-video w-full bg-[#070709] border-b border-zinc-800/80 flex items-center justify-center relative overflow-hidden">
+                        <label
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute top-2 left-2 z-20 flex items-center justify-center w-6 h-6 rounded-lg bg-black/70 border border-zinc-700 hover:border-gold-400 cursor-pointer"
+                          title="Selecionar para ação em massa"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={selectedPaths.has(file.storagePath)}
+                            onChange={() => toggleSelectPath(file.storagePath)}
+                            className="w-3.5 h-3.5 accent-rose-500 cursor-pointer"
+                          />
+                        </label>
                         <button
                           type="button"
                           onClick={(e) => {
@@ -499,9 +595,40 @@ export default function AdminMediaStoragePage() {
                 ))}
 
                 {viewMode === 'grid' ? (
+                  <>
+                  {selectedPaths.size > 0 && (
+                    <div className="mb-2 px-3 py-2 rounded-xl bg-rose-500/10 border border-rose-500/35 flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-rose-200">
+                        {selectedPaths.size} item(ns) selecionado(s)
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedPaths(new Set())}
+                          className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] font-semibold text-zinc-300 hover:text-white"
+                        >
+                          Limpar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={bulkDeleting}
+                          onClick={() => void handleBulkDelete()}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-black disabled:opacity-60"
+                        >
+                          {bulkDeleting ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-3 h-3" />
+                          )}
+                          Excluir selecionados
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3 pt-1">
                     {(onlyFavorites ? files.filter((f) => favorites[f.storagePath]) : files).map((file) => {
                       const isSel = selectedFile?.storagePath === file.storagePath;
+                      const isChecked = selectedPaths.has(file.storagePath);
                       const isImg = file.contentType.startsWith('image/');
                       const isVid = file.contentType.startsWith('video/');
                       const isAud = file.contentType.startsWith('audio/');
@@ -511,12 +638,26 @@ export default function AdminMediaStoragePage() {
                           key={file.storagePath}
                           onClick={() => setSelectedFile(file)}
                           className={`cursor-pointer rounded-xl border overflow-hidden transition-all flex flex-col ${
-                            isSel
-                              ? 'border-gold-500/60 bg-gold-500/10'
-                              : 'border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40'
+                            isChecked
+                              ? 'border-rose-500/70 ring-1 ring-rose-500/50 bg-rose-500/5'
+                              : isSel
+                                ? 'border-gold-500/60 bg-gold-500/10'
+                                : 'border-zinc-800 bg-[#111111]/85 hover:border-gold-500/40'
                           }`}
                         >
                           <div className="aspect-video w-full bg-[#070709] border-b border-zinc-800/80 flex items-center justify-center relative overflow-hidden">
+                            <label
+                              onClick={(e) => e.stopPropagation()}
+                              className="absolute top-2 left-2 z-20 flex items-center justify-center w-6 h-6 rounded-lg bg-black/70 border border-zinc-700 hover:border-gold-400 cursor-pointer"
+                              title="Selecionar para ação em massa"
+                            >
+                              <input
+                                type="checkbox"
+                                checked={isChecked}
+                                onChange={() => toggleSelectPath(file.storagePath)}
+                                className="w-3.5 h-3.5 accent-rose-500 cursor-pointer"
+                              />
+                            </label>
                             <button
                               type="button"
                               onClick={(e) => {
@@ -595,6 +736,7 @@ export default function AdminMediaStoragePage() {
                       );
                     })}
                   </div>
+                  </>
                 ) : (
                   (onlyFavorites ? files.filter((f) => favorites[f.storagePath]) : files).map((file) => {
                     const isSel = selectedFile?.storagePath === file.storagePath;

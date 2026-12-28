@@ -140,9 +140,10 @@ const FALLBACK_GEMINI_LLM_MODELS = [
 ];
 
 const FALLBACK_IMAGE_MODELS = [
-  { id: 'flux-1-schnell', label: 'FLUX.1 Schnell (GPU)' },
-  { id: 'flux-1-dev', label: 'FLUX.1 Dev FP8 (GPU)' },
-  { id: 'z-image-turbo', label: 'Z-Image Turbo (GPU)' },
+  { id: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~2s · Ativo)' },
+  { id: 'z-image-turbo', label: 'Z-Image Turbo (SDXL)' },
+  { id: 'flux-1-schnell', label: 'FLUX.1 Schnell (Requer HF_TOKEN)' },
+  { id: 'flux-1-dev', label: 'FLUX.1 Dev FP8 (Requer HF_TOKEN)' },
   { id: 'imagen-3.0-generate-002', label: 'Imagen 3 (Gemini)' },
 ];
 
@@ -430,7 +431,7 @@ export function JobNodeGraphCanvas({
   const [selectedBgmVolume, setSelectedBgmVolume] = useState<number>(0.18);
   const [selectedMinScenes, setSelectedMinScenes] = useState<string>('automatico');
   const [selectedStyleOverride, setSelectedStyleOverride] = useState<string>('automatico');
-  const [selectedAssetModel, setSelectedAssetModel] = useState<string>('flux-1-schnell');
+  const [selectedAssetModel, setSelectedAssetModel] = useState<string>('sdxl-turbo');
   const [imageProvider, setImageProvider] = useState<string>('self_hosted_oss');
   const [selectedVideoAssetModel, setSelectedVideoAssetModel] = useState<string>('wan-2.2-5b');
   const [videoProvider, setVideoProvider] = useState<string>('self_hosted_oss');
@@ -578,6 +579,13 @@ export function JobNodeGraphCanvas({
     (resolvedSelection.artifact?.kind === 'bgm' ? resolvedSelection.artifact.bgmUrl : null) ||
     officialBgmArtifact?.bgmUrl ||
     (typeof step3Node?.previewData?.bgmUrl === 'string' ? step3Node.previewData.bgmUrl : null);
+
+  // Limpa `isPausePending` automaticamente assim que nenhum nó estiver mais em `running`
+  useEffect(() => {
+    if (isPausePending && !isAutoRunning && !graph.nodes.some((n) => n.status === 'running')) {
+      setIsPausePending(false);
+    }
+  }, [isPausePending, isAutoRunning, graph.nodes]);
 
   // Para o mix ao trocar de seleção
   useEffect(() => {
@@ -827,8 +835,14 @@ export function JobNodeGraphCanvas({
     }
     if (node.stepCode === 'step_5_asset_item' || node.stepCode === 'step_6_specialist') {
       const inheritedModel = String(node.input?.model || node.recommendedModel || selectedAssetModel);
+      const isReusedBundle =
+        node.input?.mode === 'reused_bundle' ||
+        node.input?.kind === 'reused_bundle' ||
+        node.input?.mode === 'reuse_slot';
       return {
         model: inheritedModel,
+        colorInputMode: String(node.input?.colorInputMode || colorInputMode || 'auto'),
+        ...(isReusedBundle ? {} : { mode: 'generate_new', reuseBrandAssets: false }),
         ...(customAssetPrompt.trim() ? { prompt: customAssetPrompt.trim() } : {}),
       };
     }
@@ -1318,8 +1332,31 @@ export function JobNodeGraphCanvas({
             ? selectedVideoAssetModel
             : isProcedural
               ? selectedLlmModel
-              : 'flux-1-schnell')
+              : 'sdxl-turbo')
       );
+      const executedPromptUsed =
+        typeof selectedNode.previewData?.promptUsed === 'string'
+          ? selectedNode.previewData.promptUsed.trim()
+          : '';
+      if (executedPromptUsed) {
+        const envelopeKindLabel = isProcedural
+          ? assetKind === 'environment'
+            ? 'world_create_edit + procedural_generation_envelope'
+            : assetKind === 'character'
+              ? 'character_create_edit + procedural_generation_envelope'
+              : 'object_create_edit + procedural_generation_envelope'
+          : assetKind === 'video'
+            ? 'video_generation_envelope'
+            : 'image_generation_envelope';
+        setLiveStudioPrompts([
+          {
+            kind: envelopeKindLabel,
+            title: `Envelope Real Enviado (${envelopeKindLabel} · ${inheritedModel})`,
+            content: executedPromptUsed,
+          },
+        ]);
+        return;
+      }
       if (isProcedural) {
         const procPromptMeta =
           assetKind === 'environment'
@@ -1336,25 +1373,21 @@ export function JobNodeGraphCanvas({
                   kind: 'object_create_edit',
                   title: `Objeto 2D/3D (object_create_edit) · ${inheritedModel}`,
                 };
-        targets.push(procPromptMeta);
-      } else {
-        const cleanIdea = rawAssetIdea
-          .replace(/^<+|>+$/g, '')
-          .replace(/cor de entrada autom[áa]tica\.?/gi, '')
-          .trim();
-        const gpuPrompt = [
-          cleanIdea,
-          `${effectiveStyle.replace(/[-_]/g, ' ')} art direction, aspect ${assetAspect}`,
-          `Single cohesive full-bleed cinematic frame, dramatic studio lighting, ultra sharp, no text, no letters, no logos, no watermarks, no collage grid.`,
-        ].join(', ');
-        setLiveStudioPrompts([
+        targets.push(
           {
-            kind: 'gpu_visual_prompt',
-            title: `Prompt Visual Limpo (GPU · ${inheritedModel})`,
-            content: gpuPrompt,
+            kind: 'procedural_generation_envelope',
+            title: `Encapador Procedural (procedural_generation_envelope) · ${inheritedModel}`,
           },
-        ]);
-        return;
+          procPromptMeta
+        );
+      } else {
+        targets.push({
+          kind: assetKind === 'video' ? 'video_generation_envelope' : 'image_generation_envelope',
+          title:
+            assetKind === 'video'
+              ? `Encapador de Vídeo (video_generation_envelope · ${inheritedModel})`
+              : `Encapador de Imagem (image_generation_envelope · ${inheritedModel})`,
+        });
       }
     } else {
       const singleMap: Record<string, { kind: string; title: string }> = {
@@ -1388,6 +1421,16 @@ export function JobNodeGraphCanvas({
       return;
     }
 
+    const subNodeIdea =
+      selectedNode.stepCode === 'step_5_asset_item' || selectedNode.stepCode === 'step_6_specialist'
+        ? String(customAssetPrompt || selectedNode.input?.prompt || selectedNode.input?.label || jobTitle).trim()
+        : jobTitle;
+    const subNodeAssetKind =
+      selectedNode.stepCode === 'step_5_asset_item' || selectedNode.stepCode === 'step_6_specialist'
+        ? String(selectedNode.input?.kind || 'image').toLowerCase()
+        : undefined;
+    const subNodeColorMode = String(selectedNode.input?.colorInputMode || colorInputMode || 'auto');
+
     let cancelled = false;
     Promise.all(
       targets.map((t) =>
@@ -1401,7 +1444,9 @@ export function JobNodeGraphCanvas({
               brandId,
               jobId,
               title: jobTitle,
-              idea: jobTitle,
+              idea: subNodeIdea,
+              assetKind: subNodeAssetKind,
+              colorInputMode: subNodeColorMode,
               styleId: selectedStyleOverride === 'automatico' ? jobStyleId : selectedStyleOverride,
               aspectRatio: jobAspectRatio,
               deliveryMode: 'internal_api',
@@ -1425,7 +1470,7 @@ export function JobNodeGraphCanvas({
     return () => {
       cancelled = true;
     };
-  }, [selectedNode?.taskId, selectedNode?.stepCode, customAssetPrompt, resolvedSelection.kind, selectedStep3Role, uid, user?.uid, brandId, jobId, jobTitle, jobStyleId, selectedStyleOverride, jobAspectRatio]);
+  }, [selectedNode?.taskId, selectedNode?.stepCode, selectedNode?.previewData?.promptUsed, customAssetPrompt, colorInputMode, resolvedSelection.kind, selectedStep3Role, uid, user?.uid, brandId, jobId, jobTitle, jobStyleId, selectedStyleOverride, jobAspectRatio]);
 
   return (
     <div className="flex-1 min-h-0 w-full flex flex-col lg:flex-row bg-[#050505] overflow-hidden">
@@ -3185,9 +3230,10 @@ export function JobNodeGraphCanvas({
                                 value={selectedAssetModel}
                                 onChange={setSelectedAssetModel}
                                 options={[
-                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell' },
-                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev' },
-                                  { value: 'z-image-turbo', label: 'SDXL Turbo' },
+                                  { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~2s)' },
+                                  { value: 'z-image-turbo', label: 'Z-Image Turbo' },
+                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell (HF_TOKEN)' },
+                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev (HF_TOKEN)' },
                                 ]}
                               />
                             </div>
@@ -3369,9 +3415,10 @@ export function JobNodeGraphCanvas({
                                 value={selectedAssetModel}
                                 onChange={setSelectedAssetModel}
                                 options={[
-                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell' },
-                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev' },
-                                  { value: 'z-image-turbo', label: 'SDXL Turbo' },
+                                  { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~2s)' },
+                                  { value: 'z-image-turbo', label: 'Z-Image Turbo' },
+                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell (HF_TOKEN)' },
+                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev (HF_TOKEN)' },
                                 ]}
                               />
                             </div>
