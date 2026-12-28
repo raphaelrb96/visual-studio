@@ -137,6 +137,11 @@ export default function ProceduralObjectRuntime({
 
   const svgMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl) return '';
+    const customSvg =
+      blueprint.customSvgMarkup || (blueprint as unknown as { svgMarkup?: string }).svgMarkup;
+    if (typeof customSvg === 'string' && customSvg.includes('<svg')) {
+      return customSvg;
+    }
     return renderObject2DSvg(
       blueprint,
       activeTime,

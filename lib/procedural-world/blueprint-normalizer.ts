@@ -188,6 +188,18 @@ export function inferEnvironmentPreset(
   return 'minimal-dark-studio';
 }
 
+function sanitizeAiSvgMarkup(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed.includes('<svg') || !trimmed.includes('</svg>')) return undefined;
+  const cleaned = trimmed
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '')
+    .replace(/javascript:/gi, '');
+  if (!cleaned.includes('<svg')) return undefined;
+  return cleaned;
+}
+
 export function normalizeProceduralObjectBlueprint(
   raw: Record<string, unknown> | null | undefined,
   fallbackLabel: string,
@@ -196,7 +208,8 @@ export function normalizeProceduralObjectBlueprint(
   const flat = unwrapPatch(raw);
   const name = String(flat.name || flat.label || fallbackLabel || 'Objeto 2D').trim();
   const contextText = `${name} ${fallbackLabel} ${fallbackPrompt} ${String(flat.description || '')} ${String(flat.category || '')}`;
-  const kind = inferProceduralObjectKind(flat.kind, contextText);
+  const customSvg = sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
+  const kind = customSvg ? 'prop-custom-svg' : inferProceduralObjectKind(flat.kind, contextText);
 
   return {
     id: String(flat.id || `obj_${kind}`),
@@ -223,10 +236,7 @@ export function normalizeProceduralObjectBlueprint(
       flat.propConfig && typeof flat.propConfig === 'object'
         ? (flat.propConfig as ProceduralObjectBlueprint['propConfig'])
         : undefined,
-    customSvgMarkup:
-      typeof flat.customSvgMarkup === 'string' && flat.customSvgMarkup.includes('<svg')
-        ? flat.customSvgMarkup
-        : undefined,
+    customSvgMarkup: customSvg,
   };
 }
 
@@ -239,6 +249,7 @@ export function normalizeProceduralCharacterBlueprint(
   const name = String(flat.name || flat.label || fallbackLabel || 'Personagem 2D').trim();
   const contextText = `${name} ${fallbackLabel} ${fallbackPrompt} ${String(flat.description || '')} ${String(flat.archetype || '')}`;
   const archetype = inferCharacterArchetype(flat.archetype, contextText);
+  const customSvg = sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
 
   return {
     id: String(flat.id || `char_${archetype}`),
@@ -259,6 +270,7 @@ export function normalizeProceduralCharacterBlueprint(
       flat.traits && typeof flat.traits === 'object'
         ? (flat.traits as CharacterBlueprint['traits'])
         : undefined,
+    ...(customSvg ? { customSvgMarkup: customSvg } : {}),
   } as CharacterBlueprint;
 }
 
@@ -271,6 +283,7 @@ export function normalizeProceduralEnvironmentBlueprint(
   const name = String(flat.name || flat.label || fallbackLabel || 'Ambiente 2D/2.5D').trim();
   const contextText = `${name} ${fallbackLabel} ${fallbackPrompt} ${String(flat.description || '')} ${String(flat.category || '')} ${String(flat.preset || '')}`;
   const preset = inferEnvironmentPreset(flat.preset || flat.presetId, contextText);
+  const customSvg = sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
   const gp = (flat.groundPlane && typeof flat.groundPlane === 'object'
     ? flat.groundPlane
     : {}) as Record<string, unknown>;
@@ -311,5 +324,6 @@ export function normalizeProceduralEnvironmentBlueprint(
       lightingMood,
       parallaxDepth: 1.0,
     },
-  };
+    ...(customSvg ? { customSvgMarkup: customSvg } : {}),
+  } as EnvironmentBlueprint;
 }

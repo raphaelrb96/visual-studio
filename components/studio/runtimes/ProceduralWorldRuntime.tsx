@@ -150,6 +150,11 @@ export default function ProceduralWorldRuntime({
   const svg2dMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-photo-2.5d' && blueprint.mediaUrl) return '';
     if (renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl) return '';
+    const customSvg = (blueprint as unknown as { customSvgMarkup?: string; svgMarkup?: string })
+      .customSvgMarkup || (blueprint as unknown as { svgMarkup?: string }).svgMarkup;
+    if (typeof customSvg === 'string' && customSvg.includes('<svg')) {
+      return customSvg;
+    }
     return renderEnvironment2DSvg(
       blueprint,
       activeTime,

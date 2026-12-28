@@ -2275,7 +2275,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         const styleId = String(jobData.styleId || 'neon-line');
         const aspectRatio = String(input.aspectRatio || jobData.aspectRatio || '9:16');
 
-        // Helper para registrar artefato persistido em node.artifacts (suporta múltiplos artefatos + origem clara)
+        // Helper para registrar artefato persistido em node.artifacts:
+        // Acumula 1 nova versão por execução (v1, v2, v3...), mantendo histórico comparável sem duplicar na mesma rodada.
         const appendStep5Artifact = (params: {
           kind: 'manifest' | 'image' | 'video';
           label: string;
@@ -2285,29 +2286,34 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           imageUrl?: string | null;
           videoUrl?: string | null;
         }) => {
-          // Mantém apenas 1 artefato oficial limpo por subtrabalho de geração (evita octógonos duplicados no grafo)
-          node.artifacts = [
-            {
-              artifactId: `art_${node.taskId}_v1`,
-              agentId: node.taskId,
-              parentTaskId: node.taskId,
-              stepCode: node.stepCode,
-              kind: params.kind,
-              versionIndex: 1,
-              label: params.label,
-              isSelected: true,
-              createdAt: new Date().toISOString(),
-              durationMs: Date.now() - t0,
-              ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
-              ...(params.videoUrl ? { videoUrl: params.videoUrl } : {}),
-              specs: {
-                origem: params.originLabel,
-                tipo: assetKind,
-                modelo: params.modelName,
-                ...(params.extraSpecs || {}),
-              },
+          const prevList = Array.isArray(node.artifacts)
+            ? node.artifacts.map((a) => ({ ...a, isSelected: false }))
+            : [];
+          const nextVersion = prevList.length + 1;
+          const newArtifactId = `art_${node.taskId}_v${nextVersion}_${Date.now().toString(36)}`;
+          const newArtifact: MicrojobArtifactRecord = {
+            artifactId: newArtifactId,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: params.kind,
+            versionIndex: nextVersion,
+            label: nextVersion > 1 ? `${params.label} #${nextVersion}` : params.label,
+            isSelected: true,
+            createdAt: new Date().toISOString(),
+            durationMs: Date.now() - t0,
+            ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
+            ...(params.videoUrl ? { videoUrl: params.videoUrl } : {}),
+            specs: {
+              origem: params.originLabel,
+              tipo: assetKind,
+              modelo: params.modelName,
+              versão: `v${nextVersion}`,
+              ...(params.extraSpecs || {}),
             },
-          ];
+          };
+          node.artifacts = [...prevList, newArtifact];
+          node.selectedArtifactId = newArtifactId;
         };
 
         // Camada de Prompt Encapado Universal: lê paleta real da marca + envolve o conceito com especificações técnicas
@@ -2492,12 +2498,13 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               deliveryMode: 'internal_api',
               instruction: [
                 generationEnvelope.motorPrompt,
-                `MODO MODELAGEM PROCEDURAL (${procLabelMap[assetKind] || assetKind}):`,
-                assetKind === 'object'
-                  ? `OBRIGATÓRIO em proposedPatch.kind: escolha EXATAMENTE um dos IDs oficiais do motor 2D: prop-laptop | prop-microphone | prop-chart-card | prop-cinema-camera | prop-rocket | prop-smartphone | prop-trophy | prop-gear-system | prop-studio-desk | prop-megaphone | prop-clapperboard | prop-lightbulb | prop-checklist | prop-pix-card | prop-forensic-loupe | prop-stopwatch-hud | prop-dossier-folder | prop-book | prop-planet-rings | prop-spaceship | prop-cutaway-engine | prop-magnet-pin | prop-dry-erase-marker | prop-geometric-totem.`
+                `MODO CRIAÇÃO 100% ORIGINAL (${procLabelMap[assetKind] || assetKind}):`,
+                `PROIBIDO clonar, copiar ou depender de presets/modelos prontos existentes. Crie um ativo 2D/2.5D 100% ORIGINAL alinhado ao conceito e à paleta da marca.`,
+                assetKind === 'environment'
+                  ? `OBRIGATÓRIO em proposedPatch.svgMarkup: gere um <svg viewBox="0 0 360 640" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"> rico, completo e 100% original com camadas de fundo (gradientes + luz principal + arquitetura/elementos do conceito + plano de chão limpo em y≈500..640).`
                   : assetKind === 'character'
-                    ? `OBRIGATÓRIO em proposedPatch.archetype: escolha EXATAMENTE um dos arquétipos oficiais do motor 2D: fox-mascot | vt-fox-creator | cat-mascot | robot-ai-assistant | vt-robot-camera | cartoon-creator | detective-noir | astronaut-explorer | teacher-mentor | cyber-hacker | creative-designer | narrator-pro | executive-host | minimal-mascot | vt-director-chibi | vt-clapper-play.`
-                    : `OBRIGATÓRIO em proposedPatch.preset: escolha EXATAMENTE um dos presets oficiais de ambiente 2D/2.5D: minimal-dark-studio | editorial-paper | blueprint-grid | infinity-cyclorama | cinema-bokeh | minimal-collage-layers | whiteboard-glossy | chalkboard-studio | archive-lighttable | crt-phosphor-grid | podcast-stage | modern-office | night-city-parallax | cartoon-forest | deep-space-nebula.`,
+                    ? `OBRIGATÓRIO em proposedPatch.svgMarkup: gere um <svg viewBox="0 0 240 320" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"> completo e 100% original em fundo transparente (sem retângulo de fundo), com silhueta expressiva, sombras suaves e cores harmonizadas à paleta da marca.`
+                    : `OBRIGATÓRIO em proposedPatch.svgMarkup: gere um <svg viewBox="0 0 240 240" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"> completo e 100% original em fundo transparente (sem retângulo de fundo), com detalhes nítidos, profundidade e destaques na paleta da marca.`,
                 `NUNCA copie textos placeholder do schema como "Resumo das alterações...". Escreva um resumo real em PT-BR descrevendo este ativo específico.`,
               ].join('\n'),
             },
@@ -3511,15 +3518,22 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             ...(bp as unknown as Record<string, unknown>),
             summary: (bp as { description?: string }).description || specPromptRaw,
           } as Record<string, unknown>;
+          const prevProcArtifacts = Array.isArray(node.artifacts)
+            ? node.artifacts.map((a) => ({ ...a, isSelected: false }))
+            : [];
+          const nextProcVer = prevProcArtifacts.length + 1;
+          const newProcArtId = `art_${node.taskId}_v${nextProcVer}_${Date.now().toString(36)}`;
+          const baseProcLabel = String(proceduralSpec.name || node.label);
           node.artifacts = [
+            ...prevProcArtifacts,
             {
-              artifactId: `art_${node.taskId}_v1`,
+              artifactId: newProcArtId,
               agentId: node.taskId,
               parentTaskId: node.taskId,
               stepCode: node.stepCode,
               kind: 'manifest',
-              versionIndex: 1,
-              label: String(proceduralSpec.name || node.label),
+              versionIndex: nextProcVer,
+              label: nextProcVer > 1 ? `${baseProcLabel} #${nextProcVer}` : baseProcLabel,
               isSelected: true,
               createdAt: new Date().toISOString(),
               durationMs: Date.now() - t0,
@@ -3528,9 +3542,11 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
                 tipo: specKind,
                 slot: slotName,
                 modelo: llmOut.modelUsed,
+                versão: `v${nextProcVer}`,
               },
             },
           ];
+          node.selectedArtifactId = newProcArtId;
           result = {
             ok: true,
             output: {
@@ -3645,15 +3661,21 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           };
         }
 
+        const prevMediaArtifacts = Array.isArray(node.artifacts)
+          ? node.artifacts.map((a) => ({ ...a, isSelected: false }))
+          : [];
+        const nextMediaVer = prevMediaArtifacts.length + 1;
+        const newMediaArtId = `art_${node.taskId}_${slotName}_v${nextMediaVer}_${Date.now().toString(36)}`;
         node.artifacts = [
+          ...prevMediaArtifacts,
           {
-            artifactId: `art_${node.taskId}_${slotName}`,
+            artifactId: newMediaArtId,
             agentId: node.taskId,
             parentTaskId: node.taskId,
             stepCode: node.stepCode,
             kind: specKind === 'video' ? 'video' : 'image',
-            versionIndex: 1,
-            label: `${fromCache ? '⚡' : '✨'} ${slotName} (${specModel})`,
+            versionIndex: nextMediaVer,
+            label: `${fromCache ? '⚡' : '✨'} ${slotName} (${specModel})${nextMediaVer > 1 ? ` #${nextMediaVer}` : ''}`,
             isSelected: true,
             createdAt: new Date().toISOString(),
             durationMs: Date.now() - t0,
@@ -3663,9 +3685,11 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               slot: slotName,
               frame: frameLabel,
               modelo: specModel,
+              versão: `v${nextMediaVer}`,
             },
           },
         ];
+        node.selectedArtifactId = newMediaArtId;
 
         result = {
           ok: true,

@@ -594,6 +594,7 @@ ENQUADRAMENTO: {{ENQUADRAMENTO}}
       "vignetteStrength": 0.25,
       "brandAccentSurfaces": ["led-strip", "background-screen"]
     },
+    "svgMarkup": "<svg viewBox=\\"0 0 360 640\\" width=\\"100%\\" height=\\"100%\\" xmlns=\\"http://www.w3.org/2000/svg\\">...desenho vetorial ORIGINAL completo do ambiente em camadas (fundo, iluminação, arquitetura, plano de chão limpo)...</svg>",
     "aiPrompt": "Prompt detalhado de cenário 2.5D com chão limpo calibrado para ancoragem de personagem",
     "sfxAmbientId": "id_audio_ambiente_ou_null"
   }
@@ -621,6 +622,7 @@ ENQUADRAMENTO: {{ENQUADRAMENTO}}
       "preserveNaturalColors": ["skin", "hair", "eyes", "mouth"],
       "inheritBrandColors": ["outfit", "badge", "accessories"]
     },
+    "svgMarkup": "<svg viewBox=\\"0 0 240 320\\" width=\\"100%\\" height=\\"100%\\" xmlns=\\"http://www.w3.org/2000/svg\\">...desenho vetorial ORIGINAL completo do personagem em fundo transparente...</svg>",
     "visemeProfile": "pt-br-6-visemes",
     "sfxVoiceTag": "neutral | warm | energetic"
   }
