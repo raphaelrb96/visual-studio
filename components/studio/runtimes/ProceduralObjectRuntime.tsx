@@ -5,6 +5,8 @@ import {
   renderObject2DSvg,
   type ProceduralObjectBlueprint,
 } from '@/lib/procedural-world/objects';
+import { renderObjectCompositeSvg } from '@/lib/procedural-world/scene-graph-renderer';
+import type { ObjectCompositeSpec } from '@/lib/procedural-world/scene-graph-types';
 import type { SceneLightContext } from '@/lib/procedural-world/environment-pipeline';
 import {
   hexToRgba,
@@ -137,6 +139,10 @@ export default function ProceduralObjectRuntime({
 
   const svgMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-cutout' && blueprint.mediaUrl) return '';
+    const compositeSpec = (blueprint as unknown as { compositeSpec?: ObjectCompositeSpec }).compositeSpec;
+    if (compositeSpec && Array.isArray(compositeSpec.parts) && compositeSpec.parts.length > 0) {
+      return renderObjectCompositeSvg(compositeSpec, activeTime, brandPalette);
+    }
     const customSvg =
       blueprint.customSvgMarkup || (blueprint as unknown as { svgMarkup?: string }).svgMarkup;
     if (typeof customSvg === 'string' && customSvg.includes('<svg')) {

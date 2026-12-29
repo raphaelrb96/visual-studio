@@ -192,6 +192,10 @@ function sanitizeAiSvgMarkup(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined;
   const trimmed = raw.trim();
   if (!trimmed.includes('<svg') || !trimmed.includes('</svg>')) return undefined;
+  // Rejeita SVGs corrompidos/alucinados por LLMs pequenos (ex: loops de \n\n\n, L-4L-4, stroke-width="none", menos de 4 formas visíveis)
+  if (/\n{5,}|(L-?\d+){4,}|stroke-width\s*=\s*["']none["']/i.test(trimmed)) return undefined;
+  const shapeCount = (trimmed.match(/<(rect|circle|ellipse|polygon|polyline|path|line)\b/gi) || []).length;
+  if (shapeCount < 4) return undefined;
   const cleaned = trimmed
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/\son[a-z]+\s*=\s*(['"])[\s\S]*?\1/gi, '')
@@ -208,7 +212,12 @@ export function normalizeProceduralObjectBlueprint(
   const flat = unwrapPatch(raw);
   const name = String(flat.name || flat.label || fallbackLabel || 'Objeto 2D').trim();
   const contextText = `${name} ${fallbackLabel} ${fallbackPrompt} ${String(flat.description || '')} ${String(flat.category || '')}`;
-  const customSvg = sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
+  const mediaUrl = typeof flat.mediaUrl === 'string' && flat.mediaUrl.startsWith('http') ? flat.mediaUrl : undefined;
+  const compositeSpec =
+    flat.compositeSpec && typeof flat.compositeSpec === 'object' && Array.isArray((flat.compositeSpec as { parts?: unknown[] }).parts)
+      ? (flat.compositeSpec as Record<string, unknown>)
+      : undefined;
+  const customSvg = mediaUrl || compositeSpec ? undefined : sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
   const kind = customSvg ? 'prop-custom-svg' : inferProceduralObjectKind(flat.kind, contextText);
 
   return {
@@ -221,7 +230,9 @@ export function normalizeProceduralObjectBlueprint(
       fallbackPrompt || name
     ),
     kind,
-    renderMode: '2d-vector',
+    renderMode: mediaUrl ? 'ultrarealistic-cutout' : '2d-vector',
+    ...(mediaUrl ? { mediaUrl } : {}),
+    ...(compositeSpec ? { compositeSpec } : {}),
     motionBehavior: 'animated',
     motionPreset: (['none', 'float', 'spin-3d', 'orbit-pulse', 'bounce-pop', 'draw-stroke', 'pendulum'].includes(
       String(flat.motionPreset || '')
@@ -237,7 +248,7 @@ export function normalizeProceduralObjectBlueprint(
         ? (flat.propConfig as ProceduralObjectBlueprint['propConfig'])
         : undefined,
     customSvgMarkup: customSvg,
-  };
+  } as ProceduralObjectBlueprint;
 }
 
 export function normalizeProceduralCharacterBlueprint(
@@ -249,7 +260,12 @@ export function normalizeProceduralCharacterBlueprint(
   const name = String(flat.name || flat.label || fallbackLabel || 'Personagem 2D').trim();
   const contextText = `${name} ${fallbackLabel} ${fallbackPrompt} ${String(flat.description || '')} ${String(flat.archetype || '')}`;
   const archetype = inferCharacterArchetype(flat.archetype, contextText);
-  const customSvg = sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
+  const mediaUrl = typeof flat.mediaUrl === 'string' && flat.mediaUrl.startsWith('http') ? flat.mediaUrl : undefined;
+  const modularRig =
+    flat.modularRig && typeof flat.modularRig === 'object'
+      ? (flat.modularRig as Record<string, unknown>)
+      : undefined;
+  const customSvg = mediaUrl || modularRig ? undefined : sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
 
   return {
     id: String(flat.id || `char_${archetype}`),
@@ -260,7 +276,9 @@ export function normalizeProceduralCharacterBlueprint(
       fallbackPrompt || name
     ),
     archetype,
-    renderMode: '2d-vector-rig',
+    renderMode: mediaUrl ? 'ultrarealistic-photo-rig' : '2d-vector-rig',
+    ...(mediaUrl ? { mediaUrl } : {}),
+    ...(modularRig ? { modularRig } : {}),
     framing: flat.framing === 'editorial-bust' ? 'editorial-bust' : 'full-body-rig',
     defaultAction: (typeof flat.defaultAction === 'string'
       ? flat.defaultAction
@@ -283,13 +301,21 @@ export function normalizeProceduralEnvironmentBlueprint(
   const name = String(flat.name || flat.label || fallbackLabel || 'Ambiente 2D/2.5D').trim();
   const contextText = `${name} ${fallbackLabel} ${fallbackPrompt} ${String(flat.description || '')} ${String(flat.category || '')} ${String(flat.preset || '')}`;
   const preset = inferEnvironmentPreset(flat.preset || flat.presetId, contextText);
-  const customSvg = sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
+  const mediaUrl = typeof flat.mediaUrl === 'string' && flat.mediaUrl.startsWith('http') ? flat.mediaUrl : undefined;
+  const sceneGraph =
+    flat.sceneGraph && typeof flat.sceneGraph === 'object' && Array.isArray((flat.sceneGraph as { parallaxLayers?: unknown[] }).parallaxLayers)
+      ? (flat.sceneGraph as Record<string, unknown>)
+      : undefined;
+  const customSvg = mediaUrl || sceneGraph ? undefined : sanitizeAiSvgMarkup(flat.svgMarkup || flat.customSvgMarkup);
+  const sgGround = (sceneGraph?.groundPlane && typeof sceneGraph.groundPlane === 'object'
+    ? sceneGraph.groundPlane
+    : {}) as Record<string, unknown>;
   const gp = (flat.groundPlane && typeof flat.groundPlane === 'object'
     ? flat.groundPlane
-    : {}) as Record<string, unknown>;
+    : sgGround) as Record<string, unknown>;
   const lt = (flat.lighting && typeof flat.lighting === 'object'
     ? flat.lighting
-    : {}) as Record<string, unknown>;
+    : (sceneGraph?.lighting && typeof sceneGraph.lighting === 'object' ? sceneGraph.lighting : {})) as Record<string, unknown>;
   const rawMood = String(lt.mood || '');
   const lightingMood = (
     ['auto', 'dramatic', 'warm-studio', 'neon-night', 'daylight'].includes(rawMood)
@@ -311,7 +337,9 @@ export function normalizeProceduralEnvironmentBlueprint(
     ),
     preset,
     mode: '2d',
-    renderMode: '2d-parallax',
+    renderMode: mediaUrl ? 'ultrarealistic-photo-2.5d' : '2d-parallax',
+    ...(mediaUrl ? { mediaUrl, cameraMove: 'dolly-in' as const } : {}),
+    ...(sceneGraph ? { sceneGraph } : {}),
     motionBehavior: 'animated',
     accentColor: typeof flat.accentColor === 'string' ? flat.accentColor : undefined,
     groundPlane: {

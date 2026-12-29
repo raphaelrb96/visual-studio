@@ -461,6 +461,7 @@ export function JobNodeGraphCanvas({
     proceduralKind?: 'environment' | 'character' | 'object';
     proceduralBlueprint?: Record<string, unknown>;
     specJson?: string;
+    aspectRatio?: '9:16' | '16:9' | '1:1';
     label: string;
   } | null>(null);
 
@@ -1339,19 +1340,19 @@ export function JobNodeGraphCanvas({
           ? selectedNode.previewData.promptUsed.trim()
           : '';
       if (executedPromptUsed) {
-        const envelopeKindLabel = isProcedural
+        const promptTitleMap = isProcedural
           ? assetKind === 'environment'
-            ? 'world_create_edit + procedural_generation_envelope'
+            ? { kind: 'world_create_edit', title: `Editor de Ambientes 2D/2.5D (world_create_edit) · ${inheritedModel}` }
             : assetKind === 'character'
-              ? 'character_create_edit + procedural_generation_envelope'
-              : 'object_create_edit + procedural_generation_envelope'
+              ? { kind: 'character_create_edit', title: `Editor de Personagens 2D (character_create_edit) · ${inheritedModel}` }
+              : { kind: 'object_create_edit', title: `Editor de Objetos 2D (object_create_edit) · ${inheritedModel}` }
           : assetKind === 'video'
-            ? 'video_generation_envelope'
-            : 'image_generation_envelope';
+            ? { kind: 'video_generation_envelope', title: `Encapador de Vídeo (video_generation_envelope) · ${inheritedModel}` }
+            : { kind: 'image_generation_envelope', title: `Encapador de Imagem (image_generation_envelope) · ${inheritedModel}` };
         setLiveStudioPrompts([
           {
-            kind: envelopeKindLabel,
-            title: `Envelope Real Enviado (${envelopeKindLabel} · ${inheritedModel})`,
+            kind: promptTitleMap.kind,
+            title: promptTitleMap.title,
             content: executedPromptUsed,
           },
         ]);
@@ -1373,13 +1374,7 @@ export function JobNodeGraphCanvas({
                   kind: 'object_create_edit',
                   title: `Objeto 2D/3D (object_create_edit) · ${inheritedModel}`,
                 };
-        targets.push(
-          {
-            kind: 'procedural_generation_envelope',
-            title: `Encapador Procedural (procedural_generation_envelope) · ${inheritedModel}`,
-          },
-          procPromptMeta
-        );
+        targets.push(procPromptMeta);
       } else {
         targets.push({
           kind: assetKind === 'video' ? 'video_generation_envelope' : 'image_generation_envelope',
@@ -2035,7 +2030,9 @@ export function JobNodeGraphCanvas({
                           : undefined) ||
                         art.imageUrl ||
                         pData.imageUrl;
-                    const procSpec = out.proceduralSpec;
+                    const procSpec =
+                      (art.meta?.proceduralSpec as Record<string, unknown> | undefined) ||
+                      out.proceduralSpec;
 
                     if (isProceduralKind || out.format === 'procedural_code' || procSpec) {
                       const pKind = (
@@ -2052,11 +2049,25 @@ export function JobNodeGraphCanvas({
                             ? normalizeProceduralObjectBlueprint(rawBp, bundleItem?.name || art.label, promptHint)
                             : normalizeProceduralEnvironmentBlueprint(rawBp, bundleItem?.name || art.label, promptHint);
                       const cleanDesc = (normalizedBp as { description?: string }).description;
+                      const rawArtAspect = String(
+                        (rawBp as { aspectRatio?: string }).aspectRatio ||
+                          selectedNode.input?.aspectRatio ||
+                          jobAspectRatio ||
+                          '9:16'
+                      );
+                      const effectiveArtAspect: '9:16' | '16:9' | '1:1' =
+                        rawArtAspect === '16:9' ? '16:9' : rawArtAspect === '1:1' ? '1:1' : '9:16';
+                      const artStageBoxClass =
+                        effectiveArtAspect === '16:9'
+                          ? 'w-full aspect-video'
+                          : effectiveArtAspect === '1:1'
+                            ? 'w-full max-w-[240px] aspect-square mx-auto'
+                            : 'w-full max-w-[170px] aspect-[9/16] mx-auto';
                       return (
                         <div className="p-3 rounded-xl bg-zinc-950 border border-emerald-500/35 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                              Prévia Real ({pKind}) · v{art.versionIndex}
+                              Prévia Real ({pKind} · {effectiveArtAspect}) · v{art.versionIndex}
                             </span>
                             <button
                               type="button"
@@ -2066,7 +2077,8 @@ export function JobNodeGraphCanvas({
                                   proceduralKind: pKind,
                                   proceduralBlueprint: normalizedBp as unknown as Record<string, unknown>,
                                   specJson: JSON.stringify(normalizedBp, null, 2),
-                                  label: art.label,
+                                  aspectRatio: effectiveArtAspect,
+                                  label: `${art.label} (${effectiveArtAspect})`,
                                 })
                               }
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
@@ -2075,7 +2087,7 @@ export function JobNodeGraphCanvas({
                               Tela Cheia
                             </button>
                           </div>
-                          <div className="w-full h-44 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative">
+                          <div className={`${artStageBoxClass} rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative`}>
                             {pKind === 'character' ? (
                               <ProceduralCharacterRuntime
                                 blueprint={normalizedBp as CharacterBlueprint}
@@ -2094,7 +2106,7 @@ export function JobNodeGraphCanvas({
                               <ProceduralWorldRuntime
                                 blueprint={normalizedBp as EnvironmentBlueprint}
                                 mode="loop"
-                                aspectRatio="16:9"
+                                aspectRatio={effectiveArtAspect}
                                 className="w-full h-full"
                               />
                             )}
@@ -2388,7 +2400,13 @@ export function JobNodeGraphCanvas({
                                 proceduralKind: pKind,
                                 proceduralBlueprint: normalizedBp as unknown as Record<string, unknown>,
                                 specJson: JSON.stringify(normalizedBp, null, 2),
-                                label: normalizedBp.name || selectedNode.label,
+                                aspectRatio:
+                                  String(selectedNode.input?.aspectRatio || jobAspectRatio || '9:16') === '16:9'
+                                    ? '16:9'
+                                    : String(selectedNode.input?.aspectRatio || jobAspectRatio || '9:16') === '1:1'
+                                      ? '1:1'
+                                      : '9:16',
+                                label: `${normalizedBp.name || selectedNode.label} (${String(selectedNode.input?.aspectRatio || jobAspectRatio || '9:16')})`,
                               })
                             }
                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
@@ -2397,30 +2415,48 @@ export function JobNodeGraphCanvas({
                             Tela Cheia
                           </button>
                         </div>
-                        <div className="w-full h-44 rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative">
-                          {pKind === 'character' ? (
-                            <ProceduralCharacterRuntime
-                              blueprint={normalizedBp as CharacterBlueprint}
-                              mode="loop"
-                              standaloneStage
-                              className="w-full h-full"
-                            />
-                          ) : pKind === 'object' ? (
-                            <ProceduralObjectRuntime
-                              blueprint={normalizedBp as ProceduralObjectBlueprint}
-                              mode="loop"
-                              standaloneStage
-                              className="w-full h-full"
-                            />
-                          ) : (
-                            <ProceduralWorldRuntime
-                              blueprint={normalizedBp as EnvironmentBlueprint}
-                              mode="loop"
-                              aspectRatio="16:9"
-                              className="w-full h-full"
-                            />
-                          )}
-                        </div>
+                        {(() => {
+                          const rawSubAspect = String(
+                            (procSpec as { aspectRatio?: string } | undefined)?.aspectRatio ||
+                              selectedNode.input?.aspectRatio ||
+                              jobAspectRatio ||
+                              '9:16'
+                          );
+                          const subAspect: '9:16' | '16:9' | '1:1' =
+                            rawSubAspect === '16:9' ? '16:9' : rawSubAspect === '1:1' ? '1:1' : '9:16';
+                          const subBoxClass =
+                            subAspect === '16:9'
+                              ? 'w-full aspect-video'
+                              : subAspect === '1:1'
+                                ? 'w-full max-w-[240px] aspect-square mx-auto'
+                                : 'w-full max-w-[170px] aspect-[9/16] mx-auto';
+                          return (
+                            <div className={`${subBoxClass} rounded-lg bg-[#08080c] border border-zinc-800 overflow-hidden relative`}>
+                              {pKind === 'character' ? (
+                                <ProceduralCharacterRuntime
+                                  blueprint={normalizedBp as CharacterBlueprint}
+                                  mode="loop"
+                                  standaloneStage
+                                  className="w-full h-full"
+                                />
+                              ) : pKind === 'object' ? (
+                                <ProceduralObjectRuntime
+                                  blueprint={normalizedBp as ProceduralObjectBlueprint}
+                                  mode="loop"
+                                  standaloneStage
+                                  className="w-full h-full"
+                                />
+                              ) : (
+                                <ProceduralWorldRuntime
+                                  blueprint={normalizedBp as EnvironmentBlueprint}
+                                  mode="loop"
+                                  aspectRatio={subAspect}
+                                  className="w-full h-full"
+                                />
+                              )}
+                            </div>
+                          );
+                        })()}
                         {procSpec?.summary && (
                           <p className="text-[11px] text-zinc-300 leading-snug">{procSpec.summary}</p>
                         )}
@@ -3775,33 +3811,44 @@ export function JobNodeGraphCanvas({
                 className="max-w-full max-h-[82vh] rounded-xl border border-zinc-800 bg-black"
               />
             ) : fullscreenAssetPreview.type === 'procedural' ? (
-              <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {fullscreenAssetPreview.proceduralBlueprint && (
-                  <div className="min-h-[380px] max-h-[76vh] rounded-xl border border-zinc-800 bg-[#08080c] overflow-hidden relative">
-                    {fullscreenAssetPreview.proceduralKind === 'character' ? (
-                      <ProceduralCharacterRuntime
-                        blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as CharacterBlueprint}
-                        mode="loop"
-                        standaloneStage
-                        className="w-full h-full"
-                      />
-                    ) : fullscreenAssetPreview.proceduralKind === 'object' ? (
-                      <ProceduralObjectRuntime
-                        blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as ProceduralObjectBlueprint}
-                        mode="loop"
-                        standaloneStage
-                        className="w-full h-full"
-                      />
-                    ) : (
-                      <ProceduralWorldRuntime
-                        blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as EnvironmentBlueprint}
-                        mode="loop"
-                        aspectRatio="16:9"
-                        className="w-full h-full"
-                      />
-                    )}
-                  </div>
-                )}
+              <div className="w-full grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+                {fullscreenAssetPreview.proceduralBlueprint && (() => {
+                  const fsAspect: '9:16' | '16:9' | '1:1' =
+                    fullscreenAssetPreview.aspectRatio ||
+                    (jobAspectRatio === '16:9' ? '16:9' : jobAspectRatio === '1:1' ? '1:1' : '9:16');
+                  const fsBoxClass =
+                    fsAspect === '16:9'
+                      ? 'w-full aspect-video'
+                      : fsAspect === '1:1'
+                        ? 'h-[66vh] max-w-full aspect-square mx-auto'
+                        : 'h-[72vh] max-w-full aspect-[9/16] mx-auto';
+                  return (
+                    <div className={`${fsBoxClass} rounded-xl border border-zinc-800 bg-[#08080c] overflow-hidden relative`}>
+                      {fullscreenAssetPreview.proceduralKind === 'character' ? (
+                        <ProceduralCharacterRuntime
+                          blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as CharacterBlueprint}
+                          mode="loop"
+                          standaloneStage
+                          className="w-full h-full"
+                        />
+                      ) : fullscreenAssetPreview.proceduralKind === 'object' ? (
+                        <ProceduralObjectRuntime
+                          blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as ProceduralObjectBlueprint}
+                          mode="loop"
+                          standaloneStage
+                          className="w-full h-full"
+                        />
+                      ) : (
+                        <ProceduralWorldRuntime
+                          blueprint={fullscreenAssetPreview.proceduralBlueprint as unknown as EnvironmentBlueprint}
+                          mode="loop"
+                          aspectRatio={fsAspect}
+                          className="w-full h-full"
+                        />
+                      )}
+                    </div>
+                  );
+                })()}
                 <pre className="max-h-[76vh] overflow-auto rounded-xl border border-zinc-800 bg-zinc-950 p-4 text-[11px] font-mono text-emerald-300 whitespace-pre-wrap">
                   {fullscreenAssetPreview.specJson || '{}'}
                 </pre>

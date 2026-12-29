@@ -37,8 +37,7 @@ export type UniversalPromptKind =
   | 'narration_expand'
   | 'bgm_selection'
   | 'image_generation_envelope'
-  | 'video_generation_envelope'
-  | 'procedural_generation_envelope';
+  | 'video_generation_envelope';
 
 // ============================================================================
 // 1. ETAPA 1 — PLANEJAMENTO GERAL (`planning`)
@@ -478,14 +477,6 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
 
   video_generation_envelope: `{{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}`,
 
-  procedural_generation_envelope: `[ENVELOPE DE GERAÇÃO · {{TIPO}} · {{ESCOPO}}]
-TEMA DO VÍDEO: "{{TEMA_VIDEO}}"
-CONCEITO PLANEJADO PELA IA: {{CONCEITO_IA}}
-DIREÇÃO ESTÉTICA CONCEITUAL ({{STYLE_ID}}): {{ESTILO_CONCEITUAL}}
-PALETA DA MARCA ({{BRAND_NAME}} · modo={{COLOR_MODE}}): {{PALETA_MARCA}}
-ENQUADRAMENTO: {{ENQUADRAMENTO}}
-{{ESPECIFICACOES_TECNICAS}}`,
-
   narration_expand: `{
   "fullNarration": "Texto completo contínuo em PT-BR natural, rítmico e sem clichês de IA, dimensionado exatamente para a duração alvo (~2,5 palavras/segundo).",
   "estimatedWordCount": 75,
@@ -569,88 +560,121 @@ ENQUADRAMENTO: {{ENQUADRAMENTO}}
 }`,
 
   world_create_edit: `{
-  "summary": "Resumo das melhorias no ambiente 2D/2.5D em PT-BR",
-  "changedFields": ["groundPlane", "lighting", "renderPipeline", "aiPrompt"],
+  "summary": "Resumo das características visuais do ambiente 2D/2.5D criado em PT-BR",
+  "changedFields": ["sceneGraph"],
   "proposedPatch": {
-    "name": "Nome do Ambiente 2D/2.5D",
+    "name": "Nome Original do Ambiente",
     "description": "Descrição atmosférica e finalidade narrativa do cenário",
     "category": "studio | urban | nature | office | abstract | editorial",
-    "groundPlane": {
-      "groundY": 78,
-      "horizonY": 52,
-      "perspectiveScale": 1.0
-    },
-    "lighting": {
-      "keyColor": "#FFF3D6",
-      "shadowColor": "#5B5173",
-      "ambientIntensity": 0.72,
-      "mood": "warm-studio | cinematic-night | crisp-daylight | editorial-soft"
-    },
-    "renderPipeline": {
-      "modelLayer": "Cenário principal 2.5D com profundidade óptica",
-      "parallaxLayers": 3,
-      "depthOfFieldBlurPx": 2.5,
-      "grainOpacity": 0.08,
-      "vignetteStrength": 0.25,
-      "brandAccentSurfaces": ["led-strip", "background-screen"]
-    },
-    "svgMarkup": "<svg viewBox=\\"0 0 360 640\\" width=\\"100%\\" height=\\"100%\\" xmlns=\\"http://www.w3.org/2000/svg\\">...desenho vetorial ORIGINAL completo do ambiente em camadas (fundo, iluminação, arquitetura, plano de chão limpo)...</svg>",
-    "aiPrompt": "Prompt detalhado de cenário 2.5D com chão limpo calibrado para ancoragem de personagem",
-    "sfxAmbientId": "id_audio_ambiente_ou_null"
+    "sceneGraph": {
+      "sky": {
+        "topColor": "#07080D",
+        "midColor": "#121521",
+        "bottomColor": "#1C1F2E",
+        "radialGlow": { "x": 50, "y": 32, "radius": 48, "color": "#D4AF37", "intensity": 0.42 }
+      },
+      "parallaxLayers": [
+        {
+          "name": "Fundo Arquitetônico",
+          "depth": 0.25,
+          "blurPx": 2.5,
+          "opacity": 0.85,
+          "shapes": [
+            { "kind": "window-grid | skyline | mountain-ridge | arch | curtain | panel", "x": 10, "y": 12, "w": 80, "h": 52, "fill": "#151826", "gradientTo": "#0B0D14", "materialRole": "surface" },
+            { "kind": "led-strip | beam | ring | orb", "x": 15, "y": 20, "w": 70, "h": 2, "fill": "#D4AF37", "glow": 0.8, "materialRole": "emissive" }
+          ]
+        },
+        {
+          "name": "Plano Médio de Estúdio",
+          "depth": 0.65,
+          "blurPx": 0.5,
+          "opacity": 0.96,
+          "shapes": [
+            { "kind": "monitor-wall | bookshelf | column | studio-desk | trees | hills", "x": 18, "y": 36, "w": 64, "h": 34, "fill": "#1D2030", "stroke": "#D4AF37", "materialRole": "surface" }
+          ]
+        }
+      ],
+      "groundPlane": {
+        "groundY": 78,
+        "horizonY": 72,
+        "floorColor": "#0D0E14",
+        "surfaceTexture": "wet-asphalt | wood-floor | brushed-metal | concrete | editorial-paper | blueprint-grid",
+        "reflectivity": 0.45,
+        "perspectiveGrid": false
+      },
+      "lighting": {
+        "direction": "top-center | top-left | top-right | backlight | side-dramatic",
+        "keyColor": "#D4AF37",
+        "rimColor": "#60A5FA",
+        "ambientIntensity": 0.72,
+        "volumetricBeams": true
+      },
+      "atmosphere": {
+        "fogDensity": 0.28,
+        "fogColor": "#D4AF37",
+        "weather": "dust | bokeh | rain | sparks | stars | fireflies | none",
+        "vignetteStrength": 0.42,
+        "grainOpacity": 0.06
+      }
+    }
   }
 }`,
 
   character_create_edit: `{
-  "summary": "Resumo das alterações no personagem 2D em PT-BR",
-  "changedFields": ["expression", "defaultAction", "traits", "dualColorLock"],
+  "summary": "Resumo das características do personagem 2D criado em PT-BR",
+  "changedFields": ["modularRig"],
   "proposedPatch": {
-    "name": "Nome do Personagem 2D",
-    "archetype": "narrator | executive | creator | educator | mascot",
-    "expression": "happy | confident | focused | surprised | neutral",
-    "defaultAction": "talk-gesture | wave-hand | point-to-target | idle-breathe",
+    "name": "Nome Original do Personagem",
+    "description": "Personalidade e papel narrativo",
     "transparentBackground": true,
-    "traits": {
-      "headScale": 1.0,
-      "outlineWeight": 1.0,
-      "inkColor": "#241726",
-      "skinTone": "#E8B89A",
-      "hairColor": "#2A1F1D",
-      "outfitPrimary": "brand.primary",
-      "outfitAccent": "brand.accent"
-    },
-    "dualColorLock": {
-      "preserveNaturalColors": ["skin", "hair", "eyes", "mouth"],
-      "inheritBrandColors": ["outfit", "badge", "accessories"]
-    },
-    "svgMarkup": "<svg viewBox=\\"0 0 240 320\\" width=\\"100%\\" height=\\"100%\\" xmlns=\\"http://www.w3.org/2000/svg\\">...desenho vetorial ORIGINAL completo do personagem em fundo transparente...</svg>",
-    "visemeProfile": "pt-br-6-visemes",
-    "sfxVoiceTag": "neutral | warm | energetic"
+    "defaultAction": "talk-gesture | wave-hand | point-to-target | idle-breathe",
+    "modularRig": {
+      "framing": "full-body-rig | editorial-bust",
+      "proportions": {
+        "style": "editorial | chibi | tall-anime | stylized",
+        "headScale": 1.0,
+        "shoulderWidth": 1.0,
+        "eyeScale": 1.05,
+        "outlineWeight": 1.4
+      },
+      "anatomy": {
+        "skinTone": "#E8B89A",
+        "faceShape": "oval | round | angular",
+        "hairStyle": "short-fade | wavy | bun | spiky | bob | hood | robot-dome | animal-ears",
+        "hairColor": "#261C1A",
+        "eyeStyle": "expressive | minimal | visor | glasses | cyber-ring",
+        "eyeColor": "#1E293B",
+        "expression": "happy | confident | focused | surprised | neutral",
+        "beardOrDetail": "none | stubble | beard | freckles | blush"
+      },
+      "outfit": {
+        "topKind": "blazer | hoodie | tshirt | turtleneck | cape | armor",
+        "topColor": "#18181B",
+        "accentColor": "#D4AF37",
+        "bottomColor": "#111116",
+        "accessory": "none | headset | glasses | tie | scarf | badge | crown"
+      }
+    }
   }
 }`,
 
   object_create_edit: `{
-  "summary": "Resumo das alterações no objeto 2D em PT-BR",
-  "changedFields": ["motionPreset", "propConfig", "dualColorSlots"],
+  "summary": "Resumo do objeto 2D/3D composto criado em PT-BR",
+  "changedFields": ["compositeSpec", "motionPreset"],
   "proposedPatch": {
-    "name": "Nome do Objeto 2D",
-    "kind": "tech | finance | media | editorial | icon | badge",
+    "name": "Nome Original do Objeto",
+    "description": "Descrição visual e uso narrativo",
     "category": "Dispositivos | Dados | Estúdio | Negócios | Social",
-    "motionPreset": "float | pop-bounce | tilt-3d | pulse-glow | slide-in",
+    "motionPreset": "float | bounce-pop | orbit-pulse | spin-3d | pendulum | none",
     "transparentBackground": true,
-    "propConfig": {
-      "strokeScale": 1.0,
-      "motionSpeed": 1.0,
-      "anchorX": 0.5,
-      "anchorY": 0.5,
-      "defaultScale": 1.0,
-      "inkColor": "#241726"
-    },
-    "dualColorSlots": {
-      "preserveNaturalMaterials": ["metal", "wood", "glass", "paper"],
-      "inheritBrandPalette": ["screen", "buttons", "highlight-strip"]
-    },
-    "svgMarkup": "<svg viewBox=\\"0 0 240 240\\">...</svg>",
-    "sfxRole": "pop | click | whoosh | confirm"
+    "compositeSpec": {
+      "glowColor": "#D4AF37",
+      "outlineColor": "#27272A",
+      "parts": [
+        { "id": "body", "shape": "screen-frame | rounded-rect | circle | ellipse | capsule | ring | polygon | star | bar-chart | line-wave | lens | badge", "x": 45, "y": 30, "w": 150, "h": 170, "z": 1, "rx": 16, "fill": "#18181F", "gradientTo": "#09090D", "stroke": "#D4AF37", "strokeWidth": 2, "material": "metal", "shadow": true, "animation": "none" },
+        { "id": "accent", "shape": "bar-chart", "x": 70, "y": 80, "w": 100, "h": 70, "z": 2, "fill": "#D4AF37", "material": "emissive", "animation": "pulse" }
+      ]
+    }
   }
 }`,
 
@@ -887,28 +911,28 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     kind: 'world_create_edit',
     topicId: 'schema_world',
     varName: '{{SCHEMA_WORLD}}',
-    label: 'Schema JSON · Ambiente 2D/2.5D',
-    desc: 'Injeta a tipagem oficial de criação/edição de Ambiente 2D/2.5D (`groundPlane`, `lighting`, Pipeline de 8 Camadas e `aiPrompt`).',
+    label: 'Schema JSON · Ambiente Multi-Camada (Parallax Scene-Graph)',
+    desc: 'Injeta a tipagem oficial de Ambiente 2D/2.5D por camadas declarativas (`sceneGraph`: `sky`, `parallaxLayers[]`, `groundPlane`, `lighting`, `atmosphere`).',
     commands:
-      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Calibre sempre `groundPlane.groundY` (plano de chão limpo para ancoragem de avatar) e mantenha luz quente + sombra azul-violeta (`#5B5173`).',
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch.sceneGraph`.\n- Crie **3 a 5 camadas em `parallaxLayers[]`** (profundidade `0.2` a `0.95`) com 2 a 5 formas arquitetônicas/orgânicas concretas por camada (`shapes[]`) alinhadas ao conceito e à paleta real da marca.\n- Calibre `groundPlane.groundY` (72–84%), `lighting` e `atmosphere` (PROIBIDO clonar presets prontos ou devolver SVG cru quebrado).',
   },
   character_create_edit: {
     kind: 'character_create_edit',
     topicId: 'schema_character',
     varName: '{{SCHEMA_CHARACTER}}',
-    label: 'Schema JSON · Personagem 2D',
-    desc: 'Injeta a tipagem oficial de criação/edição de Personagem 2D (rig, expressão, ação, traits, visemas PT-BR e `dualColorLock`).',
+    label: 'Schema JSON · Personagem Modular 2D',
+    desc: 'Injeta a tipagem oficial de Personagem 2D modular (`modularRig`: `proportions`, `anatomy`, `outfit`, `framing`).',
     commands:
-      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Exija `transparentBackground: true`, contornos em tinta ameixa (`#241726`) e preservação de pele/cabelo naturais com roupa adaptada à paleta da marca.',
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch.modularRig`.\n- Defina anatomia natural fiel (`skinTone`, `hairStyle`, `hairColor`, `eyeStyle`, `expression`) e vestuário harmonizado à paleta da marca (`topKind`, `topColor`, `accentColor`, `accessory`), com `transparentBackground: true`.',
   },
   object_create_edit: {
     kind: 'object_create_edit',
     topicId: 'schema_object',
     varName: '{{SCHEMA_OBJECT}}',
-    label: 'Schema JSON · Objeto 2D (Prop)',
-    desc: 'Injeta a tipagem oficial de criação/edição de Objeto 2D (`motionPreset`, `propConfig`, `dualColorSlots`, SVG e `sfxRole`).',
+    label: 'Schema JSON · Objeto Composto (Primitivas Declarativas)',
+    desc: 'Injeta a tipagem oficial de Objeto 2D/3D composto por peças geométricas declarativas (`compositeSpec.parts[]`, materiais e animações).',
     commands:
-      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch`.\n- Garanta `transparentBackground: true` (sem fundo/retângulo próprio) e mapeie quais partes herdam a paleta da marca em `dualColorSlots`.',
+      '- Retorne **APENAS JSON válido** com `summary`, `changedFields` e `proposedPatch.compositeSpec`.\n- Monte o objeto com **4 a 12 peças (`parts[]`)** no viewBox `240x240` usando formas declarativas (`screen-frame`, `rounded-rect`, `circle`, `lens`, `bar-chart`, `line-wave`, `ring`, `star`, `badge`, etc.), materiais (`metal`, `glass`, `emissive`, `brand-accent`) e `transparentBackground: true`.',
   },
   style_create_edit: {
     kind: 'style_create_edit',
@@ -1008,15 +1032,6 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     desc: 'Template vivo que encapa todo conceito de vídeo generativo antes de enviar à GPU (Wan / LTX). Variáveis: {{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}.',
     commands:
       '- Edite o **System Preamble** para controlar a cinematografia, física de câmera e ritmo de movimento enviados ao motor de vídeo.',
-  },
-  procedural_generation_envelope: {
-    kind: 'procedural_generation_envelope',
-    topicId: 'schema_procedural_generation_envelope',
-    varName: '{{SCHEMA_PROCEDURAL_GENERATION_ENVELOPE}}',
-    label: 'Envelope · Motores Procedurais (Ambiente, Personagem, Objeto)',
-    desc: 'Template vivo que encapa o conceito de Ambiente 2D/2.5D, Personagem 2D e Objeto 2D antes da modelagem pelo LLM.',
-    commands:
-      '- Edite o **System Preamble** ou **Instruções Extras** para ajustar o pacote de especificações técnicas enviado aos agentes de Ambiente, Personagem e Objeto.',
   },
 };
 

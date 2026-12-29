@@ -62,8 +62,8 @@ export const STUDIO_SKILLS_CATALOG: readonly StudioSkillMeta[] = [
   {
     id: 'cartoon-world-director',
     label: 'Diretor de Mundos 2D/2.5D',
-    style: 'Animação de Estúdio (8 Camadas + Tinta Plum)',
-    desc: 'Guia direção de arte 2D/2.5D com contornos ponderados em tinta ameixa (#241726), luz quente com sombra azul-violeta (#5B5173), profundidade óptica e cenários vivos.',
+    style: 'Animação de Estúdio (8 Camadas + Paleta da Marca)',
+    desc: 'Guia direção de arte 2D/2.5D em camadas declarativas (parallax, iluminação coerente à paleta da marca ativa, profundidade óptica DoF e cenários vivos).',
   },
   {
     id: 'motion-style-replicator',
@@ -170,6 +170,8 @@ export interface UniversalPromptParams {
   resolvedSkillsContent?: Record<string, string>;
   targetId?: string;
   targetCollection?: string;
+  /** Variáveis dinâmicas de geração ({{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}, {{EXTRA_INSTRUCTIONS}}) */
+  generationVars?: Record<string, string>;
 }
 
 export const ALL_PROMPT_TOPICS = [
@@ -333,7 +335,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   world_create_edit: {
     kind: 'world_create_edit',
     label: 'Editor de Ambientes 2D/2.5D',
-    description: 'Edição de Pipeline de 8 Camadas, chão calibrado e atmosfera.',
+    description: 'Criação/edição 100% original de Ambientes 2D/2.5D com svgMarkup, chão calibrado e atmosfera.',
     defaultSkills: [
       'hyperframes',
       'hyperframes-cli',
@@ -341,13 +343,13 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'video-script-architect',
       'impeccable-visual-qa',
     ],
-    defaultTopics: ['worlds', 'sound_design', 'ondemand_assets', 'schema_world'],
+    defaultTopics: ['brand_identity', 'ondemand_assets', 'schema_world'],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.world_create_edit,
   },
   character_create_edit: {
     kind: 'character_create_edit',
     label: 'Editor de Personagens 2D',
-    description: 'Edição de rig, traits anatômicos, cores fiéis vs uniforme e SFX.',
+    description: 'Criação/edição 100% original de Personagens 2D com svgMarkup, cores fiéis vs uniforme e expressão.',
     defaultSkills: [
       'hyperframes',
       'hyperframes-cli',
@@ -355,13 +357,13 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'video-script-architect',
       'impeccable-visual-qa',
     ],
-    defaultTopics: ['brand_identity', 'characters', 'sound_design', 'schema_character'],
+    defaultTopics: ['brand_identity', 'schema_character'],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.character_create_edit,
   },
   object_create_edit: {
     kind: 'object_create_edit',
     label: 'Editor de Objetos 2D',
-    description: 'Edição de motionPreset, propConfig, cores e SVG.',
+    description: 'Criação/edição 100% original de Objetos 2D com svgMarkup, motionPreset, propConfig e paleta.',
     defaultSkills: [
       'hyperframes',
       'hyperframes-cli',
@@ -369,7 +371,7 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
       'video-script-architect',
       'impeccable-visual-qa',
     ],
-    defaultTopics: ['brand_identity', 'objects', 'sound_design', 'ondemand_assets', 'schema_object'],
+    defaultTopics: ['brand_identity', 'ondemand_assets', 'schema_object'],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.object_create_edit,
   },
   style_create_edit: {
@@ -457,15 +459,6 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     defaultSkills: ['impeccable-visual-qa'],
     defaultTopics: ['brand_identity', 'schema_video_generation_envelope'],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.video_generation_envelope,
-  },
-  procedural_generation_envelope: {
-    kind: 'procedural_generation_envelope',
-    label: 'Encapador de Geração · Procedural (Ambiente, Personagem, Objeto)',
-    description:
-      'Empacota todo conceito de Ambiente 2D/2.5D, Personagem 2D ou Objeto 2D nas Etapas 5 e 6 com tema, estilo conceitual, paleta real da marca e especificações técnicas antes da modelagem.',
-    defaultSkills: ['impeccable-visual-qa'],
-    defaultTopics: ['brand_identity', 'schema_procedural_generation_envelope'],
-    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.procedural_generation_envelope,
   },
   narration_expand: {
     kind: 'narration_expand',
@@ -855,8 +848,9 @@ export function buildUniversalPrompt(args: {
     userSections.push(`## JSON ATUAL DO ATIVO\n${JSON.stringify(params.currentItem, null, 2).slice(0, 16000)}`);
   }
 
-  // Diretrizes Extras & Regras Negativas editadas manualmente no ADM (estáticas -> systemPrompt)
-  if (override?.extraInstructions?.trim()) {
+  // Diretrizes Extras & Regras Negativas editadas manualmente no ADM (evita duplicar se já injetada via {{EXTRA_INSTRUCTIONS}})
+  const preambleHasExtraVar = Boolean(override?.systemPreamble?.includes('{{EXTRA_INSTRUCTIONS}}'));
+  if (override?.extraInstructions?.trim() && !preambleHasExtraVar) {
     systemSections.push(`## DIRETRIZES GLOBAIS ADICIONAIS DO ADM\n${override.extraInstructions.trim()}`);
   }
   if (override?.negativeRules?.trim()) {
@@ -876,8 +870,55 @@ export function buildUniversalPrompt(args: {
     userSections.push(manualHttpBlock);
   }
 
-  const systemPrompt = systemSections.join('\n\n');
-  const userPrompt = userSections.join('\n\n');
+  const rawSystemPrompt = systemSections.join('\n\n');
+  const rawUserPrompt = userSections.join('\n\n');
+
+  // Interpola variáveis de geração ({{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}, {{EXTRA_INSTRUCTIONS}})
+  const matchedStyle = params.styleId
+    ? snapshot.styles.find((s) => s.id === params.styleId)
+    : undefined;
+  const aspectLabel =
+    params.aspectRatio === '16:9'
+      ? '16:9 horizontal widescreen cinematic framing'
+      : params.aspectRatio === '1:1'
+        ? '1:1 square balanced editorial framing'
+        : '9:16 vertical full-bleed portrait framing';
+  const genVars: Record<string, string> = {
+    CONCEITO_IA:
+      params.generationVars?.CONCEITO_IA ||
+      params.idea ||
+      params.title ||
+      'Conceito visual original do vídeo',
+    ESTILO_CONCEITUAL:
+      params.generationVars?.ESTILO_CONCEITUAL ||
+      (matchedStyle ? `${matchedStyle.name}${matchedStyle.description ? ` — ${matchedStyle.description}` : ''}` : params.styleId || 'editorial cinematográfico'),
+    PALETA_MARCA:
+      params.generationVars?.PALETA_MARCA ||
+      'paleta oficial da marca ativa',
+    ENQUADRAMENTO:
+      params.generationVars?.ENQUADRAMENTO ||
+      aspectLabel,
+    MOVIMENTO:
+      params.generationVars?.MOVIMENTO ||
+      'parallax suave em camadas com movimento sutil de câmera 24fps',
+    OPTICA:
+      params.generationVars?.OPTICA ||
+      'lente 35mm, profundidade de campo óptica (DoF), luz principal de estúdio e silhuetas nítidas',
+    EXTRA_INSTRUCTIONS:
+      params.generationVars?.EXTRA_INSTRUCTIONS ||
+      override?.extraInstructions?.trim() ||
+      '',
+  };
+  const applyGenVars = (text: string): string => {
+    let out = text;
+    for (const [k, v] of Object.entries(genVars)) {
+      out = out.split(`{{${k}}}`).join(v);
+    }
+    return out.replace(/,\s*,+/g, ', ').trim();
+  };
+
+  const systemPrompt = applyGenVars(rawSystemPrompt);
+  const userPrompt = applyGenVars(rawUserPrompt);
   const prompt = [systemPrompt, userPrompt].filter(Boolean).join('\n\n');
   return {
     prompt,

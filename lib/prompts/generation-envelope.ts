@@ -38,9 +38,6 @@ export const DEFAULT_PROCEDURAL_ENVELOPE_TEMPLATE = [
 
 export function resolveEnvelopePromptKind(kind: GenerationEnvelopeKind): UniversalPromptKind {
   if (kind === 'video') return 'video_generation_envelope';
-  if (kind === 'environment' || kind === 'character' || kind === 'object') {
-    return 'procedural_generation_envelope';
-  }
   return 'image_generation_envelope';
 }
 

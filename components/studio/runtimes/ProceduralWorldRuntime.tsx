@@ -11,6 +11,8 @@ import {
   type EnvironmentBlueprint,
   type WorldAspectRatio,
 } from '@/lib/procedural-world/environments';
+import { renderWorldSceneGraphSvg } from '@/lib/procedural-world/scene-graph-renderer';
+import type { WorldSceneGraph } from '@/lib/procedural-world/scene-graph-types';
 import {
   resolveStudio2DStyleProfile,
   useStyleGoogleFont,
@@ -150,6 +152,10 @@ export default function ProceduralWorldRuntime({
   const svg2dMarkup = useMemo(() => {
     if (renderMode === 'ultrarealistic-photo-2.5d' && blueprint.mediaUrl) return '';
     if (renderMode === 'ultrarealistic-video-bg' && blueprint.videoUrl) return '';
+    const sceneGraph = (blueprint as unknown as { sceneGraph?: WorldSceneGraph }).sceneGraph;
+    if (sceneGraph && Array.isArray(sceneGraph.parallaxLayers) && sceneGraph.parallaxLayers.length > 0) {
+      return renderWorldSceneGraphSvg(sceneGraph, activeTime, aspectRatio, brandPalette);
+    }
     const customSvg = (blueprint as unknown as { customSvgMarkup?: string; svgMarkup?: string })
       .customSvgMarkup || (blueprint as unknown as { svgMarkup?: string }).svgMarkup;
     if (typeof customSvg === 'string' && customSvg.includes('<svg')) {

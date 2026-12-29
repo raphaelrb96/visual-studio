@@ -197,6 +197,48 @@ const PLATFORM_VARIABLES: Array<{
     desc: 'Injeta a lista de ativos privados da marca (fotos, vídeos, prints) e regras de busca pública.',
     defaultTopicId: 'external_media',
   },
+  {
+    varName: '{{CONCEITO_IA}}',
+    label: 'Conceito Planejado pela IA',
+    desc: 'Injeta o conceito visual específico planejado pela IA para o ambiente, personagem, objeto, imagem ou vídeo.',
+    defaultTopicId: 'ondemand_assets',
+  },
+  {
+    varName: '{{ESTILO_CONCEITUAL}}',
+    label: 'Direção Estética Conceitual do Estilo',
+    desc: 'Injeta a descrição conceitual completa do estilo visual selecionado (iluminação, texturas e acabamento).',
+    defaultTopicId: 'ondemand_assets',
+  },
+  {
+    varName: '{{PALETA_MARCA}}',
+    label: 'Paleta Real da Marca Ativa',
+    desc: 'Injeta a paleta oficial real da marca (cores em nomes descritivos e/ou hexadecimais).',
+    defaultTopicId: 'brand_identity',
+  },
+  {
+    varName: '{{ENQUADRAMENTO}}',
+    label: 'Enquadramento & Proporção',
+    desc: 'Injeta a proporção travada (9:16, 16:9, 1:1) e dimensões do slot quando aplicável.',
+    defaultTopicId: 'ondemand_assets',
+  },
+  {
+    varName: '{{MOVIMENTO}}',
+    label: 'Movimento & Câmera',
+    desc: 'Injeta as diretrizes de movimento de câmera / parallax suave 24fps.',
+    defaultTopicId: 'ondemand_assets',
+  },
+  {
+    varName: '{{OPTICA}}',
+    label: 'Óptica & Iluminação de Estúdio',
+    desc: 'Injeta as especificações de lente, profundidade de campo (DoF) e luz principal.',
+    defaultTopicId: 'ondemand_assets',
+  },
+  {
+    varName: '{{EXTRA_INSTRUCTIONS}}',
+    label: 'Instruções Extras do ADM',
+    desc: 'Injeta as diretrizes extras configuradas no Prompt Studio para este template.',
+    defaultTopicId: 'ondemand_assets',
+  },
   ...Object.values(PROMPT_SCHEMA_TOPICS_META).map((s) => ({
     varName: s.varName,
     label: s.label,
@@ -227,7 +269,6 @@ const PROMPT_USAGE_REF: Record<UniversalPromptKind, { where: string; route: stri
   narration_expand: { where: 'Roteiro · Expansão de Narração', route: '/create → Expansão de fala PT-BR' },
   image_generation_envelope: { where: 'Etapas 5 e 6 · Encapador de Imagem/Overlay (GPU)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
   video_generation_envelope: { where: 'Etapas 5 e 6 · Encapador de Vídeo (GPU)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
-  procedural_generation_envelope: { where: 'Etapas 5 e 6 · Encapador Procedural (2D/2.5D)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
 };
 
 function extractVariables(text: string): string[] {

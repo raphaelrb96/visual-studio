@@ -8,6 +8,8 @@ import {
   type CharacterBlueprint,
   type LipSyncViseme,
 } from '@/lib/procedural-world/characters';
+import { renderCharacterModularSvg } from '@/lib/procedural-world/scene-graph-renderer';
+import type { CharacterModularSpec } from '@/lib/procedural-world/scene-graph-types';
 import type { SceneLightContext } from '@/lib/procedural-world/environment-pipeline';
 import {
   hexToRgba,
@@ -134,6 +136,10 @@ export default function ProceduralCharacterRuntime({
     if (renderMode === 'ultrarealistic-video-avatar' && blueprint.videoUrl) return '';
     if (renderMode === 'cutout-puppet-25d' && (blueprint.puppetParts?.headUrl || blueprint.puppetParts?.torsoUrl)) return '';
     if (renderMode === 'rive-state-machine' && blueprint.riveConfig?.srcUrl) return '';
+    const modularRig = (blueprint as unknown as { modularRig?: CharacterModularSpec }).modularRig;
+    if (modularRig && modularRig.anatomy && modularRig.outfit) {
+      return renderCharacterModularSvg(modularRig, activeTime, effectiveSpeaking, brandPalette);
+    }
     const customSvg = (blueprint as unknown as { customSvgMarkup?: string; svgMarkup?: string })
       .customSvgMarkup || (blueprint as unknown as { svgMarkup?: string }).svgMarkup;
     if (typeof customSvg === 'string' && customSvg.includes('<svg')) {

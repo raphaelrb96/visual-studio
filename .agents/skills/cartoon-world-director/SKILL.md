@@ -38,3 +38,10 @@ Esta skill absorve as métricas medidas em produção da referência **`cartoon-
 - **Câmera nunca congelada**: mesmo em planos calmos, aplicar *push-in* suave contínuo e deslocamentos ease-in-out macios.
 - **Atuação natural de personagens**: piscar em 4 estágios (`aberto → meio → fechado → meio`) a cada ~1.7s, caminhada com quique elástico (`3–6%` de altura) com pé de apoio plantado no piso (`groundPlane.groundY`) e zero *skating*.
 - **Armadilhas de legibilidade proibidas**: nunca cortar props em primeiro plano pela metade na borda do quadro, nunca atravessar corrimãos na altura do peito/rosto do avatar e nunca usar film grain pesado que destrua nitidez.
+
+
+## Declarative Procedural Scene-Graph v2 (JSON em Camadas — Vídeo Turbo v13.0)
+- **Ambientes (`world_create_edit`)**: retornar `proposedPatch.sceneGraph` com `sky` + 3–5 `parallaxLayers[]` (profundidade `0.2..0.95`, `blurPx`, `shapes[]` declarativos) + `groundPlane` (`groundY` 74–82%) + `lighting` + `atmosphere`. Compilado por `renderWorldSceneGraphSvg` em `lib/procedural-world/scene-graph-renderer.ts`.
+- **Personagens (`character_create_edit`)**: retornar `proposedPatch.modularRig` (`framing`, `proportions`, `anatomy` com cores naturais fiéis, `outfit` na paleta da marca) com `transparentBackground: true`. Compilado por `renderCharacterModularSvg`.
+- **Objetos (`object_create_edit`)**: retornar `proposedPatch.compositeSpec` com 5–12 peças declarativas em `parts[]` (`240×240`, materiais e animações) com `transparentBackground: true`. Compilado por `renderObjectCompositeSvg`.
+- **Regra Estrita**: NUNCA depender de presets clonados da biblioteca nem de `<path>` SVG cru alucinado por LLMs 7B.

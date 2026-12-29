@@ -83,35 +83,38 @@ export async function POST(request: Request) {
       getGlobalSkillOverrides(Boolean(body.forceRefresh)),
     ]);
 
-    // Encapadores de Geração (Prompt Studio): interpola ao vivo {{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, etc.
+    // Encapadores de Geração GPU (Prompt Studio): interpola ao vivo {{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, etc.
     if (
       body.kind === 'image_generation_envelope' ||
-      body.kind === 'video_generation_envelope' ||
-      body.kind === 'procedural_generation_envelope'
+      body.kind === 'video_generation_envelope'
     ) {
-      const styleId = String(mergedParams.styleId || 'pixar-3d');
+      const styleId = String(mergedParams.styleId || '').trim();
       let styleConceptual = '';
-      try {
-        const stSnap = await adminDb.collection('styles').doc(styleId).get();
-        if (stSnap.exists) {
-          const sd = (stSnap.data() || {}) as Record<string, unknown>;
-          const aiDir = (sd.aiDirectives || {}) as Record<string, unknown>;
-          styleConceptual = [
-            String(aiDir.imagePromptPrefix || '').trim(),
-            String(aiDir.lightingDirective || '').trim(),
-            String(sd.description || '').trim(),
-          ]
-            .filter(Boolean)
-            .join(', ');
+      if (styleId) {
+        try {
+          const stSnap = await adminDb.collection('styles').doc(styleId).get();
+          if (stSnap.exists) {
+            const sd = (stSnap.data() || {}) as Record<string, unknown>;
+            const aiDir = (sd.aiDirectives || {}) as Record<string, unknown>;
+            styleConceptual = [
+              String(aiDir.imagePromptPrefix || '').trim(),
+              String(aiDir.lightingDirective || '').trim(),
+              String(sd.description || '').trim(),
+            ]
+              .filter(Boolean)
+              .join(', ');
+          }
+        } catch {
+          // fallback builtin
         }
-      } catch {
-        // fallback builtin
+        if (!styleConceptual) {
+          const builtin = getVisualStyleById(styleId);
+          styleConceptual =
+            [builtin?.aiDirectives?.imagePromptPrefix, builtin?.description].filter(Boolean).join(', ') || '';
+        }
       }
       if (!styleConceptual) {
-        const builtin = getVisualStyleById(styleId);
-        styleConceptual =
-          [builtin?.aiDirectives?.imagePromptPrefix, builtin?.description].filter(Boolean).join(', ') ||
-          'cinematic studio aesthetic, expressive lighting, clean editorial craft';
+        styleConceptual = 'cinematic studio aesthetic, expressive lighting, clean editorial craft';
       }
 
       let brandName = String(mergedParams.brandId || 'Marca Ativa');
@@ -143,13 +146,9 @@ export async function POST(request: Request) {
       const envKind: GenerationEnvelopeKind =
         body.kind === 'video_generation_envelope'
           ? 'video'
-          : body.kind === 'procedural_generation_envelope'
-            ? rawSubKind === 'character' || rawSubKind === 'object'
-              ? rawSubKind
-              : 'environment'
-            : rawSubKind === 'overlay'
-              ? 'overlay'
-              : 'image';
+          : rawSubKind === 'overlay'
+            ? 'overlay'
+            : 'image';
 
       const wrapped = wrapGenerationPromptEnvelope({
         kind: envKind,
@@ -175,6 +174,82 @@ export async function POST(request: Request) {
         activeTopics: override?.enabledTopics || [],
         snapshotFetchedAtIso: snapshot.fetchedAtIso,
       });
+    }
+
+    // Para criação/edição 2D/2.5D (world/character/object), resolve variáveis dinâmicas reais ({{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, etc.)
+    if (
+      body.kind === 'world_create_edit' ||
+      body.kind === 'character_create_edit' ||
+      body.kind === 'object_create_edit'
+    ) {
+      const styleId = String(mergedParams.styleId || '').trim();
+      let styleConceptual = '';
+      if (styleId) {
+        try {
+          const stSnap = await adminDb.collection('styles').doc(styleId).get();
+          if (stSnap.exists) {
+            const sd = (stSnap.data() || {}) as Record<string, unknown>;
+            const aiDir = (sd.aiDirectives || {}) as Record<string, unknown>;
+            styleConceptual = [
+              String(aiDir.imagePromptPrefix || '').trim(),
+              String(aiDir.lightingDirective || '').trim(),
+              String(sd.description || '').trim(),
+            ]
+              .filter(Boolean)
+              .join(', ');
+          }
+        } catch {
+          // fallback builtin
+        }
+        if (!styleConceptual) {
+          const builtin = getVisualStyleById(styleId);
+          styleConceptual =
+            [builtin?.aiDirectives?.imagePromptPrefix, builtin?.description].filter(Boolean).join(', ') || '';
+        }
+      }
+      let brandPaletteStr = 'paleta oficial da marca ativa';
+      if (mergedParams.uid && mergedParams.brandId) {
+        try {
+          const bSnap = await adminDb
+            .collection('users')
+            .doc(mergedParams.uid)
+            .collection('brands')
+            .doc(mergedParams.brandId)
+            .get();
+          if (bSnap.exists) {
+            const bd = (bSnap.data() || {}) as Record<string, unknown>;
+            const pal = (bd.palette || bd.colors || {}) as Record<string, unknown>;
+            const parts = [
+              bd.primaryColor || pal.primary ? `primária ${String(bd.primaryColor || pal.primary)}` : '',
+              bd.accentColor || bd.secondaryColor || pal.accent || pal.secondary
+                ? `destaque ${String(bd.accentColor || bd.secondaryColor || pal.accent || pal.secondary)}`
+                : '',
+              bd.backgroundColor || pal.background ? `fundo ${String(bd.backgroundColor || pal.background)}` : '',
+            ].filter(Boolean);
+            if (parts.length > 0) brandPaletteStr = parts.join(' | ');
+          }
+        } catch {
+          // ignore
+        }
+      }
+      const aspect = String(mergedParams.aspectRatio || '9:16');
+      mergedParams.generationVars = {
+        CONCEITO_IA: String(mergedParams.idea || mergedParams.title || 'Conceito visual original').trim(),
+        ESTILO_CONCEITUAL: styleConceptual || 'cinematic studio aesthetic, expressive lighting, clean editorial craft',
+        PALETA_MARCA: brandPaletteStr,
+        ENQUADRAMENTO:
+          aspect === '16:9'
+            ? '16:9 horizontal widescreen cinematic framing'
+            : aspect === '1:1'
+              ? '1:1 square balanced editorial framing'
+              : '9:16 vertical full-bleed portrait framing',
+        MOVIMENTO: 'parallax suave em camadas com movimento sutil de câmera 24fps',
+        OPTICA: 'lente 35mm, profundidade de campo óptica (DoF), luz principal de estúdio e silhuetas nítidas',
+        EXTRA_INSTRUCTIONS: override?.extraInstructions?.trim() || '',
+      };
+      if (!mergedParams.instruction && mergedParams.idea) {
+        mergedParams.instruction = `CONCEITO PLANEJADO PELA IA: ${String(mergedParams.idea).trim()}`;
+      }
     }
 
     const inferredOrigin = (() => {

@@ -31,6 +31,11 @@ import {
   NARRATION_EXPAND_JSON_SCHEMA,
   type JsonSchemaObject,
 } from '@/lib/prompts/schemas/planning-schemas';
+import {
+  WORLD_SCENE_GRAPH_JSON_SCHEMA,
+  CHARACTER_MODULAR_JSON_SCHEMA,
+  OBJECT_COMPOSITE_JSON_SCHEMA,
+} from '@/lib/prompts/schemas/procedural-schemas';
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
 import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
@@ -2285,6 +2290,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           extraSpecs?: Record<string, string>;
           imageUrl?: string | null;
           videoUrl?: string | null;
+          meta?: Record<string, unknown>;
         }) => {
           const prevList = Array.isArray(node.artifacts)
             ? node.artifacts.map((a) => ({ ...a, isSelected: false }))
@@ -2304,6 +2310,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             durationMs: Date.now() - t0,
             ...(params.imageUrl ? { imageUrl: params.imageUrl } : {}),
             ...(params.videoUrl ? { videoUrl: params.videoUrl } : {}),
+            ...(params.meta ? { meta: params.meta } : {}),
             specs: {
               origem: params.originLabel,
               tipo: assetKind,
@@ -2369,9 +2376,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           assetKind === 'overlay'
             ? assetKind
             : 'image';
-        const envelopeOverride = await getPromptTemplateOverride(
-          resolveEnvelopePromptKind(envelopeKind)
-        );
+        const envelopeOverride = isProceduralAsset
+          ? null
+          : await getPromptTemplateOverride(resolveEnvelopePromptKind(envelopeKind));
 
         const generationEnvelope = wrapGenerationPromptEnvelope({
           kind: envelopeKind,
@@ -2496,21 +2503,32 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               styleId,
               aspectRatio: aspectRatio as '9:16' | '16:9' | '1:1',
               deliveryMode: 'internal_api',
-              instruction: [
-                generationEnvelope.motorPrompt,
-                `MODO CRIAÇÃO 100% ORIGINAL (${procLabelMap[assetKind] || assetKind}):`,
-                `PROIBIDO clonar, copiar ou depender de presets/modelos prontos existentes. Crie um ativo 2D/2.5D 100% ORIGINAL alinhado ao conceito e à paleta da marca.`,
-                assetKind === 'environment'
-                  ? `OBRIGATÓRIO em proposedPatch.svgMarkup: gere um <svg viewBox="0 0 360 640" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"> rico, completo e 100% original com camadas de fundo (gradientes + luz principal + arquitetura/elementos do conceito + plano de chão limpo em y≈500..640).`
-                  : assetKind === 'character'
-                    ? `OBRIGATÓRIO em proposedPatch.svgMarkup: gere um <svg viewBox="0 0 240 320" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"> completo e 100% original em fundo transparente (sem retângulo de fundo), com silhueta expressiva, sombras suaves e cores harmonizadas à paleta da marca.`
-                    : `OBRIGATÓRIO em proposedPatch.svgMarkup: gere um <svg viewBox="0 0 240 240" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg"> completo e 100% original em fundo transparente (sem retângulo de fundo), com detalhes nítidos, profundidade e destaques na paleta da marca.`,
-                `NUNCA copie textos placeholder do schema como "Resumo das alterações...". Escreva um resumo real em PT-BR descrevendo este ativo específico.`,
-              ].join('\n'),
+              generationVars: {
+                CONCEITO_IA: cleanedIdea || String(input.label || assetKind),
+                ESTILO_CONCEITUAL: styleConcept.conceptualDirective,
+                PALETA_MARCA: [brandPrimary, brandAccent, brandBg].filter(Boolean).join(' | ') || paletteHint,
+                ENQUADRAMENTO:
+                  aspectRatio === '16:9'
+                    ? '16:9 horizontal widescreen (1920x1080 · Canvas 640x360)'
+                    : aspectRatio === '1:1'
+                      ? '1:1 square balanced (1080x1080 · Canvas 480x480)'
+                      : '9:16 vertical full-bleed (1080x1920 · Canvas 360x640)',
+                MOVIMENTO: 'parallax suave em camadas com movimento sutil de câmera 24fps',
+                OPTICA: 'lente 35mm, profundidade de campo óptica (DoF), luz principal de estúdio e silhuetas nítidas',
+                EXTRA_INSTRUCTIONS: procOverride?.extraInstructions?.trim() || '',
+              },
+              // Sem duplicação: conceito, estilo, paleta, enquadramento e schema já estão no template oficial do Prompt Studio
+              instruction: `Escreva um resumo real em PT-BR em "summary" descrevendo este ativo específico (nunca copie placeholders do schema).`,
             },
           });
           const proceduralPrompt = builtProc.prompt;
 
+          const procJsonSchema =
+            assetKind === 'character'
+              ? CHARACTER_MODULAR_JSON_SCHEMA
+              : assetKind === 'object'
+                ? OBJECT_COMPOSITE_JSON_SCHEMA
+                : WORLD_SCENE_GRAPH_JSON_SCHEMA;
           const llmProc = await callMicrojobLlmJson({
             target,
             model: assetModel,
@@ -2520,6 +2538,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             jobId,
             brandId,
             uid,
+            jsonSchema: procJsonSchema,
+            schemaName: `procedural_${assetKind}_v2`,
           });
           const rawProc = (llmProc.parsedJson || {}) as Record<string, unknown>;
           const assetLabelFallback = String(input.label || assetKind);
@@ -2554,8 +2574,92 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             }
           }
 
+          // Se o LLM retornou o Scene-Graph / Rig Modular / Objeto Composto declarativo em camadas,
+          // renderizamos 100% por código determinístico (0ms GPU, fiel a cada camada/cor/forma do JSON!).
+          // Só acionamos GPU como fallback se o JSON declarativo vier vazio.
+          const bpRecord = normalizedBlueprint as unknown as Record<string, unknown>;
+          const hasDeclarativeCodeGraph = Boolean(
+            (assetKind === 'environment' && bpRecord.sceneGraph) ||
+            (assetKind === 'character' && bpRecord.modularRig) ||
+            (assetKind === 'object' && bpRecord.compositeSpec)
+          );
+          let renderedProcMediaUrl: string | null = null;
+          if (!hasDeclarativeCodeGraph && target.gpuWorkerUrl) {
+            try {
+              const rawPatch = ((rawProc.proposedPatch as Record<string, unknown> | undefined) || rawProc) as Record<string, unknown>;
+              const aiVisualConcept =
+                (typeof rawPatch.aiPrompt === 'string' && rawPatch.aiPrompt.trim().length > 15
+                  ? rawPatch.aiPrompt.trim()
+                  : '') ||
+                cleanedIdea ||
+                String(input.label || assetKind);
+              const imgEnvOverride = await getPromptTemplateOverride('image_generation_envelope');
+              const procVisualEnvelope = wrapGenerationPromptEnvelope({
+                kind: assetKind === 'environment' ? 'image' : 'overlay',
+                rawConcept: aiVisualConcept,
+                videoTitle: String(jobData.title || jobId),
+                styleId,
+                styleConceptualDirective: styleConcept.conceptualDirective,
+                aspectRatio,
+                scopeLabel: `Etapa 5 · Visual 2.5D (${assetKind})`,
+                colorInputMode: itemColorMode,
+                brandName,
+                brandPrimaryHex: brandPrimary,
+                brandAccentHex: brandAccent,
+                brandBgHex: brandBg,
+                requiresTransparency: assetKind === 'character' || assetKind === 'object',
+                promptStudioOverride: imgEnvOverride,
+              });
+              const gpuImgRes = await fetch(`${target.gpuWorkerUrl}/image/generate`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...(target.workerSharedSecret ? { 'x-worker-secret': target.workerSharedSecret } : {}),
+                },
+                body: JSON.stringify({
+                  prompt: procVisualEnvelope.motorPrompt,
+                  model: DEFAULT_OSS_IMAGE_MODEL,
+                  aspectRatio,
+                  transparentBackground: assetKind === 'character' || assetKind === 'object',
+                  removeBackground: assetKind === 'character' || assetKind === 'object',
+                  jobContext: {
+                    stage: 'step_5_procedural_visual',
+                    taskLabel: `MICROJOB · Arte 2.5D (${assetKind})`,
+                    jobId,
+                    brandId,
+                  },
+                }),
+              });
+              if (gpuImgRes.ok) {
+                const gpuImgJson = await gpuImgRes.json();
+                if (gpuImgJson?.imageDataUrl) {
+                  renderedProcMediaUrl = await uploadDataUrlToStorage(
+                    gpuImgJson.imageDataUrl,
+                    `users/${uid}/brands/${brandId}/jobs/${jobId}/assets/proc_${assetKind}_${Date.now().toString(36)}.png`
+                  );
+                }
+              }
+            } catch (procGpuErr) {
+              console.warn('[step_5_asset_item] Fallback procedural 2D (GPU visual indisponível):', procGpuErr);
+            }
+          }
+
           const proceduralSpec = {
             ...(normalizedBlueprint as unknown as Record<string, unknown>),
+            aspectRatio,
+            ...(renderedProcMediaUrl
+              ? {
+                  mediaUrl: renderedProcMediaUrl,
+                  renderMode:
+                    assetKind === 'character'
+                      ? 'ultrarealistic-photo-rig'
+                      : assetKind === 'object'
+                        ? 'ultrarealistic-cutout'
+                        : 'ultrarealistic-photo-2.5d',
+                  ...(assetKind === 'environment' ? { cameraMove: 'dolly-in' } : {}),
+                  customSvgMarkup: undefined,
+                }
+              : {}),
             summary:
               (normalizedBlueprint as { description?: string }).description ||
               rawAssetIdea ||
@@ -2565,8 +2669,14 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           appendStep5Artifact({
             kind: 'manifest',
             label: String(proceduralSpec.name || input.label || assetKind),
-            originLabel: 'Gerado pela IA',
-            modelName: llmProc.modelUsed,
+            originLabel: hasDeclarativeCodeGraph
+              ? 'Gerado por Código (Camadas JSON)'
+              : renderedProcMediaUrl
+                ? 'Gerado pela IA (2.5D)'
+                : 'Gerado pela IA',
+            modelName: renderedProcMediaUrl ? `${llmProc.modelUsed} + ${DEFAULT_OSS_IMAGE_MODEL}` : llmProc.modelUsed,
+            imageUrl: renderedProcMediaUrl,
+            meta: { proceduralSpec },
           });
 
           try {
@@ -3454,9 +3564,9 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           specKind === 'overlay'
             ? specKind
             : 'image';
-        const specEnvelopeOverride = await getPromptTemplateOverride(
-          resolveEnvelopePromptKind(specEnvelopeKind)
-        );
+        const specEnvelopeOverride = isProcKind
+          ? null
+          : await getPromptTemplateOverride(resolveEnvelopePromptKind(specEnvelopeKind));
         const specEnvelope = wrapGenerationPromptEnvelope({
           kind: specEnvelopeKind,
           rawConcept: specPromptRaw,
@@ -3495,8 +3605,20 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
               | '9:16'
               | '16:9'
               | '1:1',
-            instruction: specEnvelope.motorPrompt,
+            instruction: [
+              `CONCEITO PLANEJADO PELA IA (Cena ${sceneIdx + 1} · Slot "${slotName}" · ${frameLabel}): ${specPromptRaw}`,
+              `FORMATO DO VÍDEO TRAVADO (OBRIGATÓRIO): ${specAspect} (${specAspect === '16:9' ? '1920x1080 Horizontal · Canvas 640x360' : specAspect === '1:1' ? '1080x1080 Quadrado · Canvas 480x480' : '1080x1920 Vertical · Canvas 360x640'}) — componha respeitando esta proporção!`,
+              `DIREÇÃO ESTÉTICA CONCEITUAL (${specStyleId}): ${specStyleConcept.conceptualDirective}`,
+              `PALETA DA MARCA (${specBrandName}): ${[specBrandPrimary, specBrandAccent, specBrandBg].filter(Boolean).join(', ') || specEnvelope.resolvedPaletteEnglish}`,
+              `PROIBIDO clonar presets prontos. Preencha o JSON declarativo completo em camadas (${specKind === 'environment' ? 'proposedPatch.sceneGraph' : specKind === 'character' ? 'proposedPatch.modularRig' : 'proposedPatch.compositeSpec'}).`,
+            ].join('\n'),
           });
+          const specProcSchema =
+            specKind === 'character'
+              ? CHARACTER_MODULAR_JSON_SCHEMA
+              : specKind === 'object'
+                ? OBJECT_COMPOSITE_JSON_SCHEMA
+                : WORLD_SCENE_GRAPH_JSON_SCHEMA;
           const llmOut = await callMicrojobLlmJson({
             target,
             model: specModel,
@@ -3506,6 +3628,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             jobId,
             brandId,
             uid,
+            jsonSchema: specProcSchema,
+            schemaName: `procedural_${specKind}_v2`,
           });
           const rawBp = (llmOut.parsedJson || {}) as Record<string, unknown>;
           const bp =
