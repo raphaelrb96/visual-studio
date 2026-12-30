@@ -131,8 +131,9 @@ const TASK_TYPE_CATALOG: Record<AiAssistantTaskType, TaskTypeSpec> = {
       { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', badge: 'Sua Chave' },
     ],
     ossModels: [
-      { id: 'flux-1-schnell', label: 'FLUX.1 Schnell (Apache 2.0)', badge: 'Padrão GPU · Alta Qualidade' },
-      { id: 'sdxl-turbo', label: 'SDXL-Turbo (FP16)', badge: 'GPU · ~2s' },
+      { id: 'dreamshaper-xl-v2-turbo', label: 'DreamShaper XL v2 Turbo (HD)', badge: 'Padrão GPU · 3D + Cinema + Arte' },
+      { id: 'realvisxl-v5-lightning', label: 'RealVisXL V5.0 Lightning (HD)', badge: 'GPU · Fotorrealismo' },
+      { id: 'sdxl-turbo', label: 'SDXL-Turbo (FP16)', badge: 'GPU · Rascunho ~1.5s' },
     ],
   },
   video: {
@@ -251,6 +252,9 @@ export function NewPlanAiDrawer({
 
   useEffect(() => {
     if (!open) return;
+    // Pré-aquece o worker GPU silenciosamente assim que o modal abre
+    fetch(`/api/studio/ai-warmup?target=${resolvedTaskType === 'image' || resolvedTaskType === 'video' || resolvedTaskType === 'audio' ? 'media' : 'llm'}`).catch(() => {});
+
     fetch('/api/studio/ai-models')
       .then((r) => r.json())
       .then((d) => {
@@ -290,6 +294,33 @@ export function NewPlanAiDrawer({
       audio: ['audio', 'voice', 'tts'],
     };
     const allowedCats = allowedCategoriesByTask[resolvedTaskType] || ['text'];
+
+    if (providerProfile === 'vturbo_core') {
+      const edgeSupportedTasks: AiAssistantTaskType[] = [
+        'planning',
+        'job_execution',
+        'text',
+        'code',
+        'image',
+        'video',
+      ];
+      if (!edgeSupportedTasks.includes(resolvedTaskType)) {
+        return [];
+      }
+      const edgeSuffix =
+        resolvedTaskType === 'image'
+          ? ' (HTML/SVG/JSON)'
+          : resolvedTaskType === 'video'
+            ? ' (HTML+GSAP/JSON)'
+            : '';
+      return [
+        {
+          id: 'agent-v-beta',
+          label: `Agent V Beta${edgeSuffix}`,
+          badge: 'Edge',
+        },
+      ];
+    }
 
     if (cloudModels.length > 0) {
       const filtered = cloudModels.filter((m) => {
@@ -522,6 +553,77 @@ export function NewPlanAiDrawer({
         return;
       }
 
+      // Etapa 0: Verifica se a LLM GPU está online e aquecida ANTES de iniciar o trabalho (mensurando tempo real)
+      if (providerProfile === 'self_hosted_oss' && !massMode && totalTests === 1) {
+        const warmMsgId = `warm_${Date.now()}`;
+        const warmStart = Date.now();
+        setLiveStageText('Verificando se a LLM está online e aquecida...');
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: warmMsgId,
+            role: 'assistant',
+            text: 'Etapa 0 · Verificando se o motor de IA está online e aquecido...',
+          },
+        ]);
+
+        let isWarm = false;
+        const maxWarmMs = 300_000;
+        while (Date.now() - warmStart < maxWarmMs) {
+          try {
+            const wRes = await fetch('/api/studio/ai-warmup?target=llm', { cache: 'no-store' });
+            const wJson = await wRes.json().catch(() => ({}));
+            if (wJson?.results?.llm?.warm === true) {
+              isWarm = true;
+              break;
+            }
+          } catch {
+            // continua tentando até aquecer
+          }
+          const elapsedS = Math.round((Date.now() - warmStart) / 1000);
+          setLiveStageText(`Aquecendo motor de IA (${elapsedS}s)...`);
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === warmMsgId
+                ? {
+                    ...m,
+                    text: `Etapa 0 · Aquecendo motor de IA na nuvem (${elapsedS}s decorridos)... o trabalho só inicia quando estiver pronto.`,
+                  }
+                : m
+            )
+          );
+          await new Promise((r) => setTimeout(r, 6_000));
+        }
+
+        const totalWarmS = ((Date.now() - warmStart) / 1000).toFixed(1);
+        if (!isWarm) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === warmMsgId
+                ? {
+                    ...m,
+                    text: `Etapa 0 · O motor de IA não respondeu após ${totalWarmS}s. Trabalho não iniciado para evitar timeout — tente novamente.`,
+                  }
+                : m
+            )
+          );
+          setLiveStageText('');
+          setLoading(false);
+          return;
+        }
+
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === warmMsgId
+              ? {
+                  ...m,
+                  text: `Etapa 0 · Motor de IA online e aquecido em ${totalWarmS}s! Iniciando planejamento agora...`,
+                }
+              : m
+          )
+        );
+      }
+
       const res = await fetch('/api/studio/plans/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -710,6 +812,7 @@ export function NewPlanAiDrawer({
         className="w-full"
         options={[
           { value: 'self_hosted_oss', label: 'Motor Nuvem GPU' },
+          { value: 'vturbo_core', label: 'Vturbo Core' },
           { value: 'gemini_byok', label: 'Gemini (Sua Chave)' },
         ]}
       />

@@ -16,6 +16,23 @@ export async function GET() {
         category: String(d.category || 'text'),
       };
     });
+
+    const edgeCategories = ['text', 'code', 'image', 'video'] as const;
+    for (const category of edgeCategories) {
+      const exists = models.some(
+        (m) => m.provider === 'vturbo_core' && m.id === 'agent-v-beta' && m.category === category
+      );
+      if (!exists) {
+        models.push({
+          id: 'agent-v-beta',
+          label: 'Agent V Beta',
+          badge: 'Edge',
+          provider: 'vturbo_core',
+          category,
+        });
+      }
+    }
+
     return NextResponse.json({ ok: true, models });
   } catch {
     return NextResponse.json({ ok: true, models: [] });

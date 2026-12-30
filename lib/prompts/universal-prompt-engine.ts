@@ -9,17 +9,80 @@ import {
   formatSnapshotObjects,
   formatSnapshotStyles,
   formatSnapshotWorlds,
+  formatTopKSnapshotTopic,
   type LiveCloudCatalogSnapshot,
 } from '@/lib/server/cloud-catalog-snapshot';
 import { formatMotionCraftPromptBlock } from '@/lib/studio-2d/motion-transitions';
 import {
   PROMPT_RESPONSE_SCHEMAS,
+  PROMPT_RESPONSE_SCHEMAS_COMPACT,
   PROMPT_SCHEMA_TOPICS_META,
   SCHEMA_VAR_TO_KIND,
+  type CompiledPromptCatalogCoverage,
+  type CompiledPromptMetadata,
+  type PromptDensity,
+  type PromptExecutionTarget,
   type UniversalPromptKind,
 } from '@/types/prompt-schemas';
 
-export type { UniversalPromptKind };
+export type {
+  CompiledPromptCatalogCoverage,
+  CompiledPromptMetadata,
+  PromptDensity,
+  PromptExecutionTarget,
+  UniversalPromptKind,
+};
+
+/**
+ * Hash determinístico pure-JS (12 hex chars) para impressão digital do `systemPrompt` congelado.
+ * Compatível com Node.js e bundle de browser (Prompt Studio UI), sem depender de `node:crypto`.
+ */
+export function computePrefixCacheHash(text: string): string {
+  const input = text || '';
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9e3779b9;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 ^= ch;
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= ch + ((i & 0xff) << 3);
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  const part1 = (h1 >>> 0).toString(16).padStart(8, '0');
+  const part2 = ((h2 ^ (h1 >>> 16)) >>> 0).toString(16).padStart(8, '0');
+  return (part1 + part2).slice(0, 12);
+}
+
+/** Cabeçalho compacto de identidade da marca Vídeo Turbo (~35 tokens) */
+export const COMPACT_BRAND_IDENTITY_HEADER =
+  'Marca: Vídeo Turbo — plataforma e agência de criação de vídeos cinematográficos com IA. Escreva em PT-BR natural, focado em retenção e direção visual.';
+
+/** Diretrizes canônicas enxutas das skills (modo `compact`, sem regras repetidas) */
+export const COMPACT_SKILLS_DEFAULTS: Record<string, string> = {
+  hyperframes: 'HTML/CSS/GSAP/Canvas determinístico quadro a quadro, sem flicker e sincronizado à narração.',
+  'hyperframes-cli': 'Use comandos padronizados de scaffold, check frames, timeline JSON e render.',
+  'video-script-architect': 'Roteiro Gancho→Tensão→Prova→Clímax→CTA guiado pela fala + BGM.',
+  'humanizer-copy': 'PT-BR humano e concreto, sem clichês de IA.',
+  'cinema-director-opus': 'Ritmo cinematográfico, readcheck e transições fluidas.',
+  'cartoon-world-director': 'Arte 2D/2.5D em 8 camadas, tinta ameixa #241726, luz quente + sombra azul-violeta #5B5173.',
+  'motion-style-replicator': 'Aplique tokens de estilo sem deformar o design system.',
+  'impeccable-visual-qa': 'Contraste AA+, tempo legível, sem repetição consecutiva de efeitos.',
+  'design-system-extractor': 'Extraia 8 ativos desacoplados no Firestore com previewTopic "Geração de Vídeos com IA".',
+  'studio-assets-craftsman': 'Palco 360×640, tokens var(--st-*), [data-media-slot] reais e limites maxChars.',
+  'roto-cutout-compositor': 'Recorte alfa limpo em camadas Z (fundo→texto→sujeito→contorno).',
+  'archive-org-visual-db': 'Busque B-rolls e texturas CC0 coerentes via API pública do archive.org.',
+};
+
+/** Normalização automática de texto standard -> compact quando compactContent não foi informado */
+export function normalizeToCompact(text: string): string {
+  if (!text) return '';
+  return text
+    .replace(/^#{1,4}\s+[^\n]+\n?/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{2,}/g, '\n')
+    .trim();
+}
 
 export interface StudioSkillMeta {
   id: string;
@@ -109,6 +172,7 @@ export interface PlatformCustomTopic {
   section?: string;
   description?: string;
   content: string;
+  compactContent?: string;
   updatedAtIso?: string;
   updatedByAdminUid?: string;
 }
@@ -119,6 +183,7 @@ export interface GlobalSkillOverride {
   style?: string;
   desc?: string;
   content?: string;
+  compactContent?: string;
   updatedAtIso?: string;
   updatedByAdminUid?: string;
 }
@@ -134,12 +199,14 @@ export interface PromptKindMeta {
 
 export interface PromptTemplateOverride {
   kind: UniversalPromptKind;
+  promptDensity?: PromptDensity;
   systemPreamble?: string;
   extraInstructions?: string;
   negativeRules?: string;
   enabledTopics?: string[];
   enabledSkills?: string[];
   topicOverrides?: Record<string, string>;
+  topicCompactOverrides?: Record<string, string>;
   updatedAtIso?: string;
   updatedByAdminUid?: string;
 }
@@ -155,12 +222,18 @@ export interface UniversalPromptParams {
   aspectRatio?: '9:16' | '16:9' | '1:1';
   bgmRoutes?: string[];
   brandAssetRoutes?: string[];
+  favoriteAssetIds?: string[];
+  essentialAssetIds?: string[];
+  catalogTopK?: number;
+  promptDensity?: PromptDensity;
   referenceNotes?: string;
   currentItem?: Record<string, unknown>;
   instruction?: string;
   scenesBatch?: unknown[];
   /** Define se o prompt vai para chamada interna de API (sem comandos HTTP) ou cópia manual (com comandos HTTP de callback) */
   deliveryMode?: 'internal_api' | 'manual_copy';
+  /** Alvo de execução: `vllm_guided_json` omite schema textual redundante quando o servidor impõe xgrammar/json_schema */
+  executionTarget?: PromptExecutionTarget;
   appUrl?: string;
   uid?: string;
   brandId?: string;
@@ -168,6 +241,7 @@ export interface UniversalPromptParams {
   jobToken?: string;
   planId?: string;
   resolvedSkillsContent?: Record<string, string>;
+  resolvedCompactSkillsContent?: Record<string, string>;
   targetId?: string;
   targetCollection?: string;
   /** Variáveis dinâmicas de geração ({{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}, {{EXTRA_INSTRUCTIONS}}) */
@@ -221,6 +295,70 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     ],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning,
   },
+  planning_m1_identity: {
+    kind: 'planning_m1_identity',
+    label: 'Etapa 1 · M1 Identidade & Estratégia (Nyx)',
+    description: 'Micro-trabalho M1 da Etapa 1: título, ideia, formato narrativo, briefing base e estratégia.',
+    defaultSkills: ['humanizer-copy'],
+    defaultTopics: ['brand_identity', 'schema_planning_m1_identity'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m1_identity,
+  },
+  planning_m2_narration: {
+    kind: 'planning_m2_narration',
+    label: 'Etapa 1 · M2 Narração & Locução (Lyra)',
+    description: 'Micro-trabalho M2 da Etapa 1: narração contínua PT-BR, voz, ritmo, tom e mensagem central.',
+    defaultSkills: ['video-script-architect', 'humanizer-copy'],
+    defaultTopics: ['brand_identity', 'narration_first', 'schema_planning_m2_narration'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m2_narration,
+  },
+  planning_m3_style_look: {
+    kind: 'planning_m3_style_look',
+    label: 'Etapa 1 · M3 Estilo, Paleta & Tipografia (Prism)',
+    description: 'Micro-trabalho M3 da Etapa 1: escolha de estilo (Top-6 RAG), modelo, tema de legenda e paleta.',
+    defaultSkills: ['motion-style-replicator'],
+    defaultTopics: ['brand_identity', 'styles', 'animated_texts', 'schema_planning_m3_style_look'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m3_style_look,
+  },
+  planning_m4_format_pacing: {
+    kind: 'planning_m4_format_pacing',
+    label: 'Etapa 1 · M4 Formato & Cadência (Atlas)',
+    description: 'Micro-trabalho M4 da Etapa 1: proporção, plataforma, fps, duração total, duração por cena e ritmo.',
+    defaultSkills: ['cinema-director-opus'],
+    defaultTopics: ['narration_first', 'schema_planning_m4_format_pacing'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m4_format_pacing,
+  },
+  planning_m5_motion_visual_rules: {
+    kind: 'planning_m5_motion_visual_rules',
+    label: 'Etapa 1 · M5 Motion & Regras Visuais (Kael)',
+    description: 'Micro-trabalho M5 da Etapa 1: intensidade de motion, transições, legendas e regras visuais.',
+    defaultSkills: ['cinema-director-opus', 'impeccable-visual-qa'],
+    defaultTopics: ['transitions', 'schema_planning_m5_motion_visual_rules'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m5_motion_visual_rules,
+  },
+  planning_m6_audio_design: {
+    kind: 'planning_m6_audio_design',
+    label: 'Etapa 1 · M6 Arquitetura Sonora & BGM (Sonic)',
+    description: 'Micro-trabalho M6 da Etapa 1: seleção de BGM (sem SFX), nível de SFX e auto-ducking.',
+    defaultSkills: ['video-script-architect'],
+    defaultTopics: ['sound_design_bgm', 'schema_planning_m6_audio_design'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m6_audio_design,
+  },
+  planning_m7_global_assets: {
+    kind: 'planning_m7_global_assets',
+    label: 'Etapa 1 · M7 Ativos Globais Etapa 5 (Nova)',
+    description: 'Micro-trabalho M7 da Etapa 1: reuso de Favoritos/Essenciais e ativos globais inéditos.',
+    defaultSkills: ['studio-assets-craftsman', 'impeccable-visual-qa'],
+    defaultTopics: ['brand_identity', 'ondemand_assets', 'schema_planning_m7_global_assets'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m7_global_assets,
+  },
+  planning_m8_social_delivery_qa: {
+    kind: 'planning_m8_social_delivery_qa',
+    label: 'Etapa 1 · M8 Social, Produção & Entrega (Aegis)',
+    description: 'Micro-trabalho M8 da Etapa 1: copy social (3 variações), engine de render, QA e entrega.',
+    defaultSkills: ['impeccable-visual-qa', 'humanizer-copy'],
+    defaultTopics: ['brand_identity', 'schema_planning_m8_social_delivery_qa'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.planning_m8_social_delivery_qa,
+  },
   planning_scenes_batch: {
     kind: 'planning_scenes_batch',
     label: 'Planejamento de Cenas em Lote (Etapa 2 · Escalável)',
@@ -265,21 +403,11 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
   },
   scene_enrichment: {
     kind: 'scene_enrichment',
-    label: 'Enriquecimento de Cenas (Micro-Lotes)',
-    description: 'Preenche variáveis, slots de mídia, textos animados e ações por lote de cenas.',
-    defaultSkills: [
-      'hyperframes',
-      'hyperframes-cli',
-      'motion-style-replicator',
-      'video-script-architect',
-      'impeccable-visual-qa',
-    ],
+    label: 'Enriquecimento de Cenas (Etapa 6 · Diretor por Cena)',
+    description: 'Preenche variáveis de texto do efeito e planeja os slots visuais de cada cena alinhados à narração real, estilo conceitual e paleta da marca.',
+    defaultSkills: ['impeccable-visual-qa'],
     defaultTopics: [
       'brand_identity',
-      'animated_texts',
-      'characters',
-      'objects',
-      'external_media',
       'ondemand_assets',
       'schema_scene_enrichment',
     ],
@@ -524,10 +652,71 @@ export const PROMPT_KIND_REGISTRY: Record<UniversalPromptKind, PromptKindMeta> =
     defaultTopics: ['brand_identity', 'schema_brand_enrich'],
     responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.brand_enrich,
   },
+  procedural_generation_envelope: {
+    kind: 'procedural_generation_envelope',
+    label: 'Encapador Procedural 2D/2.5D (Terra/Kira/Bolt)',
+    description: 'Empacota geração procedural de ambientes, personagens e objetos 2D/2.5D.',
+    defaultSkills: ['cartoon-world-director', 'studio-assets-craftsman'],
+    defaultTopics: ['brand_identity', 'ondemand_assets', 'schema_procedural_generation_envelope'],
+    responseSchemaJson: PROMPT_RESPONSE_SCHEMAS.procedural_generation_envelope,
+  },
 };
 
 export function estimateTokens(text: string): number {
-  return Math.ceil((text || '').length / 3.8);
+  return Math.ceil((text || '').length / 4);
+}
+
+/**
+ * Redações canônicas enxutas (`compactContent`) deduplicadas por tópico.
+ * Mantêm 100% das regras de negócio com redução de 50% a 65% em tokens.
+ */
+export function getDefaultCompactTopicTemplates(
+  kind: UniversalPromptKind
+): Record<string, string> {
+  return {
+    brand_identity:
+      'Paleta da marca (#040406/#D4AF37/#D4D4D8) em modelos, efeitos, objetos e textos; ambientes e personagens preservam cor natural + shader do estilo. Nunca inserir logomarca automaticamente em ativos globais.',
+    approved_planning:
+      'Preservar integralmente `{{PLANNING_DOCUMENT}}` e `{{PLANNED_SCENES}}` (falas, headlines, efeitos e ordem).',
+    narration_first:
+      'PT-BR natural (~2.5 palavras/s). durationSec é duração mínima; excedente gera cenas extras mantendo sceneDurationSec fixo.',
+    video_models: 'Modelos: {{CLOUD_MODELS}}',
+    effects:
+      'Respeite min Xs de cada efeito (endSec-startSec >= min Xs) e preencha todas as Vars(); sem repetir effectId consecutivo.\nEfeitos:\n{{CLOUD_EFFECTS}}',
+    styles: 'Estilos: {{CLOUD_STYLES}}',
+    worlds: 'Ambientes: {{CLOUD_WORLDS}}',
+    characters: 'Personagens: {{CLOUD_CHARACTERS}}',
+    objects: 'Objetos: {{CLOUD_OBJECTS}}',
+    animated_texts: 'Legendas: {{CLOUD_TEXTS}}',
+    transitions: 'Transições: cross-zoom, whip-pan, whip-up, fade-black, track-matte-zoom, slide-left.',
+    sound_design_bgm:
+      'Etapa 3 recebe exclusivamente catálogo de BGM; SFX permanecem desacoplados. BGM: {{CLOUD_AUDIO_BGM}}',
+    sound_design_sfx:
+      'SFX nativos sincronizados sem repetição consecutiva. SFX: {{CLOUD_AUDIO_SFX}}',
+    sound_design:
+      'Priorize favoritos da marca; SFX nativos sem repetição consecutiva. Áudio: {{CLOUD_AUDIO}}',
+    reference_analysis: 'Referência: {{CLOUD_REFERENCE}}',
+    external_media:
+      'Considerar somente ativos marcados como Favorito ou Essencial; se vazia, retornar reusedAssets: []. {{CLOUD_BRAND_MEDIA}}',
+    ondemand_assets:
+      'Prompt visual em inglês cinematográfico, quadro único, sem códigos hex e sem grid/collage. Chão limpo para avatar.',
+    bootstrap_setup:
+      'Narrativa-Primeiro (11 passos): voz comanda relógio; preserve sfxCues nativos; fotos reais em [data-media-slot]; master -14 LUFS.',
+    ...Object.values(PROMPT_SCHEMA_TOPICS_META).reduce(
+      (acc, s) => {
+        const compactNote =
+          s.kind === 'planning'
+            ? 'JSON (sem "scenes"; socialPublication: 3 títulos, 3 curtas, 3 longas):'
+            : s.kind === 'planning_scenes_batch'
+              ? 'JSON (endSec-startSec >= min Xs; preencha todas Vars()):'
+              : 'JSON:';
+        acc[s.topicId] = `${compactNote}\n${s.varName}`;
+        return acc;
+      },
+      {} as Record<string, string>
+    ),
+    response_schema: `Retorne APENAS JSON válido:\n${PROMPT_SCHEMA_TOPICS_META[kind].varName}`,
+  };
 }
 
 function resolveTopicCloudData(
@@ -708,9 +897,17 @@ export function buildUniversalPrompt(args: {
   estimatedTokens: number;
   activeTopics: string[];
   snapshotFetchedAtIso: string;
+  metadata: CompiledPromptMetadata;
 } {
   const { kind, params, snapshot, override } = args;
   const meta = PROMPT_KIND_REGISTRY[kind];
+  const promptDensity: PromptDensity =
+    params.promptDensity || override?.promptDensity || 'standard';
+  const isCompact = promptDensity === 'compact';
+  const executionTarget: PromptExecutionTarget =
+    params.executionTarget ||
+    (params.deliveryMode === 'manual_copy' ? 'manual_copy' : 'gemini_json');
+
   const activeTopics =
     Array.isArray(override?.enabledTopics) && override.enabledTopics.length > 0
       ? override.enabledTopics
@@ -720,33 +917,67 @@ export function buildUniversalPrompt(args: {
   const systemSections: string[] = [];
   const userSections: string[] = [];
 
-  // Header / System Preamble (100% estático)
-  systemSections.push(
-    override?.systemPreamble?.trim() ||
+  // Rastreamento de telemetria, cobertura 100% do catálogo e deduplicação canônica
+  let catalogItemsInjected = 0;
+  let deduplicatedTopicsCount = 0;
+  let stylesInjected = 0;
+  let effectsInjected = 0;
+  const emittedCanonicalKeys = new Set<string>();
+
+  const SHORT_IDENTITY_KINDS = new Set<UniversalPromptKind>([
+    'narration_expand',
+    'bgm_selection',
+    'brand_enrich',
+  ]);
+
+  // Header / System Preamble (100% estático; modo compact ou tarefas curtas usa cabeçalho compacto ~35 tokens)
+  if (override?.systemPreamble?.trim()) {
+    systemSections.push(
+      isCompact
+        ? normalizeToCompact(override.systemPreamble.trim())
+        : override.systemPreamble.trim()
+    );
+  } else if (isCompact || SHORT_IDENTITY_KINDS.has(kind)) {
+    systemSections.push(COMPACT_BRAND_IDENTITY_HEADER);
+  } else {
+    systemSections.push(
       `Você é o Diretor Criativo & Orquestrador Técnico da Vídeo Turbo v13.0 (${meta.label}).\nArquitetura 100% Cloud-First, Híbrida 2D/2.5D + Three.js/WebGL + GSAP (suporte a SVG, HTML/CSS, GSAP e Three.js/WebGL para interfaces e efeitos visuais 2.5D), paleta fiel à identidade da marca ativa e Narrativa-Primeiro.`
-  );
+    );
+  }
 
   // Contexto imediato da chamada (dinâmico -> userPrompt)
   const ctxLines: string[] = [];
-  if (params.brandName) ctxLines.push(`MARCA: ${params.brandName} (Pronúncia TTS: ${params.ttsPronunciation || params.brandName})`);
-  if (params.title) ctxLines.push(`TÍTULO: ${params.title}`);
-  if (params.idea) ctxLines.push(`IDEIA / BRIEFING: ${params.idea}`);
-  if (params.styleId) ctxLines.push(`ESTILO SELECIONADO: ${params.styleId}`);
-  if (params.aspectRatio) {
-    const resMap: Record<string, string> = {
-      '16:9': '1920x1080 (Horizontal)',
-      '9:16': '1080x1920 (Vertical)',
-      '1:1': '1080x1080 (Quadrado)',
-    };
-    ctxLines.push(`FORMATO TRAVADO (OBRIGATÓRIO): ${params.aspectRatio} — ${resMap[params.aspectRatio] || params.aspectRatio}`);
-  }
-  if (params.durationSec) {
-    const estScenes = Math.max(3, Math.round(params.durationSec / (params.sceneDurationSec || 4.3)));
-    ctxLines.push(`DURAÇÃO ALVO: ~${params.durationSec}s (~${estScenes} cenas)`);
-  }
-  if (params.instruction) ctxLines.push(`INSTRUÇÃO DIRETA DO OPERADOR: ${params.instruction}`);
-  if (ctxLines.length > 0) {
-    userSections.push(`## CONTEXTO DA EXECUÇÃO\n${ctxLines.join('\n')}`);
+  if (isCompact) {
+    const inlineCtx: string[] = [];
+    if (params.brandName) inlineCtx.push(`Marca:${params.brandName}`);
+    if (params.title) inlineCtx.push(`Título:${params.title}`);
+    if (params.idea) inlineCtx.push(`Briefing:${params.idea}`);
+    if (params.styleId) inlineCtx.push(`Estilo:${params.styleId}`);
+    if (params.aspectRatio) inlineCtx.push(`Formato:${params.aspectRatio}`);
+    if (params.durationSec) inlineCtx.push(`Min:${params.durationSec}s`);
+    if (inlineCtx.length > 0) userSections.push(inlineCtx.join(' | '));
+    if (params.instruction) userSections.push(`Instrução: ${params.instruction}`);
+  } else {
+    if (params.brandName) ctxLines.push(`MARCA: ${params.brandName} (Pronúncia TTS: ${params.ttsPronunciation || params.brandName})`);
+    if (params.title) ctxLines.push(`TÍTULO: ${params.title}`);
+    if (params.idea) ctxLines.push(`IDEIA / BRIEFING: ${params.idea}`);
+    if (params.styleId) ctxLines.push(`ESTILO SELECIONADO: ${params.styleId}`);
+    if (params.aspectRatio) {
+      const resMap: Record<string, string> = {
+        '16:9': '1920x1080 (Horizontal)',
+        '9:16': '1080x1920 (Vertical)',
+        '1:1': '1080x1080 (Quadrado)',
+      };
+      ctxLines.push(`FORMATO TRAVADO (OBRIGATÓRIO): ${params.aspectRatio} — ${resMap[params.aspectRatio] || params.aspectRatio}`);
+    }
+    if (params.durationSec) {
+      const estScenes = Math.max(3, Math.round(params.durationSec / (params.sceneDurationSec || 4.3)));
+      ctxLines.push(`DURAÇÃO ALVO: ~${params.durationSec}s (~${estScenes} cenas)`);
+    }
+    if (params.instruction) ctxLines.push(`INSTRUÇÃO DIRETA DO OPERADOR: ${params.instruction}`);
+    if (ctxLines.length > 0) {
+      userSections.push(`## CONTEXTO DA EXECUÇÃO\n${ctxLines.join('\n')}`);
+    }
   }
 
   // Documento completo do Planejamento Aprovado (dinâmico -> userPrompt)
@@ -761,10 +992,15 @@ export function buildUniversalPrompt(args: {
     );
   }
 
-  // 15+ Tópicos Modulares alimentados 100% pelo Snapshot Cloud + Overrides manuais + Tópicos Customizados da Plataforma
+  // Tópicos Modulares alimentados 100% pelo Snapshot Cloud + Overrides + Top-K em modo compact
   const defaultTemplates = getDefaultTopicTemplates(kind);
+  const defaultCompactTemplates = getDefaultCompactTopicTemplates(kind);
   const topicOverrides = override?.topicOverrides || {};
+  const topicCompactOverrides = override?.topicCompactOverrides || {};
   const builtinTopicIds = new Set<string>(ALL_PROMPT_TOPICS.map((t) => t.id));
+  const briefingQuery = [params.title, params.idea, params.styleId, params.instruction]
+    .filter(Boolean)
+    .join(' ');
 
   const CLOUD_VAR_TO_TOPIC: Record<string, string> = {
     '{{CLOUD_MODELS}}': 'video_models',
@@ -782,6 +1018,23 @@ export function buildUniversalPrompt(args: {
     '{{CLOUD_BRAND_MEDIA}}': 'external_media',
   };
 
+  const countStandardCatalogItems = (mappedTopic: string): number => {
+    switch (mappedTopic) {
+      case 'video_models': return snapshot.models.length;
+      case 'effects': return snapshot.effects.length;
+      case 'styles': return snapshot.styles.length;
+      case 'worlds': return snapshot.worlds.length;
+      case 'characters': return snapshot.characters.length;
+      case 'objects': return snapshot.objects.length;
+      case 'animated_texts': return snapshot.animatedTexts.length;
+      case 'sound_design':
+      case 'sound_design_bgm':
+      case 'sound_design_sfx':
+        return params.bgmRoutes?.length || Math.min(snapshot.audioAssets.length, 50);
+      default: return 0;
+    }
+  };
+
   const isSchemaTopic = (topicId: string) =>
     topicId === 'response_schema' || topicId.startsWith('schema_');
 
@@ -793,20 +1046,79 @@ export function buildUniversalPrompt(args: {
   };
 
   const renderTopic = (topicId: string) => {
-    const rawTemplate = topicOverrides[topicId]?.trim() || defaultTemplates[topicId] || '';
-    if (!rawTemplate) return;
-    if (topicId === 'reference_analysis' && !params.referenceNotes && !topicOverrides[topicId]) {
+    // Deduplicação canônica: impede emitir o mesmo tópico mais de uma vez
+    if (emittedCanonicalKeys.has(topicId)) {
+      deduplicatedTopicsCount++;
       return;
     }
+
+    let rawTemplate = '';
+    if (isCompact) {
+      rawTemplate =
+        topicCompactOverrides[topicId]?.trim() ||
+        defaultCompactTemplates[topicId] ||
+        normalizeToCompact(topicOverrides[topicId]?.trim() || defaultTemplates[topicId] || '');
+    } else {
+      rawTemplate = topicOverrides[topicId]?.trim() || defaultTemplates[topicId] || '';
+    }
+    if (!rawTemplate) return;
+    if (
+      topicId === 'reference_analysis' &&
+      !params.referenceNotes &&
+      !topicOverrides[topicId] &&
+      !topicCompactOverrides[topicId]
+    ) {
+      return;
+    }
+
     const withCloud = rawTemplate.replace(/\{\{CLOUD_[A-Z0-9_]+\}\}/g, (match) => {
       const mappedTopic = CLOUD_VAR_TO_TOPIC[match] || topicId;
+      if (
+        isCompact &&
+        mappedTopic !== 'reference_analysis' &&
+        mappedTopic !== 'external_media' &&
+        mappedTopic !== 'transitions'
+      ) {
+        if (
+          (mappedTopic === 'sound_design' || mappedTopic === 'sound_design_bgm') &&
+          params.bgmRoutes &&
+          params.bgmRoutes.length > 0
+        ) {
+          catalogItemsInjected += params.bgmRoutes.length;
+          return params.bgmRoutes.join(', ');
+        }
+        const topKRes = formatTopKSnapshotTopic(mappedTopic, snapshot, {
+          query: briefingQuery,
+          topK: params.catalogTopK ?? 4,
+          favoriteIds: params.favoriteAssetIds,
+          essentialIds: params.essentialAssetIds,
+          preferredId: mappedTopic === 'styles' ? params.styleId : undefined,
+        });
+        catalogItemsInjected += topKRes.count;
+        if (mappedTopic === 'styles') stylesInjected = Math.max(stylesInjected, topKRes.count);
+        if (mappedTopic === 'effects') effectsInjected = Math.max(effectsInjected, topKRes.count);
+        return topKRes.text;
+      }
+      const stdCount = countStandardCatalogItems(mappedTopic);
+      catalogItemsInjected += stdCount;
+      if (mappedTopic === 'styles') stylesInjected = Math.max(stylesInjected, stdCount);
+      if (mappedTopic === 'effects') effectsInjected = Math.max(effectsInjected, stdCount);
       return resolveTopicCloudData(mappedTopic, params, snapshot);
     });
+
     const compiled = withCloud.replace(/\{\{SCHEMA_[A-Z0-9_]+\}\}/g, (match) => {
+      if (executionTarget === 'vllm_guided_json') {
+        return '(Contrato JSON imposto nativamente pelo servidor GPU via guided decoding — retorne APENAS JSON válido em PT-BR sem markdown.)';
+      }
       const schemaKind = SCHEMA_VAR_TO_KIND[match] || kind;
+      if (isCompact) {
+        return PROMPT_RESPONSE_SCHEMAS_COMPACT[schemaKind] || PROMPT_RESPONSE_SCHEMAS[schemaKind] || meta.responseSchemaJson;
+      }
       return PROMPT_RESPONSE_SCHEMAS[schemaKind] || meta.responseSchemaJson;
     });
+
     if (compiled.trim()) {
+      emittedCanonicalKeys.add(topicId);
       if (isRequestSpecificTopic(topicId)) {
         userSections.push(compiled.trim());
       } else {
@@ -829,15 +1141,26 @@ export function buildUniversalPrompt(args: {
   // Skills exclusivas ativadas para este prompt (estáticas -> systemPrompt)
   const activeSkills = override?.enabledSkills ?? meta.defaultSkills ?? [];
   if (activeSkills.length > 0) {
-    const skillBlocks = activeSkills.map((sid) => {
-      const sk = STUDIO_SKILLS_CATALOG.find((s) => s.id === sid);
-      const fullContent = params.resolvedSkillsContent?.[sid]?.trim();
-      if (fullContent) {
-        return `#### SKILL: ${sk?.label || sid} (\`${sid}\`)\n${fullContent}`;
-      }
-      return `- \`.agents/skills/${sid}/SKILL.md\`${sk ? ` — ${sk.desc}` : ''}`;
-    });
-    systemSections.push(`### SKILLS ATIVAS PARA ESTE PROMPT (POR EXTENSO)\n${skillBlocks.join('\n\n')}`);
+    if (isCompact) {
+      const compactLines = activeSkills.map((sid) => {
+        const customCompact = params.resolvedCompactSkillsContent?.[sid]?.trim();
+        const fallbackCompact =
+          COMPACT_SKILLS_DEFAULTS[sid] ||
+          normalizeToCompact(params.resolvedSkillsContent?.[sid] || '').slice(0, 120);
+        return customCompact || fallbackCompact;
+      });
+      systemSections.push(`Skills: ${compactLines.join(' ')}`);
+    } else {
+      const skillBlocks = activeSkills.map((sid) => {
+        const sk = STUDIO_SKILLS_CATALOG.find((s) => s.id === sid);
+        const fullContent = params.resolvedSkillsContent?.[sid]?.trim();
+        if (fullContent) {
+          return `#### SKILL: ${sk?.label || sid} (\`${sid}\`)\n${fullContent}`;
+        }
+        return `- \`.agents/skills/${sid}/SKILL.md\`${sk ? ` — ${sk.desc}` : ''}`;
+      });
+      systemSections.push(`### SKILLS ATIVAS PARA ESTE PROMPT (POR EXTENSO)\n${skillBlocks.join('\n\n')}`);
+    }
   }
 
   // Dados específicos de edição ou lote (dinâmicos -> userPrompt)
@@ -870,8 +1193,8 @@ export function buildUniversalPrompt(args: {
     userSections.push(manualHttpBlock);
   }
 
-  const rawSystemPrompt = systemSections.join('\n\n');
-  const rawUserPrompt = userSections.join('\n\n');
+  const rawSystemPrompt = systemSections.join(isCompact ? '\n' : '\n\n');
+  const rawUserPrompt = userSections.join(isCompact ? '\n' : '\n\n');
 
   // Interpola variáveis de geração ({{CONCEITO_IA}}, {{ESTILO_CONCEITUAL}}, {{PALETA_MARCA}}, {{ENQUADRAMENTO}}, {{MOVIMENTO}}, {{OPTICA}}, {{EXTRA_INSTRUCTIONS}})
   const matchedStyle = params.styleId
@@ -917,15 +1240,88 @@ export function buildUniversalPrompt(args: {
     return out.replace(/,\s*,+/g, ', ').trim();
   };
 
-  const systemPrompt = applyGenVars(rawSystemPrompt);
-  const userPrompt = applyGenVars(rawUserPrompt);
+  // REGRA DE PREFIX CACHE (VRAM):
+  // Para todos os prompts de planejamento/execução LLM, `systemPrompt` é 100% CONGELADO
+  // (interpola apenas {{EXTRA_INSTRUCTIONS}} estático do ADM — NUNCA variáveis por vídeo!).
+  // Se um override legado do Firestore contiver {{CONCEITO_IA}} etc. no systemPreamble,
+  // limpamos os placeholders do `systemPrompt` e injetamos os valores resolvidos no `userPrompt`.
+  const isMediaEnvelopeKind =
+    kind === 'image_generation_envelope' || kind === 'video_generation_envelope';
+  const staticExtraInstructions = override?.extraInstructions?.trim() || '';
+  const DYNAMIC_GEN_VAR_KEYS = [
+    'CONCEITO_IA',
+    'ESTILO_CONCEITUAL',
+    'PALETA_MARCA',
+    'ENQUADRAMENTO',
+    'MOVIMENTO',
+    'OPTICA',
+  ] as const;
+
+  let systemPrompt: string;
+  let extraDynamicUserLine = '';
+  if (isMediaEnvelopeKind) {
+    systemPrompt = applyGenVars(rawSystemPrompt);
+  } else {
+    let cleanedSys = rawSystemPrompt.split('{{EXTRA_INSTRUCTIONS}}').join(staticExtraInstructions);
+    let hadLegacyDynamicPlaceholder = false;
+    for (const dk of DYNAMIC_GEN_VAR_KEYS) {
+      const token = `{{${dk}}}`;
+      if (cleanedSys.includes(token)) {
+        hadLegacyDynamicPlaceholder = true;
+        cleanedSys = cleanedSys.split(token).join('');
+      }
+    }
+    systemPrompt = cleanedSys
+      .replace(/,\s*(?:,\s*)+/g, ', ')
+      .replace(/:\s*(?:,\s*)+/g, ':\n')
+      .replace(/(?:^|\n)[ \t]*(?:,\s*)+/gm, '\n')
+      .replace(/[ \t]{2,}/g, ' ')
+      .trim();
+
+    if (hadLegacyDynamicPlaceholder || params.generationVars) {
+      const gvParts = [
+        genVars.CONCEITO_IA ? `Conceito:${genVars.CONCEITO_IA}` : '',
+        genVars.ESTILO_CONCEITUAL ? `Estilo:${genVars.ESTILO_CONCEITUAL}` : '',
+        genVars.PALETA_MARCA ? `Paleta:${genVars.PALETA_MARCA}` : '',
+        genVars.ENQUADRAMENTO ? `Enquadramento:${genVars.ENQUADRAMENTO}` : '',
+      ].filter(Boolean);
+      if (gvParts.length > 0) {
+        extraDynamicUserLine = `Especificação: ${gvParts.join(' | ')}`;
+      }
+    }
+  }
+  const userPrompt = [applyGenVars(rawUserPrompt), extraDynamicUserLine]
+    .filter(Boolean)
+    .join('\n')
+    .trim();
   const prompt = [systemPrompt, userPrompt].filter(Boolean).join('\n\n');
+  const systemTokensEstimate = estimateTokens(systemPrompt);
+  const userTokensEstimate = estimateTokens(userPrompt);
+  const estimatedTokens = estimateTokens(prompt);
+  const prefixCacheHash = computePrefixCacheHash(systemPrompt);
   return {
     prompt,
     systemPrompt,
     userPrompt,
-    estimatedTokens: estimateTokens(prompt),
+    estimatedTokens,
     activeTopics,
     snapshotFetchedAtIso: snapshot.fetchedAtIso,
+    metadata: {
+      promptKind: kind,
+      promptDensity,
+      executionTarget,
+      estimatedTokensIn: estimatedTokens,
+      systemTokensEstimate,
+      userTokensEstimate,
+      prefixCacheHash,
+      catalogItemsInjected,
+      deduplicatedTopicsCount,
+      catalogCoverage: {
+        stylesTotal: snapshot.styles.length,
+        stylesInjected,
+        effectsTotal: snapshot.effects.length,
+        effectsInjected,
+      },
+    },
   };
 }

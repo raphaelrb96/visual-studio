@@ -13,12 +13,83 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function truncateClean(value: string, maxLen: number): string {
+const TRAILING_STOPWORDS_PT = new Set([
+  'de', 'da', 'do', 'das', 'dos', 'e', 'ou', 'para', 'pra', 'com', 'sem',
+  'em', 'no', 'na', 'nos', 'nas', 'que', 'um', 'uma', 'uns', 'umas',
+  'o', 'a', 'os', 'as', 'ao', 'aos', 'à', 'às', 'por', 'pelo', 'pela',
+  'seu', 'sua', 'seus', 'suas', 'se', 'te', 'como', 'mas',
+]);
+
+function truncateClean(value: string, maxLen: number, addEllipsis = false): string {
   const clean = String(value || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxLen) return clean;
-  const cut = clean.slice(0, maxLen - 1).trim();
-  const lastSpace = cut.lastIndexOf(' ');
-  return (lastSpace > maxLen * 0.55 ? cut.slice(0, lastSpace) : cut).replace(/[.,;:!?-]+$/, '') + '…';
+  if (!clean) return '';
+  let candidate = clean;
+  let wasTruncated = false;
+  if (candidate.length > maxLen) {
+    wasTruncated = true;
+    const cut = candidate.slice(0, Math.max(1, maxLen - (addEllipsis ? 1 : 0))).trim();
+    const lastSpace = cut.lastIndexOf(' ');
+    candidate = lastSpace > maxLen * 0.45 ? cut.slice(0, lastSpace) : cut;
+  }
+  const words = candidate.split(/\s+/).filter(Boolean);
+  while (words.length > 1) {
+    const lastWord = words[words.length - 1].toLowerCase().replace(/[.,;:!?—-]+$/g, '');
+    if (TRAILING_STOPWORDS_PT.has(lastWord)) {
+      words.pop();
+    } else {
+      break;
+    }
+  }
+  const finalStr = words.join(' ').replace(/[.,;:!?-]+$/, '').trim();
+  return addEllipsis && wasTruncated ? `${finalStr}…` : finalStr;
+}
+
+/** Extrai 1 palavra-chave forte (para fundos gigantes tipo `.b21-giant`, `.b20-word` ou núcleo `.b19-core`) */
+function extractImpactKeyword(text: string, maxLen = 11): string {
+  const words = String(text || '')
+    .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 3 && !TRAILING_STOPWORDS_PT.has(w.toLowerCase()));
+  if (words.length === 0) return truncateClean(text || 'FOCO', maxLen).toUpperCase();
+  const fitting = words.filter((w) => w.length <= maxLen);
+  const picked = (fitting.sort((a, b) => b.length - a.length)[0] || words[0]).slice(0, maxLen);
+  return picked.toUpperCase();
+}
+
+/** Extrai 3–4 etiquetas curtas da fala da cena para satélites/pilares quando `items` não foi enviado completo */
+function deriveShortPillsFromCopy(
+  items: string[],
+  headline: string,
+  narration: string,
+  count: number,
+  maxLen = 10
+): string[] {
+  const result = items
+    .map((it) => truncateClean(it, maxLen))
+    .filter(Boolean)
+    .slice(0, count);
+  if (result.length >= count) return result;
+
+  const pool = `${headline} ${narration}`
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .split(/\s+/)
+    .map((w) => w.trim())
+    .filter((w) => w.length >= 4 && w.length <= maxLen && !TRAILING_STOPWORDS_PT.has(w.toLowerCase()));
+  const seen = new Set(result.map((r) => r.toLowerCase()));
+  for (const w of pool) {
+    if (result.length >= count) break;
+    const key = w.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(w.toUpperCase());
+  }
+  const fallbacks = ['FOCO', 'RITMO', 'CLAREZA', 'IMPACTO'];
+  let fi = 0;
+  while (result.length < count) {
+    result.push(fallbacks[fi++ % fallbacks.length]);
+  }
+  return result;
 }
 
 function replaceNthTagText(
@@ -96,24 +167,110 @@ export function injectSceneCopyIntoEffectHtml(
       .replace(/>✓ Seguindo</gi, `>✓ ${escapeHtml(brandName)}<`);
   }
 
-  // 2. Substitui badge / kicker genérico de prévia (preserva avatares curtos como .ig15-av e checkmarks ✓)
+  // 2. Substitui badge / kicker genérico de prévia (preserva avatares curtos e satélites `.sat`)
+  const actLabelPt: Record<string, string> = {
+    hook: 'ATENÇÃO',
+    tension: 'DESAFIO',
+    demo: 'NA PRÁTICA',
+    proof: 'RESULTADO',
+    climax: 'VIRADA',
+    cta: 'AGORA',
+  };
   const badgeText =
     rawBadge ||
-    (brandName && scene.act ? `${brandName.toUpperCase()} · ${scene.act.toUpperCase()}` : '');
+    (scene.act && actLabelPt[String(scene.act).toLowerCase()]) ||
+    (brandName ? brandName.toUpperCase() : 'DESTAQUE');
   if (badgeText) {
-    const safeBadge = escapeHtml(truncateClean(badgeText, 28));
+    const safeBadge = escapeHtml(truncateClean(badgeText, 20));
     html = html.replace(
-      /(<(?:span|div|small)[^>]*class="[^"]*(?:fx-pill|badge|kicker|pill|tag|eyebrow|op-td-k|op-kb-pill|ig\d+-pill|ig\d+-kicker|kh-pill)[^"]*"[^>]*>)([^<]{3,42})(<\/(?:span|div|small)>)/i,
+      /(<(?:span|div|small)[^>]*class="[^"]*(?:b20-k|b22-head|badge|kicker|eyebrow|op-td-k|op-kb-pill|ig\d+-pill|ig\d+-kicker|kh-pill)[^"]*"[^>]*>)([^<]{3,42})(<\/(?:span|div|small)>)/i,
       (full, openTag: string, inner: string, closeTag: string) => {
-        if (/ig15-av|ig06-chk|avatar/i.test(openTag) || inner.trim().length <= 2) return full;
+        if (/ig15-av|ig06-chk|avatar|\bsat\b|b22-hi/i.test(openTag) || inner.trim().length <= 2) return full;
         return `${openTag}${safeBadge}${closeTag}`;
       }
     );
     html = html.replace(
-      /(<(?:span|div|small)[^>]*>)(ATENÇÃO|CENA HERO|ESTÉTICA PRO|★ NOVO MÉTODO|GATILHO SIMPLES|PROVA VISUAL · #04|PAINEL ATIVO|MÉTRICA|3 PASSOS VISUAIS|CHECKLIST|ANATOMIA · 4 CAMADAS|1 CLIQUE · ZERO CAOS|⏱ TEMPO LIMITADO|PORTAL|WORKSPACE · IA)(<\/(?:span|div|small)>)/i,
+      /(<(?:span|div|small)[^>]*>)(ATENÇÃO|CENA HERO|ESTÉTICA PRO|★ NOVO MÉTODO|★ FOCO TOTAL|GATILHO SIMPLES|PROVA VISUAL · #04|PAINEL ATIVO|MÉTRICA|3 PASSOS VISUAIS|COMPARATIVO 3 PILARES|CHECKLIST|ANATOMIA · 4 CAMADAS|1 CLIQUE · ZERO CAOS|⏱ TEMPO LIMITADO|PORTAL|WORKSPACE · IA|CAMADA FRONTAL · Z2|DESTAQUE ATIVO)(<\/(?:span|div|small)>)/gi,
       `$1${safeBadge}$3`
     );
   }
+
+  // 2B. Templates com slots curtos dedicados (evita estourar caixas e elimina 100% de placeholders de catálogo)
+  const impactWord = extractImpactKeyword(rawHeadline || scene.narrationText || scene.title || '', 10);
+  const shortCoreWord = extractImpactKeyword(rawHeadline || scene.title || '', 11);
+  const shortHeadline = truncateClean(rawHeadline || scene.title || '', 22);
+  const shortLedHeadline = truncateClean(rawHeadline || scene.title || '', 18).toUpperCase();
+  const shortSub = truncateClean(
+    rawSubtitle || scene.caption || scene.narrationText || '',
+    44
+  );
+
+  // Palavra gigante de fundo (`backdrop-word` .b21-giant -> 1 palavra curta até 10 chars)
+  html = html.replace(
+    /(<div[^>]*class="[^"]*b21-giant[^"]*"[^>]*>)([^<]{1,40})(<\/div>)/i,
+    `$1${escapeHtml(impactWord)}$3`
+  );
+  // Card frontal do `backdrop-word` (`<strong>Profundidade Real</strong>` e `<p>Texto gigante...</p>`)
+  html = html.replace(
+    /(<strong[^>]*>)(Profundidade Real)(<\/strong>)/i,
+    `$1${escapeHtml(shortHeadline || impactWord)}$3`
+  );
+  html = html.replace(
+    /(<p[^>]*>)(Texto gigante atrás \+ imagem nítida na frente)(<\/p>)/i,
+    `$1${escapeHtml(shortSub)}$3`
+  );
+  // Núcleo e satélites do `orbit` (`.b19-core strong` + `.sat`)
+  html = html.replace(
+    /(<div[^>]*class="[^"]*b19-core[^"]*"[^>]*>[\s\S]*?<strong[^>]*>)([^<]{1,30})(<\/strong>)/i,
+    `$1${escapeHtml(shortCoreWord)}$3`
+  );
+  if (/class="[^"]*\bsat\b[^"]*"/i.test(html)) {
+    const rawItems = Array.isArray(vars.items) ? vars.items.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    const satPills = deriveShortPillsFromCopy(rawItems, rawHeadline, scene.narrationText || scene.caption || '', 4, 9);
+    const satIcons = ['✦', '▸', '◈', '✓'];
+    let satIdx = 0;
+    html = html.replace(
+      /(<div[^>]*class="[^"]*\bsat\b[^"]*"[^>]*>)([^<]{1,30})(<\/div>)/gi,
+      (full, openTag: string, _inner: string, closeTag: string) => {
+        if (satIdx >= satPills.length) return full;
+        const label = `${satIcons[satIdx % satIcons.length]} ${satPills[satIdx]}`;
+        satIdx += 1;
+        return `${openTag}${escapeHtml(label)}${closeTag}`;
+      }
+    );
+  }
+  // `spotlight` (`.b20-word` + `.fx-muted`)
+  html = html.replace(
+    /(<strong[^>]*class="[^"]*b20-word[^"]*"[^>]*>)([^<]{1,40})(<\/strong>)/i,
+    `$1${escapeHtml(truncateClean(rawHeadline || impactWord, 16).toUpperCase())}$3`
+  );
+  html = html.replace(
+    /(<small[^>]*class="[^"]*fx-muted[^"]*"[^>]*>)(Clareza máxima no ponto-chave)(<\/small>)/i,
+    `$1${escapeHtml(truncateClean(shortSub || rawHeadline, 38))}$3`
+  );
+  // `lineup` (3 pilares `01 · BASE`, `02 · IDEAL`, `03 · PLUS` e badge `★ PRO`)
+  if (/class="[^"]*b22-row[^"]*"/i.test(html)) {
+    const rawItems = Array.isArray(vars.items) ? vars.items.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    const pillarLabels = deriveShortPillsFromCopy(rawItems, rawHeadline, scene.narrationText || scene.caption || '', 3, 10);
+    let pIdx = 0;
+    html = html.replace(
+      /(<b[^>]*>)(01 · BASE|02 · IDEAL|03 · PLUS)(<\/b>)/gi,
+      (full, openTag: string, _inner: string, closeTag: string) => {
+        const lbl = pillarLabels[pIdx] || `PASSO 0${pIdx + 1}`;
+        pIdx += 1;
+        return `${openTag}0${pIdx} · ${escapeHtml(lbl.toUpperCase())}${closeTag}`;
+      }
+    );
+    html = html.replace(
+      /(<span[^>]*class="[^"]*b22-hi[^"]*"[^>]*>)([^<]{1,24})(<\/span>)/i,
+      `$1★ ${escapeHtml(truncateClean(rawBadge || 'DESTAQUE', 10).toUpperCase())}$3`
+    );
+  }
+  // `led-sign` (`.b23-led strong` -> máx 18 chars)
+  html = html.replace(
+    /(<div[^>]*class="[^"]*b23-led[^"]*"[^>]*>[\s\S]*?<strong[^>]*>)([^<]{1,40})(<\/strong>)/i,
+    `$1${escapeHtml(shortLedHeadline || impactWord)}$3`
+  );
 
   // 3. Substitui métrica numérica principal se fornecida
   if (rawMetric) {
@@ -139,8 +296,8 @@ export function injectSceneCopyIntoEffectHtml(
 
   // 4. Substitui headline principal (h1 -> h2 -> .fx-title -> textos placeholder conhecidos)
   if (rawHeadline) {
-    const safeH = escapeHtml(truncateClean(rawHeadline, 34));
-    let replacedHeadline = false;
+    const safeH = escapeHtml(truncateClean(rawHeadline, 24));
+    let replacedHeadline = /class="[^"]*(?:b19-core|b20-word|b21-giant|b23-led)[^"]*"/i.test(html);
 
     // Substitui textos conhecidos de templates que quebram a linha em múltiplos spans (ex.: kinetic-hook-text)
     if (/O SEGREDO[\s\S]{0,160}ESTÁ[\s\S]{0,160}AQUI/i.test(html)) {

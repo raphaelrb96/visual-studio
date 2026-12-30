@@ -8,7 +8,7 @@ export type JsonSchemaObject = Record<string, unknown>;
 export const CLOUD_ORCHESTRATOR_BLUEPRINT_JSON_SCHEMA: JsonSchemaObject = {
   type: 'object',
   properties: {
-    bgmRoute: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    bgmRoute: { type: 'string' },
     captionThemeId: { type: 'string' },
     narrativeFormat: { type: 'string' },
     fullNarration: { type: 'string' },
@@ -40,7 +40,7 @@ export const STAGE1_GENERAL_PLAN_JSON_SCHEMA: JsonSchemaObject = {
     title: { type: 'string' },
     idea: { type: 'string' },
     styleId: { type: 'string' },
-    modelId: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+    modelId: { type: 'string' },
     narrativeFormat: { type: 'string' },
     captionThemeId: { type: 'string' },
     typography: { type: 'string' },
@@ -55,8 +55,40 @@ export const STAGE1_GENERAL_PLAN_JSON_SCHEMA: JsonSchemaObject = {
     production: { type: 'object' },
     delivery: { type: 'object' },
     brandAssets: { type: 'array', items: { type: 'string' } },
+    plannedGlobalAssets: {
+      type: 'object',
+      properties: {
+        colorPaletteApplied: { type: 'string', enum: ['auto', 'brand', 'style', 'neutral'] },
+        reusedAssets: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              assetId: { type: 'string' },
+              label: { type: 'string' },
+              kind: { type: 'string' },
+              reason: { type: 'string' },
+            },
+            required: ['assetId', 'label', 'kind'],
+          },
+        },
+        assets: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              label: { type: 'string' },
+              kind: { type: 'string', enum: ['environment', 'character', 'object', 'image', 'video', 'overlay'] },
+              prompt: { type: 'string' },
+            },
+            required: ['label', 'kind', 'prompt'],
+          },
+        },
+      },
+      required: ['colorPaletteApplied', 'assets'],
+    },
   },
-  required: ['title', 'idea', 'styleId', 'fullNarration'],
+  required: ['title', 'idea', 'styleId', 'fullNarration', 'plannedGlobalAssets'],
 };
 
 export const NARRATION_EXPAND_JSON_SCHEMA: JsonSchemaObject = {
@@ -97,8 +129,49 @@ export const STAGE2_SCENES_BATCH_JSON_SCHEMA: JsonSchemaObject = {
           spoken: { type: 'string' },
           onScreenText: { type: 'string' },
           visualIntent: { type: 'string' },
+          enrichmentPlan: {
+            type: 'object',
+            properties: {
+              variablesOverride: {
+                type: 'object',
+                properties: {
+                  headline: { type: 'string' },
+                  subtitle: { type: 'string' },
+                  badge: { type: 'string' },
+                },
+                required: ['headline'],
+              },
+              mediaBindings: {
+                type: 'object',
+                properties: {
+                  bg: {
+                    type: 'object',
+                    properties: {
+                      type: { type: 'string', enum: ['image', 'video', 'environment'] },
+                      source: { type: 'string', enum: ['generate', 'library'] },
+                      prompt: { type: 'string' },
+                    },
+                    required: ['type', 'source', 'prompt'],
+                  },
+                  hero: {
+                    type: 'object',
+                    properties: {
+                      type: { type: 'string', enum: ['image', 'video', 'object', 'character'] },
+                      source: { type: 'string', enum: ['generate', 'library'] },
+                      prompt: { type: 'string' },
+                    },
+                    required: ['type', 'source', 'prompt'],
+                  },
+                },
+                required: ['bg', 'hero'],
+              },
+              colorContrast: { type: 'object' },
+              appliedGlobalAssets: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['variablesOverride', 'mediaBindings'],
+          },
         },
-        required: ['order', 'title', 'act', 'effectId', 'spoken', 'onScreenText', 'visualIntent'],
+        required: ['order', 'title', 'act', 'effectId', 'spoken', 'onScreenText', 'visualIntent', 'enrichmentPlan'],
       },
     },
   },
@@ -133,8 +206,6 @@ export const GRANULAR_REWRITE_JSON_SCHEMA: JsonSchemaObject = {
     variations: {
       type: 'array',
       items: { type: 'string' },
-      minItems: 1,
-      maxItems: 5,
     },
   },
   required: ['variations'],
@@ -183,6 +254,58 @@ export const MICROJOB_NOBLE_ASSETS_JSON_SCHEMA: JsonSchemaObject = {
   required: ['reusedAssets', 'assets'],
 };
 
+export const MICROJOB_TEMP_MODEL_JSON_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    bgmAssetId: { type: 'string' },
+    bgmMood: { type: 'string' },
+    scenes: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          order: { type: 'integer' },
+          act: { type: 'string', enum: ['hook', 'tension', 'demo', 'proof', 'climax', 'cta'] },
+          headline: { type: 'string' },
+          caption: { type: 'string' },
+          effectId: { type: 'string' },
+          variablesOverride: { type: 'object' },
+        },
+        required: ['order', 'act', 'effectId'],
+      },
+    },
+  },
+  required: ['scenes'],
+};
+
+export const MICROJOB_SCENE_ENRICHMENT_JSON_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    variablesOverride: { type: 'object' },
+    mediaBindings: { type: 'object' },
+    colorContrast: {
+      type: 'object',
+      properties: {
+        contrastBoost: { type: 'number' },
+        brightness: { type: 'number' },
+        overlayOpacity: { type: 'number' },
+      },
+    },
+  },
+  required: ['variablesOverride', 'mediaBindings'],
+};
+
+export const MICROJOB_POLISH_QA_JSON_SCHEMA: JsonSchemaObject = {
+  type: 'object',
+  properties: {
+    qaPassed: { type: 'boolean' },
+    overallScore: { type: 'number' },
+    issuesFound: { type: 'array', items: { type: 'string' } },
+    polishedScenesPatch: { type: 'array', items: { type: 'object' } },
+  },
+  required: ['qaPassed', 'overallScore'],
+};
+
 export const GUIDED_JSON_SCHEMAS = {
   planning_general: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
   cloud_orchestrator_blueprint: CLOUD_ORCHESTRATOR_BLUEPRINT_JSON_SCHEMA,
@@ -193,6 +316,9 @@ export const GUIDED_JSON_SCHEMAS = {
   granular_rewrite: GRANULAR_REWRITE_JSON_SCHEMA,
   microjob_bgm_selection: MICROJOB_BGM_SELECTION_JSON_SCHEMA,
   microjob_noble_assets: MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
+  microjob_temp_model: MICROJOB_TEMP_MODEL_JSON_SCHEMA,
+  microjob_scene_enrichment: MICROJOB_SCENE_ENRICHMENT_JSON_SCHEMA,
+  microjob_polish_qa: MICROJOB_POLISH_QA_JSON_SCHEMA,
 } as const;
 
 export function getGuidedJsonSchema(name: keyof typeof GUIDED_JSON_SCHEMAS): JsonSchemaObject {

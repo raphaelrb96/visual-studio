@@ -46,9 +46,17 @@ VRAM_BUDGET_GB = float(os.getenv("VRAM_BUDGET_GB", "21.5"))
 ALLOW_UNAPPROVED_MODEL_DOWNLOADS = os.getenv("ALLOW_UNAPPROVED_MODEL_DOWNLOADS", "false").lower() in ("1", "true", "yes")
 APPROVED_IMAGE_REPOS = {
     r.strip()
-    for r in os.getenv("APPROVED_IMAGE_REPOS", "black-forest-labs/FLUX.1-schnell,stabilityai/sdxl-turbo").split(",")
+    for r in os.getenv(
+        "APPROVED_IMAGE_REPOS",
+        "Lykon/dreamshaper-xl-v2-turbo,SG161222/RealVisXL_V5.0_Lightning,stabilityai/sdxl-turbo",
+    ).split(",")
     if r.strip()
 }
+DEFAULT_NEGATIVE_PROMPT = (
+    "text, letters, words, typography, watermark, logo, signature, caption, subtitle, "
+    "collage, split screen, grid layout, frame border, blurry, out of focus, low quality, "
+    "deformed, mutated hands, extra fingers"
+)
 APPROVED_VIDEO_REPOS = {
     r.strip()
     for r in os.getenv("APPROVED_VIDEO_REPOS", "Wan-AI/Wan2.1-T2V-1.3B-Diffusers").split(",")
@@ -317,64 +325,156 @@ def assert_safe_public_url(raw_url: str, field_name: str = "url", allow_local_en
     return clean
 
 
+def ensure_local_sdxl_fp16(local_subdir: str, hf_repo: str) -> str:
+    """Garante download limpo apenas dos pesos FP16 (6.95 GB) direto no bucket GCS sem symlinks."""
+    local_dir = os.path.join(HF_HOME, local_subdir)
+    complete_marker = os.path.join(local_dir, ".download_complete")
+    unet_fp16 = os.path.join(local_dir, "unet", "diffusion_pytorch_model.fp16.safetensors")
+    model_idx = os.path.join(local_dir, "model_index.json")
+    if os.path.isfile(model_idx) and os.path.isfile(unet_fp16) and (
+        os.path.isfile(complete_marker) or local_subdir == "image/sdxl-turbo"
+    ):
+        return local_dir
+
+    from huggingface_hub import snapshot_download
+
+    t_dl = time.time()
+    os.makedirs(local_dir, exist_ok=True)
+    print(
+        json.dumps(
+            {
+                "severity": "INFO",
+                "event": "image_hf_download_start",
+                "repo": hf_repo,
+                "localDir": local_dir,
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+    snapshot_download(
+        repo_id=hf_repo,
+        local_dir=local_dir,
+        allow_patterns=[
+            "model_index.json",
+            "scheduler/*.json",
+            "text_encoder/config.json",
+            "text_encoder/model.fp16.safetensors",
+            "text_encoder_2/config.json",
+            "text_encoder_2/model.fp16.safetensors",
+            "tokenizer/*",
+            "tokenizer_2/*",
+            "unet/config.json",
+            "unet/diffusion_pytorch_model.fp16.safetensors",
+            "vae/config.json",
+            "vae/diffusion_pytorch_model.fp16.safetensors",
+        ],
+        max_workers=4,
+    )
+    with open(complete_marker, "w", encoding="utf-8") as mf:
+        mf.write(str(time.time()))
+    dl_sec = round(time.time() - t_dl, 2)
+    _LAST_COLD_START_TIMINGS["hfDownloadSec"] = dl_sec
+    print(
+        json.dumps(
+            {
+                "severity": "INFO",
+                "event": "image_hf_download_done",
+                "repo": hf_repo,
+                "elapsedSec": dl_sec,
+            },
+            ensure_ascii=False,
+        ),
+        flush=True,
+    )
+    return local_dir
+
+
 def get_image_pipeline(model_id: str):
     import torch
-    from diffusers import AutoPipelineForText2Image
+    from diffusers import AutoPipelineForText2Image, DPMSolverMultistepScheduler
 
-    hf_repo = {
-        "z-image-turbo": "stabilityai/sdxl-turbo",
-        "sd-3.5-medium": "stabilityai/sdxl-turbo",
-        "sdxl-turbo": "stabilityai/sdxl-turbo",
-        "flux-1-schnell": "black-forest-labs/FLUX.1-schnell",
-        "flux-1-dev": "black-forest-labs/FLUX.1-dev",
-    }.get(model_id, "black-forest-labs/FLUX.1-schnell")
-
-    if hf_repo not in APPROVED_IMAGE_REPOS and not ALLOW_UNAPPROVED_MODEL_DOWNLOADS:
-        if STRICT_MODEL_ALLOWLIST:
+    model_key = (model_id or "dreamshaper-xl-v2-turbo").strip().lower()
+    if model_key in ("flux-1-schnell", "flux-1-dev"):
+        hf_token = (os.getenv("HF_TOKEN") or os.getenv("HUGGING_FACE_HUB_TOKEN") or "").strip()
+        flux_local = os.path.join(HF_HOME, "image", "flux-1-schnell", "model_index.json")
+        if not hf_token and not os.path.isfile(flux_local):
             raise HTTPException(
                 status_code=503,
-                detail=f"Modelo de imagem '{model_id}' ({hf_repo}) bloqueado pela allowlist de GPU. Configure APPROVED_IMAGE_REPOS ou use sdxl-turbo.",
+                detail=(
+                    f"Modelo '{model_key}' exige HF_TOKEN configurado no Cloud Run (repositório restrito no Hugging Face). "
+                    "Use 'dreamshaper-xl-v2-turbo' ou 'realvisxl-v5-lightning' (modelos abertos em HD ativos na GPU)."
+                ),
             )
-        log_gpu_event(
-            "image",
-            model_id,
-            "allowlist-guard",
-            "completed",
-            {
-                "fallbackFrom": hf_repo,
-                "fallbackTo": "stabilityai/sdxl-turbo",
-                "reason": "unapproved_heavy_model_blocked",
-            },
-        )
-        hf_repo = "stabilityai/sdxl-turbo"
 
-    est_vram = 18.0 if "flux" in hf_repo.lower() else 7.5
+    repo_map = {
+        "dreamshaper-xl-v2-turbo": ("Lykon/dreamshaper-xl-v2-turbo", "image/dreamshaper-xl-v2-turbo"),
+        "realvisxl-v5-lightning": ("SG161222/RealVisXL_V5.0_Lightning", "image/realvisxl-v5-lightning"),
+        "sdxl-turbo": ("stabilityai/sdxl-turbo", "image/sdxl-turbo"),
+        "z-image-turbo": ("stabilityai/sdxl-turbo", "image/sdxl-turbo"),
+        "sd-3.5-medium": ("stabilityai/sdxl-turbo", "image/sdxl-turbo"),
+        "flux-1-schnell": ("black-forest-labs/FLUX.1-schnell", "image/flux-1-schnell"),
+        "flux-1-dev": ("black-forest-labs/FLUX.1-dev", "image/flux-1-dev"),
+    }
+    hf_repo, local_subdir = repo_map.get(
+        model_key, ("Lykon/dreamshaper-xl-v2-turbo", "image/dreamshaper-xl-v2-turbo")
+    )
+
+    if hf_repo not in APPROVED_IMAGE_REPOS and not ALLOW_UNAPPROVED_MODEL_DOWNLOADS:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Modelo de imagem '{model_id}' ({hf_repo}) não está habilitado em APPROVED_IMAGE_REPOS na GPU.",
+        )
+
+    is_flux = "flux" in hf_repo.lower()
+    is_sdxl_fp16 = not is_flux
+    est_vram = 18.0 if is_flux else 7.8
+
     if hf_repo not in _IMAGE_PIPES:
         configure_cuda_optimizations()
         vram_manager.ensure_headroom(est_vram, protect_slot=("image", hf_repo))
-        local_subdir = (
-            "image/flux-1-schnell"
-            if "FLUX.1-schnell" in hf_repo
-            else "image/sdxl-turbo"
-            if "sdxl-turbo" in hf_repo
-            else ""
-        )
-        model_source, is_local = resolve_local_or_hf(local_subdir, hf_repo) if local_subdir else (hf_repo, False)
-        if is_local and local_subdir:
-            model_source = stage_gcs_model_to_tmp(model_source, local_subdir)
+        if is_sdxl_fp16:
+            gcs_model_dir = ensure_local_sdxl_fp16(local_subdir, hf_repo)
+            model_source = stage_gcs_model_to_tmp(gcs_model_dir, local_subdir)
+            is_local = True
+        else:
+            model_source, is_local = resolve_local_or_hf(local_subdir, hf_repo)
+            if is_local and local_subdir:
+                model_source = stage_gcs_model_to_tmp(model_source, local_subdir)
+
         t_load_start = time.time()
-        is_flux = "flux" in hf_repo.lower()
         pipe = AutoPipelineForText2Image.from_pretrained(
             model_source,
             torch_dtype=(torch.bfloat16 if is_flux else torch.float16) if torch.cuda.is_available() else torch.float32,
-            variant="fp16" if ("sdxl-turbo" in hf_repo and torch.cuda.is_available()) else None,
+            variant="fp16" if (is_sdxl_fp16 and torch.cuda.is_available()) else None,
+            use_safetensors=True,
             low_cpu_mem_usage=True,
             cache_dir=HF_HOME,
             local_files_only=is_local,
         )
+        if "dreamshaper-xl-v2-turbo" in hf_repo.lower():
+            pipe.scheduler = DPMSolverMultistepScheduler.from_config(pipe.scheduler.config)
+        elif "realvisxl" in hf_repo.lower():
+            pipe.scheduler = DPMSolverMultistepScheduler.from_config(
+                pipe.scheduler.config,
+                algorithm_type="sde-dpmsolver++",
+                use_karras_sigmas=True,
+            )
+
         from_pretrained_sec = round(time.time() - t_load_start, 2)
         _LAST_COLD_START_TIMINGS["fromPretrainedSec"] = from_pretrained_sec
-        print(json.dumps({"event": "image_from_pretrained", "model": model_id, "isLocal": is_local, "elapsedSec": from_pretrained_sec}), flush=True)
+        print(
+            json.dumps(
+                {
+                    "event": "image_from_pretrained",
+                    "model": model_key,
+                    "hfRepo": hf_repo,
+                    "isLocal": is_local,
+                    "elapsedSec": from_pretrained_sec,
+                }
+            ),
+            flush=True,
+        )
         t_cuda_start = time.time()
         if is_flux and torch.cuda.is_available() and hasattr(pipe, "enable_model_cpu_offload"):
             pipe.enable_model_cpu_offload()
@@ -382,9 +482,9 @@ def get_image_pipeline(model_id: str):
             pipe = pipe.to("cuda" if torch.cuda.is_available() else "cpu")
         to_cuda_sec = round(time.time() - t_cuda_start, 2)
         _LAST_COLD_START_TIMINGS["toCudaSec"] = to_cuda_sec
-        _LAST_COLD_START_TIMINGS["model"] = model_id
+        _LAST_COLD_START_TIMINGS["model"] = model_key
         _LAST_COLD_START_TIMINGS["recordedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-        print(json.dumps({"event": "image_to_cuda", "model": model_id, "elapsedSec": to_cuda_sec}), flush=True)
+        print(json.dumps({"event": "image_to_cuda", "model": model_key, "hfRepo": hf_repo, "elapsedSec": to_cuda_sec}), flush=True)
         try:
             if hasattr(pipe, "enable_vae_slicing"):
                 pipe.enable_vae_slicing()
@@ -480,7 +580,9 @@ OPEN_SOURCE_MODELS_CATALOG = {
         {"id": "wan-2.1-t2v-1.3b", "label": "Wan 2.1 T2V (1.3B · Apache 2.0)", "vramGb": 12},
     ],
     "image": [
-        {"id": "sdxl-turbo", "label": "SDXL-Turbo (FP16 · ~2s)", "vramGb": 7},
+        {"id": "dreamshaper-xl-v2-turbo", "label": "DreamShaper XL v2 Turbo (HD · 3D + Cinema + Ilustração · ~2.5s)", "vramGb": 7.8},
+        {"id": "realvisxl-v5-lightning", "label": "RealVisXL V5.0 Lightning (HD · Fotorrealismo · ~2.5s)", "vramGb": 7.8},
+        {"id": "sdxl-turbo", "label": "SDXL-Turbo (FP16 · Rascunho ~1.5s)", "vramGb": 7},
     ],
     "voice": [
         {"id": "xtts-v2", "label": "Coqui XTTS-v2 (Clonagem + PT-BR)", "vramGb": 4},
@@ -559,7 +661,8 @@ class TtsRequest(BaseModel):
 
 class ImageRequest(BaseModel):
     prompt: str
-    model: str = "sdxl-turbo"
+    negativePrompt: str | None = None
+    model: str = "dreamshaper-xl-v2-turbo"
     aspectRatio: str = "9:16"
     outputFormat: str = "webp"
     uploadSignedUrl: str | None = None
@@ -872,11 +975,31 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
         with _GPU_LOCK:
             pipe, hf_repo = get_image_pipeline(req.model)
             width, height = (768, 1344) if req.aspectRatio == "9:16" else (1344, 768) if req.aspectRatio == "16:9" else (1024, 1024)
+            neg_prompt = (req.negativePrompt or "").strip() or DEFAULT_NEGATIVE_PROMPT
+            repo_lower = hf_repo.lower()
             with torch.inference_mode():
-                if "sdxl-turbo" in hf_repo:
+                if "sdxl-turbo" in repo_lower:
                     width, height = (512, 896) if req.aspectRatio == "9:16" else (896, 512) if req.aspectRatio == "16:9" else (512, 512)
                     image = pipe(prompt=req.prompt, num_inference_steps=4, guidance_scale=0.0, width=width, height=height).images[0]
-                elif "flux" in hf_repo.lower():
+                elif "dreamshaper-xl-v2-turbo" in repo_lower:
+                    image = pipe(
+                        prompt=req.prompt,
+                        negative_prompt=neg_prompt,
+                        num_inference_steps=6,
+                        guidance_scale=2.0,
+                        width=width,
+                        height=height,
+                    ).images[0]
+                elif "realvisxl" in repo_lower:
+                    image = pipe(
+                        prompt=req.prompt,
+                        negative_prompt=neg_prompt,
+                        num_inference_steps=6,
+                        guidance_scale=1.5,
+                        width=width,
+                        height=height,
+                    ).images[0]
+                elif "flux" in repo_lower:
                     image = pipe(
                         prompt=req.prompt,
                         num_inference_steps=4,
@@ -886,12 +1009,22 @@ def generate_image(req: ImageRequest, x_worker_secret: str | None = Header(defau
                         height=height,
                     ).images[0]
                 else:
-                    image = pipe(prompt=req.prompt, num_inference_steps=4, width=width, height=height).images[0]
+                    image = pipe(
+                        prompt=req.prompt,
+                        negative_prompt=neg_prompt,
+                        num_inference_steps=6,
+                        guidance_scale=2.0,
+                        width=width,
+                        height=height,
+                    ).images[0]
     except HTTPException:
         raise
     except Exception as exc:
         log_gpu_event("image", req.model, "diffusers", "error", {"error": str(exc)[:300], "gpuSeconds": round(max(0.0, time.time() - t0), 3)}, req.jobContext)
-        raise
+        raise HTTPException(
+            status_code=500,
+            detail=f"Erro ao gerar imagem ({req.model}): {str(exc)[:300]}",
+        )
 
     fmt = (req.outputFormat or "webp").strip().lower()
     buf = io.BytesIO()

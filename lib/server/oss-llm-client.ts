@@ -1,9 +1,37 @@
 import crypto from 'node:crypto';
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { adminDb } from '@/app/lib/firebase-admin';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
-import type { ResolvedProviderTarget } from '@/lib/server/ai-provider-router';
-import type { JsonSchemaObject } from '@/lib/prompts/schemas/planning-schemas';
+import type {
+  EdgeOutputFormat,
+  EdgeReasoningLevel,
+  EdgeTaskSubType,
+  EdgeTaskType,
+  EdgeWorkType,
+} from '@/lib/ai/vturbo-core-types';
+import {
+  resolveAiProviderTarget,
+  runViaVturboCore,
+  type ResolvedProviderTarget,
+} from '@/lib/server/ai-provider-router';
+import {
+  MICROJOB_BGM_SELECTION_JSON_SCHEMA,
+  MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
+  MICROJOB_POLISH_QA_JSON_SCHEMA,
+  MICROJOB_SCENE_ENRICHMENT_JSON_SCHEMA,
+  MICROJOB_TEMP_MODEL_JSON_SCHEMA,
+  NARRATION_EXPAND_JSON_SCHEMA,
+  STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+  STAGE2_SCENES_BATCH_JSON_SCHEMA,
+  type JsonSchemaObject,
+} from '@/lib/prompts/schemas/planning-schemas';
+import {
+  CHARACTER_MODULAR_JSON_SCHEMA,
+  OBJECT_COMPOSITE_JSON_SCHEMA,
+  WORLD_SCENE_GRAPH_JSON_SCHEMA,
+} from '@/lib/prompts/schemas/procedural-schemas';
+import { computePrefixCacheHash } from '@/lib/prompts/universal-prompt-engine';
 import type { AiActivityCategory, AiGpuUsage } from '@/types/ai';
 
 export interface UnifiedLlmJsonParams {
@@ -20,6 +48,20 @@ export interface UnifiedLlmJsonParams {
   timeoutMs?: number;
   attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
   jobContext?: Record<string, unknown>;
+  /** Fingerprint determinístico do `systemPrompt` congelado (Prompt Studio -> vLLM Prefix Cache) */
+  prefixCacheHash?: string;
+  /** Identificador canônico do prompt no Prompt Studio (`planning`, `planning_scenes_batch`, etc.) */
+  promptKind?: string;
+  /** Nível de raciocínio para o motor Edge (`low` | `medium` | `high`) */
+  reasoningLevel?: EdgeReasoningLevel;
+  /** Callback de status em tempo real da fila `edge_llm_queue` (`pending` -> `processing` -> `completed`) */
+  onEdgeStatusChange?: (
+    status: 'pending' | 'processing' | 'completed' | 'failed' | 'expired',
+    data: Record<string, unknown>
+  ) => void;
+  edgeTaskType?: EdgeTaskType;
+  edgeSubType?: EdgeTaskSubType;
+  edgeResponseFormat?: EdgeOutputFormat;
   telemetry?: {
     feature: string;
     category?: AiActivityCategory;
@@ -37,7 +79,7 @@ export interface UnifiedLlmJsonResult {
   rawText: string;
   parsedJson: Record<string, unknown> | null;
   modelUsed: string;
-  engineKind: 'vllm_openai' | 'legacy_gpu_worker' | 'gemini';
+  engineKind: 'vllm_openai' | 'legacy_gpu_worker' | 'gemini' | 'vturbo_core';
   usage: {
     promptTokens: number;
     completionTokens: number;
@@ -51,6 +93,82 @@ export interface UnifiedLlmJsonResult {
 
 const DEFAULT_SYSTEM_PROMPT =
   'Você é um assistente especialista do Visual Studio. Retorne APENAS JSON válido seguindo exatamente o schema solicitado, sem markdown e sem texto fora do JSON.';
+
+const DEFAULT_JSON_SCHEMA_BY_PROMPT_KIND: Record<string, JsonSchemaObject> = {
+  planning: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+  planning_scenes_batch: STAGE2_SCENES_BATCH_JSON_SCHEMA,
+  narration_expand: NARRATION_EXPAND_JSON_SCHEMA,
+  bgm_selection: MICROJOB_BGM_SELECTION_JSON_SCHEMA,
+  temporary_model_audio: MICROJOB_TEMP_MODEL_JSON_SCHEMA,
+  noble_assets: MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
+  scene_enrichment: MICROJOB_SCENE_ENRICHMENT_JSON_SCHEMA,
+  world_create_edit: WORLD_SCENE_GRAPH_JSON_SCHEMA,
+  character_create_edit: CHARACTER_MODULAR_JSON_SCHEMA,
+  object_create_edit: OBJECT_COMPOSITE_JSON_SCHEMA,
+  polish_qa: MICROJOB_POLISH_QA_JSON_SCHEMA,
+};
+
+function inferEdgeRoutingHints(params: UnifiedLlmJsonParams): {
+  taskType: EdgeTaskType;
+  subType: EdgeTaskSubType;
+  responseFormat: EdgeOutputFormat;
+} {
+  const category = params.telemetry?.category;
+  const workerStage = params.telemetry?.workerStage;
+  const feature = String(params.telemetry?.feature || '').toLowerCase();
+
+  let taskType: EdgeTaskType = params.edgeTaskType || 'text';
+  if (!params.edgeTaskType) {
+    if (category === 'image') taskType = 'image';
+    else if (category === 'video') taskType = 'video';
+    else if (feature.includes('code') || feature.includes('gsap') || feature.includes('vfx')) {
+      taskType = 'code';
+    }
+  }
+
+  const resolvedKind = String(
+    params.promptKind || params.jobContext?.promptKind || ''
+  ).toLowerCase();
+  const isPlanning =
+    params.edgeSubType === 'plan_architect' ||
+    workerStage === 'llm_planning' ||
+    feature.includes('planning') ||
+    resolvedKind === 'planning' ||
+    resolvedKind === 'planning_scenes_batch' ||
+    resolvedKind === 'plan_architect';
+
+  let subType: EdgeTaskSubType = params.edgeSubType || 'orchestrator';
+  if (!params.edgeSubType) {
+    if (isPlanning) subType = 'plan_architect';
+    else if (resolvedKind === 'world_create_edit') subType = 'world_code';
+    else if (resolvedKind === 'character_create_edit') subType = 'character_code';
+    else if (resolvedKind === 'object_create_edit') subType = 'object_code';
+    else if (resolvedKind === 'bgm_selection' || resolvedKind === 'temporary_model_audio') subType = 'temp_builder';
+    else if (resolvedKind === 'noble_assets') subType = 'noble_curator';
+    else if (resolvedKind === 'polish_qa') subType = 'system_qa';
+    else if (resolvedKind === 'narration_expand') subType = 'script_director';
+    else if (resolvedKind === 'effect_create_edit') subType = 'vfx_gsap_code';
+    else if (resolvedKind === 'scene_enrichment') subType = 'scene_enricher';
+    else if (feature.includes('script') || feature.includes('narration')) subType = 'script_director';
+    else if (feature.includes('temp') || feature.includes('bgm') || feature.includes('sfx')) subType = 'temp_builder';
+    else if (feature.includes('noble')) subType = 'noble_curator';
+    else if (feature.includes('world') || feature.includes('env')) subType = 'world_code';
+    else if (feature.includes('character')) subType = 'character_code';
+    else if (feature.includes('object') || feature.includes('prop')) subType = 'object_code';
+    else if (feature.includes('gsap') || feature.includes('vfx') || feature.includes('granular')) subType = 'vfx_gsap_code';
+    else if (workerStage === 'llm_enrichment') subType = 'scene_enricher';
+    else if (taskType === 'image') subType = 'image_code';
+    else if (taskType === 'video') subType = 'video_code';
+  }
+
+  if (isPlanning || subType === 'plan_architect') {
+    taskType = 'plan';
+    return { taskType, subType, responseFormat: 'json' };
+  }
+
+  const responseFormat: EdgeOutputFormat = params.edgeResponseFormat || 'json';
+  return { taskType, subType, responseFormat };
+}
 
 /**
  * Seleciona deterministicamente (por hash do seedKey) se a requisição usa o adaptador
@@ -160,17 +278,26 @@ export async function callUnifiedLlmJson(
     presencePenalty,
     jsonSchema,
     schemaName = 'visual_studio_response',
-    timeoutMs = 270_000,
+    timeoutMs = 420_000,
     attachments = [],
     jobContext,
+    prefixCacheHash,
+    promptKind,
+    reasoningLevel,
+    onEdgeStatusChange,
     telemetry,
   } = params;
 
   const startedAt = Date.now();
-  const modelUsed = String(
+  let activeTarget = target;
+  let modelUsed = String(
     modelOverride ||
-      target.llmModel ||
-      (target.llmKind === 'oss_openai_compat' ? 'qwen2.5-7b-instruct' : 'gemini-2.5-flash')
+      activeTarget.llmModel ||
+      (activeTarget.llmKind === 'oss_openai_compat'
+        ? 'qwen2.5-7b-instruct'
+        : activeTarget.llmKind === 'vturbo_core'
+          ? 'agent-v-beta'
+          : 'gemini-2.5-flash')
   );
 
   const emitTelemetry = async (
@@ -179,15 +306,26 @@ export async function callUnifiedLlmJson(
     errorMessage?: string
   ) => {
     if (!telemetry?.record) return;
-    const isOss = target.llmKind === 'oss_openai_compat';
+    const isEdge = result?.engineKind === 'vturbo_core';
+    const isOss = !isEdge && activeTarget.llmKind === 'oss_openai_compat';
     const correlationTag = telemetry.jobId
       ? ` jobId=${telemetry.jobId}`
       : telemetry.planId
         ? ` planId=${telemetry.planId}`
         : '';
+    const cacheHitPct =
+      result && result.usage.promptTokens > 0
+        ? Math.round((result.usage.cachedTokens / result.usage.promptTokens) * 100)
+        : 0;
+    const cacheTag = prefixCacheHash
+      ? ` prefixHash=${prefixCacheHash} cacheHit=${cacheHitPct}%`
+      : cacheHitPct > 0
+        ? ` cacheHit=${cacheHitPct}%`
+        : '';
+    const kindTag = promptKind ? ` kind=${promptKind}` : '';
     await Promise.race([
       recordAiUsage({
-        provider: isOss ? 'self_hosted_oss' : 'gemini',
+        provider: isEdge ? 'vturbo_core' : isOss ? 'self_hosted_oss' : 'gemini',
         model: result?.modelUsed || modelUsed,
         category: telemetry.category || 'text',
         feature: telemetry.feature,
@@ -221,8 +359,8 @@ export async function callUnifiedLlmJson(
         inputSummary: telemetry.inputSummary || prompt.slice(0, 180),
         outputSummary:
           status === 'success'
-            ? `engine=${result?.engineKind || 'unknown'} parsed=${Boolean(result?.parsedJson)}${correlationTag}`
-            : `error${correlationTag}`,
+            ? `engine=${result?.engineKind || 'unknown'} parsed=${Boolean(result?.parsedJson)}${kindTag}${cacheTag}${correlationTag}`
+            : `error${kindTag}${correlationTag}`,
         ...(errorMessage ? { errorMessage } : {}),
         ...(telemetry.triggeredBy ? { triggeredBy: telemetry.triggeredBy } : {}),
       }),
@@ -231,25 +369,107 @@ export async function callUnifiedLlmJson(
   };
 
   try {
-    if (target.llmKind === 'oss_openai_compat') {
+    if (activeTarget.llmKind === 'vturbo_core' || modelUsed === 'agent-v-beta') {
+      const edgeHints = inferEdgeRoutingHints(params);
+      try {
+        const ctx = jobContext || {};
+        const resolvedPromptKind =
+          (typeof promptKind === 'string' && promptKind.trim()) ||
+          (typeof ctx.promptKind === 'string' && ctx.promptKind.trim()) ||
+          undefined;
+        const resolvedJsonSchema: JsonSchemaObject | undefined =
+          edgeHints.responseFormat === 'json'
+            ? jsonSchema ||
+              (resolvedPromptKind ? DEFAULT_JSON_SCHEMA_BY_PROMPT_KIND[resolvedPromptKind] : undefined) ||
+              { type: 'object' }
+            : undefined;
+        const resolvedPrefixCacheHash =
+          (typeof prefixCacheHash === 'string' && prefixCacheHash.trim()) ||
+          computePrefixCacheHash(systemPrompt);
+        // Sem timeout curto nem em `pending` (fila do celular) nem em `processing` (até 2h de guarda de segurança)
+        const edgeTimeoutMs = Math.max(7_200_000, timeoutMs);
+        const rawText = await runViaVturboCore({
+          db: adminDb,
+          taskType: edgeHints.taskType,
+          subType: edgeHints.subType,
+          promptKind: resolvedPromptKind,
+          promptDensity: 'compact',
+          prefixCacheHash: resolvedPrefixCacheHash,
+          reasoningLevel,
+          jsonSchema: resolvedJsonSchema,
+          uid: typeof ctx.uid === 'string' ? ctx.uid : telemetry?.triggeredBy,
+          brandId: typeof ctx.brandId === 'string' ? ctx.brandId : undefined,
+          collectionId: typeof ctx.collectionId === 'string' ? ctx.collectionId : undefined,
+          targetCollectionPath:
+            typeof ctx.targetCollectionPath === 'string' ? ctx.targetCollectionPath : undefined,
+          targetDocId: typeof ctx.targetDocId === 'string' ? ctx.targetDocId : undefined,
+          workType: typeof ctx.workType === 'string' ? (ctx.workType as EdgeWorkType) : undefined,
+          stepCode: typeof ctx.stepCode === 'string' ? ctx.stepCode : undefined,
+          taskId: typeof ctx.taskId === 'string' ? ctx.taskId : undefined,
+          slotName: typeof ctx.slotName === 'string' ? ctx.slotName : undefined,
+          sceneIndex: typeof ctx.sceneIndex === 'number' ? ctx.sceneIndex : undefined,
+          systemPrompt,
+          prompt,
+          responseFormat: edgeHints.responseFormat,
+          maxTokens: Math.max(256, Math.min(4096, maxNewTokens)),
+          parentJobId: telemetry?.jobId || (typeof ctx.jobId === 'string' ? ctx.jobId : undefined),
+          timeoutMs: edgeTimeoutMs,
+          onStatusChange: onEdgeStatusChange,
+        });
+        const parsedJson = safeParseJsonObject(rawText);
+        const promptTokens = Math.ceil((systemPrompt.length + prompt.length) / 4);
+        const completionTokens = Math.ceil(rawText.length / 4);
+        const result: UnifiedLlmJsonResult = {
+          rawText,
+          parsedJson,
+          modelUsed: 'agent-v-beta',
+          engineKind: 'vturbo_core',
+          usage: {
+            promptTokens,
+            completionTokens,
+            cachedTokens: 0,
+            thinkingTokens: 0,
+            totalTokens: promptTokens + completionTokens,
+          },
+          gpuSeconds: 0,
+          latencyMs: Date.now() - startedAt,
+        };
+        await emitTelemetry('success', result);
+        return result;
+      } catch (edgeErr) {
+        const reason = edgeErr instanceof Error ? edgeErr.message : String(edgeErr);
+        console.error('[vturbo-core] Falha no motor Agent V-Beta (sem fallback silencioso):', edgeErr);
+        await emitTelemetry('error', undefined, `VTURBO_CORE_FAILED: ${reason}`);
+        throw new Error(
+          `Motor Agent V-Beta (vturbo_core) indisponível ou falhou: ${reason}. Fallback silencioso desativado — verifique o worker Edge da fila edge_llm_queue ou selecione outro motor.`
+        );
+      }
+    }
+
+    if (activeTarget.llmKind === 'oss_openai_compat') {
       const openAiBaseUrl = (
-        target.llmBaseUrl || (target.gpuWorkerUrl ? `${target.gpuWorkerUrl}/v1` : '')
+        activeTarget.llmBaseUrl || (activeTarget.gpuWorkerUrl ? `${activeTarget.gpuWorkerUrl}/v1` : '')
       ).replace(/\/$/, '');
 
-      if (!openAiBaseUrl && !target.gpuWorkerUrl) {
+      if (!openAiBaseUrl && !activeTarget.gpuWorkerUrl) {
         throw new Error(
           'O servidor LLM open-source não está configurado (OSS_LLM_BASE_URL / AI_GPU_WORKER_URL).'
         );
       }
 
-      const secret = target.workerSharedSecret || '';
+      const secret = activeTarget.workerSharedSecret || '';
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...(secret ? { Authorization: `Bearer ${secret}`, 'x-worker-secret': secret } : {}),
       };
 
       const maxTokensClamped = Math.max(64, Math.min(4096, maxNewTokens));
-      const responseFormat = jsonSchema
+      // Usa json_object no vLLM por padrão para evitar fallback lento de xgrammar -> outlines
+      // (schemas abertos com { type: 'object' } disparam compilação pesada em Python).
+      // Para forçar json_schema estrito no vLLM, defina VLLM_STRICT_JSON_SCHEMA=true.
+      const useStrictJsonSchema =
+        Boolean(jsonSchema) && process.env.VLLM_STRICT_JSON_SCHEMA === 'true';
+      const responseFormat = useStrictJsonSchema
         ? {
             type: 'json_schema',
             json_schema: {
@@ -262,7 +482,7 @@ export async function callUnifiedLlmJson(
       if (openAiBaseUrl) {
         let activeOssModel = modelUsed;
         let isLoraCanary = false;
-        if (target.hasDedicatedOssLlm && (!modelOverride || modelOverride === target.llmModel)) {
+        if (activeTarget.hasDedicatedOssLlm && (!modelOverride || modelOverride === activeTarget.llmModel)) {
           try {
             const flags = await getPlatformFeatureFlags();
             const pick = selectOssModelWithLoraCanary({
@@ -281,6 +501,22 @@ export async function callUnifiedLlmJson(
           }
         }
 
+        if (
+          !activeOssModel ||
+          /[\s()]/.test(activeOssModel) ||
+          /plano\s+inicial|biblioteca/i.test(activeOssModel)
+        ) {
+          const safeFallbackModel =
+            process.env.OSS_LLM_MODEL ||
+            (activeTarget.llmModel && !/[\s()]/.test(activeTarget.llmModel)
+              ? activeTarget.llmModel
+              : 'qwen2.5-7b-instruct');
+          console.warn(
+            `[oss-llm-client] Modelo inválido recebido ("${activeOssModel}"). Usando fallback seguro "${safeFallbackModel}".`
+          );
+          activeOssModel = safeFallbackModel;
+        }
+
         const sendOpenAiChat = async (
           selectedModel: string,
           formatOverride?: Record<string, unknown>
@@ -291,6 +527,8 @@ export async function callUnifiedLlmJson(
             ...(telemetry?.workerStage ? { workerStage: telemetry.workerStage } : {}),
             ...(telemetry?.jobId ? { jobId: telemetry.jobId } : {}),
             ...(telemetry?.planId ? { planId: telemetry.planId } : {}),
+            ...(prefixCacheHash ? { prefixCacheHash } : {}),
+            ...(promptKind ? { promptKind } : {}),
             schemaName: jsonSchema ? schemaName : 'json_object',
             modelRequested: selectedModel,
           };
@@ -298,10 +536,14 @@ export async function callUnifiedLlmJson(
             ...headers,
             'x-vt-job-context': Buffer.from(JSON.stringify(vtContextPayload), 'utf8').toString('base64'),
           };
-          const retryDelaysMs = [2000, 5000];
+          const retryDelaysMs = [3000, 6000];
+          const healthCheckUrl = `${openAiBaseUrl.replace(/\/v1\/?$/, '')}/health`;
           let lastErr: unknown = null;
           for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
-            const remainingMs = Math.max(5000, timeoutMs - (Date.now() - startedAt));
+            const perAttemptTimeoutMs =
+              attempt === 0
+                ? Math.min(310_000, timeoutMs)
+                : Math.max(120_000, Math.min(240_000, timeoutMs));
             try {
               const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
                 method: 'POST',
@@ -318,24 +560,33 @@ export async function callUnifiedLlmJson(
                   max_tokens: maxTokensClamped,
                   response_format: formatOverride || responseFormat,
                 }),
-                signal: AbortSignal.timeout(remainingMs),
+                signal: AbortSignal.timeout(perAttemptTimeoutMs),
               });
+              const canRetryStatus =
+                attempt === 0 || Date.now() - startedAt < timeoutMs + 120_000;
               if (
                 (response.status === 502 || response.status === 503 || response.status === 504) &&
                 attempt < retryDelaysMs.length &&
-                Date.now() - startedAt < timeoutMs - 10_000
+                canRetryStatus
               ) {
                 await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+                await fetch(healthCheckUrl, {
+                  method: 'GET',
+                  signal: AbortSignal.timeout(15_000),
+                }).catch(() => {});
                 continue;
               }
               return response;
             } catch (err) {
               lastErr = err;
-              if (
-                attempt < retryDelaysMs.length &&
-                Date.now() - startedAt < timeoutMs - 10_000
-              ) {
+              const canRetryErr =
+                attempt === 0 || Date.now() - startedAt < timeoutMs + 120_000;
+              if (attempt < retryDelaysMs.length && canRetryErr) {
                 await new Promise((r) => setTimeout(r, retryDelaysMs[attempt]));
+                await fetch(healthCheckUrl, {
+                  method: 'GET',
+                  signal: AbortSignal.timeout(15_000),
+                }).catch(() => {});
                 continue;
               }
               throw err;
@@ -356,8 +607,8 @@ export async function callUnifiedLlmJson(
         }
 
         const shouldFallbackLegacy =
-          !target.hasDedicatedOssLlm &&
-          Boolean(target.gpuWorkerUrl) &&
+          !activeTarget.hasDedicatedOssLlm &&
+          Boolean(activeTarget.gpuWorkerUrl) &&
           (res.status === 404 || res.status === 405 || res.status === 501);
 
         if (!shouldFallbackLegacy) {
@@ -413,11 +664,11 @@ export async function callUnifiedLlmJson(
       }
 
       // Fallback transparente para o endpoint legado /llm/generate do ai-gpu-worker
-      if (!target.gpuWorkerUrl) {
+      if (!activeTarget.gpuWorkerUrl) {
         throw new Error('AI_GPU_WORKER_URL não configurada para fallback legado.');
       }
 
-      const legacyRes = await fetch(`${target.gpuWorkerUrl}/llm/generate`, {
+      const legacyRes = await fetch(`${activeTarget.gpuWorkerUrl}/llm/generate`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -479,7 +730,7 @@ export async function callUnifiedLlmJson(
     }
 
     // Ramo Gemini
-    const genAI = new GoogleGenerativeAI(target.apiKey || '');
+    const genAI = new GoogleGenerativeAI(activeTarget.apiKey || '');
     const geminiModel = genAI.getGenerativeModel({
       model: modelUsed,
       generationConfig: {

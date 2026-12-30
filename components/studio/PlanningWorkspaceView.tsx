@@ -29,6 +29,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
+import type { AiProviderProfile } from '@/types/ai';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import {
   deletePlannedJob,
@@ -104,7 +105,7 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
     isAdmin ? 'ALL' : 'PENDING'
   );
   const [executionMode, setExecutionMode] = useState<'turbo' | 'manual'>('turbo');
-  const [aiProviderProfile, setAiProviderProfile] = useState<'self_hosted_oss' | 'gemini_byok' | 'gemini_platform'>(
+  const [aiProviderProfile, setAiProviderProfile] = useState<AiProviderProfile>(
     isAdmin ? 'gemini_platform' : 'self_hosted_oss'
   );
   const [items, setItems] = useState<PlannedJobRecord[]>([]);

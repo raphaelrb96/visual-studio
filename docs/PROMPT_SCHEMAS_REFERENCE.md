@@ -71,3 +71,17 @@ Cada tipo de objeto de retorno possui agora **seu próprio tópico dedicado de S
 | `bgm_selection` | `schema_bgm_selection` | `{{SCHEMA_BGM_SELECTION}}` | Seleção de Trilha Sonora (BGM) |
 
 > **Regra de Manutenção**: Ao adicionar ou enriquecer qualquer campo de retorno, atualize apenas `types/prompt-schemas.ts`. Todas as variáveis `{{SCHEMA_*}}`, os tópicos do Prompt Studio e o Motor Universal herdam a tipagem automaticamente sem duplicação.
+
+---
+
+## 5. Otimização de Prompts (`standard` vs. `compact`), Top-K e Telemetria
+
+- **Perfis de Densidade (`PromptDensity = 'standard' | 'compact'`)**:
+  - `standard`: usa `content` integral + `PROMPT_RESPONSE_SCHEMAS` + catálogo completo.
+  - `compact`: usa `compactContent` canônico deduplicado em tópicos (`_global_topics`) e skills (`_global_skills`) com fallback automático via `normalizeToCompact()`, `PROMPT_RESPONSE_SCHEMAS_COMPACT`, cabeçalho enxuto `COMPACT_BRAND_IDENTITY_HEADER` (~35 tokens) e **100% dos catálogos completos sem corte** (especialmente **Temas & Estilos** e **Efeitos Visuais** com `min Xs`, `SFX` e todas as `Vars`, que são base inegociável da qualidade visual).
+- **Metadados de Compilação (`CompiledPromptMetadata`)**:
+  - Retornados por `buildUniversalPrompt()` e aceitos em `recordAiUsage({ promptMetadata })` (`lib/ai-telemetry/logger.ts`): `promptKind`, `promptDensity`, `estimatedTokensIn`, `catalogItemsInjected`, `deduplicatedTopicsCount`.
+- **Auditoria Visual no Prompt Studio (`/admin/prompts`)**:
+  - Medidor de tokens (`Math.ceil(chars / 4)`) por Prompt, Tópico e Skill (Standard e Compact).
+  - Faixas de saúde: **Ótimo (`<= 500` tokens)**, **Moderado (`501–800`)**, **Pesado (`> 800`, com alerta)**.
+  - Preview comparativo lado a lado (`Standard` | `Compact` | `Comparar`) com percentual de economia antes de salvar.

@@ -240,14 +240,13 @@ export function normalizeProceduralObjectBlueprint(
       ? String(flat.motionPreset)
       : 'float') as ProceduralObjectBlueprint['motionPreset'],
     transparentBackground: true,
-    primaryColor: typeof flat.primaryColor === 'string' ? flat.primaryColor : undefined,
-    accentColor: typeof flat.accentColor === 'string' ? flat.accentColor : undefined,
-    surfaceColor: typeof flat.surfaceColor === 'string' ? flat.surfaceColor : undefined,
-    propConfig:
-      flat.propConfig && typeof flat.propConfig === 'object'
-        ? (flat.propConfig as ProceduralObjectBlueprint['propConfig'])
-        : undefined,
-    customSvgMarkup: customSvg,
+    ...(typeof flat.primaryColor === 'string' && flat.primaryColor ? { primaryColor: flat.primaryColor } : {}),
+    ...(typeof flat.accentColor === 'string' && flat.accentColor ? { accentColor: flat.accentColor } : {}),
+    ...(typeof flat.surfaceColor === 'string' && flat.surfaceColor ? { surfaceColor: flat.surfaceColor } : {}),
+    ...(flat.propConfig && typeof flat.propConfig === 'object'
+      ? { propConfig: flat.propConfig as ProceduralObjectBlueprint['propConfig'] }
+      : {}),
+    ...(customSvg ? { customSvgMarkup: customSvg } : {}),
   } as ProceduralObjectBlueprint;
 }
 
@@ -284,10 +283,9 @@ export function normalizeProceduralCharacterBlueprint(
       ? flat.defaultAction
       : 'talk-gesture') as CharacterBlueprint['defaultAction'],
     transparentBackground: true,
-    traits:
-      flat.traits && typeof flat.traits === 'object'
-        ? (flat.traits as CharacterBlueprint['traits'])
-        : undefined,
+    ...(flat.traits && typeof flat.traits === 'object'
+      ? { traits: flat.traits as CharacterBlueprint['traits'] }
+      : {}),
     ...(customSvg ? { customSvgMarkup: customSvg } : {}),
   } as CharacterBlueprint;
 }
@@ -341,7 +339,7 @@ export function normalizeProceduralEnvironmentBlueprint(
     ...(mediaUrl ? { mediaUrl, cameraMove: 'dolly-in' as const } : {}),
     ...(sceneGraph ? { sceneGraph } : {}),
     motionBehavior: 'animated',
-    accentColor: typeof flat.accentColor === 'string' ? flat.accentColor : undefined,
+    ...(typeof flat.accentColor === 'string' && flat.accentColor ? { accentColor: flat.accentColor } : {}),
     groundPlane: {
       groundY: typeof gp.groundY === 'number' ? gp.groundY : 78,
       perspectiveScale: typeof gp.perspectiveScale === 'number' ? gp.perspectiveScale : 1.0,

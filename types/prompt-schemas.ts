@@ -16,8 +16,40 @@ import type { CaptionThemeId } from '@/lib/animated-text';
 import type { CharacterActionKind } from '@/lib/procedural-world';
 import type { VideoNarrativeFormat } from '@/lib/video-models';
 
+export type PromptDensity = 'standard' | 'compact';
+
+export type PromptExecutionTarget = 'vllm_guided_json' | 'gemini_json' | 'manual_copy';
+
+export interface CompiledPromptCatalogCoverage {
+  stylesTotal: number;
+  stylesInjected: number;
+  effectsTotal: number;
+  effectsInjected: number;
+}
+
+export interface CompiledPromptMetadata {
+  promptKind: string;
+  promptDensity: PromptDensity;
+  executionTarget?: PromptExecutionTarget;
+  estimatedTokensIn: number;
+  systemTokensEstimate?: number;
+  userTokensEstimate?: number;
+  prefixCacheHash?: string;
+  catalogItemsInjected: number;
+  deduplicatedTopicsCount: number;
+  catalogCoverage?: CompiledPromptCatalogCoverage;
+}
+
 export type UniversalPromptKind =
   | 'planning'
+  | 'planning_m1_identity'
+  | 'planning_m2_narration'
+  | 'planning_m3_style_look'
+  | 'planning_m4_format_pacing'
+  | 'planning_m5_motion_visual_rules'
+  | 'planning_m6_audio_design'
+  | 'planning_m7_global_assets'
+  | 'planning_m8_social_delivery_qa'
   | 'planning_scenes_batch'
   | 'worker_job'
   | 'scene_enrichment'
@@ -37,7 +69,8 @@ export type UniversalPromptKind =
   | 'narration_expand'
   | 'bgm_selection'
   | 'image_generation_envelope'
-  | 'video_generation_envelope';
+  | 'video_generation_envelope'
+  | 'procedural_generation_envelope';
 
 // ============================================================================
 // 1. ETAPA 1 — PLANEJAMENTO GERAL (`planning`)
@@ -126,6 +159,49 @@ export interface PlanningDeliverySchema {
   scheduledFor: string;
 }
 
+export interface PlannedGlobalAssetItem {
+  label: string;
+  kind: 'environment' | 'character' | 'object' | 'image' | 'video' | 'overlay';
+  prompt: string;
+  model?: string;
+}
+
+export interface PlannedReusedAssetItem {
+  assetId: string;
+  label: string;
+  kind: string;
+  reason: string;
+}
+
+export interface PlannedGlobalAssetsBlock {
+  colorPaletteApplied: 'auto' | 'brand' | 'style' | 'neutral';
+  reusedAssets: PlannedReusedAssetItem[];
+  assets: PlannedGlobalAssetItem[];
+}
+
+export interface SceneMediaBindingPlan {
+  type: 'image' | 'video' | 'environment' | 'character' | 'object';
+  source: 'library' | 'generate';
+  assetUrl?: string;
+  prompt?: string;
+}
+
+export interface SceneEnrichmentPlanBlock {
+  variablesOverride?: {
+    headline?: string;
+    subtitle?: string;
+    badge?: string;
+    items?: string[];
+  };
+  mediaBindings?: Record<string, SceneMediaBindingPlan>;
+  colorContrast?: {
+    contrastBoost?: number;
+    brightness?: number;
+    overlayOpacity?: number;
+  };
+  appliedGlobalAssets?: string[];
+}
+
 export interface PlanningGeneralOutput {
   title: string;
   idea: string;
@@ -145,6 +221,7 @@ export interface PlanningGeneralOutput {
   production: PlanningProductionSchema;
   delivery: PlanningDeliverySchema;
   brandAssets: string[];
+  plannedGlobalAssets?: PlannedGlobalAssetsBlock;
 }
 
 // ============================================================================
@@ -168,6 +245,7 @@ export interface PlanningSceneItemSchema {
   spoken: string;
   onScreenText: string;
   visualIntent: string;
+  enrichmentPlan?: SceneEnrichmentPlanBlock;
 }
 
 export interface PlanningScenesBatchOutput {
@@ -324,7 +402,25 @@ export function buildPlanningGeneralSchemaJson(h: PlanningSchemaHintOverrides = 
     "outputFilename": "${esc(h.outputFilename, 'YYYY-MM-DD_CANAL_TEMA_v01.mp4')}",
     "scheduledFor": "${esc(h.scheduledFor, '')}"
   },
-  "brandAssets": ["brandRoute:..."]
+  "brandAssets": ["brandRoute:..."],
+  "plannedGlobalAssets": {
+    "colorPaletteApplied": "auto | brand | style | neutral",
+    "reusedAssets": [
+      {
+        "assetId": "id_exato_do_favorito_ou_essencial_da_marca",
+        "label": "Nome do ativo reutilizado",
+        "kind": "environment | character | object | image | video",
+        "reason": "Por que este ativo se encaixa no vídeo"
+      }
+    ],
+    "assets": [
+      {
+        "label": "string",
+        "kind": "environment | character | object | image | video | overlay",
+        "prompt": "string"
+      }
+    ]
+  }
 }`;
 }
 
@@ -334,6 +430,14 @@ export function buildPlanningGeneralSchemaJson(h: PlanningSchemaHintOverrides = 
 
 export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
   planning: buildPlanningGeneralSchemaJson(),
+  planning_m1_identity: `{"title":"","idea":"","narrativeFormat":"viral-short","briefing":{"brandOrTopic":"","audience":"","region":"","objective":"","pronunciation":""},"strategy":{"pillar":"","persona":"","funnel_stage":"topo","storyboardStrategy":""}}`,
+  planning_m2_narration: `{"fullNarration":"","narration":{"voice":"","rate":"1.0x","tone":""},"briefing":{"mainMessage":"","ctaText":""}}`,
+  planning_m3_style_look: `{"styleId":"","modelId":null,"captionThemeId":"hormozi-pop","typography":"","visual":{"primaryColor":"","secondaryColor":"","sceneBg":""}}`,
+  planning_m4_format_pacing: `{"format":{"aspectRatio":"9:16","platform":"reels","fps":30,"durationSec":60,"sceneDurationSec":5,"hookStyle":"","cutPacing":"medio"}}`,
+  planning_m5_motion_visual_rules: `{"format":{"motionIntensity":"Média","transitions":[""],"syncSubtitles":true,"endCard":true},"visual":{"imageType":"","heroAction":"","allowPolymorphicCreativeSlots":true}}`,
+  planning_m6_audio_design: `{"audio":{"includeBgm":true,"bgmType":"","bgmStyle":"","bgmRoute":null,"sfxLevel":"Equilibrado","bgmDucking":"-12 dB durante a fala"}}`,
+  planning_m7_global_assets: `{"plannedGlobalAssets":{"colorPaletteApplied":"auto","reusedAssets":[],"assets":[{"label":"","kind":"environment","prompt":""}]},"brandAssets":[],"visual":{"heroCharacterId":null,"heroEnvironmentId":null}}`,
+  planning_m8_social_delivery_qa: `{"socialPublication":{"titleSuggestions":["","",""],"shortDescriptionSuggestions":["","",""],"longDescriptionSuggestions":["","",""],"hashtags":[""]},"production":{"renderEngine":"HyperFrames","visualQa":true,"extraNotes":""},"delivery":{"priority":"high","outputFilename":"","scheduledFor":""}}`,
 
   planning_scenes_batch: `{
   "scenes": [
@@ -363,6 +467,20 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
       },
       "slotAssignments": {
         "hero": "Preencha TODOS os slots de tipo image/video/media/element_3d/world/character declarados em Vars() do effectId usando brandRoute:<path> ou publicSearch:<query_em_ingles>"
+      },
+      "enrichmentPlan": {
+        "variablesOverride": {
+          "headline": "Título curto na tela em PT-BR dentro do limite min..max",
+          "subtitle": "Subtítulo complementar em PT-BR",
+          "badge": "Etiqueta curta",
+          "items": ["Item 1", "Item 2"]
+        },
+        "mediaBindings": {
+          "bg": { "type": "image | video | environment", "source": "generate | library", "assetUrl": "", "prompt": "string" },
+          "hero": { "type": "image | video | object | character", "source": "generate", "prompt": "string" }
+        },
+        "colorContrast": { "contrastBoost": 1.08, "brightness": 1.02, "overlayOpacity": 0.35 },
+        "appliedGlobalAssets": []
       }
     }
   ]
@@ -828,6 +946,11 @@ export const PROMPT_RESPONSE_SCHEMAS: Record<UniversalPromptKind, string> = {
     "scenes": []
   }
 }`,
+  procedural_generation_envelope: `{
+  "prompt": "2D/2.5D procedural blueprint description",
+  "styleId": "id_do_estilo",
+  "colorMode": "auto | brand | style | neutral"
+}`,
 };
 
 // ============================================================================
@@ -849,18 +972,90 @@ export const PROMPT_SCHEMA_TOPICS_META: Record<UniversalPromptKind, PromptSchema
     topicId: 'schema_planning',
     varName: '{{SCHEMA_PLANNING}}',
     label: 'Schema JSON · Planejamento Geral (Etapa 1)',
-    desc: 'Injeta a tipagem oficial completa do objeto de Planejamento Geral (briefing, formato, visual, narração, áudio, estratégia, copy social com 3 variações e entrega).',
+    desc: 'Injeta a tipagem oficial completa do objeto de Planejamento Geral (briefing, formato, visual, narração, áudio, estratégia, copy social com 3 variações, entrega e `plannedGlobalAssets` da Etapa 5).',
     commands:
-      '- Retorne **APENAS JSON válido** sem markdown extra ou comentários.\n- **PROIBIDO** incluir o array `"scenes"` nesta etapa.\n- Preencha **100% dos blocos** (`briefing`, `format`, `visual`, `narration`, `audio`, `strategy`, `socialPublication`, `production`, `delivery`).\n- Em `socialPublication`, gere obrigatoriamente **3 sugestões de título**, **3 descrições curtas** e **3 descrições longas** em PT-BR humano.',
+      '- Retorne **APENAS JSON válido** sem markdown extra ou comentários.\n- **PROIBIDO** incluir o array `"scenes"` nesta etapa.\n- Preencha **100% dos blocos** (`briefing`, `format`, `visual`, `narration`, `audio`, `strategy`, `socialPublication`, `production`, `delivery`, `plannedGlobalAssets`).\n- **DIREÇÃO DE ARTE COMPLETA EM `plannedGlobalAssets`** (Etapa 5 · ativos globais separados por tipo `environment`, `character`, `object`, `image`, `overlay`, `video`, nunca por cena): cada `"prompt"` DEVE ser escrito em **inglês rico (50–80 palavras)** cobrindo os 6 pilares obrigatórios: (1) sujeito exato e elementos que precisam conter no resultado; (2) câmera, enquadramento, ângulo e lente em mm (e movimento de câmera 24fps para `video`); (3) iluminação completa (key light, rim light, fill, temperatura e sombras); (4) detalhes concretos do estilo selecionado, materiais e texturas; (5) composição/espaço negativo (ou `groundPlane` + 3–5 camadas parallax para `environment`; silhueta/rig/roupas/fundo limpo para `character`; geometria/5–12 peças/materiais/animação para `object`); (6) paleta descritiva sem `#HEX` e sem texto/logos/colagem.\n- Em `reusedAssets`, use apenas IDs reais de Favoritos/Essenciais da marca.\n- Em `socialPublication`, gere obrigatoriamente **3 sugestões de título**, **3 descrições curtas** e **3 descrições longas** em PT-BR humano.',
+  },
+  planning_m1_identity: {
+    kind: 'planning_m1_identity',
+    topicId: 'schema_planning_m1_identity',
+    varName: '{{SCHEMA_PLANNING_M1}}',
+    label: 'Schema JSON · M1 Identidade & Estratégia (Nyx)',
+    desc: 'Micro-trabalho M1 da Etapa 1: título, ideia, formato narrativo, briefing base e estratégia.',
+    commands: '- Retorne APENAS JSON válido com title, idea, narrativeFormat, briefing e strategy.',
+  },
+  planning_m2_narration: {
+    kind: 'planning_m2_narration',
+    topicId: 'schema_planning_m2_narration',
+    varName: '{{SCHEMA_PLANNING_M2}}',
+    label: 'Schema JSON · M2 Narração & Locução (Lyra)',
+    desc: 'Micro-trabalho M2 da Etapa 1: fullNarration PT-BR contínua, voz/ritmo/tom e mensagem central.',
+    commands: '- Retorne APENAS JSON válido com fullNarration, narration e briefing (mainMessage, ctaText).',
+  },
+  planning_m3_style_look: {
+    kind: 'planning_m3_style_look',
+    topicId: 'schema_planning_m3_style_look',
+    varName: '{{SCHEMA_PLANNING_M3}}',
+    label: 'Schema JSON · M3 Estilo, Paleta & Tipografia (Prism)',
+    desc: 'Micro-trabalho M3 da Etapa 1: styleId real do catálogo, modelId, captionThemeId, typography e paleta visual.',
+    commands: '- Retorne APENAS JSON válido com styleId real do enum, captionThemeId, typography e visual.',
+  },
+  planning_m4_format_pacing: {
+    kind: 'planning_m4_format_pacing',
+    topicId: 'schema_planning_m4_format_pacing',
+    varName: '{{SCHEMA_PLANNING_M4}}',
+    label: 'Schema JSON · M4 Formato & Cadência (Atlas)',
+    desc: 'Micro-trabalho M4 da Etapa 1: aspectRatio, platform, fps, durationSec, sceneDurationSec, hookStyle e cutPacing.',
+    commands: '- Retorne APENAS JSON válido com o bloco format completo.',
+  },
+  planning_m5_motion_visual_rules: {
+    kind: 'planning_m5_motion_visual_rules',
+    topicId: 'schema_planning_m5_motion_visual_rules',
+    varName: '{{SCHEMA_PLANNING_M5}}',
+    label: 'Schema JSON · M5 Motion & Regras Visuais (Kael)',
+    desc: 'Micro-trabalho M5 da Etapa 1: motionIntensity, transitions, syncSubtitles, endCard e regras visuais.',
+    commands: '- Retorne APENAS JSON válido com format (motion/transitions) e visual.',
+  },
+  planning_m6_audio_design: {
+    kind: 'planning_m6_audio_design',
+    topicId: 'schema_planning_m6_audio_design',
+    varName: '{{SCHEMA_PLANNING_M6}}',
+    label: 'Schema JSON · M6 Arquitetura Sonora & BGM (Sonic)',
+    desc: 'Micro-trabalho M6 da Etapa 1: includeBgm, bgmType, bgmStyle, bgmRoute (sem SFX), sfxLevel e bgmDucking.',
+    commands: '- Retorne APENAS JSON válido com o bloco audio (apenas BGM, sem SFX em bgmRoute).',
+  },
+  planning_m7_global_assets: {
+    kind: 'planning_m7_global_assets',
+    topicId: 'schema_planning_m7_global_assets',
+    varName: '{{SCHEMA_PLANNING_M7}}',
+    label: 'Schema JSON · M7 Ativos Globais Etapa 5 (Nova)',
+    desc: 'Micro-trabalho M7 da Etapa 1: plannedGlobalAssets (reusedAssets + assets), brandAssets e heróis visuais.',
+    commands: '- Retorne APENAS JSON válido com plannedGlobalAssets, brandAssets e visual.',
+  },
+  planning_m8_social_delivery_qa: {
+    kind: 'planning_m8_social_delivery_qa',
+    topicId: 'schema_planning_m8_social_delivery_qa',
+    varName: '{{SCHEMA_PLANNING_M8}}',
+    label: 'Schema JSON · M8 Social, Produção & Entrega (Aegis)',
+    desc: 'Micro-trabalho M8 da Etapa 1: socialPublication (3 títulos, 3 curtas, 3 longas, hashtags), production e delivery.',
+    commands: '- Retorne APENAS JSON válido com socialPublication, production e delivery.',
+  },
+  procedural_generation_envelope: {
+    kind: 'procedural_generation_envelope',
+    topicId: 'schema_procedural_generation_envelope',
+    varName: '{{SCHEMA_PROCEDURAL_ENVELOPE}}',
+    label: 'Schema JSON · Envelope Procedural 2D/2.5D (Terra/Kira/Bolt)',
+    desc: 'Empacota geração procedural de ambientes, personagens e objetos 2D/2.5D.',
+    commands: '- Retorne APENAS JSON válido seguindo o schema procedural solicitado.',
   },
   planning_scenes_batch: {
     kind: 'planning_scenes_batch',
     topicId: 'schema_planning_scenes',
     varName: '{{SCHEMA_PLANNING_SCENES}}',
     label: 'Schema JSON · Lote de Cenas (Etapa 2)',
-    desc: 'Injeta a tipagem oficial do array de cenas planejadas (`scenes[]`) com efeito, mundo, personagens, objetos, transições, câmera, falas e slots.',
+    desc: 'Injeta a tipagem oficial do array de cenas planejadas (`scenes[]`) já com `enrichmentPlan` (variáveis de texto PT-BR e `mediaBindings` em inglês por slot visual para a Etapa 6).',
     commands:
-      '- Retorne **APENAS JSON válido** contendo o objeto raiz `{ "scenes": [...] }`.\n- **LEI DO TEMPO MÍNIMO DO EFEITO (OBRIGATÓRIA)**: antes de definir `startSec` e `endSec` de cada cena, consulte o tempo mínimo (`min Xs`) do `effectId` escolhido no catálogo. **NUNCA** coloque um efeito com tempo mínimo maior que a duração da cena (ex.: efeito de 8s em cena de 2s = catástrofe visual). Sempre defina `endSec - startSec >= tempo mínimo do efeito` ou escolha um efeito compatível com a duração desejada.\n- **PREENCHIMENTO 100% OBRIGATÓRIO DE VARIÁVEIS (SEM EXCEÇÃO)**: cada efeito no catálogo lista `Vars(N): chave[tipo min..max c]`. Preencha **TODAS** as variáveis declaradas do `effectId` escolhido — variáveis de `text`/`metric`/`list` em `variablesOverride` respeitando rigorosamente `min..max` caracteres, e variáveis de `image`/`video`/`media`/`element_3d`/`world`/`character` em `slotAssignments` (ou `worldId`/`characterIds`). Nenhuma variável pode ficar vazia ou passar batido.\n- Garanta **100% de cobertura de `effectId` ativos** do catálogo sem repetir o mesmo efeito em cenas consecutivas.\n- Mantenha `startSec` e `endSec` contínuos sem lacunas.',
+      '- Retorne **APENAS JSON válido** contendo o objeto raiz `{ "scenes": [...] }`.\n- **LEI DO TEMPO MÍNIMO DO EFEITO (OBRIGATÓRIA)**: antes de definir `startSec` e `endSec` de cada cena, consulte o tempo mínimo (`min Xs`) do `effectId` escolhido no catálogo. **NUNCA** coloque um efeito com tempo mínimo maior que a duração da cena.\n- **PREENCHIMENTO 100% OBRIGATÓRIO DE `enrichmentPlan` COM PROMPTS PROFISSIONAIS**: cada efeito lista `Vars(N)` e `slots`. Preencha `enrichmentPlan.variablesOverride` em PT-BR (dentro de `min..max` chars, headlines de impacto sem cortar preposição) e `enrichmentPlan.mediaBindings` para **TODOS os slots visuais** com `"prompt"` em **inglês detalhado (50–80 palavras por slot)** contendo obrigatoriamente: (1) sujeito exato, ação e elementos obrigatórios ligados ao `spoken` da cena; (2) câmera, ângulo, lente em mm e profundidade de campo (e movimento de câmera 24fps se `video`); (3) iluminação completa (key light, rim light, sombras e atmosfera); (4) detalhes concretos do estilo travado, materiais e texturas; (5) composição por papel do slot (`bg`: plano amplo com espaço negativo central/superior para tipografia; `hero`: sujeito focal ocupando 45–60% com separação nítida; `environment`/`character`/`object`: plano de chão/camadas/silhueta/peças para código procedural); (6) paleta da marca em palavras, zero `#HEX`, zero texto na imagem.\n- Garanta **100% de cobertura de `effectId` ativos** sem repetir efeito consecutivo e mantenha `startSec`/`endSec` contínuos.',
   },
   worker_job: {
     kind: 'worker_job',
@@ -1054,4 +1249,41 @@ export const SCHEMA_TOPIC_ID_TO_KIND: Record<string, UniversalPromptKind> = Obje
   },
   {} as Record<string, UniversalPromptKind>
 );
+
+/**
+ * Schemas JSON enxutos (modo `compact`): preservam 100% das chaves obrigatórias
+ * sem textos descritivos longos, reduzindo ~65% dos tokens de schema.
+ */
+export const PROMPT_RESPONSE_SCHEMAS_COMPACT: Record<UniversalPromptKind, string> = {
+  planning: `{"title":"","idea":"","styleId":"","modelId":null,"narrativeFormat":"viral-short","captionThemeId":"hormozi-pop","typography":"","fullNarration":"","briefing":{"brandOrTopic":"","mainMessage":"","audience":"","region":"","objective":"","ctaText":"","pronunciation":""},"format":{"aspectRatio":"9:16","platform":"","fps":30,"durationSec":60,"sceneDurationSec":5,"hookStyle":"","cutPacing":"","motionIntensity":"Média","transitions":[""],"syncSubtitles":true,"endCard":true},"visual":{"primaryColor":"","secondaryColor":"","sceneBg":"","imageType":"","logoPath":"","heroCharacterId":null,"heroAction":"","heroEnvironmentId":null,"searchArchiveOrg":true,"allowPolymorphicCreativeSlots":true,"allowDynamicEffectExtension":true},"narration":{"voice":"","rate":"1.0x","tone":""},"audio":{"includeBgm":true,"bgmType":"","bgmStyle":"","bgmRoute":null,"sfxLevel":"","bgmDucking":"-12dB"},"strategy":{"pillar":"","persona":"","funnel_stage":"","storyboardStrategy":""},"socialPublication":{"titleSuggestions":["","",""],"shortDescriptionSuggestions":["","",""],"longDescriptionSuggestions":["","",""],"hashtags":[""]},"production":{"renderEngine":"HyperFrames","visualQa":true,"extraNotes":""},"delivery":{"priority":"high","outputFilename":"","scheduledFor":""},"brandAssets":[],"plannedGlobalAssets":{"colorPaletteApplied":"auto","reusedAssets":[],"assets":[{"label":"","kind":"environment","prompt":""}]}}`,
+  planning_m1_identity: `{"title":"","idea":"","narrativeFormat":"viral-short","briefing":{"brandOrTopic":"","audience":"","region":"","objective":"","pronunciation":""},"strategy":{"pillar":"","persona":"","funnel_stage":"topo","storyboardStrategy":""}}`,
+  planning_m2_narration: `{"fullNarration":"","narration":{"voice":"","rate":"1.0x","tone":""},"briefing":{"mainMessage":"","ctaText":""}}`,
+  planning_m3_style_look: `{"styleId":"","modelId":null,"captionThemeId":"hormozi-pop","typography":"","visual":{"primaryColor":"","secondaryColor":"","sceneBg":""}}`,
+  planning_m4_format_pacing: `{"format":{"aspectRatio":"9:16","platform":"reels","fps":30,"durationSec":60,"sceneDurationSec":5,"hookStyle":"","cutPacing":"medio"}}`,
+  planning_m5_motion_visual_rules: `{"format":{"motionIntensity":"Média","transitions":[""],"syncSubtitles":true,"endCard":true},"visual":{"imageType":"","heroAction":"","allowPolymorphicCreativeSlots":true}}`,
+  planning_m6_audio_design: `{"audio":{"includeBgm":true,"bgmType":"","bgmStyle":"","bgmRoute":null,"sfxLevel":"Equilibrado","bgmDucking":"-12 dB durante a fala"}}`,
+  planning_m7_global_assets: `{"plannedGlobalAssets":{"colorPaletteApplied":"auto","reusedAssets":[],"assets":[{"label":"","kind":"environment","prompt":""}]},"brandAssets":[],"visual":{"heroCharacterId":null,"heroEnvironmentId":null}}`,
+  planning_m8_social_delivery_qa: `{"socialPublication":{"titleSuggestions":["","",""],"shortDescriptionSuggestions":["","",""],"longDescriptionSuggestions":["","",""],"hashtags":[""]},"production":{"renderEngine":"HyperFrames","visualQa":true,"extraNotes":""},"delivery":{"priority":"high","outputFilename":"","scheduledFor":""}}`,
+  planning_scenes_batch: `{"scenes":[{"order":1,"title":"","act":"hook","startSec":0,"endSec":5,"sceneSpeed":"normal","effectId":"","worldId":null,"characterIds":[],"propIds":[],"sfxRoles":["whoosh"],"cameraMove":"dolly-in","transitionIn":"cross-zoom","transitionDurationSec":0.45,"spoken":"","onScreenText":"","visualIntent":"","enrichmentPlan":{"variablesOverride":{"headline":"","subtitle":""},"mediaBindings":{"bg":{"type":"image","source":"generate","prompt":""},"hero":{"type":"image","source":"generate","prompt":""}},"colorContrast":{"contrastBoost":1.08,"brightness":1.02,"overlayOpacity":0.35},"appliedGlobalAssets":[]}}]}`,
+  worker_job: `{"scenes_queue":[{"sceneIndex":1,"act":"hook","effectId":"id","worldId":"id|null","characterIds":[],"propIds":[],"startSec":0,"endSec":4.5,"durationSec":4.5,"spoken":"str","onScreenText":"str","transitionIn":"whip-up","transitionDurationSec":0.45,"variablesOverride":{},"slotAssignments":{},"sfxCues":[{"sfxAssetId":"id","role":"whoosh","offsetSec":0.2,"vol":0.9}]}],"renderChecklist":{"narrationFirst":true,"aspectRatio":"9:16","targetLufs":-14,"brandPaletteLocked":true,"zeroConsecutiveEffectRepeat":true}}`,
+  scene_enrichment: `{"soundtrackRoute":"str","temporaryModel":{"name":"str","styleId":"id","totalDurationSec":45},"generatedCustomAssets":[],"scenes":[{"sceneIndex":1,"effectId":"id","worldId":"id|null","characterIds":[],"propIds":[],"variablesOverride":{},"slotAssignments":{},"extendedItems":[],"animatedTextLayers":[],"proceduralAction":"talk-gesture"}],"polishManifest":{"transitions":[],"microFxCues":[],"extraSfxCues":[]}}`,
+  queue_dispatch: `{"queueStatus":"dispatched|idle|waiting_approval","currentJobId":"id","nextJobId":"id|null","executionMode":"turbo|manual","renderedOutputs":[]}`,
+  bgm_selection: `{"bgmAssetId":"id_real","bgmMood":"str","volume":0.18,"duckingDb":-12,"rationale":"str"}`,
+  narration_expand: `{"fullNarration":"PT-BR contínuo","estimatedWordCount":75,"estimatedDurationSec":30,"toneApplied":"str"}`,
+  brand_enrich: `{"segment":"str","tagline":"str","ttsPronunciation":"str","defaultVoice":"str","defaultFormat":"1080x1920 (9:16)","defaultFps":30,"accentColor":"#hex","primaryColor":"#hex","secondaryColor":"#hex","colors":{"brand":[],"semantic":[],"surfaces":[]},"typography":{"display":"str","editorial":"str","body":"str","mono":"str"},"videoPrefs":{"pacing":"str","approvedStyle":"id","subtitles":"str","bgm":"str","sfx":"str","forbidden":"str"},"communication":{"tone":"str","channels":"str","defaultCta":"str","audience":"str"},"brandDossier":{"summary":"str","targetAudience":"str","toneOfVoice":"str","keyDifferentials":"str","visualGuidelines":"str","ctaDefault":"str"}}`,
+  effect_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","category":"str","durationSec":4.5,"whenToUse":"str","variablesSchema":{},"mediaSlots":[],"htmlTemplate":"str","cssTemplate":"str","gsapTimeline":"str","audio":{"sfxCues":[]}}}`,
+  model_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","tagline":"str","pacingLabel":"str","defaultStyleId":"id","narrativeFormat":"viral-short","previewTopic":"Geração de Vídeos com IA","totalDurationSec":30,"scenes":[]}}`,
+  world_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","description":"str","category":"studio","groundPlane":{"groundY":78,"horizonY":52,"perspectiveScale":1},"lighting":{"keyColor":"#FFF3D6","shadowColor":"#5B5173","ambientIntensity":0.72,"mood":"warm-studio"},"renderPipeline":{},"aiPrompt":"str","sfxAmbientId":null}}`,
+  character_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","archetype":"narrator","expression":"happy","defaultAction":"talk-gesture","transparentBackground":true,"traits":{},"dualColorLock":{"preserveNaturalColors":["skin","hair"],"inheritBrandColors":["outfit"]},"visemeProfile":"pt-br-6-visemes"}}`,
+  object_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","kind":"tech","category":"str","motionPreset":"float","transparentBackground":true,"propConfig":{},"dualColorSlots":{},"svgMarkup":"str","sfxRole":"pop"}}`,
+  style_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","family":"editorial","whenToUse":"str","tokens":{},"surfaceFx":{},"aiDirectives":{},"cssSkinOverride":""}}`,
+  animated_text_create_edit: `{"summary":"str","changedFields":[],"proposedPatch":{"name":"str","layer":{"text":"str","themeId":"hormozi-pop","position":"center","fontSize":48,"entranceAnim":"pop-scale","exitAnim":"fade-out","syncWithTts":true},"sfxRole":"pop"}}`,
+  temporary_model_audio: `{"temporaryModel":{"name":"str","styleId":"id","totalDurationSec":30,"scenes":[]},"bgmTrack":{"assetId":"id","mood":"str","volume":0.18,"duckingDb":-12},"sfxCues":[]}`,
+  noble_assets: `{"generatedAssets":[{"type":"world|character|object","id":"id","name":"str","usedInScenes":[1],"aiPrompt":"str","payload":{}}]}`,
+  polish_qa: `{"qaPassed":true,"overallScore":95,"issuesFound":[],"polishedScenesPatch":[]}`,
+  reference_extract_8in1: `{"style":{},"effects":[],"sfx":[],"animatedTexts":[],"worlds":[],"objects":[],"characters":[],"videoModel":{"id":"id","name":"str","previewTopic":"Geração de Vídeos com IA","defaultStyleId":"id","scenes":[]}}`,
+  image_generation_envelope: `{"prompt":"cinematic single-frame English image prompt, no hex codes, no grid/collage","negativePrompt":"text, watermark, collage, grid, hex codes","aspectRatio":"9:16|16:9|1:1"}`,
+  video_generation_envelope: `{"prompt":"cinematic single-shot English video prompt, smooth camera motion, no hex codes, no collage","negativePrompt":"text, watermark, collage, grid, flicker","aspectRatio":"9:16|16:9|1:1","durationSec":5}`,
+  procedural_generation_envelope: `{"prompt":"2D/2.5D procedural blueprint description","styleId":"","colorMode":"auto"}`,
+};
 

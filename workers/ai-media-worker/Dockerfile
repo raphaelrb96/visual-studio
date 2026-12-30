@@ -19,7 +19,7 @@ ENV PORT=8080 \
     COQUI_TOS_AGREED=1 \
     VRAM_BUDGET_GB=21.5 \
     ALLOW_UNAPPROVED_MODEL_DOWNLOADS=false \
-    APPROVED_IMAGE_REPOS=stabilityai/sdxl-turbo
+    APPROVED_IMAGE_REPOS=Lykon/dreamshaper-xl-v2-turbo,SG161222/RealVisXL_V5.0_Lightning,stabilityai/sdxl-turbo
 
 EXPOSE 8080
 

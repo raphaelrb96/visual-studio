@@ -140,10 +140,9 @@ const FALLBACK_GEMINI_LLM_MODELS = [
 ];
 
 const FALLBACK_IMAGE_MODELS = [
-  { id: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~2s · Ativo)' },
-  { id: 'z-image-turbo', label: 'Z-Image Turbo (SDXL)' },
-  { id: 'flux-1-schnell', label: 'FLUX.1 Schnell (Requer HF_TOKEN)' },
-  { id: 'flux-1-dev', label: 'FLUX.1 Dev FP8 (Requer HF_TOKEN)' },
+  { id: 'dreamshaper-xl-v2-turbo', label: 'DreamShaper XL v2 Turbo (HD · Melhor Qualidade)' },
+  { id: 'realvisxl-v5-lightning', label: 'RealVisXL V5.0 Lightning (HD · Fotorrealismo)' },
+  { id: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~1.5s · Rascunho Rápido)' },
   { id: 'imagen-3.0-generate-002', label: 'Imagen 3 (Gemini)' },
 ];
 
@@ -276,7 +275,6 @@ function NeuralFlowViewport({
 
   const handleNodeClick: NodeMouseHandler = useCallback(
     (_event, node) => {
-      if (node.id === 'core_orchestrator') return;
       onSelectId(node.id);
     },
     [onSelectId]
@@ -286,6 +284,10 @@ function NeuralFlowViewport({
     const target = nodes.find((n) => n.id === selectedSelectionId);
     if (!target) {
       fitView({ padding: 0.08, duration: 350 });
+      return;
+    }
+    if (target.id === 'core_orchestrator') {
+      setCenter(target.position.x + 270, target.position.y + 270, { zoom: 0.72, duration: 400 });
       return;
     }
     setCenter(target.position.x + 110, target.position.y + 65, { zoom: 0.92, duration: 400 });
@@ -309,7 +311,7 @@ function NeuralFlowViewport({
         onNodeClick={handleNodeClick}
         fitView
         fitViewOptions={{ padding: 0.08 }}
-        minZoom={0.12}
+        minZoom={0.06}
         maxZoom={1.75}
         proOptions={{ hideAttribution: true }}
         className="bg-[#050505]"
@@ -384,7 +386,11 @@ export function JobNodeGraphCanvas({
     () => initialGraph || createInitialMicrojobGraph()
   );
   const [viewMode, setViewMode] = useState<CanvasViewMode>('flow');
-  const [executionMode, setExecutionMode] = useState<'auto' | 'manual'>('manual');
+  const [executionMode, setExecutionMode] = useState<'auto' | 'manual'>(() =>
+    initialGraph?.executionMode === 'auto' ? 'auto' : 'manual'
+  );
+  const executionModeRef = useRef<'auto' | 'manual'>(executionMode);
+  executionModeRef.current = executionMode;
   const [providerProfile, setProviderProfile] = useState<AiProviderProfile>(
     initialProviderProfile && initialProviderProfile !== 'gemini_platform'
       ? initialProviderProfile
@@ -393,8 +399,7 @@ export function JobNodeGraphCanvas({
   const [selectedSelectionId, setSelectedSelectionId] = useState<string>(() => {
     const running = initialGraph?.nodes.find((n) => n.status === 'running');
     if (running) return running.taskId;
-    const nextPending = initialGraph?.nodes.find((n) => n.status === 'pending' && n.category === 'subcore');
-    return nextPending?.taskId || 'step_1_init';
+    return 'core_orchestrator';
   });
 
   const [isAutoRunning, setIsAutoRunning] = useState<boolean>(false);
@@ -431,7 +436,7 @@ export function JobNodeGraphCanvas({
   const [selectedBgmVolume, setSelectedBgmVolume] = useState<number>(0.18);
   const [selectedMinScenes, setSelectedMinScenes] = useState<string>('automatico');
   const [selectedStyleOverride, setSelectedStyleOverride] = useState<string>('automatico');
-  const [selectedAssetModel, setSelectedAssetModel] = useState<string>('sdxl-turbo');
+  const [selectedAssetModel, setSelectedAssetModel] = useState<string>('dreamshaper-xl-v2-turbo');
   const [imageProvider, setImageProvider] = useState<string>('self_hosted_oss');
   const [selectedVideoAssetModel, setSelectedVideoAssetModel] = useState<string>('wan-2.2-5b');
   const [videoProvider, setVideoProvider] = useState<string>('self_hosted_oss');
@@ -443,6 +448,7 @@ export function JobNodeGraphCanvas({
     Array<'image' | 'video' | 'object'>
   >([]);
   const [customAssetPrompt, setCustomAssetPrompt] = useState<string>('');
+  const [customAssetPromptDirty, setCustomAssetPromptDirty] = useState<boolean>(false);
   const [minGlobalAssets, setMinGlobalAssets] = useState<number>(0);
   const [enrichMediaSource, setEnrichMediaSource] = useState<'auto' | 'library' | 'generate'>('auto');
   const [enrichContrastPreset, setEnrichContrastPreset] = useState<'auto' | 'viral' | 'editorial'>('auto');
@@ -465,11 +471,121 @@ export function JobNodeGraphCanvas({
     label: string;
   } | null>(null);
 
+  const prefsHydratedRef = useRef<boolean>(false);
   useEffect(() => {
     if (initialGraph && Array.isArray(initialGraph.nodes) && initialGraph.nodes.length > 0) {
       setGraph(initialGraph);
+      if (initialGraph.executionMode === 'auto' || initialGraph.executionMode === 'manual') {
+        setExecutionMode(initialGraph.executionMode);
+        executionModeRef.current = initialGraph.executionMode;
+      }
+      if (!prefsHydratedRef.current && initialGraph.executionPrefs) {
+        prefsHydratedRef.current = true;
+        const ep = initialGraph.executionPrefs;
+        if (
+          ep.providerProfile &&
+          ['self_hosted_oss', 'vturbo_core', 'gemini_byok', 'gemini_platform'].includes(ep.providerProfile)
+        ) {
+          setProviderProfile(ep.providerProfile as AiProviderProfile);
+        }
+        if (ep.llmModel) setSelectedLlmModel(ep.llmModel);
+        if (ep.voiceLib) setVoiceLib(ep.voiceLib);
+        if (ep.voice) setSelectedVoice(ep.voice);
+        if (ep.voiceSpeed) setVoiceSpeed(ep.voiceSpeed);
+        if (ep.bgmAssetId) setSelectedBgmId(ep.bgmAssetId);
+        if (ep.styleId) setSelectedStyleOverride(ep.styleId);
+        if (ep.minScenes) setSelectedMinScenes(ep.minScenes);
+        if (ep.imageProvider) setImageProvider(ep.imageProvider);
+        if (ep.imageModel) setSelectedAssetModel(ep.imageModel);
+        if (ep.videoProvider) setVideoProvider(ep.videoProvider);
+        if (ep.videoModel) setSelectedVideoAssetModel(ep.videoModel);
+        if (ep.assetSourcePolicy) setAssetSourcePolicy(ep.assetSourcePolicy);
+        if (ep.colorInputMode) setColorInputMode(ep.colorInputMode);
+        if (typeof ep.minGlobalAssets === 'number') setMinGlobalAssets(ep.minGlobalAssets);
+        if (Array.isArray(ep.visualTypePreferences)) {
+          setVisualTypePreferences(ep.visualTypePreferences);
+        }
+      }
     }
   }, [initialGraph]);
+
+  const handleSaveGlobalExecutionPrefs = useCallback(
+    async (silent = false) => {
+      const nextPrefs: NonNullable<MicrojobGraphState['executionPrefs']> = {
+        providerProfile,
+        llmModel: selectedLlmModel,
+        voiceLib,
+        voice: selectedVoice,
+        voiceSpeed,
+        bgmAssetId: selectedBgmId,
+        styleId: selectedStyleOverride,
+        minScenes: selectedMinScenes,
+        imageProvider,
+        imageModel: selectedAssetModel,
+        videoProvider,
+        videoModel: selectedVideoAssetModel,
+        assetSourcePolicy,
+        colorInputMode,
+        minGlobalAssets,
+        visualTypePreferences,
+      };
+      setGraph((prev) => ({
+        ...prev,
+        executionMode: executionModeRef.current,
+        executionPrefs: nextPrefs,
+      }));
+      const targetUid = uid || user?.uid;
+      if (targetUid && brandId && jobId) {
+        await updateDoc(doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId), {
+          providerProfile,
+          executionMode: executionModeRef.current,
+          'microjobGraph.executionMode': executionModeRef.current,
+          'microjobGraph.executionPrefs': nextPrefs,
+        }).catch(() => {});
+      }
+      if (!silent) {
+        showSuccessToast('Preferências globais do Núcleo salvas para toda a execução.');
+      }
+    },
+    [
+      uid,
+      user?.uid,
+      brandId,
+      jobId,
+      providerProfile,
+      selectedLlmModel,
+      voiceLib,
+      selectedVoice,
+      voiceSpeed,
+      selectedBgmId,
+      selectedStyleOverride,
+      selectedMinScenes,
+      imageProvider,
+      selectedAssetModel,
+      videoProvider,
+      selectedVideoAssetModel,
+      assetSourcePolicy,
+      colorInputMode,
+      minGlobalAssets,
+      visualTypePreferences,
+    ]
+  );
+
+  const handleToggleExecutionMode = useCallback(
+    (nextMode: 'auto' | 'manual') => {
+      setExecutionMode(nextMode);
+      executionModeRef.current = nextMode;
+      setGraph((prev) => ({ ...prev, executionMode: nextMode }));
+      const targetUid = uid || user?.uid;
+      if (targetUid && brandId && jobId) {
+        updateDoc(doc(db, 'users', targetUid, 'brands', brandId, 'jobs', jobId), {
+          executionMode: nextMode,
+          'microjobGraph.executionMode': nextMode,
+        }).catch(() => {});
+      }
+    },
+    [uid, user?.uid, brandId, jobId]
+  );
 
   // Cronômetro em tempo real durante a execução de um nó
   useEffect(() => {
@@ -501,13 +617,16 @@ export function JobNodeGraphCanvas({
     };
   }, [uid, brandId]);
 
-  // Resolve a seleção polimórfica: Etapa, Agente (Galho) ou Artefato Digital (Pentágono 3D)
+  // Resolve a seleção polimórfica: Núcleo, Etapa, Agente (Galho) ou Artefato Digital (Pentágono 3D)
   const resolvedSelection = useMemo<{
-    kind: 'stage' | 'agent' | 'artifact';
+    kind: 'core' | 'stage' | 'agent' | 'artifact';
     targetNode: MicrojobNode | null;
     agentBranch: MicrojobAgentBranch | null;
     artifact: MicrojobArtifactRecord | null;
   }>(() => {
+    if (selectedSelectionId === 'core_orchestrator') {
+      return { kind: 'core', targetNode: null, agentBranch: null, artifact: null };
+    }
     // 1. Verifica se é um nó direto (etapa ou subtask escalável)
     const directNode = graph.nodes.find((n) => n.taskId === selectedSelectionId);
     if (directNode) {
@@ -597,10 +716,16 @@ export function JobNodeGraphCanvas({
     if (selectedNode?.stepCode === 'step_5_asset_item' || selectedNode?.stepCode === 'step_6_specialist') {
       // NUNCA sobrescrever `selectedAssetModel` (Container 2 de Imagens do pai!) ao clicar em subtrabalhos
       setCustomAssetPrompt(String(selectedNode.input?.prompt || selectedNode.input?.label || ''));
+      setCustomAssetPromptDirty(false);
+    } else {
+      setCustomAssetPromptDirty(false);
     }
   }, [selectedSelectionId, selectedNode?.taskId]);
 
   const llmModelOptions = useMemo(() => {
+    if (providerProfile === 'vturbo_core') {
+      return [{ id: 'agent-v-beta', label: 'Agent V Beta' }];
+    }
     const isGemini = providerProfile === 'gemini_byok' || providerProfile === 'gemini_platform';
     const cloudFiltered = cloudModels.filter((m) => {
       const providerOk = isGemini
@@ -744,7 +869,10 @@ export function JobNodeGraphCanvas({
     }
   };
 
-  const buildNodeExecutionInput = (node: MicrojobNode): Record<string, unknown> => {
+  const buildNodeExecutionInput = (
+    node: MicrojobNode,
+    opts?: { isBatchRun?: boolean }
+  ): Record<string, unknown> => {
     // Se um Agente específico está selecionado, usa os parâmetros FIXOS (engessados) daquele agente!
     if (resolvedSelection.kind === 'agent' && resolvedSelection.agentBranch) {
       const ag = resolvedSelection.agentBranch;
@@ -810,7 +938,9 @@ export function JobNodeGraphCanvas({
       return {
         llmModel: selectedLlmModel,
         minGlobalAssets,
+        imageProvider,
         preferredAssetModel: selectedAssetModel,
+        videoProvider,
         preferredVideoModel: selectedVideoAssetModel,
         assetSourcePolicy,
         reuseBrandAssets: assetSourcePolicy !== 'generate_only',
@@ -823,7 +953,9 @@ export function JobNodeGraphCanvas({
       return {
         llmModel: selectedLlmModel,
         minGlobalAssets,
+        imageProvider,
         preferredAssetModel: selectedAssetModel,
+        videoProvider,
         preferredVideoModel: selectedVideoAssetModel,
         assetSourcePolicy,
         reuseBrandAssets: assetSourcePolicy !== 'generate_only',
@@ -835,16 +967,34 @@ export function JobNodeGraphCanvas({
       };
     }
     if (node.stepCode === 'step_5_asset_item' || node.stepCode === 'step_6_specialist') {
-      const inheritedModel = String(node.input?.model || node.recommendedModel || selectedAssetModel);
+      const kindKey = String(node.input?.kind || 'image').toLowerCase();
+      const isProcedural = ['environment', 'character', 'object'].includes(kindKey);
+      const globalModelForKind =
+        kindKey === 'video'
+          ? selectedVideoAssetModel
+          : isProcedural
+            ? selectedLlmModel
+            : selectedAssetModel;
+      const effectiveModel =
+        resolvedSelection.kind === 'core' || isAutoRunning
+          ? globalModelForKind
+          : String(node.input?.model || node.recommendedModel || globalModelForKind);
       const isReusedBundle =
         node.input?.mode === 'reused_bundle' ||
         node.input?.kind === 'reused_bundle' ||
         node.input?.mode === 'reuse_slot';
+      const isManualEditForThisNode =
+        !opts?.isBatchRun &&
+        customAssetPromptDirty &&
+        selectedNode?.taskId === node.taskId &&
+        Boolean(customAssetPrompt.trim());
       return {
-        model: inheritedModel,
+        model: effectiveModel,
+        imageProvider,
+        videoProvider,
         colorInputMode: String(node.input?.colorInputMode || colorInputMode || 'auto'),
         ...(isReusedBundle ? {} : { mode: 'generate_new', reuseBrandAssets: false }),
-        ...(customAssetPrompt.trim() ? { prompt: customAssetPrompt.trim() } : {}),
+        ...(isManualEditForThisNode ? { prompt: customAssetPrompt.trim() } : {}),
       };
     }
     return {
@@ -920,7 +1070,12 @@ export function JobNodeGraphCanvas({
             const scope = (extraInput.step3Scope as 'bgm' | 'temp_model' | 'both') || 'both';
             const roles: Array<'bgm' | 'temp_model'> =
               scope === 'both' ? ['bgm', 'temp_model'] : [scope];
-            const engineName = providerProfile === 'self_hosted_oss' ? 'Motor Nuvem GPU' : 'Gemini';
+            const engineName =
+              providerProfile === 'vturbo_core'
+                ? 'Vturbo Core'
+                : providerProfile === 'self_hosted_oss'
+                  ? 'Motor Nuvem GPU'
+                  : 'Gemini';
 
             for (const role of roles) {
               const roleAgentId =
@@ -976,13 +1131,21 @@ export function JobNodeGraphCanvas({
 
     try {
       const idToken = user ? await user.getIdToken().catch(() => null) : null;
+      const currentExecMode = executionModeRef.current;
+      const isCheckpointStep =
+        node.stepCode === 'step_4_checkpoint_1' || node.stepCode === 'step_10_checkpoint_2';
       const bodyPayload: MicrojobApiRequest = {
         uid,
         brandId,
         jobId,
         taskId: node.taskId,
         providerProfile,
-        input: { ...(node.input || {}), ...extraInput },
+        input: {
+          ...(node.input || {}),
+          ...extraInput,
+          executionMode: currentExecMode,
+          ...(currentExecMode === 'auto' && isCheckpointStep ? { approved: true } : {}),
+        },
       };
       const res = await fetch(`/api/studio/microjobs/${encodeURIComponent(node.stepCode)}`, {
         method: 'POST',
@@ -1022,42 +1185,136 @@ export function JobNodeGraphCanvas({
     }
   }
 
-  async function runNextPendingChain(initialGraph?: MicrojobGraphState) {
+  const graphRef = useRef<MicrojobGraphState>(graph);
+  useEffect(() => {
+    graphRef.current = graph;
+  }, [graph]);
+
+  async function runNextPendingChain(overrideGraph?: MicrojobGraphState) {
     pauseRequestedRef.current = false;
     setIsPausePending(false);
     setIsAutoRunning(true);
     try {
-      let currentGraph = initialGraph || graph;
+      let currentGraph = overrideGraph || graphRef.current;
       const executedInThisRun = new Set<string>();
-      for (let guard = 0; guard < 40; guard++) {
+      const transientRetries = new Map<string, number>();
+      const isTransientError = (msg?: string) =>
+        /502|503|504|timeout|terminated|fetch failed|failed to fetch|abort|network|conexão|ECONNRESET/i.test(
+          String(msg || '')
+        );
+
+      const getNodeDepth = (n: MicrojobNode, allNodes: MicrojobNode[]): number => {
+        let depth = 0;
+        let cur: MicrojobNode | undefined = n;
+        while (cur?.parentTaskId && cur.parentTaskId !== 'core_orchestrator' && depth < 6) {
+          depth += 1;
+          cur = allNodes.find((x) => x.taskId === cur?.parentTaskId);
+        }
+        return depth;
+      };
+
+      const hasIncompleteDescendant = (parentId: string, allNodes: MicrojobNode[]): boolean => {
+        const children = allNodes.filter((c) => c.parentTaskId === parentId);
+        return children.some(
+          (c) =>
+            c.status === 'error' ||
+            c.status === 'pending' ||
+            c.status === 'running' ||
+            hasIncompleteDescendant(c.taskId, allNodes)
+        );
+      };
+
+      const areDepsSatisfied = (n: MicrojobNode, allNodes: MicrojobNode[]): boolean => {
+        const deps = n.dependsOn || [];
+        return deps.every((depId) => {
+          const dep = allNodes.find((d) => d.taskId === depId);
+          if (!dep || dep.status === 'done' || dep.status === 'skipped') return true;
+          // Para nós filhos/netos, o pai pode estar em `running` (ou `error` legado) se já ramificou
+          if (n.parentTaskId && dep.taskId === n.parentTaskId) {
+            if (dep.status === 'running') return true;
+            if (dep.status === 'error') {
+              const parentAlreadyBranched =
+                Boolean(dep.output && Object.keys(dep.output).length > 0) ||
+                allNodes.some(
+                  (sib) => sib.parentTaskId === dep.taskId && sib.taskId !== n.taskId && sib.status === 'done'
+                );
+              if (parentAlreadyBranched) return true;
+            }
+          }
+          return false;
+        });
+      };
+
+      const maxSteps = Math.max(120, currentGraph.nodes.length * 3);
+      for (let guard = 0; guard < maxSteps; guard++) {
         if (pauseRequestedRef.current) {
           setToastSuccess('Fluxo pausado antes da próxima etapa.');
           break;
         }
-        const stuckOrFailedNode = currentGraph.nodes.find(
-          (n) =>
-            (n.status === 'error' || n.status === 'running') &&
-            !executedInThisRun.has(n.taskId)
-        );
-        const nextNode =
-          stuckOrFailedNode ||
-          currentGraph.nodes.find((n) => {
-            if (n.status !== 'pending' || executedInThisRun.has(n.taskId)) return false;
-            const deps = n.dependsOn || [];
-            return deps.every((depId) => {
-              const dep = currentGraph.nodes.find((d) => d.taskId === depId);
-              if (!dep || dep.status === 'done' || dep.status === 'skipped') return true;
-              if (n.parentTaskId && dep.taskId === n.parentTaskId && dep.status === 'running') return true;
-              return false;
-            });
-          });
+        const allNodes = currentGraph.nodes;
+
+        // 1) Prioridade máxima: FOLHA mais profunda com `error` (ex.: neto especialista antes do pai/avô)
+        const errorCandidates = allNodes
+          .filter(
+            (n) =>
+              n.status === 'error' &&
+              !executedInThisRun.has(n.taskId) &&
+              !hasIncompleteDescendant(n.taskId, allNodes) &&
+              areDepsSatisfied(n, allNodes)
+          )
+          .sort((a, b) => getNodeDepth(b, allNodes) - getNodeDepth(a, allNodes));
+
+        // 2) Checkpoints em modo auto ou folhas presas em `running` sem descendentes incompletos
+        const stuckCandidates = allNodes
+          .filter((n) => {
+            if (executedInThisRun.has(n.taskId)) return false;
+            if (
+              executionModeRef.current === 'auto' &&
+              n.status === 'waiting_approval' &&
+              (n.stepCode === 'step_4_checkpoint_1' || n.stepCode === 'step_10_checkpoint_2')
+            ) {
+              return areDepsSatisfied(n, allNodes);
+            }
+            if (n.status === 'running') {
+              return !hasIncompleteDescendant(n.taskId, allNodes) && areDepsSatisfied(n, allNodes);
+            }
+            return false;
+          })
+          .sort((a, b) => getNodeDepth(b, allNodes) - getNodeDepth(a, allNodes));
+
+        // 3) Próximo nó `pending` cujas dependências já estão satisfeitas (prioriza subnodes profundos da etapa ativa antes de avançar para a próxima etapa)
+        const pendingCandidates = allNodes
+          .filter(
+            (n) =>
+              n.status === 'pending' &&
+              !executedInThisRun.has(n.taskId) &&
+              areDepsSatisfied(n, allNodes)
+          )
+          .sort((a, b) => getNodeDepth(b, allNodes) - getNodeDepth(a, allNodes));
+
+        const nextNode = errorCandidates[0] || stuckCandidates[0] || pendingCandidates[0];
         if (!nextNode) break;
         executedInThisRun.add(nextNode.taskId);
         setSelectedSelectionId(nextNode.taskId);
-        const data = await runSingleNode(nextNode, buildNodeExecutionInput(nextNode));
-        if (!data?.ok || !data?.graph) break;
+        const data = await runSingleNode(nextNode, {
+          ...buildNodeExecutionInput(nextNode, { isBatchRun: true }),
+          skipAutoDrain: true,
+        });
+        if (!data?.ok || !data?.graph) {
+          const retries = transientRetries.get(nextNode.taskId) || 0;
+          if (isTransientError(data?.error) && retries < 2 && !pauseRequestedRef.current) {
+            transientRetries.set(nextNode.taskId, retries + 1);
+            executedInThisRun.delete(nextNode.taskId);
+            showSuccessToast(
+              `Timeout/504 transitório em "${nextNode.label}" — reconectando ao container aquecido (tentativa ${retries + 1}/2)...`
+            );
+            await new Promise((r) => setTimeout(r, 4000));
+            continue;
+          }
+          break;
+        }
         currentGraph = data.graph;
-        if (data.result?.requiresUserApproval) break;
+        if (data.result?.requiresUserApproval && executionModeRef.current !== 'auto') break;
       }
     } finally {
       pauseRequestedRef.current = false;
@@ -1174,11 +1431,13 @@ export function JobNodeGraphCanvas({
   };
 
   const providerLabel =
-    providerProfile === 'gemini_platform'
-      ? 'Gemini Plataforma'
-      : providerProfile === 'gemini_byok'
-        ? 'Gemini (Sua Chave)'
-        : 'Nuvem GPU';
+    providerProfile === 'vturbo_core'
+      ? 'Vturbo Core'
+      : providerProfile === 'gemini_platform'
+        ? 'Gemini Plataforma'
+        : providerProfile === 'gemini_byok'
+          ? 'Gemini (Sua Chave)'
+          : 'Nuvem GPU';
 
   const coreMeta = useMemo<CoreMetaInput>(
     () => ({
@@ -1202,7 +1461,7 @@ export function JobNodeGraphCanvas({
             : Date.now(),
       finishedAtMs: jobFinishedAtMs,
       executionMode,
-      onToggleExecutionMode: setExecutionMode,
+      onToggleExecutionMode: handleToggleExecutionMode,
     }),
     [
       jobTitle,
@@ -1219,6 +1478,7 @@ export function JobNodeGraphCanvas({
       jobFinishedAtMs,
       graph.createdAt,
       executionMode,
+      handleToggleExecutionMode,
     ]
   );
 
@@ -1333,7 +1593,7 @@ export function JobNodeGraphCanvas({
             ? selectedVideoAssetModel
             : isProcedural
               ? selectedLlmModel
-              : 'sdxl-turbo')
+              : 'dreamshaper-xl-v2-turbo')
       );
       const executedPromptUsed =
         typeof selectedNode.previewData?.promptUsed === 'string'
@@ -1551,15 +1811,20 @@ export function JobNodeGraphCanvas({
                 {isPausePending ? 'Pausando após etapa...' : 'Pausar Fluxo'}
               </button>
             )}
-            <button
-              type="button"
-              disabled={isAutoRunning || Boolean(busyTaskId)}
-              onClick={() => runNextPendingChain()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_20px_rgba(245,184,0,0.28)] transition"
-            >
-              {isAutoRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-              {isAutoRunning ? 'Produzindo...' : 'Iniciar / Retomar Fluxo'}
-            </button>
+            {resolvedSelection.kind === 'core' && (
+              <button
+                type="button"
+                disabled={isAutoRunning || Boolean(busyTaskId)}
+                onClick={async () => {
+                  await handleSaveGlobalExecutionPrefs(true);
+                  await runNextPendingChain();
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_20px_rgba(245,184,0,0.28)] transition"
+              >
+                {isAutoRunning ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                {isAutoRunning ? 'Produzindo...' : 'Iniciar / Retomar Fluxo'}
+              </button>
+            )}
           </div>
         </div>
 
@@ -1613,7 +1878,7 @@ export function JobNodeGraphCanvas({
               aspectRatio: jobAspectRatio,
               narrationBrief: jobNarrationBrief,
             }}
-            onToggleExecutionMode={setExecutionMode}
+            onToggleExecutionMode={handleToggleExecutionMode}
             onNavigationModeChange={(nextMode) =>
               setViewMode(nextMode === 'first_person' ? 'virtual3d' : 'base3d')
             }
@@ -1632,7 +1897,28 @@ export function JobNodeGraphCanvas({
       <aside className="w-full lg:w-[400px] xl:w-[430px] shrink-0 border-t lg:border-t-0 lg:border-l border-zinc-800/90 bg-[#08080a] flex flex-col min-h-0 overflow-hidden">
         {/* Cabeçalho do Item Selecionado */}
         <div className="px-4 py-3.5 border-b border-zinc-800/90 bg-[#0a0a0d] shrink-0">
-          {resolvedSelection.kind === 'artifact' && resolvedSelection.artifact ? (
+          {resolvedSelection.kind === 'core' ? (
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Crown className="w-4 h-4 text-[#F5B800] shrink-0" />
+                  <h3 className="text-sm font-black text-white truncate">Núcleo Orquestrador</h3>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                    executionMode === 'auto'
+                      ? 'bg-amber-500/20 border-amber-400/50 text-amber-300'
+                      : 'bg-zinc-900 border-zinc-700 text-zinc-300'
+                  }`}
+                >
+                  {executionMode === 'auto' ? 'Automático' : 'Manual'}
+                </span>
+              </div>
+              <div className="text-[10px] text-zinc-400">
+                Preferências globais de motor e modelo para toda a execução do vídeo
+              </div>
+            </div>
+          ) : resolvedSelection.kind === 'artifact' && resolvedSelection.artifact ? (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
@@ -1737,6 +2023,417 @@ export function JobNodeGraphCanvas({
 
         {/* Corpo Rolável do Inspetor */}
         <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3.5">
+          {/* ═══════════════════════════════════════════════════════════════════
+              MODO NÚCLEO ORQUESTRADOR: CONFIGURAÇÃO GLOBAL COMPLETA DO VÍDEO
+             ═══════════════════════════════════════════════════════════════════ */}
+          {resolvedSelection.kind === 'core' && (
+            <div className="space-y-3">
+              {/* 0. Modo de Execução */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  0. Modo de Execução do Fluxo
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleExecutionMode('auto')}
+                    className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border transition ${
+                      executionMode === 'auto'
+                        ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                        : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+                    }`}
+                  >
+                    Automático (pula checkpoints)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleExecutionMode('manual')}
+                    className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border transition ${
+                      executionMode === 'manual'
+                        ? 'bg-amber-500 text-zinc-950 border-amber-400'
+                        : 'bg-zinc-900 text-zinc-300 border-zinc-800 hover:border-zinc-700'
+                    }`}
+                  >
+                    Manual (pausa nos checkpoints)
+                  </button>
+                </div>
+              </div>
+
+              {/* 1. Planejamento, Roteiro & Modelagem 2D/3D (LLM) */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  1. Planejamento & Modelagem 2D/3D (LLM)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Motor
+                    </span>
+                    <Select
+                      size="sm"
+                      value={providerProfile}
+                      onChange={(val) => setProviderProfile(val as AiProviderProfile)}
+                      options={[
+                        { value: 'self_hosted_oss', label: 'Nuvem GPU (OSS)' },
+                        { value: 'vturbo_core', label: 'Vturbo Core' },
+                        { value: 'gemini_byok', label: 'Gemini BYOK' },
+                        ...(isAdmin ? [{ value: 'gemini_platform', label: 'Gemini Plataforma' }] : []),
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Modelo
+                    </span>
+                    <Select
+                      size="sm"
+                      value={selectedLlmModel}
+                      onChange={setSelectedLlmModel}
+                      options={llmModelOptions.map((m) => ({ value: m.id, label: m.label }))}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 2. Narração & Voz (TTS · Etapa 2) */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                  2. Narração & Voz (TTS · Etapa 2)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Motor
+                    </span>
+                    <Select
+                      size="sm"
+                      value={voiceLib}
+                      onChange={(val) => {
+                        setVoiceLib(val);
+                        const nextList = val === 'xtts-v2' ? XTTS_VOICES : EDGE_TTS_VOICES;
+                        if (!nextList.some((v) => v.value === selectedVoice)) {
+                          setSelectedVoice(nextList[0].value);
+                        }
+                      }}
+                      options={[
+                        { value: 'edge-tts', label: 'Edge TTS Neural' },
+                        { value: 'xtts-v2', label: 'XTTS v2 (GPU)' },
+                        { value: 'fish-speech-1.5', label: 'Fish Speech 1.5' },
+                        { value: 'kokoro-82m', label: 'Kokoro 82M' },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Velocidade
+                    </span>
+                    <Select
+                      size="sm"
+                      value={voiceSpeed}
+                      onChange={setVoiceSpeed}
+                      options={SPEED_OPTIONS}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Voz
+                  </span>
+                  <Select
+                    size="sm"
+                    value={selectedVoice}
+                    onChange={setSelectedVoice}
+                    options={voiceChoices}
+                  />
+                </div>
+              </div>
+
+              {/* 3. Trilha Sonora & Modelo Temporário (Etapa 3) */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-sky-300">
+                  3. Trilha Sonora & Modelo Temporário (Etapa 3)
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Trilha (BGM)
+                  </span>
+                  <Select
+                    size="sm"
+                    value={selectedBgmId}
+                    onChange={setSelectedBgmId}
+                    options={[
+                      { value: 'automatico', label: 'Automático (IA escolhe da nuvem)' },
+                      ...bgmCatalog.map((b) => ({ value: b.id, label: b.name })),
+                    ]}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Estilo Visual
+                    </span>
+                    <Select
+                      size="sm"
+                      value={selectedStyleOverride}
+                      onChange={setSelectedStyleOverride}
+                      options={[
+                        { value: 'automatico', label: `Manter (${jobStyleId})` },
+                        ...stylesCatalog.map((s) => ({ value: s.id, label: s.name })),
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Mín. de Cenas
+                    </span>
+                    <Select
+                      size="sm"
+                      value={selectedMinScenes}
+                      onChange={setSelectedMinScenes}
+                      options={[
+                        { value: 'automatico', label: 'Automático' },
+                        { value: '5', label: 'Mín. 5 cenas' },
+                        { value: '8', label: 'Mín. 8 cenas' },
+                        { value: '10', label: 'Mín. 10 cenas' },
+                        { value: '15', label: 'Mín. 15 cenas' },
+                        { value: '20', label: 'Mín. 20 cenas' },
+                        { value: '30', label: 'Mín. 30 cenas' },
+                      ]}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Imagens Generativas (Etapas 5 e 6) */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-amber-300">
+                  4. Imagens Generativas (Etapas 5 e 6)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Motor
+                    </span>
+                    <Select
+                      size="sm"
+                      value={imageProvider}
+                      onChange={(val) => {
+                        setImageProvider(val);
+                        if (val === 'vturbo_core') {
+                          setSelectedAssetModel('agent-v-beta');
+                        } else if (val === 'gemini') {
+                          setSelectedAssetModel('imagen-3.0-generate-002');
+                        } else if (
+                          selectedAssetModel === 'agent-v-beta' ||
+                          selectedAssetModel === 'imagen-3.0-generate-002'
+                        ) {
+                          setSelectedAssetModel('dreamshaper-xl-v2-turbo');
+                        }
+                      }}
+                      options={[
+                        { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                        { value: 'vturbo_core', label: 'Vturbo Core' },
+                        { value: 'gemini', label: 'Gemini (Imagen 3)' },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Modelo
+                    </span>
+                    <Select
+                      size="sm"
+                      value={selectedAssetModel}
+                      onChange={setSelectedAssetModel}
+                      options={
+                        imageProvider === 'vturbo_core'
+                          ? [{ value: 'agent-v-beta', label: 'Agent V Beta (HTML/SVG/JSON)' }]
+                          : imageProvider === 'gemini'
+                            ? [{ value: 'imagen-3.0-generate-002', label: 'Imagen 3 (Gemini)' }]
+                            : [
+                                { value: 'dreamshaper-xl-v2-turbo', label: 'DreamShaper XL v2 Turbo (HD · Padrão)' },
+                                { value: 'realvisxl-v5-lightning', label: 'RealVisXL V5.0 Lightning (HD · Foto)' },
+                                { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~1.5s · Rascunho)' },
+                              ]
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Vídeos Generativos (Etapas 5 e 6) */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2">
+                <div className="text-[10px] font-black uppercase tracking-wider text-violet-300">
+                  5. Vídeos Generativos (Etapas 5 e 6)
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Motor
+                    </span>
+                    <Select
+                      size="sm"
+                      value={videoProvider}
+                      onChange={(val) => {
+                        setVideoProvider(val);
+                        if (val === 'vturbo_core') {
+                          setSelectedVideoAssetModel('agent-v-beta');
+                        } else if (val === 'gemini') {
+                          setSelectedVideoAssetModel('veo-2.0-generate-001');
+                        } else if (
+                          selectedVideoAssetModel === 'agent-v-beta' ||
+                          selectedVideoAssetModel === 'veo-2.0-generate-001'
+                        ) {
+                          setSelectedVideoAssetModel('wan-2.2-5b');
+                        }
+                      }}
+                      options={[
+                        { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                        { value: 'vturbo_core', label: 'Vturbo Core' },
+                        { value: 'gemini', label: 'Gemini (Veo 2)' },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Modelo
+                    </span>
+                    <Select
+                      size="sm"
+                      value={selectedVideoAssetModel}
+                      onChange={setSelectedVideoAssetModel}
+                      options={
+                        videoProvider === 'vturbo_core'
+                          ? [{ value: 'agent-v-beta', label: 'Agent V Beta (HTML+GSAP)' }]
+                          : videoProvider === 'gemini'
+                            ? [{ value: 'veo-2.0-generate-001', label: 'Veo 2 (Gemini)' }]
+                            : [
+                                { value: 'wan-2.2-5b', label: 'Wan 2.2 5B (GPU)' },
+                                { value: 'ltx-2.5', label: 'LTX 2.5 (GPU)' },
+                                { value: 'hunyuan-video-1.5', label: 'HunyuanVideo 1.5 (GPU)' },
+                              ]
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 6. Preferências Globais de Mídia & Cor */}
+              <div className="p-3 rounded-xl bg-zinc-950 border border-zinc-800/90 space-y-2.5">
+                <div className="text-[10px] font-black uppercase tracking-wider text-emerald-300">
+                  6. Preferências Globais de Mídia & Cor
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Origem dos Ativos
+                  </span>
+                  <Select
+                    size="sm"
+                    value={assetSourcePolicy}
+                    onChange={(v) =>
+                      setAssetSourcePolicy(
+                        v as 'auto' | 'prioritize_library' | 'library_only' | 'generate_only'
+                      )
+                    }
+                    options={[
+                      { value: 'auto', label: 'Automático (Biblioteca + Geração)' },
+                      { value: 'prioritize_library', label: 'Priorizar Biblioteca' },
+                      { value: 'library_only', label: 'Usar Apenas Biblioteca' },
+                      { value: 'generate_only', label: 'Usar Apenas Geração (100% Novo)' },
+                    ]}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Cor de Entrada
+                    </span>
+                    <Select
+                      size="sm"
+                      value={colorInputMode}
+                      onChange={(v) => setColorInputMode(v as 'auto' | 'brand' | 'style' | 'neutral')}
+                      options={[
+                        { value: 'auto', label: 'Automático (IA)' },
+                        { value: 'brand', label: 'Cor da Marca' },
+                        { value: 'style', label: 'Cor do Estilo' },
+                        { value: 'neutral', label: 'Cor Neutra' },
+                      ]}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                      Qtd. Global (Etapa 5)
+                    </span>
+                    <Select
+                      size="sm"
+                      value={String(minGlobalAssets)}
+                      onChange={(v) => setMinGlobalAssets(Number(v))}
+                      options={[
+                        { value: '0', label: 'Automático (IA)' },
+                        { value: '3', label: 'Mín. 3 ativos' },
+                        { value: '5', label: 'Mín. 5 ativos' },
+                        { value: '8', label: 'Mín. 8 ativos' },
+                        { value: '10', label: 'Mín. 10 ativos' },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Preferência Visual (Multi-seleção)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setVisualTypePreferences([])}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
+                        visualTypePreferences.length === 0
+                          ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-200'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                      }`}
+                    >
+                      Automático (IA)
+                    </button>
+                    {(['image', 'video', 'object'] as const).map((t) => {
+                      const active = visualTypePreferences.includes(t);
+                      const label = t === 'image' ? 'Imagem' : t === 'video' ? 'Vídeo' : 'Objeto';
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() =>
+                            setVisualTypePreferences((prev) =>
+                              prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t]
+                            )
+                          }
+                          className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition ${
+                            active
+                              ? 'bg-amber-500/20 border-amber-400/60 text-amber-200'
+                              : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                    Observações Globais (Opcional)
+                  </span>
+                  <textarea
+                    rows={2}
+                    value={userObservations}
+                    onChange={(e) => setUserObservations(e.target.value)}
+                    placeholder="Diretrizes extras aplicadas às etapas do vídeo..."
+                    className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-amber-400 resize-none"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* ═══════════════════════════════════════════════════════════════════
               MODO INSPEÇÃO DE ARTEFATO DIGITAL (PENTÁGONO 3D CLICADO)
              ═══════════════════════════════════════════════════════════════════ */}
@@ -1845,6 +2542,86 @@ export function JobNodeGraphCanvas({
                       </button>
                     </div>
                   )}
+
+                {/* Prévia Visual do Vídeo Final (Etapa 11 · MP4 Masterizado) */}
+                {resolvedSelection.artifact.kind === 'final_video' &&
+                  (() => {
+                    const art = resolvedSelection.artifact!;
+                    const finalUrl =
+                      art.videoUrl ||
+                      (typeof selectedNode.previewData?.videoUrl === 'string'
+                        ? selectedNode.previewData.videoUrl
+                        : '') ||
+                      (typeof (selectedNode.output as Record<string, unknown> | undefined)?.videoUrl === 'string'
+                        ? String((selectedNode.output as Record<string, unknown>).videoUrl)
+                        : '');
+                    const thumbUrl =
+                      typeof selectedNode.previewData?.thumbnailUrl === 'string'
+                        ? selectedNode.previewData.thumbnailUrl
+                        : undefined;
+                    const renderModeLabel =
+                      art.specs?.motor ||
+                      (selectedNode.previewData?.renderMode === 'playwright-temporary-model'
+                        ? 'Palco Playwright + Efeitos GSAP'
+                        : 'Render Worker');
+                    if (!finalUrl) {
+                      return (
+                        <div className="p-3.5 rounded-xl bg-amber-950/25 border border-amber-500/35 text-xs text-amber-200">
+                          Nenhum arquivo MP4 vinculado a este artefato ainda. Reexecute a Etapa 11 para gerar o vídeo final.
+                        </div>
+                      );
+                    }
+                    return (
+                      <div className="p-3.5 rounded-xl bg-[#0c0c10] border border-emerald-500/40 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold text-emerald-300 inline-flex items-center gap-1.5">
+                            <Clapperboard className="w-3.5 h-3.5" />
+                            {art.label}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[9px] font-bold text-emerald-300">
+                              {renderModeLabel}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFullscreenAssetPreview({
+                                  type: 'video',
+                                  url: finalUrl,
+                                  label: art.label,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-[10px] font-semibold text-zinc-200 transition"
+                            >
+                              <Maximize2 className="w-3 h-3" />
+                              Tela Cheia
+                            </button>
+                          </div>
+                        </div>
+                        <video
+                          key={finalUrl}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          poster={thumbUrl}
+                          src={finalUrl}
+                          className="w-full max-h-72 rounded-lg bg-black border border-zinc-800 object-contain"
+                        />
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={finalUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            download={`${jobId || 'video-turbo'}.mp4`}
+                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-[#F5B800] to-amber-400 text-zinc-950 text-[11px] font-black transition hover:brightness-105"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                            Abrir / Baixar MP4
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                 {/* Selo de Origem (Gerado pela IA vs Reutilizado da Biblioteca vs Cache) */}
                 {selectedNode.stepCode === 'step_5_asset_item' &&
@@ -3050,7 +3827,7 @@ export function JobNodeGraphCanvas({
                             ? selectedVideoAssetModel
                             : isProcedural
                               ? selectedLlmModel
-                              : selectedAssetModel || 'flux-1-schnell')
+                              : selectedAssetModel || 'sdxl-turbo')
                       );
                       const modelList =
                         kindKey === 'video'
@@ -3082,13 +3859,23 @@ export function JobNodeGraphCanvas({
                       );
                     })()}
                     <div className="space-y-1">
-                      <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                        Prompt do Ativo
-                      </label>
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                          Prompt do Ativo (Editável para Este Nó)
+                        </label>
+                        {customAssetPromptDirty && (
+                          <span className="text-[9px] font-bold text-amber-300">
+                            Editado manualmente
+                          </span>
+                        )}
+                      </div>
                       <textarea
                         rows={3}
                         value={customAssetPrompt}
-                        onChange={(e) => setCustomAssetPrompt(e.target.value)}
+                        onChange={(e) => {
+                          setCustomAssetPrompt(e.target.value);
+                          setCustomAssetPromptDirty(true);
+                        }}
                         className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-950 border border-zinc-800 text-xs text-zinc-100 focus:outline-none focus:border-amber-400 resize-none"
                       />
                     </div>
@@ -3131,6 +3918,7 @@ export function JobNodeGraphCanvas({
                             onChange={(val) => setProviderProfile(val as AiProviderProfile)}
                             options={[
                               { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                              { value: 'vturbo_core', label: 'Vturbo Core' },
                               { value: 'gemini_byok', label: 'Gemini (Chave)' },
                               ...(isAdmin
                                 ? [{ value: 'gemini_platform', label: 'Gemini (ADM)' }]
@@ -3253,8 +4041,18 @@ export function JobNodeGraphCanvas({
                               <Select
                                 size="sm"
                                 value={imageProvider}
-                                onChange={setImageProvider}
-                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                                onChange={(val) => {
+                                  setImageProvider(val);
+                                  if (val === 'vturbo_core') {
+                                    setSelectedAssetModel('agent-v-beta');
+                                  } else if (selectedAssetModel === 'agent-v-beta') {
+                                    setSelectedAssetModel('dreamshaper-xl-v2-turbo');
+                                  }
+                                }}
+                                options={[
+                                  { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                                  { value: 'vturbo_core', label: 'Vturbo Core' },
+                                ]}
                               />
                             </div>
                             <div className="space-y-1">
@@ -3265,12 +4063,15 @@ export function JobNodeGraphCanvas({
                                 size="sm"
                                 value={selectedAssetModel}
                                 onChange={setSelectedAssetModel}
-                                options={[
-                                  { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~2s)' },
-                                  { value: 'z-image-turbo', label: 'Z-Image Turbo' },
-                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell (HF_TOKEN)' },
-                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev (HF_TOKEN)' },
-                                ]}
+                                options={
+                                  imageProvider === 'vturbo_core'
+                                    ? [{ value: 'agent-v-beta', label: 'Agent V Beta (HTML/SVG/JSON)' }]
+                                    : [
+                                        { value: 'dreamshaper-xl-v2-turbo', label: 'DreamShaper XL v2 Turbo (HD · Padrão)' },
+                                        { value: 'realvisxl-v5-lightning', label: 'RealVisXL V5.0 Lightning (HD · Foto)' },
+                                        { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~1.5s · Rascunho)' },
+                                      ]
+                                }
                               />
                             </div>
                           </div>
@@ -3289,8 +4090,18 @@ export function JobNodeGraphCanvas({
                               <Select
                                 size="sm"
                                 value={videoProvider}
-                                onChange={setVideoProvider}
-                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                                onChange={(val) => {
+                                  setVideoProvider(val);
+                                  if (val === 'vturbo_core') {
+                                    setSelectedVideoAssetModel('agent-v-beta');
+                                  } else if (selectedVideoAssetModel === 'agent-v-beta') {
+                                    setSelectedVideoAssetModel('wan-2.2-5b');
+                                  }
+                                }}
+                                options={[
+                                  { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                                  { value: 'vturbo_core', label: 'Vturbo Core' },
+                                ]}
                               />
                             </div>
                             <div className="space-y-1">
@@ -3301,11 +4112,15 @@ export function JobNodeGraphCanvas({
                                 size="sm"
                                 value={selectedVideoAssetModel}
                                 onChange={setSelectedVideoAssetModel}
-                                options={[
-                                  { value: 'wan-2.2-5b', label: 'Wan 2.1 (GPU)' },
-                                  { value: 'ltx-2.5', label: 'LTX-Video' },
-                                  { value: 'cogvideox-5b', label: 'CogVideoX' },
-                                ]}
+                                options={
+                                  videoProvider === 'vturbo_core'
+                                    ? [{ value: 'agent-v-beta', label: 'Agent V Beta (HTML+GSAP/JSON)' }]
+                                    : [
+                                        { value: 'wan-2.2-5b', label: 'Wan 2.1 (GPU)' },
+                                        { value: 'ltx-2.5', label: 'LTX-Video' },
+                                        { value: 'cogvideox-5b', label: 'CogVideoX' },
+                                      ]
+                                }
                               />
                             </div>
                           </div>
@@ -3438,8 +4253,18 @@ export function JobNodeGraphCanvas({
                               <Select
                                 size="sm"
                                 value={imageProvider}
-                                onChange={setImageProvider}
-                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                                onChange={(val) => {
+                                  setImageProvider(val);
+                                  if (val === 'vturbo_core') {
+                                    setSelectedAssetModel('agent-v-beta');
+                                  } else if (selectedAssetModel === 'agent-v-beta') {
+                                    setSelectedAssetModel('dreamshaper-xl-v2-turbo');
+                                  }
+                                }}
+                                options={[
+                                  { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                                  { value: 'vturbo_core', label: 'Vturbo Core' },
+                                ]}
                               />
                             </div>
                             <div className="space-y-1">
@@ -3450,12 +4275,15 @@ export function JobNodeGraphCanvas({
                                 size="sm"
                                 value={selectedAssetModel}
                                 onChange={setSelectedAssetModel}
-                                options={[
-                                  { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~2s)' },
-                                  { value: 'z-image-turbo', label: 'Z-Image Turbo' },
-                                  { value: 'flux-1-schnell', label: 'FLUX.1 Schnell (HF_TOKEN)' },
-                                  { value: 'flux-1-dev', label: 'FLUX.1 Dev (HF_TOKEN)' },
-                                ]}
+                                options={
+                                  imageProvider === 'vturbo_core'
+                                    ? [{ value: 'agent-v-beta', label: 'Agent V Beta (HTML/SVG/JSON)' }]
+                                    : [
+                                        { value: 'dreamshaper-xl-v2-turbo', label: 'DreamShaper XL v2 Turbo (HD · Padrão)' },
+                                        { value: 'realvisxl-v5-lightning', label: 'RealVisXL V5.0 Lightning (HD · Foto)' },
+                                        { value: 'sdxl-turbo', label: 'SDXL-Turbo (GPU ~1.5s · Rascunho)' },
+                                      ]
+                                }
                               />
                             </div>
                           </div>
@@ -3474,8 +4302,18 @@ export function JobNodeGraphCanvas({
                               <Select
                                 size="sm"
                                 value={videoProvider}
-                                onChange={setVideoProvider}
-                                options={[{ value: 'self_hosted_oss', label: 'Nuvem GPU' }]}
+                                onChange={(val) => {
+                                  setVideoProvider(val);
+                                  if (val === 'vturbo_core') {
+                                    setSelectedVideoAssetModel('agent-v-beta');
+                                  } else if (selectedVideoAssetModel === 'agent-v-beta') {
+                                    setSelectedVideoAssetModel('wan-2.2-5b');
+                                  }
+                                }}
+                                options={[
+                                  { value: 'self_hosted_oss', label: 'Nuvem GPU' },
+                                  { value: 'vturbo_core', label: 'Vturbo Core' },
+                                ]}
                               />
                             </div>
                             <div className="space-y-1">
@@ -3486,11 +4324,15 @@ export function JobNodeGraphCanvas({
                                 size="sm"
                                 value={selectedVideoAssetModel}
                                 onChange={setSelectedVideoAssetModel}
-                                options={[
-                                  { value: 'wan-2.2-5b', label: 'Wan 2.1 (GPU)' },
-                                  { value: 'ltx-2.5', label: 'LTX-Video' },
-                                  { value: 'cogvideox-5b', label: 'CogVideoX' },
-                                ]}
+                                options={
+                                  videoProvider === 'vturbo_core'
+                                    ? [{ value: 'agent-v-beta', label: 'Agent V Beta (HTML+GSAP/JSON)' }]
+                                    : [
+                                        { value: 'wan-2.2-5b', label: 'Wan 2.1 (GPU)' },
+                                        { value: 'ltx-2.5', label: 'LTX-Video' },
+                                        { value: 'cogvideox-5b', label: 'CogVideoX' },
+                                      ]
+                                }
                               />
                             </div>
                           </div>
@@ -3670,8 +4512,31 @@ export function JobNodeGraphCanvas({
           )}
         </div>
 
-        {/* Rodapé Fixo com CTA Principal "Executar esse trabalho" (oculto quando um Artefato estiver selecionado) */}
-        {selectedNode && resolvedSelection.kind !== 'artifact' && (
+        {/* Rodapé Fixo com CTA Principal */}
+        {resolvedSelection.kind === 'core' ? (
+          <div className="p-4 border-t border-zinc-800/90 bg-[#070709] shrink-0 space-y-2">
+            <button
+              type="button"
+              disabled={isAutoRunning || Boolean(busyTaskId)}
+              onClick={async () => {
+                await handleSaveGlobalExecutionPrefs(true);
+                await runNextPendingChain();
+              }}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#F5B800] to-amber-400 hover:from-amber-400 hover:to-amber-300 disabled:opacity-50 text-zinc-950 text-xs font-black shadow-[0_0_24px_rgba(245,184,0,0.28)] transition"
+            >
+              {isAutoRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+              {isAutoRunning ? 'Produzindo...' : 'Iniciar / Retomar Execução Completa'}
+            </button>
+            <button
+              type="button"
+              disabled={isAutoRunning || Boolean(busyTaskId)}
+              onClick={() => handleSaveGlobalExecutionPrefs(false)}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 disabled:opacity-50 text-zinc-200 text-xs font-bold transition"
+            >
+              Salvar Preferências Globais
+            </button>
+          </div>
+        ) : selectedNode && resolvedSelection.kind !== 'artifact' && (
           <div className="p-4 border-t border-zinc-800/90 bg-[#070709] shrink-0 space-y-2">
             {selectedNode.stepCode === 'step_4_checkpoint_1' ? (
               <>
@@ -3750,6 +4615,38 @@ export function JobNodeGraphCanvas({
                         <Play className="w-3.5 h-3.5" />
                         Executar Subtrabalhos Pendentes ({pendingSubs.length})
                       </button>
+                    );
+                  })()}
+                {(selectedNode.stepCode === 'step_5_assets' ||
+                  selectedNode.stepCode === 'step_6_enrich' ||
+                  selectedNode.stepCode === 'step_6_enrich_scene') &&
+                  (() => {
+                    const hasPrePlan = Boolean(
+                      (selectedNode.output as Record<string, unknown> | undefined)?.prePlannedFromStage1 ||
+                        selectedNode.input?.enrichmentPlan ||
+                        graph.nodes.some((n) => n.parentTaskId === selectedNode.taskId)
+                    );
+                    if (!hasPrePlan) return null;
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/35 text-[10px] font-bold text-emerald-300 flex items-center justify-between gap-2">
+                          <span>⚡ Plano Pré-Carregado (0ms · Sem custo extra de LLM)</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={Boolean(busyTaskId)}
+                          onClick={() =>
+                            runSingleNode(selectedNode, {
+                              ...buildNodeExecutionInput(selectedNode),
+                              forceReplan: true,
+                            })
+                          }
+                          className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 disabled:opacity-50 text-zinc-200 text-[11px] font-bold transition"
+                        >
+                          <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                          Replanejar com IA (Ignorar Plano Inicial)
+                        </button>
+                      </div>
                     );
                   })()}
                 <button

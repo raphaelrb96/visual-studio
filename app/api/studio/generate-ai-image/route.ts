@@ -1,30 +1,68 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
 
 /**
  * POST /api/studio/generate-ai-image
- * Gera uma imagem IA 100% contextual e exclusiva baseada no prompt visual da cena.
+ * Gera uma imagem IA via nosso ai-media-worker (FLUX.1 Schnell por padrão).
  */
 export async function POST(req: NextRequest) {
   try {
-    const { scenePrompt, style = 'cinematic dark moody 8k photorealistic', aspectRatio = '9:16' } = await req.json();
+    const {
+      scenePrompt,
+      style = 'cinematic dark moody 8k photorealistic',
+      aspectRatio = '9:16',
+      model = process.env.V1_HD_IMAGE_MODEL || 'flux-1-schnell',
+    } = await req.json();
 
-    const cleanPrompt = (scenePrompt || 'cinematic abstract technology background').trim();
-    const width = aspectRatio === '16:9' ? 1280 : aspectRatio === '1:1' ? 1080 : 1080;
-    const height = aspectRatio === '16:9' ? 720 : aspectRatio === '1:1' ? 1080 : 1920;
-    const seed = Math.floor(Math.random() * 999999);
-
+    const cleanPrompt = String(scenePrompt || 'cinematic abstract technology background').trim();
     const enrichedPrompt = `${cleanPrompt}, ${style}, dramatic lighting, high contrast, no text, professional cinematography`;
-    const imageUrl = `https://image.pollinations.ai/prompt/${encodeURIComponent(
-      enrichedPrompt
-    )}?width=${width}&height=${height}&seed=${seed}&nologo=true`;
+
+    const mediaUrl = getMediaWorkerUrl();
+    if (!mediaUrl) {
+      return NextResponse.json(
+        { success: false, error: 'Servidor de mídia (AI_MEDIA_WORKER_URL) não configurado.' },
+        { status: 503 }
+      );
+    }
+
+    const secret = process.env.WORKER_SHARED_SECRET || '';
+    const workerRes = await fetch(`${mediaUrl}/image/generate`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(secret ? { 'x-worker-secret': secret } : {}),
+      },
+      body: JSON.stringify({
+        prompt: enrichedPrompt,
+        model,
+        aspectRatio,
+        outputFormat: 'webp',
+        jobContext: { stage: 'studio_generate_ai_image', taskLabel: `IMAGEM · ${model}` },
+      }),
+      signal: AbortSignal.timeout(180000),
+    });
+
+    const data = await workerRes.json().catch(() => ({}));
+    const imageUrl = data?.imageDataUrl || data?.imageUrl || null;
+    if (!workerRes.ok || !imageUrl) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: data?.detail || data?.error || `Falha ao gerar imagem com ${model}.`,
+        },
+        { status: workerRes.status >= 400 ? workerRes.status : 500 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
       imageUrl,
-      seed,
+      model: data.model || model,
+      gpuSeconds: data.gpuSeconds ?? null,
       creditsConsumed: 0,
     });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error?.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'Erro interno ao gerar imagem.';
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

@@ -13,6 +13,7 @@ export const GLOBAL_SKILLS_DOC_ID = '_global_skills';
 let cache: {
   map: Map<UniversalPromptKind, PromptTemplateOverride>;
   globalTopicOverrides: Record<string, string>;
+  globalTopicCompactOverrides: Record<string, string>;
   customTopics: PlatformCustomTopic[];
   globalSkillOverrides: Record<string, GlobalSkillOverride>;
   expiresAt: number;
@@ -28,6 +29,13 @@ export async function getGlobalTopicOverrides(
 ): Promise<Record<string, string>> {
   await getAllPromptTemplateOverrides(forceRefresh);
   return cache?.globalTopicOverrides || {};
+}
+
+export async function getGlobalTopicCompactOverrides(
+  forceRefresh = false
+): Promise<Record<string, string>> {
+  await getAllPromptTemplateOverrides(forceRefresh);
+  return cache?.globalTopicCompactOverrides || {};
 }
 
 export async function getPlatformCustomTopics(
@@ -54,6 +62,7 @@ export async function getAllPromptTemplateOverrides(
 
   const map = new Map<UniversalPromptKind, PromptTemplateOverride>();
   let globalTopicOverrides: Record<string, string> = {};
+  let globalTopicCompactOverrides: Record<string, string> = {};
   let customTopics: PlatformCustomTopic[] = [];
   let globalSkillOverrides: Record<string, GlobalSkillOverride> = {};
 
@@ -64,6 +73,9 @@ export async function getAllPromptTemplateOverrides(
         const gData = d.data() || {};
         if (gData.topicOverrides && typeof gData.topicOverrides === 'object') {
           globalTopicOverrides = gData.topicOverrides as Record<string, string>;
+        }
+        if (gData.topicCompactOverrides && typeof gData.topicCompactOverrides === 'object') {
+          globalTopicCompactOverrides = gData.topicCompactOverrides as Record<string, string>;
         }
         if (Array.isArray(gData.customTopics)) {
           customTopics = (gData.customTopics as PlatformCustomTopic[]).filter(
@@ -82,6 +94,10 @@ export async function getAllPromptTemplateOverrides(
       const data = d.data() as Partial<PromptTemplateOverride>;
       map.set(d.id as UniversalPromptKind, {
         kind: d.id as UniversalPromptKind,
+        promptDensity:
+          data.promptDensity === 'compact' || data.promptDensity === 'standard'
+            ? data.promptDensity
+            : undefined,
         systemPreamble: data.systemPreamble,
         extraInstructions: data.extraInstructions,
         negativeRules: data.negativeRules,
@@ -91,6 +107,10 @@ export async function getAllPromptTemplateOverrides(
           data.topicOverrides && typeof data.topicOverrides === 'object'
             ? (data.topicOverrides as Record<string, string>)
             : undefined,
+        topicCompactOverrides:
+          data.topicCompactOverrides && typeof data.topicCompactOverrides === 'object'
+            ? (data.topicCompactOverrides as Record<string, string>)
+            : undefined,
         updatedAtIso: data.updatedAtIso,
         updatedByAdminUid: data.updatedByAdminUid,
       });
@@ -99,17 +119,22 @@ export async function getAllPromptTemplateOverrides(
     console.warn('[prompt-templates-store] Failed to load overrides:', err);
   }
 
-  // Garante que o conteúdo dos tópicos customizados também esteja acessível via globalTopicOverrides
+  // Garante que o conteúdo (standard + compact) dos tópicos customizados esteja acessível nos maps globais
   const mergedGlobalTopics: Record<string, string> = { ...globalTopicOverrides };
+  const mergedGlobalCompactTopics: Record<string, string> = { ...globalTopicCompactOverrides };
   for (const ct of customTopics) {
     if (ct.id && ct.content && !mergedGlobalTopics[ct.id]) {
       mergedGlobalTopics[ct.id] = ct.content;
+    }
+    if (ct.id && ct.compactContent && !mergedGlobalCompactTopics[ct.id]) {
+      mergedGlobalCompactTopics[ct.id] = ct.compactContent;
     }
   }
 
   cache = {
     map,
     globalTopicOverrides: mergedGlobalTopics,
+    globalTopicCompactOverrides: mergedGlobalCompactTopics,
     customTopics,
     globalSkillOverrides,
     expiresAt: now + TTL_MS,
@@ -123,14 +148,25 @@ export async function getPromptTemplateOverride(
 ): Promise<PromptTemplateOverride | null> {
   const map = await getAllPromptTemplateOverrides(forceRefresh);
   const globalTopics = cache?.globalTopicOverrides || {};
+  const globalCompactTopics = cache?.globalTopicCompactOverrides || {};
   const specific = map.get(kind) || null;
-  if (!specific && Object.keys(globalTopics).length === 0) return null;
+  if (
+    !specific &&
+    Object.keys(globalTopics).length === 0 &&
+    Object.keys(globalCompactTopics).length === 0
+  ) {
+    return null;
+  }
   return {
     kind,
     ...(specific || {}),
     topicOverrides: {
       ...(specific?.topicOverrides || {}),
       ...globalTopics,
+    },
+    topicCompactOverrides: {
+      ...(specific?.topicCompactOverrides || {}),
+      ...globalCompactTopics,
     },
   };
 }

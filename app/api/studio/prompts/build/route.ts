@@ -15,7 +15,10 @@ import {
 } from '@/lib/server/prompt-templates-store';
 import {
   buildUniversalPrompt,
+  COMPACT_SKILLS_DEFAULTS,
   PROMPT_KIND_REGISTRY,
+  type PromptDensity,
+  type PromptExecutionTarget,
   type UniversalPromptKind,
   type UniversalPromptParams,
 } from '@/lib/prompts/universal-prompt-engine';
@@ -34,6 +37,9 @@ export async function POST(request: Request) {
       kind: UniversalPromptKind;
       params?: UniversalPromptParams;
       forceRefresh?: boolean;
+      promptDensity?: PromptDensity;
+      executionTarget?: PromptExecutionTarget;
+      compareBoth?: boolean;
       uid?: string;
       brandId?: string;
       title?: string;
@@ -263,6 +269,7 @@ export async function POST(request: Request) {
     const meta = PROMPT_KIND_REGISTRY[body.kind];
     const activeSkills = override?.enabledSkills ?? meta.defaultSkills ?? [];
     const resolvedSkillsContent: Record<string, string> = {};
+    const resolvedCompactSkillsContent: Record<string, string> = {};
 
     let skillSummaries: Record<string, string> = {};
     try {
@@ -277,6 +284,13 @@ export async function POST(request: Request) {
 
     await Promise.all(
       activeSkills.map(async (sid) => {
+        // Conteúdo compacto da skill (Firestore > padrão canônico)
+        if (globalSkillOverrides[sid]?.compactContent?.trim()) {
+          resolvedCompactSkillsContent[sid] = globalSkillOverrides[sid].compactContent!.trim();
+        } else if (COMPACT_SKILLS_DEFAULTS[sid]) {
+          resolvedCompactSkillsContent[sid] = COMPACT_SKILLS_DEFAULTS[sid];
+        }
+
         // Prioridade 1: Override da Skill salvo no Firestore (Prompt Studio ADM)
         if (globalSkillOverrides[sid]?.content?.trim()) {
           resolvedSkillsContent[sid] = globalSkillOverrides[sid].content!.trim();
@@ -305,16 +319,72 @@ export async function POST(request: Request) {
       })
     );
 
+    const requestedDensity: PromptDensity | undefined =
+      body.promptDensity || body.params?.promptDensity;
+    const requestedExecutionTarget: PromptExecutionTarget | undefined =
+      body.executionTarget || body.params?.executionTarget;
+
+    const baseParams: UniversalPromptParams = {
+      appUrl: inferredOrigin,
+      ...(body.params || {}),
+      ...(requestedExecutionTarget ? { executionTarget: requestedExecutionTarget } : {}),
+      resolvedSkillsContent,
+      resolvedCompactSkillsContent,
+    };
+
     const built = buildUniversalPrompt({
       kind: body.kind,
       params: {
-        appUrl: inferredOrigin,
-        ...(body.params || {}),
-        resolvedSkillsContent,
+        ...baseParams,
+        ...(requestedDensity ? { promptDensity: requestedDensity } : {}),
       },
       snapshot,
       override,
     });
+
+    if (body.compareBoth) {
+      const builtStandard =
+        built.metadata.promptDensity === 'standard'
+          ? built
+          : buildUniversalPrompt({
+              kind: body.kind,
+              params: { ...baseParams, promptDensity: 'standard' },
+              snapshot,
+              override,
+            });
+      const builtCompact =
+        built.metadata.promptDensity === 'compact'
+          ? built
+          : buildUniversalPrompt({
+              kind: body.kind,
+              params: { ...baseParams, promptDensity: 'compact' },
+              snapshot,
+              override,
+            });
+      const savingsPercent =
+        builtStandard.estimatedTokens > 0
+          ? Math.max(
+              0,
+              Math.round(
+                ((builtStandard.estimatedTokens - builtCompact.estimatedTokens) /
+                  builtStandard.estimatedTokens) *
+                  100
+              )
+            )
+          : 0;
+
+      return NextResponse.json({
+        ok: true,
+        kind: body.kind,
+        hasAdminOverride: Boolean(override),
+        ...built,
+        comparison: {
+          standard: builtStandard,
+          compact: builtCompact,
+          savingsPercent,
+        },
+      });
+    }
 
     return NextResponse.json({
       ok: true,

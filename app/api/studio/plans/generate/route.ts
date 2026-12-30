@@ -4,6 +4,10 @@ import { resolveAiProviderTarget, type ResolvedProviderTarget } from '@/lib/serv
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
 import { buildUniversalPrompt, PROMPT_KIND_REGISTRY } from '@/lib/prompts/universal-prompt-engine';
+import { hexToDiffusionColorName } from '@/lib/prompts/generation-envelope';
+import { extractEffectVariableSchema } from '@/lib/studio-2d/effect-variable-schema';
+import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
+import { getVisualStyleById } from '@/lib/visual-styles';
 import {
   NARRATION_CONTINUATION_JSON_SCHEMA,
   STAGE1_GENERAL_PLAN_JSON_SCHEMA,
@@ -26,10 +30,11 @@ import {
 } from '@/lib/server/orchestration-utils';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
+import type { EdgeReasoningLevel } from '@/lib/ai/vturbo-core-types';
 import type { AiProviderProfile } from '@/types/ai';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300;
+export const maxDuration = 3600;
 
 function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number): string[] {
   const clean = String(fullNarration || '').replace(/\s+/g, ' ').trim();
@@ -42,6 +47,29 @@ function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number
     slices.push(words.slice(start, Math.max(start, end)).join(' ').trim());
   }
   return slices;
+}
+
+function isFavoriteOrEssentialBrandAsset(data: Record<string, unknown>): boolean {
+  if (!data || typeof data !== 'object') return false;
+  if (data.isFavorite === true || data.favorite === true) return true;
+  if (data.isEssential === true || data.essential === true) return true;
+  const pri = String(data.priority || data.tier || data.importance || '').toLowerCase();
+  if (pri === 'essential' || pri === 'essencial' || pri === 'favorite' || pri === 'favorito') {
+    return true;
+  }
+  const tags = Array.isArray(data.tags) ? data.tags.map((t) => String(t).toLowerCase()) : [];
+  return tags.some((t) => t === 'favorito' || t === 'favorite' || t === 'essencial' || t === 'essential');
+}
+
+function isPlaceholderLabelOrPrompt(s: string): boolean {
+  const t = String(s || '').trim();
+  return (
+    !t ||
+    t.length < 3 ||
+    /<[A-Z_]+>|^\.\.\.$|^(name|label|title|prompt|asset|ativo|string|str)$/i.test(t) ||
+    /resumo das alterações/i.test(t) ||
+    /\b(word english|english (background|hero) prompt|mandatory elements|tied to spoken|exact focal subject|brand color names|zero hex\/text|nome pt-br|título curto da cena|direção visual concreta)\b/i.test(t)
+  );
 }
 
 async function callLlmJson(args: {
@@ -57,6 +85,13 @@ async function callLlmJson(args: {
   schemaName?: string;
   attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
   jobContext?: Record<string, unknown>;
+  prefixCacheHash?: string;
+  promptKind?: string;
+  reasoningLevel?: EdgeReasoningLevel;
+  onEdgeStatusChange?: (
+    status: 'pending' | 'processing' | 'completed' | 'failed' | 'expired',
+    data: Record<string, unknown>
+  ) => void;
 }): Promise<{
   rawText: string;
   usage?: {
@@ -78,6 +113,13 @@ async function callLlmJson(args: {
     schemaName: args.schemaName,
     attachments: args.attachments,
     jobContext: args.jobContext,
+    prefixCacheHash: args.prefixCacheHash,
+    promptKind: args.promptKind,
+    reasoningLevel: args.reasoningLevel,
+    onEdgeStatusChange: args.onEdgeStatusChange,
+    edgeTaskType: 'plan',
+    edgeSubType: 'plan_architect',
+    edgeResponseFormat: 'json',
     temperature: args.temperature ?? (args.target.llmKind === 'gemini' ? 0.9 : 0.35),
     frequencyPenalty: args.frequencyPenalty,
     presencePenalty: args.presencePenalty,
@@ -123,6 +165,7 @@ export async function POST(req: NextRequest) {
       testConfig?: { count?: number; pillars?: string[] };
       providerProfile?: AiProviderProfile;
       llmModel?: string;
+      reasoningLevel?: EdgeReasoningLevel;
       isAdmin?: boolean;
       onlyScenes?: boolean;
       fullNarration?: string;
@@ -263,12 +306,101 @@ export async function POST(req: NextRequest) {
           ? '1:1'
           : '9:16';
 
-    // Carrega catálogo vivo + overrides dos 2 prompts oficiais em paralelo
-    const [snapshot, stage1Override, stage2Override] = await Promise.all([
+    // Carrega catálogo vivo + overrides + paleta da marca + ativos Favoritos/Essenciais em paralelo
+    const [snapshot, stage1Override, stage2Override, brandDocSnap, brandAssetsSnap] = await Promise.all([
       getLiveCloudCatalogSnapshot(),
       getPromptTemplateOverride('planning'),
       getPromptTemplateOverride('planning_scenes_batch'),
+      uid && brandId
+        ? adminDb.collection('users').doc(uid).collection('brands').doc(brandId).get().catch(() => null)
+        : Promise.resolve(null),
+      uid && brandId
+        ? adminDb
+            .collection('users')
+            .doc(uid)
+            .collection('brands')
+            .doc(brandId)
+            .collection('assets')
+            .limit(40)
+            .get()
+            .catch(() => null)
+        : Promise.resolve(null),
     ]);
+
+    const brandData = (brandDocSnap?.exists ? brandDocSnap.data() : {}) as Record<string, unknown>;
+    const brandPal = (brandData.palette || brandData.colors || {}) as Record<string, unknown>;
+    const brandDisplayName = String(brandData.name || brandId || 'Marca Ativa');
+    const brandColorHexes = [
+      String(brandData.primaryColor || brandPal.primary || ''),
+      String(brandData.accentColor || brandData.secondaryColor || brandPal.accent || brandPal.secondary || ''),
+      String(brandData.backgroundColor || brandPal.background || ''),
+    ].filter(Boolean);
+    const brandPaletteText =
+      brandColorHexes.length > 0
+        ? brandColorHexes.map((hex) => `${hexToDiffusionColorName(hex) || hex} (${hex})`).join(', ')
+        : 'deep obsidian black (#040406) and warm metallic gold (#D4AF37)';
+
+    const favoriteBrandCatalog = new Map<
+      string,
+      { id: string; name: string; kind: string; url: string; aspectRatio: string; orientation: string }
+    >();
+    if (brandAssetsSnap) {
+      for (const docSnap of brandAssetsSnap.docs) {
+        const dt = (docSnap.data() || {}) as Record<string, unknown>;
+        if (dt.reusable === false || dt.isThumbnail === true) continue;
+        if (!isFavoriteOrEssentialBrandAsset(dt)) continue;
+        if (dt.corruptedLegacyProceduralImage === true) continue;
+        const bKind = String(dt.kind || dt.category || 'image').toLowerCase();
+        const bName = String(dt.name || docSnap.id).trim();
+        const bUrl = String(dt.mediaUrl || dt.url || '').trim();
+        if (/<[^>]+>/.test(bKind) || /<[^>]+>/.test(bName) || /thumb/i.test(bName)) continue;
+        favoriteBrandCatalog.set(docSnap.id, {
+          id: docSnap.id,
+          name: bName,
+          kind: bKind,
+          url: bUrl,
+          aspectRatio: String(dt.aspectRatio || '9:16'),
+          orientation: String(dt.orientation || 'portrait'),
+        });
+      }
+    }
+    const favoriteBrandCatalogLines = Array.from(favoriteBrandCatalog.values())
+      .map((b) => `- assetId="${b.id}" | kind=${b.kind} | nome="${b.name}"${b.url ? ` | url=${b.url}` : ''}`)
+      .join('\n');
+
+    const resolveStyleConceptText = async (stId: string): Promise<string> => {
+      const sanitizeStyleForStage = (raw: string) =>
+        raw
+          .replace(/\b(?:swiss\s+international\s+typographic\s+modernist\s+(?:poster\s+)?design|typographic\s+modernist\s+poster\s+design|strict\s+mathematical\s+grid|poster\s+design|off-white\s+paper|estilo\s+internacional\s+su[ií][çc]o\s*\/?\s*bauhaus[^.]*\.?)\b/gi, 'modernist high-contrast architectural studio aesthetic')
+          .replace(/\s*,\s*,+/g, ', ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      if (!stId || stId === 'automatico') return 'clean studio editorial aesthetic, expressive lighting';
+      try {
+        const stSnap = await adminDb.collection('styles').doc(stId).get();
+        if (stSnap.exists) {
+          const sd = (stSnap.data() || {}) as Record<string, unknown>;
+          const aiDir = (sd.aiDirectives || {}) as Record<string, unknown>;
+          const txt = sanitizeStyleForStage(
+            [
+              String(aiDir.imagePromptPrefix || '').trim(),
+              String(aiDir.lightingDirective || '').trim(),
+            ]
+              .filter(Boolean)
+              .join(', ')
+          );
+          if (txt) return txt;
+        }
+      } catch {
+        // fallback builtin
+      }
+      const bStyle = getVisualStyleById(stId);
+      return (
+        sanitizeStyleForStage([bStyle?.aiDirectives?.imagePromptPrefix].filter(Boolean).join(', ')) ||
+        'clean studio editorial aesthetic, expressive lighting'
+      );
+    };
+    const requestedStyleConcept = await resolveStyleConceptText(String(body.styleId || ''));
 
     // =========================================================================
     // ETAPA 1 (FIXA · kind: 'planning') — Pula quando onlyScenes === true
@@ -291,6 +423,13 @@ export async function POST(req: NextRequest) {
         },
       };
     } else {
+      // Fonte Única da Verdade: compila 100% pelo Prompt Studio (`planning`),
+      // com 100% dos Estilos Ativos congelados em `systemPrompt` para Prefix Cache na GPU.
+      const stage1Density =
+        stage1Override?.promptDensity ||
+        (target.llmKind === 'oss_openai_compat' || target.llmKind === 'vturbo_core'
+          ? 'compact'
+          : 'standard');
       const stage1Built = buildUniversalPrompt({
         kind: 'planning',
         snapshot,
@@ -304,13 +443,22 @@ export async function POST(req: NextRequest) {
           durationSec: targetDurationSec,
           sceneDurationSec: targetSceneSec,
           aspectRatio: normalizedAspect,
+          promptDensity: stage1Density,
           deliveryMode: 'internal_api',
           instruction: [
             body.objective ? `Objetivo principal: ${body.objective}.` : '',
             body.narrationTone ? `Tom da narrativa desejado: ${body.narrationTone}.` : '',
             body.bgmType ? `Tipo de trilha sonora desejado: ${body.bgmType}.` : '',
             `REGRA DE NARRAÇÃO CONTÍNUA SEM CORTES: "fullNarration" será gravada em 1 único bloco contínuo de áudio do início ao fim. Escreva EXATAMENTE entre ${minNarrationWords} e ${maxNarrationWords} palavras em PT-BR (~2.5 palavras/seg) para preencher integralmente os ${targetDurationSec}s do vídeo sem deixar silêncio sobrando.`,
-            `NÃO gere array "scenes" nesta etapa. Preencha 100% dos campos globais: title, styleId (PROIBIDO cinematic-3d por padrão salvo pedido explícito), narrativeFormat, captionThemeId, typography, fullNarration (${minNarrationWords}-${maxNarrationWords} palavras contínuas PT-BR para ${targetDurationSec}s), briefing, format, narration, audio, strategy (com storyboardStrategy) e brandAssets.`,
+            `FIDELIDADE ABSOLUTA À IDEIA DO USUÁRIO: mencione explicitamente o produto, marca, benefício e solução descritos na ideia (NUNCA invente histórias genéricas desconexas ou substitua o tema principal do usuário).`,
+            `PROGRESSÃO OBRIGATÓRIA SEM REPETIÇÃO: Gancho → Erro/Dor → Virada/Método → Exemplo Prático Real → Prova/Benefício → Chamada Final (CTA). PROIBIDO repetir frases, estruturas ou parágrafos.`,
+            `PALETA OFICIAL DA MARCA (${brandDisplayName}): ${brandPaletteText}.`,
+            `DIREÇÃO ESTÉTICA DO ESTILO: ${requestedStyleConcept}.`,
+            favoriteBrandCatalogLines
+              ? `BIBLIOTECA DA MARCA — APENAS FAVORITOS E ESSENCIAIS DO USUÁRIO (${favoriteBrandCatalog.size} itens — use somente estes IDs em plannedGlobalAssets.reusedAssets):\n${favoriteBrandCatalogLines}`
+              : `BIBLIOTECA DA MARCA (Favoritos/Essenciais): vazia — retorne "plannedGlobalAssets.reusedAssets": [].`,
+            `COMBO ETAPA 5 EM "plannedGlobalAssets" (OBRIGATÓRIO — DIREÇÃO DE ARTE CINEMATOGRÁFICA DE ESTÚDIO): planeje os ATIVOS GLOBAIS separados por TIPO (environment, character, object, image, overlay, video) — NUNCA divida por cena. Cada ativo DEVE ter "label" curto em PT-BR e "prompt" em INGLÊS ALTAMENTE DETALHADO (55–85 palavras), 100% original e específico para a ideia do usuário, contendo TODOS os 6 pilares: [1. O QUE DEVE CONTER NA CENA: sujeito concreto, postura, expressão, objetos e detalhes obrigatórios ligados ao tema] + [2. CÂMERA & ÓPTICA: enquadramento (wide/medium/close-up), ângulo, lente (24mm/35mm/50mm/85mm), profundidade de campo — e se "video", movimento suave 24fps (dolly-in/tracking/orbit) e ação contínua] + [3. ILUMINAÇÃO COMPLETA: key light, rim light, fill, temperatura de cor, sombras e atmosfera] + [4. ESTILO & MATERIAIS: detalhes concretos da estética "${requestedStyleConcept}", texturas e superfícies táteis] + [5. COMPOSIÇÃO POR TIPO: "environment" exige horizonte, groundPlane limpo e 3–5 camadas parallax; "character" exige proporções, vestuário, expressão e silhueta isolada para rig; "object" exige forma icônica, 5–12 peças/materiais, animação sutil e fundo limpo; "image"/"video" exige quadro único cinematográfico limpo] + [6. PALETA & REGRAS: use "${brandPaletteText.replace(/\s*\(#[0-9a-f]{6}\)/gi, '')}", ZERO códigos hex, ZERO texto na imagem, ZERO grid/collage].`,
+            `NÃO gere array "scenes" nesta etapa. Preencha 100% dos campos globais: title, styleId (PROIBIDO cinematic-3d por padrão salvo pedido explícito), narrativeFormat, captionThemeId, typography, fullNarration (${minNarrationWords}-${maxNarrationWords} palavras contínuas PT-BR para ${targetDurationSec}s), briefing, format, narration, audio, strategy (com storyboardStrategy), brandAssets e plannedGlobalAssets.`,
           ]
             .filter(Boolean)
             .join('\n'),
@@ -318,32 +466,68 @@ export async function POST(req: NextRequest) {
       });
       stage1BuiltPrompt = stage1Built.prompt;
 
-      const stage1Prompt =
-        target.llmKind === 'oss_openai_compat'
-          ? `Você é o Diretor Criativo do Video Turbo (Etapa 1: Planejamento Geral · SEM CENAS).
-Ideia do usuário: "${idea}".
-${body.objective ? `Objetivo: ${body.objective}.` : ''}
-${body.narrationTone ? `Tom da narração: ${body.narrationTone}.` : ''}
-${body.bgmType ? `Trilha sonora preferida: ${body.bgmType}.` : ''}
-Duração alvo: ${targetDurationSec}s (mínimo ${minSceneCount} cenas) · Proporção: ${normalizedAspect}.
-OBRIGATÓRIO PARA NARRAÇÃO CONTÍNUA: O campo "fullNarration" será gravado como UM ÚNICO ÁUDIO CONTÍNUO SEM CORTES do início ao fim do vídeo. Escreva "fullNarration" em PT-BR fluido com ENTRE ${minNarrationWords} E ${maxNarrationWords} PALAVRAS (~2.5 palavras/segundo) para bater próximo de ${targetDurationSec}s reais.
-PROGRESSÃO OBRIGATÓRIA SEM REPETIÇÃO: Gancho → Erro/Dor → Virada/Método → Exemplo Prático Real → Prova/Benefício → Chamada Final (CTA). PROIBIDO repetir frases, estruturas ou parágrafos — cada frase deve trazer informação nova.
-Estilos disponíveis: ${snapshot.styles.slice(0, 18).map((s) => s.id).join(', ')}.
-${body.styleId && body.styleId !== 'automatico' ? `Estilo preferido pelo usuário: ${body.styleId}.` : 'PROIBIDO escolher cinematic-3d por padrão — escolha um estilo criativo coerente.'}
+      const stage1SystemPrompt = stage1Built.systemPrompt;
+      const stage1UserPrompt = [
+        stage1Built.userPrompt,
+        body.promptText ? `### CONTEXTO ADICIONAL DO USUÁRIO\n${body.promptText}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
-NÃO gere "scenes" nesta etapa. Retorne APENAS JSON válido (sem markdown, sem comentários) seguindo exatamente esta estrutura:
-${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
-          : `${stage1Built.prompt}\n\n${body.promptText ? `### CONTEXTO ADICIONAL DO USUÁRIO\n${body.promptText}` : ''}`;
+      if (target.llmKind === 'oss_openai_compat' && target.llmBaseUrl) {
+        const healthUrl = target.llmBaseUrl.replace(/\/v1\/?$/, '').replace(/\/$/, '') + '/health';
+        let workerReady = false;
+        for (let w = 0; w < 24 && !workerReady; w++) {
+          try {
+            const hRes = await fetch(healthUrl, {
+              method: 'GET',
+              signal: AbortSignal.timeout(12_000),
+            });
+            if (hRes.ok) {
+              workerReady = true;
+              break;
+            }
+          } catch {
+            // cold start ainda em andamento
+          }
+          if (w === 0) {
+            logStep('Aquecendo motor de IA na nuvem (cold start)...', { stage: 'init' });
+          } else {
+            logStep(`Aguardando motor de IA responder (${w * 15}s)...`, { stage: 'init' });
+          }
+          await new Promise((r) => setTimeout(r, 15_000));
+        }
+        if (workerReady) {
+          logStep('Motor de IA aquecido e pronto! Iniciando Etapa 1...', { stage: 'stage1' });
+        }
+      }
 
       logStep(
-        `Etapa 1/2 · Gerando Planejamento Geral (briefing, narrativa contínua de ~${minNarrationWords}-${maxNarrationWords} palavras e estilo) com ${body.llmModel || target.llmModel}...`,
+        `Etapa 1/2 · Gerando Planejamento Geral + Ativos Globais (100% estilos · cache #${stage1Built.metadata.prefixCacheHash || 'n/a'} · ~${minNarrationWords}-${maxNarrationWords} palavras) com ${body.llmModel || target.llmModel}...`,
         { stage: 'stage1' }
       );
       const stage1Call = await callLlmJson({
-        prompt: stage1Prompt,
+        systemPrompt: stage1SystemPrompt,
+        prompt: stage1UserPrompt,
+        prefixCacheHash: stage1Built.metadata.prefixCacheHash,
+        promptKind: 'planning',
+        reasoningLevel: body.reasoningLevel || 'high',
+        onEdgeStatusChange: (status) => {
+          if (status === 'pending') {
+            logStep(
+              'Na fila do Agent V-Beta (aguardando trabalho anterior finalizar no motor local)...',
+              { stage: 'stage1' }
+            );
+          } else if (status === 'processing') {
+            logStep(
+              'Agent V-Beta assumiu a Etapa 1 e está processando localmente (sem limite de tempo)...',
+              { stage: 'stage1' }
+            );
+          }
+        },
         target,
         modelOverride: body.llmModel,
-        maxNewTokens: Math.max(1400, Math.min(3200, Math.round(maxNarrationWords * 4.5) + 600)),
+        maxNewTokens: Math.max(2400, Math.min(4096, Math.round(maxNarrationWords * 4.5) + 1700)),
         temperature: target.llmKind === 'gemini' ? 0.9 : 0.45,
         frequencyPenalty: 0.45,
         presencePenalty: 0.25,
@@ -353,8 +537,14 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
         jobContext: {
           stage: 'stage_1_general',
           taskLabel: 'ETAPA 1 · Planejamento Geral',
-          planId: body.planId || undefined,
+          promptKind: 'planning',
+          uid,
           brandId,
+          collectionId: body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans',
+          targetCollectionPath: `users/${uid}/brands/${brandId}/${body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans'}`,
+          targetDocId: body.planId?.trim() || undefined,
+          workType: 'plan',
+          planId: body.planId || undefined,
         },
       });
       stage1CallModel = stage1Call.modelUsed;
@@ -437,8 +627,14 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
             jobContext: {
               stage: 'stage_1_narration_expand',
               taskLabel: `ETAPA 1 · Continuação de Narração (${pass}/3)`,
-              planId: body.planId || undefined,
+              promptKind: 'planning',
+              uid,
               brandId,
+              collectionId: body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans',
+              targetCollectionPath: `users/${uid}/brands/${brandId}/${body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans'}`,
+              targetDocId: body.planId?.trim() || undefined,
+              workType: 'plan',
+              planId: body.planId || undefined,
             },
           });
           totalGpuSeconds += expandCall.gpuSeconds || 0;
@@ -530,17 +726,161 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
       ? (generalPlan.socialPublication as Record<string, unknown>)
       : {}) as Record<string, unknown>;
 
-    // =========================================================================
-    // ETAPA 2 (ESCALÁVEL · kind: 'planning_scenes_batch') — Lotes Paralelos + Prefix Caching
-    // =========================================================================
-    const prunedSnapshot = pruneSnapshotForPrompt(snapshot, {
-      styleId: lockedStyleId,
-      preferredEffectIds: body.selectedEffectIds,
-    });
+    // Higieniza `plannedGlobalAssets` da Etapa 1 (validando Favoritos/Essenciais e removendo placeholders)
+    const rawGlobalPlan = (generalPlan.plannedGlobalAssets && typeof generalPlan.plannedGlobalAssets === 'object'
+      ? (generalPlan.plannedGlobalAssets as Record<string, unknown>)
+      : {}) as Record<string, unknown>;
+    const validReusedGlobal: Array<{ assetId: string; label: string; kind: string; reason: string }> = [];
+    const seenGlobalReused = new Set<string>();
+    if (Array.isArray(rawGlobalPlan.reusedAssets)) {
+      for (const item of rawGlobalPlan.reusedAssets as Array<Record<string, unknown>>) {
+        const aId = String(item?.assetId || '').trim();
+        const cat = favoriteBrandCatalog.get(aId);
+        if (!aId || !cat || seenGlobalReused.has(aId)) continue;
+        seenGlobalReused.add(aId);
+        validReusedGlobal.push({
+          assetId: cat.id,
+          label: cat.name,
+          kind: cat.kind,
+          reason: String(item?.reason || 'Compatível com o tema do vídeo').trim(),
+        });
+      }
+    }
+    // Garantidor de qualidade de estúdio: remove #HEX e completa direção de câmera/luz/estilo/composição caso a LLM devolva prompt curto
+    const cleanPaletteWords = brandPaletteText.replace(/\s*\(#[0-9a-f]{6}\)/gi, '').trim() || 'deep obsidian tones with warm metallic gold accents';
+    const ensureStudioGradeAssetPrompt = (args: {
+      rawPrompt: string;
+      kind: string;
+      slotName?: string;
+      styleConcept: string;
+      fallbackSubject: string;
+    }): string => {
+      let p = String(args.rawPrompt || '')
+        .replace(/\[\s*\d+\.\s*[^:\]]{3,48}:\s*/gi, '')
+        .replace(/\]/g, '')
+        .replace(/[<>]/g, '')
+        .replace(/\(\s*#[0-9a-f]{6}\s*\)/gi, '')
+        .replace(/#([0-9a-f]{6})\b/gi, (_, hex) => hexToDiffusionColorName(hex) || '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (!p || isPlaceholderLabelOrPrompt(p) || p.length < 12) {
+        p = args.fallbackSubject;
+      }
+      const wordCount = p.split(/\s+/).filter(Boolean).length;
+      const hasCamera = /\b(24mm|35mm|50mm|85mm|lens|close-up|medium shot|wide shot|low-angle|eye-level|depth of field|dolly|pan|tracking|framing)\b/i.test(p);
+      const hasLight = /\b(lighting|key light|rim light|backlight|shadow|illumination|studio light|glow|atmosphere)\b/i.test(p);
+      const hasStyle = /\b(texture|material|aesthetic|style|finish|render|editorial|cinematic|parallax|silhouette|surface)\b/i.test(p);
+      if (wordCount >= 34 && hasCamera && hasLight && hasStyle) {
+        return p;
+      }
+      const k = String(args.kind || 'image').toLowerCase();
+      const s = String(args.slotName || '').toLowerCase();
+      const extras: string[] = [];
+      if (!hasCamera) {
+        if (k === 'video') {
+          extras.push('captured on a 35mm cinema lens with smooth stabilized dolly-in camera motion at 24fps and shallow depth of field');
+        } else if (k === 'environment' || s === 'bg' || s === 'background') {
+          extras.push('captured in a wide 24mm architectural shot with soft atmospheric depth of field and generous clean negative space in the center and upper third');
+        } else if (k === 'object' || k === 'character' || k === 'overlay') {
+          extras.push('framed centered on a 50mm studio lens with crisp silhouette separation against a clean uniform backdrop');
+        } else {
+          extras.push('captured in a cinematic 35mm medium-close shot with crisp subject focus filling half the vertical frame');
+        }
+      }
+      if (!hasLight) {
+        extras.push(`sculpted studio key light with ${cleanPaletteWords} rim lighting, soft fill shadows and rich atmospheric depth`);
+      }
+      if (!hasStyle) {
+        if (k === 'environment') {
+          extras.push(`${args.styleConcept}, structured 3 to 5 parallax depth layers with a clean ground plane and clear horizon`);
+        } else if (k === 'character') {
+          extras.push(`${args.styleConcept}, expressive posture, tailored wardrobe in ${cleanPaletteWords} and clean modular silhouette for rigging`);
+        } else if (k === 'object') {
+          extras.push(`${args.styleConcept}, tactile geometric multi-part construction with refined surface materials ready for subtle floating motion`);
+        } else {
+          extras.push(`${args.styleConcept}, tactile realistic materials, high production value, single borderless frame with zero embedded text`);
+        }
+      }
+      return `${p.replace(/[.,;\s]+$/, '')}. ${extras.join('. ')}.`.replace(/\.{2,}/g, '.').trim();
+    };
 
+    const validNewGlobal: Array<{
+      label: string;
+      kind: 'environment' | 'character' | 'object' | 'image' | 'video' | 'overlay';
+      prompt: string;
+    }> = [];
+    if (Array.isArray(rawGlobalPlan.assets)) {
+      for (const item of (rawGlobalPlan.assets as Array<Record<string, unknown>>).slice(0, 15)) {
+        const rawLabel = String(item?.label || '').replace(/[<>]/g, '').trim();
+        const rawPrompt = String(item?.prompt || '').replace(/[<>]/g, '').trim();
+        if (isPlaceholderLabelOrPrompt(rawLabel) && isPlaceholderLabelOrPrompt(rawPrompt)) continue;
+        const rk = String(item?.kind || 'image').toLowerCase();
+        const cleanKind = (
+          ['environment', 'character', 'object', 'image', 'video', 'overlay'].includes(rk)
+            ? rk
+            : 'image'
+        ) as 'environment' | 'character' | 'object' | 'image' | 'video' | 'overlay';
+        const finalLabel = isPlaceholderLabelOrPrompt(rawLabel)
+          ? `${lockedTitle.slice(0, 28)} · ${cleanKind}`
+          : rawLabel;
+        validNewGlobal.push({
+          label: finalLabel,
+          kind: cleanKind,
+          prompt: ensureStudioGradeAssetPrompt({
+            rawPrompt,
+            kind: cleanKind,
+            styleConcept: requestedStyleConcept,
+            fallbackSubject: `High-impact ${cleanKind} visual representing "${lockedTitle}" (${finalLabel})`,
+          }),
+        });
+      }
+    }
+    if (validNewGlobal.length === 0 && validReusedGlobal.length === 0) {
+      const styleLabel = lockedStyleId.replace(/[-_]/g, ' ');
+      const shortTitle = lockedTitle.slice(0, 36);
+      const cleanPaletteNoHex = brandPaletteText.replace(/\s*\(#[0-9a-f]{6}\)/gi, '').trim();
+      validNewGlobal.push(
+        {
+          label: `Cenário Principal · ${shortTitle}`,
+          kind: 'environment',
+          prompt: `Wide modern studio environment backdrop designed for a video about ${shortTitle}, ${styleLabel} visual direction, ${cleanPaletteNoHex}, clean ground plane, architectural depth and generous negative space`,
+        },
+        {
+          label: `Objeto Destaque · ${shortTitle}`,
+          kind: 'object',
+          prompt: `Isolated hero sculptural 3D prop symbolizing ${shortTitle}, ${styleLabel} visual direction, ${cleanPaletteNoHex}, crisp tactile materials on a uniform clean backdrop`,
+        },
+        {
+          label: `Visual Hero Global · ${shortTitle}`,
+          kind: 'image',
+          prompt: `Editorial cinematic key visual capturing the core promise of ${shortTitle}, ${styleLabel} visual direction, ${cleanPaletteNoHex}, expressive key and rim studio lighting, borderless single frame`,
+        }
+      );
+    }
+
+    const plannedGlobalAssets = {
+      colorPaletteApplied: (
+        ['auto', 'brand', 'style', 'neutral'].includes(String(rawGlobalPlan.colorPaletteApplied || ''))
+          ? String(rawGlobalPlan.colorPaletteApplied)
+          : 'auto'
+      ) as 'auto' | 'brand' | 'style' | 'neutral',
+      reusedAssets: validReusedGlobal,
+      assets: validNewGlobal,
+    };
+
+    // =========================================================================
+    // ETAPA 2 (ESCALÁVEL · kind: 'planning_scenes_batch') — 100% Efeitos + Prefix Caching Congelado
+    // =========================================================================
+    // REGRA INEGOCIÁVEL: Snapshot INTEGRAL (zero corte de efeitos/mundos/personagens/objetos)
+    // e `systemPrompt` 100% congelado vindo do Prompt Studio para reutilização de KV Cache entre lotes e vídeos!
+    const stage2Density =
+      stage2Override?.promptDensity ||
+      (target.llmKind === 'oss_openai_compat' || target.llmKind === 'vturbo_core'
+        ? 'compact'
+        : 'standard');
     const stage2BaseBuilt = buildUniversalPrompt({
       kind: 'planning_scenes_batch',
-      snapshot: prunedSnapshot,
+      snapshot,
       override: stage2Override,
       params: {
         uid,
@@ -551,23 +891,13 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
         durationSec: targetDurationSec,
         sceneDurationSec: targetSceneSec,
         aspectRatio: normalizedAspect,
+        promptDensity: stage2Density,
         deliveryMode: 'internal_api',
       },
     });
 
-    const validEffectIds = prunedSnapshot.effects.map((e) => String(e.id || '')).filter(Boolean);
-    const effectsWithMinDur = prunedSnapshot.effects
-      .filter((e) => Boolean(e.id))
-      .map((e) => {
-        const dur = Number(e.durationSec || e.minDurationSec || 4);
-        return `${String(e.id)} (min ${dur}s)`;
-      });
-    const compactSceneCatalog = [
-      `Efeitos válidos (com tempo mínimo obrigatório): ${effectsWithMinDur.join(', ')}`,
-      `Ambientes válidos: ${prunedSnapshot.worlds.map((w) => w.id).join(', ')}`,
-      `Personagens válidos: ${prunedSnapshot.characters.map((c) => c.id).join(', ')}`,
-      `Objetos válidos: ${prunedSnapshot.objects.map((o) => o.id).join(', ')}`,
-    ].join('\n');
+    const lockedStyleConcept = await resolveStyleConceptText(lockedStyleId);
+    const validEffectIds = snapshot.effects.map((e) => String(e.id || '')).filter(Boolean);
 
     // Regra de Duração Mínima + Cenas Extras no Final (cadência fixa targetSceneSec)
     const narrationWords = lockedNarration.trim().split(/\s+/).filter(Boolean).length;
@@ -578,24 +908,26 @@ ${PROMPT_KIND_REGISTRY.planning.responseSchemaJson}`
     const extraScenesAdded = Math.max(0, expectedSceneCount - minSceneCount);
     const narrationSlices = splitNarrationIntoSceneSlices(lockedNarration, expectedSceneCount);
 
-    const BATCH_SIZE = 8;
+    const BATCH_SIZE = expectedSceneCount <= 12 ? 1 : 2;
     const totalBatches = Math.max(1, Math.ceil(expectedSceneCount / BATCH_SIZE));
     const batchConcurrency = Math.max(
       1,
-      Math.min(6, Number(process.env.LLM_BATCH_CONCURRENCY || 3))
+      Math.min(8, Number(process.env.LLM_BATCH_CONCURRENCY || 6))
     );
 
-    const stage2StaticSystemPrompt =
-      target.llmKind === 'oss_openai_compat'
-        ? [
-            `Você é o Diretor de Cenas do Visual Studio (Etapa 2: Lote de Cenas).`,
-            `Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · cadência fixa de ${targetSceneSec}s/cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final` : ''}).`,
-            `Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}".`,
-            compactSceneCatalog,
-            `REGRAS: 1) ANALISE PRIMEIRO todos os efeitos visuais e seu tempo mínimo (min Xs) antes de escolher o efeito e definir o tempo da cena (startSec/endSec) — NUNCA empurre um efeito de 6s–8s em uma cena de 2s–3s (catástrofe visual); escolha efeitos compatíveis com a duração da cena ou estenda endSec - startSec >= tempo mínimo do efeito. 2) Use apenas IDs válidos do catálogo, varie os efeitos sem repetição consecutiva, preserve EXATAMENTE os trechos de "spoken" fornecidos em cada cena e retorne APENAS JSON válido no formato {"scenes":[...]}.`,
-            `Formato exato de cada item em "scenes": { "order": 1, "title": "Título curto", "act": "hook|tension|demo|proof|climax|cta", "sceneSpeed": "normal|fast|slow", "effectId": "id_valido", "worldId": "", "characterIds": [], "propIds": [], "sfxRoles": ["whoosh"], "cameraMove": "dolly-in|pan-right|ken-burns|static", "transitionIn": "cross-zoom|whip-pan|fade-black", "spoken": "trecho falado", "onScreenText": "TEXTO CURTO", "visualIntent": "Descrição visual" }`,
-          ].join('\n\n')
-        : stage2BaseBuilt.systemPrompt;
+    // SYSTEM 100% congelado (idêntico entre todos os lotes e entre vídeos diferentes!)
+    const stage2StaticSystemPrompt = stage2BaseBuilt.systemPrompt;
+
+    // Contexto dinâmico do vídeo (vai sempre no USER para nunca invalidar o Prefix Cache do SYSTEM)
+    const stage2VideoContextBlock = [
+      `### CONTEXTO DESTE VÍDEO (DINÂMICO)`,
+      `Vídeo: "${lockedTitle}" | Estilo travado: "${lockedStyleId}" (${lockedStyleConcept}) | Paleta da Marca: ${brandPaletteText} | Total planejado: ${expectedSceneCount} cenas (${expectedSceneCount * targetSceneSec}s totais · cadência fixa de ${targetSceneSec}s/cena${extraScenesAdded > 0 ? ` · +${extraScenesAdded} cena(s) extra(s) no final` : ''}).`,
+      `Estratégia de Storyboard: "${String(strategyObj.storyboardStrategy || 'Ritmo dinâmico e progressivo')}".`,
+      favoriteBrandCatalogLines
+        ? `Biblioteca da Marca (APENAS Favoritos/Essenciais):\n${favoriteBrandCatalogLines}`
+        : `Biblioteca da Marca (Favoritos/Essenciais): vazia (use "source":"generate" nos slots).`,
+      `REGRAS DE ENRIQUECIMENTO & PROMPTS CINEMATOGRÁFICOS: 1) Escolha effectId válido do catálogo respeitando min Xs sem repetir consecutivo. 2) Preserve EXATAMENTE o "spoken" fornecido. 3) Preencha "enrichmentPlan.variablesOverride.headline" em PT-BR curto (<= 24 chars, sem cortar preposição) e "enrichmentPlan.mediaBindings.bg.prompt" + "enrichmentPlan.mediaBindings.hero.prompt" como uma frase contínua e fluente em INGLÊS (45 a 70 palavras — SEM colchetes, SEM listas numeradas e SEM rótulos em português). PROIBIDO pedir texto, palavras, letras, cartazes ou pôsteres dentro das imagens (a tipografia já é renderizada pelo efeito por cima da foto). Descreva sempre pessoas, ambientes reais, objetos e ações concretas ligadas diretamente ao que está sendo falado na cena, junto com câmera/lente, iluminação completa (key light, rim light e sombras), texturas do estilo "${lockedStyleConcept}", composição por slot (bg = ambiente amplo com espaço negativo; hero = sujeito focal centralizado) e cores "${cleanPaletteWords}" sem códigos hex.`,
+    ].join('\n');
 
     const batchSpecs = Array.from({ length: totalBatches }, (_, batchIdx) => {
       const startOrder = batchIdx * BATCH_SIZE + 1;
@@ -642,10 +974,13 @@ ${spec.batchSlicesBlock}
 - **GERE EXATAMENTE ${spec.batchCount} CENAS INÉDITAS** numeradas de \`order: ${spec.startOrder}\` até \`order: ${spec.endOrder}\`.
 - Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
 
-      const userPrompt =
-        target.llmKind === 'oss_openai_compat'
-          ? batchInstruction
-          : `${stage2BaseBuilt.userPrompt}\n\n${batchInstruction}`;
+      const userPrompt = [
+        stage2BaseBuilt.userPrompt,
+        stage2VideoContextBlock,
+        batchInstruction,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
       let batchScenes: Array<Record<string, unknown>> = [];
       let inTok = 0;
@@ -658,9 +993,25 @@ ${spec.batchSlicesBlock}
           const batchCall = await callLlmJson({
             prompt: userPrompt,
             systemPrompt: stage2StaticSystemPrompt,
+            prefixCacheHash: stage2BaseBuilt.metadata.prefixCacheHash,
+            promptKind: 'planning_scenes_batch',
+            reasoningLevel: body.reasoningLevel || 'high',
+            onEdgeStatusChange: (status) => {
+              if (status === 'pending') {
+                logStep(
+                  `Lote ${spec.batchIndex}/${totalBatches} na fila do Agent V-Beta (aguardando motor local)...`,
+                  { stage: 'stage2_batch', batchIndex: spec.batchIndex, batchTotal: totalBatches }
+                );
+              } else if (status === 'processing') {
+                logStep(
+                  `Agent V-Beta processando Lote ${spec.batchIndex}/${totalBatches} localmente (sem limite de tempo)...`,
+                  { stage: 'stage2_batch', batchIndex: spec.batchIndex, batchTotal: totalBatches }
+                );
+              }
+            },
             target,
             modelOverride: body.llmModel,
-            maxNewTokens: Math.min(2200, spec.batchCount * 220),
+            maxNewTokens: Math.min(4096, Math.max(2400, spec.batchCount * 1150)),
             temperature: target.llmKind === 'gemini' ? 0.7 : 0.25,
             frequencyPenalty: 0.25,
             presencePenalty: 0.1,
@@ -669,11 +1020,17 @@ ${spec.batchSlicesBlock}
             jobContext: {
               stage: 'stage_2_scenes_batch',
               taskLabel: 'ETAPA 2 · Plano de Cenas',
+              promptKind: 'planning_scenes_batch',
+              uid,
+              brandId,
+              collectionId: body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans',
+              targetCollectionPath: `users/${uid}/brands/${brandId}/${body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans'}`,
+              targetDocId: body.planId?.trim() || undefined,
+              workType: 'plan',
               batchIndex: spec.batchIndex,
               batchTotal: totalBatches,
               sceneRange: `${spec.startOrder}-${spec.endOrder}`,
               planId: body.planId || undefined,
-              brandId,
             },
           });
           inTok += batchCall.usage?.promptTokenCount || 0;
@@ -770,18 +1127,142 @@ ${spec.batchSlicesBlock}
       mergedRawScenes.slice(0, expectedSceneCount),
       validEffectIds
     );
+    const isBadVisualIntent = (v: unknown) => {
+      const s = String(v || '').trim();
+      return !s || s.length < 12 || /^(str|string|text|null|undefined|cena\s*\d+|placeholder|todo)$/i.test(s);
+    };
+    const effectSchemaById = new Map<string, string[]>();
+    for (const fx of snapshot.effects) {
+      const fxId = String(fx.id || '').trim();
+      if (!fxId) continue;
+      const tpl = String(fx.htmlTemplate || '');
+      const vs = extractEffectVariableSchema(tpl);
+      if (vs.mediaSlots.length > 0) effectSchemaById.set(fxId, vs.mediaSlots);
+    }
+    for (const bfx of BUILTIN_EFFECTS) {
+      if (!effectSchemaById.has(bfx.id)) {
+        const vs = extractEffectVariableSchema(bfx.htmlTemplate);
+        if (vs.mediaSlots.length > 0) effectSchemaById.set(bfx.id, vs.mediaSlots);
+      }
+    }
+
     const normalizedScenes = exactScenes.map((scene, idx) => {
       const startSec = Number((idx * targetSceneSec).toFixed(2));
       const endSec = Number(((idx + 1) * targetSceneSec).toFixed(2));
       const lockedSlice = narrationSlices[idx] || String(scene.spoken || '').trim();
       const rawOnScreen = String(scene.onScreenText || '').trim();
+      const rawVisualIntent = String(scene.visualIntent || '').trim();
+      const cleanVisualIntent = isBadVisualIntent(rawVisualIntent)
+        ? `Visual storytelling frame illustrating: ${lockedSlice || lockedTitle}`
+        : rawVisualIntent;
+      const rawEnrich =
+        scene.enrichmentPlan && typeof scene.enrichmentPlan === 'object'
+          ? (scene.enrichmentPlan as Record<string, unknown>)
+          : undefined;
+      const rawVarsOverride =
+        rawEnrich?.variablesOverride && typeof rawEnrich.variablesOverride === 'object'
+          ? { ...(rawEnrich.variablesOverride as Record<string, unknown>) }
+          : scene.variablesOverride && typeof scene.variablesOverride === 'object'
+            ? { ...(scene.variablesOverride as Record<string, unknown>) }
+            : undefined;
+      if (rawVarsOverride && typeof rawVarsOverride.headline === 'string') {
+        rawVarsOverride.headline = clampHeadlineText(rawVarsOverride.headline, 26);
+      }
+      const cleanVarsOverride: Record<string, unknown> = {};
+      if (rawVarsOverride) {
+        for (const [vk, vv] of Object.entries(rawVarsOverride)) {
+          if (!vk || vk.length > 48 || /^__.*__$/.test(vk) || vv === undefined) continue;
+          cleanVarsOverride[vk] = vv;
+        }
+      }
+      if (!cleanVarsOverride.headline || String(cleanVarsOverride.headline).trim().length < 3) {
+        cleanVarsOverride.headline = clampHeadlineText(rawOnScreen || lockedSlice || lockedTitle, 26);
+      }
+      const rawMediaBindings =
+        rawEnrich?.mediaBindings && typeof rawEnrich.mediaBindings === 'object'
+          ? (rawEnrich.mediaBindings as Record<string, Record<string, unknown>>)
+          : undefined;
+      const cleanMediaBindings: Record<string, { type: string; source: string; assetUrl?: string; prompt?: string }> = {};
+      if (rawMediaBindings) {
+        for (const [slotKey, slotVal] of Object.entries(rawMediaBindings)) {
+          if (!slotKey || slotKey.length > 40 || /^__.*__$/.test(slotKey)) continue;
+          if (!slotVal || typeof slotVal !== 'object') continue;
+          const sType = String(slotVal.type || 'image').toLowerCase();
+          const sSource = String(slotVal.source || 'generate').toLowerCase();
+          const sUrl = typeof slotVal.assetUrl === 'string' ? slotVal.assetUrl.trim() : '';
+          const sPrompt = typeof slotVal.prompt === 'string' ? slotVal.prompt.replace(/[<>]/g, '').trim() : '';
+          const resolvedType = ['image', 'video', 'environment', 'character', 'object'].includes(sType) ? sType : 'image';
+          cleanMediaBindings[slotKey] = {
+            type: resolvedType,
+            source: sSource === 'library' && sUrl.startsWith('http') ? 'library' : 'generate',
+            ...(sSource === 'library' && sUrl.startsWith('http') ? { assetUrl: sUrl } : {}),
+            ...(sPrompt && !isBadVisualIntent(sPrompt) && !isPlaceholderLabelOrPrompt(sPrompt)
+              ? {
+                  prompt: ensureStudioGradeAssetPrompt({
+                    rawPrompt: sPrompt,
+                    kind: resolvedType,
+                    slotName: slotKey,
+                    styleConcept: lockedStyleConcept,
+                    fallbackSubject: `Detailed cinematic ${slotKey} visual depicting: ${cleanVisualIntent}`,
+                  }),
+                }
+              : {}),
+          };
+        }
+      }
+      // Garante cobertura mínima de todos os mediaSlots do efeito com prompts completos de estúdio
+      const sceneFxId = String(scene.effectId || '').trim();
+      const expectedSlots = effectSchemaById.get(sceneFxId) || [];
+      for (const slotKey of expectedSlots) {
+        if (!cleanMediaBindings[slotKey] || !cleanMediaBindings[slotKey].prompt) {
+          const existingType = cleanMediaBindings[slotKey]?.type || 'image';
+          cleanMediaBindings[slotKey] = {
+            ...(cleanMediaBindings[slotKey] || { type: existingType, source: 'generate' }),
+            prompt: ensureStudioGradeAssetPrompt({
+              rawPrompt: '',
+              kind: existingType,
+              slotName: slotKey,
+              styleConcept: lockedStyleConcept,
+              fallbackSubject:
+                slotKey === 'bg' || slotKey === 'background'
+                  ? `Atmospheric studio background environment illustrating the moment "${cleanVisualIntent}"`
+                  : `Expressive central hero scene portraying "${cleanVisualIntent}"`,
+            }),
+          };
+        }
+      }
+      const enrichmentPlan =
+        rawEnrich || Object.keys(cleanVarsOverride).length > 0 || Object.keys(cleanMediaBindings).length > 0
+          ? {
+              ...(Object.keys(cleanVarsOverride).length > 0 ? { variablesOverride: cleanVarsOverride } : {}),
+              ...(Object.keys(cleanMediaBindings).length > 0 ? { mediaBindings: cleanMediaBindings } : {}),
+              ...(rawEnrich?.colorContrast && typeof rawEnrich.colorContrast === 'object'
+                ? { colorContrast: rawEnrich.colorContrast }
+                : {}),
+              ...(Array.isArray(rawEnrich?.appliedGlobalAssets)
+                ? { appliedGlobalAssets: rawEnrich.appliedGlobalAssets.map(String).slice(0, 12) }
+                : {}),
+            }
+          : undefined;
       return {
-        ...scene,
         order: idx + 1,
+        title: String(scene.title || `Cena ${idx + 1}`).slice(0, 120),
+        act: String(scene.act || (idx === 0 ? 'hook' : idx === exactScenes.length - 1 ? 'cta' : 'demo')),
         startSec,
         endSec,
+        sceneSpeed: String(scene.sceneSpeed || 'normal'),
+        effectId: String(scene.effectId || 'cover-star'),
+        worldId: typeof scene.worldId === 'string' && scene.worldId.trim() ? scene.worldId.trim() : null,
+        characterIds: Array.isArray(scene.characterIds) ? scene.characterIds.map(String).filter(Boolean).slice(0, 6) : [],
+        propIds: Array.isArray(scene.propIds) ? scene.propIds.map(String).filter(Boolean).slice(0, 8) : [],
+        sfxRoles: Array.isArray(scene.sfxRoles) ? scene.sfxRoles.map(String).filter(Boolean).slice(0, 6) : ['whoosh'],
+        cameraMove: String(scene.cameraMove || 'dolly-in'),
+        transitionIn: String(scene.transitionIn || 'cross-zoom'),
+        transitionDurationSec: Number(scene.transitionDurationSec || 0.45),
         spoken: lockedSlice,
+        visualIntent: cleanVisualIntent,
         ...(rawOnScreen ? { onScreenText: clampHeadlineText(rawOnScreen, 28) } : {}),
+        ...(enrichmentPlan ? { enrichmentPlan } : {}),
       };
     });
     const actualDurationSec =
@@ -849,7 +1330,6 @@ ${spec.batchSlicesBlock}
       .collection(colName);
 
     const payload = {
-      ...generalPlan,
       schema_version: '5.4.0',
       uid,
       userId: uid,
@@ -863,9 +1343,13 @@ ${spec.batchSlicesBlock}
       typography: String(generalPlan.typography || 'Seguir o modelo'),
       fullNarration: lockedNarration,
       briefing: briefingObj,
+      format: formatObj,
       visual: visualObj,
+      narration: narrationObj,
+      audio: audioObj,
       production: productionObj,
       delivery: deliveryObj,
+      brandAssets: Array.isArray(generalPlan.brandAssets) ? generalPlan.brandAssets.map(String).slice(0, 20) : [],
       socialPublication: {
         titleSuggestions: Array.isArray(socialPublicationObj.titleSuggestions)
           ? socialPublicationObj.titleSuggestions.map(String).slice(0, 3)
@@ -886,6 +1370,7 @@ ${spec.batchSlicesBlock}
       strategy: strategyObj,
       production_config,
       selectedEffectIds: derivedEffects.length > 0 ? derivedEffects : body.selectedEffectIds || [],
+      plannedGlobalAssets,
       scenes: normalizedScenes,
       beats: normalizedScenes,
       expectedSceneCount,
@@ -900,25 +1385,151 @@ ${spec.batchSlicesBlock}
       generationStatus: 'ready',
       status: 'ready',
       sourceCollection: colName,
+    };
+
+    const sanitizeFirestorePayload = (
+      value: unknown,
+      insideArray = false,
+      path = 'root',
+      depth = 0
+    ): unknown => {
+      if (depth > 14) {
+        console.warn(`[plans/generate] Profundidade excessiva truncada em "${path}"`);
+        return undefined;
+      }
+      if (value === null || value === undefined) return value;
+      if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
+      if (typeof value === 'boolean' || typeof value === 'string') return value;
+      if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') return undefined;
+      if (Array.isArray(value)) {
+        const cleaned = value
+          .map((item, idx) => sanitizeFirestorePayload(item, true, `${path}[${idx}]`, depth + 1))
+          .filter((item) => item !== undefined);
+        if (insideArray) {
+          console.warn(`[plans/generate] Array aninhado sanitizado em "${path}"`);
+          return { items: cleaned };
+        }
+        return cleaned;
+      }
+      if (typeof value === 'object') {
+        const proto = Object.getPrototypeOf(value);
+        if (proto !== Object.prototype && proto !== null) {
+          if (value instanceof Date) return value.toISOString();
+          console.warn(`[plans/generate] Objeto não-plano sanitizado em "${path}" (${proto?.constructor?.name || 'unknown'})`);
+          return String(value);
+        }
+        const out: Record<string, unknown> = {};
+        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+          if (
+            k.trim() === '' ||
+            /^__.*__$/.test(k) ||
+            Buffer.byteLength(k, 'utf8') > 120 ||
+            v === undefined
+          ) {
+            if (Buffer.byteLength(k, 'utf8') > 120) {
+              console.warn(`[plans/generate] Chave longa (>120B) descartada em "${path}" (len=${k.length})`);
+            }
+            continue;
+          }
+          const sanitized = sanitizeFirestorePayload(v, false, `${path}.${k}`, depth + 1);
+          if (sanitized !== undefined) {
+            out[k] = sanitized;
+          }
+        }
+        return out;
+      }
+      return undefined;
+    };
+
+    const inspectArrayPaths = (value: unknown, path = 'root', out: Array<Record<string, unknown>> = [], depth = 0) => {
+      if (depth > 8 || value === null || value === undefined || typeof value !== 'object') return out;
+      if (Array.isArray(value)) {
+        const nestedArrayCount = value.filter((item) => Array.isArray(item)).length;
+        const sampleTypes = Array.from(
+          new Set(
+            value.slice(0, 5).map((item) => {
+              if (item === null) return 'null';
+              if (Array.isArray(item)) return 'array';
+              if (typeof item === 'object') {
+                const cn = Object.getPrototypeOf(item)?.constructor?.name || 'Object';
+                return cn;
+              }
+              return typeof item;
+            })
+          )
+        );
+        out.push({
+          path,
+          length: value.length,
+          nestedArrayCount,
+          sampleTypes,
+        });
+        value.forEach((item, idx) => {
+          if (item && typeof item === 'object') {
+            inspectArrayPaths(item, `${path}[${idx}]`, out, depth + 1);
+          }
+        });
+        return out;
+      }
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        if (v && typeof v === 'object') {
+          inspectArrayPaths(v, `${path}.${k}`, out, depth + 1);
+        }
+      }
+      return out;
+    };
+
+    const jsonRoundTrippedPayload = JSON.parse(
+      JSON.stringify(sanitizeFirestorePayload(payload))
+    ) as Record<string, unknown>;
+    const sanitizedPayload: Record<string, unknown> = {
+      ...jsonRoundTrippedPayload,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
 
     logStep(`Salvando planejamento completo (${normalizedScenes.length} cenas) na nuvem...`, { stage: 'saving' });
     await logWriteChain;
     let savedId = body.planId?.trim() || '';
-    if (savedId) {
-      await colRef.doc(savedId).set(payload, { merge: true });
-    } else {
-      const docRef = await colRef.add({
-        ...payload,
-        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    try {
+      if (savedId) {
+        await colRef.doc(savedId).set(sanitizedPayload, { merge: true });
+      } else {
+        const docRef = await colRef.add({
+          ...sanitizedPayload,
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        savedId = docRef.id;
+      }
+    } catch (saveErr) {
+      const saveCode = (saveErr as { code?: unknown } | null)?.code;
+      const topKeys = Object.keys(jsonRoundTrippedPayload);
+      const byteSize = Buffer.byteLength(JSON.stringify(jsonRoundTrippedPayload), 'utf8');
+      const arraySummary = inspectArrayPaths(jsonRoundTrippedPayload).filter(
+        (entry) =>
+          Number(entry.nestedArrayCount || 0) > 0 ||
+          String(entry.path).includes('enrichmentPlan') ||
+          String(entry.path).split('.').length <= 3
+      );
+      console.error('[plans/generate][firestore-save] Falha ao salvar plano:', {
+        savedId: savedId || null,
+        code: saveCode ?? null,
+        message: saveErr instanceof Error ? saveErr.message : String(saveErr),
+        byteSize,
+        topKeys,
+        arraySummary: arraySummary.slice(0, 40),
+        hasLiteralArrayKey: Object.prototype.hasOwnProperty.call(jsonRoundTrippedPayload, 'array'),
       });
-      savedId = docRef.id;
+      throw saveErr;
     }
 
     const roundedGpuSeconds = Number(totalGpuSeconds.toFixed(3));
     await recordAiUsage({
-      provider: target.llmKind === 'oss_openai_compat' ? 'self_hosted_oss' : 'gemini',
+      provider:
+        target.llmKind === 'vturbo_core'
+          ? 'vturbo_core'
+          : target.llmKind === 'oss_openai_compat'
+            ? 'self_hosted_oss'
+            : 'gemini',
       model: stage1CallModel,
       category: 'video',
       feature: 'plans/generate (2-stage)',
@@ -1028,11 +1639,32 @@ ${spec.batchSlicesBlock}
             send({ type: 'done', ...finalResult });
           } catch (err) {
             const msg = err instanceof Error ? err.message : 'Erro interno ao gerar planejamento.';
+            const errCode = (err as { code?: unknown } | null)?.code;
+            const errStack = err instanceof Error ? err.stack?.split('\n').slice(0, 6).join('\n') : undefined;
+            console.error('[POST /api/studio/plans/generate][stream] Exceção:', {
+              planId: livePlanDocRef?.id || body.planId || null,
+              brandId,
+              code: errCode ?? null,
+              message: msg,
+              stack: errStack,
+            });
             if (livePlanDocRef) {
               await livePlanDocRef
                 .set(
                   {
                     generationStatus: 'error',
+                    lastError: {
+                      message: msg,
+                      code: errCode ? String(errCode) : null,
+                      atIso: new Date().toISOString(),
+                      elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+                    },
+                    generationLogs: admin.firestore.FieldValue.arrayUnion({
+                      atIso: new Date().toISOString(),
+                      elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+                      stage: 'error',
+                      message: `[ERRO] ${msg}${errCode ? ` (code=${String(errCode)})` : ''}`,
+                    }),
                     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
                   },
                   { merge: true }

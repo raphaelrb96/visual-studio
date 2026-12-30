@@ -237,10 +237,15 @@ export async function getLiveCloudCatalogSnapshot(options?: {
 
 // ============================================================================
 // Formatadores Compactos 100% Dinâmicos (alimentam o Motor Universal de Prompts)
+// Ordenação determinística por `id` ascendente garante byte-for-byte Prefix Cache.
 // ============================================================================
 
+function sortByIdAsc<T extends { id?: unknown }>(items: T[]): T[] {
+  return items.slice().sort((a, b) => String(a.id || '').localeCompare(String(b.id || '')));
+}
+
 export function formatSnapshotEffects(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.effects
+  return sortByIdAsc(snapshot.effects)
     .map((fx) => {
       const id = String(fx.id);
       const cat = String(fx.category || 'motion');
@@ -286,7 +291,7 @@ export function formatSnapshotEffects(snapshot: LiveCloudCatalogSnapshot): strin
 }
 
 export function formatSnapshotModels(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.models
+  return sortByIdAsc(snapshot.models)
     .map(
       (m) =>
         `- \`${m.id}\` [${m.totalDurationSec}s · ${m.scenes?.length || 0} cenas · estilo:${m.defaultStyleId}] — ${m.name}: ${(m.tagline || m.description || '').slice(0, 72)}`
@@ -295,7 +300,7 @@ export function formatSnapshotModels(snapshot: LiveCloudCatalogSnapshot): string
 }
 
 export function formatSnapshotStyles(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.styles
+  return sortByIdAsc(snapshot.styles)
     .map(
       (s) =>
         `- \`${s.id}\` [${s.family} · ${s.surfaceFx?.motionFeel || 'smooth-cinema'}] — ${s.name}`
@@ -304,7 +309,7 @@ export function formatSnapshotStyles(snapshot: LiveCloudCatalogSnapshot): string
 }
 
 export function formatSnapshotWorlds(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.worlds
+  return sortByIdAsc(snapshot.worlds)
     .map(
       (w) =>
         `- \`${w.id}\` [${w.preset} · chão:${w.groundPlane?.groundY ?? 78}%] — ${w.name}`
@@ -313,7 +318,7 @@ export function formatSnapshotWorlds(snapshot: LiveCloudCatalogSnapshot): string
 }
 
 export function formatSnapshotCharacters(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.characters
+  return sortByIdAsc(snapshot.characters)
     .map(
       (c) =>
         `- \`${c.id}\` [${c.archetype} · ${c.framing || 'full-body-rig'}] — ${c.name}`
@@ -322,7 +327,7 @@ export function formatSnapshotCharacters(snapshot: LiveCloudCatalogSnapshot): st
 }
 
 export function formatSnapshotObjects(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.objects
+  return sortByIdAsc(snapshot.objects)
     .map(
       (o) =>
         `- \`${o.id}\` [${o.kind} · ${o.motionPreset || 'float'}] — ${o.name || o.label}`
@@ -331,7 +336,7 @@ export function formatSnapshotObjects(snapshot: LiveCloudCatalogSnapshot): strin
 }
 
 export function formatSnapshotAnimatedTexts(snapshot: LiveCloudCatalogSnapshot): string {
-  return snapshot.animatedTexts
+  return sortByIdAsc(snapshot.animatedTexts)
     .map(
       (t) =>
         `- \`${t.id}\` [${t.layer?.kind || 'caption'} · tema:${t.layer?.themeId || 'hormozi-pop'}] — ${t.name}`
@@ -348,7 +353,7 @@ function isBgmAudioSummary(a: CloudAudioAssetSummary): boolean {
 }
 
 export function formatSnapshotAudioBgm(snapshot: LiveCloudCatalogSnapshot, limit = 50): string {
-  const list = snapshot.audioAssets.filter(isBgmAudioSummary).slice(0, limit);
+  const list = sortByIdAsc(snapshot.audioAssets.filter(isBgmAudioSummary)).slice(0, limit);
   if (list.length === 0) return '(Nenhuma trilha sonora BGM cadastrada na nuvem)';
   return list
     .map((a) => `- \`${a.id}\` [BGM${a.role ? `/${a.role}` : ''}] — ${a.title}`)
@@ -356,9 +361,11 @@ export function formatSnapshotAudioBgm(snapshot: LiveCloudCatalogSnapshot, limit
 }
 
 export function formatSnapshotAudioSfxOnly(snapshot: LiveCloudCatalogSnapshot, limit = 60): string {
-  const list = snapshot.audioAssets
-    .filter((a) => !isBgmAudioSummary(a) && !/narra|voice|voz|tts|speech/i.test(`${a.category} ${a.role}`))
-    .slice(0, limit);
+  const list = sortByIdAsc(
+    snapshot.audioAssets.filter(
+      (a) => !isBgmAudioSummary(a) && !/narra|voice|voz|tts|speech/i.test(`${a.category} ${a.role}`)
+    )
+  ).slice(0, limit);
   if (list.length === 0) return '(Nenhum efeito sonoro SFX cadastrado na nuvem)';
   return list
     .map((a) => `- \`${a.id}\` [SFX${a.role ? `/${a.role}` : ''}] — ${a.title}`)
@@ -366,11 +373,208 @@ export function formatSnapshotAudioSfxOnly(snapshot: LiveCloudCatalogSnapshot, l
 }
 
 export function formatSnapshotAudioSfx(snapshot: LiveCloudCatalogSnapshot, limit = 60): string {
-  return snapshot.audioAssets
+  return sortByIdAsc(snapshot.audioAssets)
     .slice(0, limit)
     .map(
       (a) =>
         `- \`${a.id}\` [${a.category}${a.role ? `/${a.role}` : ''}] — ${a.title}`
     )
     .join('\n');
+}
+
+// ============================================================================
+// Seleção Dinâmica de Catálogo (Top-K por Relevância + Filtro Favoritos/Essenciais)
+// ============================================================================
+
+export interface TopKCatalogOptions {
+  query?: string;
+  topK?: number;
+  favoriteIds?: string[];
+  essentialIds?: string[];
+  preferredId?: string;
+}
+
+function tokenizeQuery(text: string): string[] {
+  return (text || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length >= 3);
+}
+
+/**
+ * Seleciona os Top-K itens (padrão 4) mais relevantes ao briefing.
+ * Se o chamador informar `favoriteIds` ou `essentialIds` presentes no catálogo,
+ * aplica o pré-filtro estrito antes de ranquear por afinidade semântica ao briefing.
+ */
+export function selectTopKByRelevance<T extends { id?: unknown }>(
+  items: T[],
+  getSearchText: (item: T) => string,
+  options: TopKCatalogOptions = {}
+): T[] {
+  const k = Math.max(1, Math.min(12, options.topK ?? 4));
+  if (items.length <= k) return items;
+
+  const favSet = new Set((options.favoriteIds || []).filter(Boolean));
+  const essSet = new Set((options.essentialIds || []).filter(Boolean));
+  const preferredId = options.preferredId?.trim() || '';
+  const hasCuratedFilter = favSet.size > 0 || essSet.size > 0;
+  const queryTokens = tokenizeQuery(options.query || '');
+
+  const curatedPool = hasCuratedFilter
+    ? items.filter((it) => {
+        const id = String(it.id || '');
+        return essSet.has(id) || favSet.has(id) || (preferredId && id === preferredId);
+      })
+    : [];
+  const pool = curatedPool.length > 0 ? curatedPool : items;
+
+  const scored = pool.map((item, idx) => {
+    const id = String(item.id || '');
+    const haystack = getSearchText(item)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    let score = 0;
+    if (preferredId && id === preferredId) score += 100;
+    if (essSet.has(id)) score += 40;
+    if (favSet.has(id)) score += 25;
+    for (const tok of queryTokens) {
+      if (id.toLowerCase().includes(tok)) score += 8;
+      else if (haystack.includes(tok)) score += 3;
+    }
+    return { item, score, idx };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
+  return scored.slice(0, k).map((s) => s.item);
+}
+
+/**
+ * Formata 100% dos itens ativos de qualquer catálogo em sintaxe compacta (SEM CORTES/SEM REDUÇÃO).
+ * Regra inegociável: Temas & Estilos, Efeitos Visuais (com min Xs, SFX e todas as Vars) e demais
+ * catálogos são sempre enviados integralmente para nunca limitar o resultado visual da IA.
+ */
+export function formatTopKSnapshotTopic(
+  topicId: string,
+  snapshot: LiveCloudCatalogSnapshot,
+  _options: TopKCatalogOptions = {}
+): { text: string; count: number } {
+  switch (topicId) {
+    case 'styles': {
+      const all = sortByIdAsc(snapshot.styles);
+      return {
+        text:
+          all
+            .map((s) => `\`${s.id}\`(${s.family}/${s.surfaceFx?.material || 'std'})`)
+            .join(', ') || '(nenhum estilo)',
+        count: all.length,
+      };
+    }
+    case 'video_models': {
+      const all = sortByIdAsc(snapshot.models);
+      return {
+        text:
+          all
+            .map((m) => `\`${m.id}\`(${m.totalDurationSec}s,${m.scenes?.length || 0}c,${m.defaultStyleId})`)
+            .join(', ') || '(nenhum modelo)',
+        count: all.length,
+      };
+    }
+    case 'effects': {
+      const all = sortByIdAsc(snapshot.effects as Array<Record<string, unknown> & { id?: unknown }>);
+      return {
+        text:
+          all
+            .map((fx) => {
+              const dur = Number(fx.minDurationSec || fx.durationSec || 4);
+              const audioObj = (fx.audio && typeof fx.audio === 'object' ? fx.audio : null) as Record<string, unknown> | null;
+              const sfxCount =
+                typeof fx.sfxCount === 'number'
+                  ? fx.sfxCount
+                  : Array.isArray(audioObj?.sfxCues)
+                    ? audioObj.sfxCues.length
+                    : 0;
+              const mappedVars = Array.isArray(fx.mappedVariables)
+                ? (fx.mappedVariables as Array<Record<string, unknown>>)
+                : [];
+              const varsStr = mappedVars
+                .map((v) => {
+                  const key = String(v.key || '');
+                  const minC = Number(v.minChars || 0);
+                  const maxC = Number(v.maxChars || 0);
+                  return maxC > 0 ? `${key}:${minC}-${maxC}` : key;
+                })
+                .join(',');
+              return `\`${String(fx.id)}\`(${String(fx.category || 'motion')},${dur}s,${sfxCount}sfx${varsStr ? `;${varsStr}` : ''})`;
+            })
+            .join('\n') || '(nenhum efeito)',
+        count: all.length,
+      };
+    }
+    case 'worlds': {
+      const all = sortByIdAsc(snapshot.worlds);
+      return {
+        text:
+          all
+            .map((w) => `\`${w.id}\`(${w.preset},chão:${w.groundPlane?.groundY ?? 78}%)`)
+            .join(', ') || '(nenhum ambiente)',
+        count: all.length,
+      };
+    }
+    case 'characters': {
+      const all = sortByIdAsc(snapshot.characters);
+      return {
+        text: all.map((c) => `\`${c.id}\`(${c.archetype})`).join(', ') || '(nenhum personagem)',
+        count: all.length,
+      };
+    }
+    case 'objects': {
+      const all = sortByIdAsc(snapshot.objects);
+      return {
+        text: all.map((o) => `\`${o.id}\`(${o.kind})`).join(', ') || '(nenhum objeto)',
+        count: all.length,
+      };
+    }
+    case 'animated_texts': {
+      const all = sortByIdAsc(snapshot.animatedTexts);
+      return {
+        text:
+          all
+            .map((t) => `\`${t.id}\`(${t.layer?.themeId || 'hormozi-pop'})`)
+            .join(', ') || '(nenhum texto)',
+        count: all.length,
+      };
+    }
+    case 'sound_design_bgm': {
+      const bgms = sortByIdAsc(snapshot.audioAssets.filter(isBgmAudioSummary));
+      return {
+        text: bgms.map((a) => `\`${a.id}\`(${a.title})`).join(', ') || '(sem BGM)',
+        count: bgms.length,
+      };
+    }
+    case 'sound_design_sfx': {
+      const sfxList = sortByIdAsc(
+        snapshot.audioAssets.filter(
+          (a) => !isBgmAudioSummary(a) && !/narra|voice|voz|tts|speech/i.test(`${a.category} ${a.role}`)
+        )
+      );
+      return {
+        text: sfxList.map((a) => `\`${a.id}\`(${a.role || 'sfx'})`).join(', ') || '(SFX nativos)',
+        count: sfxList.length,
+      };
+    }
+    case 'sound_design': {
+      const bgms = sortByIdAsc(snapshot.audioAssets.filter(isBgmAudioSummary));
+      const all = bgms.length > 0 ? bgms : sortByIdAsc(snapshot.audioAssets);
+      return {
+        text: all.map((a) => `\`${a.id}\`(${a.title})`).join(', ') || 'SFX nativos',
+        count: all.length,
+      };
+    }
+    default:
+      return { text: '', count: 0 };
+  }
 }

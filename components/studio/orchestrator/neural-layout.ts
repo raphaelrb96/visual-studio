@@ -27,6 +27,7 @@ export interface CoreMetaInput {
 }
 
 export interface CoreNodeData extends CoreMetaInput, Record<string, unknown> {
+  isSelected?: boolean;
   fixedWidth: number;
   portCount: number;
   totalSteps: number;
@@ -800,6 +801,7 @@ export function buildNeuralGenealogyGraph(params: {
     draggable: true,
     data: {
       ...coreMeta,
+      isSelected: selectedSelectionId === 'core_orchestrator',
       fixedWidth: OCT_SIZE,
       portCount: 8,
       totalSteps: columns.length,
@@ -815,25 +817,88 @@ export function buildNeuralGenealogyGraph(params: {
     } satisfies CoreNodeData,
   });
 
-  // ── NÍVEIS 1, 2 e 3: LAYOUT GALÁXIA RADIAL 360° PONDERADO (IDÊNTICO À BASE 3D) ──
-  // Etapas leves ficam agrupadas de forma compacta na metade superior/laterais;
-  // etapas pesadas (com muitos subtrabalhos, como Etapas 5 e 6) recebem fatias angulares amplas
-  // com raio moderado e subtrabalhos distribuídos em arco limpo, sem exagerar na distância.
-  const stageWeights = columns.map((col) =>
-    col.agentSlots.length >= 3 ? Math.max(2.6, col.agentSlots.length * 0.72) : Math.max(1, col.agentSlots.length * 0.45 + 0.85)
+  // ── Linhagem Ativa (destaca o caminho completo do Nó Selecionado até o Núcleo) ──
+  const selectedLineageIds = new Set<string>();
+  if (selectedSelectionId) {
+    selectedLineageIds.add(selectedSelectionId);
+    for (const col of columns) {
+      if (col.taskId === selectedSelectionId) {
+        for (const sl of col.agentSlots) {
+          selectedLineageIds.add(sl.id);
+        }
+      }
+      for (const sl of col.agentSlots) {
+        if (sl.id === selectedSelectionId) {
+          selectedLineageIds.add(col.taskId);
+          for (const sp of sl.specialists || []) selectedLineageIds.add(sp.id);
+          for (const ar of sl.artifacts) selectedLineageIds.add(ar.artifactId);
+        }
+        for (const sp of sl.specialists || []) {
+          if (sp.id === selectedSelectionId) {
+            selectedLineageIds.add(sl.id);
+            selectedLineageIds.add(col.taskId);
+            for (const ar of sp.artifacts) selectedLineageIds.add(ar.artifactId);
+          }
+          for (const ar of sp.artifacts) {
+            if (ar.artifactId === selectedSelectionId) {
+              selectedLineageIds.add(sp.id);
+              selectedLineageIds.add(sl.id);
+              selectedLineageIds.add(col.taskId);
+            }
+          }
+        }
+        for (const ar of sl.artifacts) {
+          if (ar.artifactId === selectedSelectionId) {
+            selectedLineageIds.add(sl.id);
+            selectedLineageIds.add(col.taskId);
+          }
+        }
+      }
+    }
+  }
+
+  // ── NÍVEIS 1, 2, 3 e 4: LAYOUT GALÁXIA RADIAL 360° COM SETORES DISJUNTOS & MULTI-ANEL ──
+  // 1. Mede carga real de folhas (subtrabalhos + especialistas) e garante fatia mínima por etapa
+  const leafLoads = columns.map((col) => {
+    if (col.agentSlots.length === 0) return 1;
+    return col.agentSlots.reduce(
+      (acc, s) =>
+        acc + Math.max(1, s.specialists?.length || 0, s.artifacts.length > 1 ? 1.4 : 1),
+      0
+    );
+  });
+  const MIN_STAGE_SLICE = Math.min(0.32, (Math.PI * 0.92) / Math.max(1, columns.length));
+  const freeAngle = Math.max(0, Math.PI * 2 - columns.length * MIN_STAGE_SLICE);
+  const extraDemands = leafLoads.map((l) => Math.max(0, l - 1));
+  const totalExtra = extraDemands.reduce((a, b) => a + b, 0);
+
+  const stageSlices = columns.map((_, i) =>
+    totalExtra > 0
+      ? MIN_STAGE_SLICE + freeAngle * (extraDemands[i] / totalExtra)
+      : (Math.PI * 2) / Math.max(1, columns.length)
   );
-  const totalWeight = stageWeights.reduce((acc, w) => acc + w, 0) || 1;
+
+  // Centraliza a etapa mais pesada (ex.: Etapa 6) exatamente embaixo (+PI/2) para simetria perfeita
+  let heaviestIdx = 0;
+  for (let i = 1; i < leafLoads.length; i++) {
+    if (leafLoads[i] > leafLoads[heaviestIdx]) heaviestIdx = i;
+  }
+  const sumBeforeHeaviest = stageSlices
+    .slice(0, heaviestIdx)
+    .reduce((acc, s) => acc + s, 0);
+  let angleCursor = Math.PI / 2 - (sumBeforeHeaviest + (stageSlices[heaviestIdx] || 0) / 2);
+
   const stageAngles: Array<{ center: number; slice: number }> = [];
-  let angleCursor = -Math.PI / 2 - ((stageWeights[0] / totalWeight) * Math.PI * 2) / 2;
   for (let i = 0; i < columns.length; i++) {
-    const slice = (stageWeights[i] / totalWeight) * Math.PI * 2;
+    const slice = stageSlices[i];
     stageAngles.push({ center: angleCursor + slice / 2, slice });
     angleCursor += slice;
   }
 
-  const R_STAGE_LIGHT = 860;
-  const R_STAGE_HEAVY = 1140;
-  const AGENT_ARC_STEP = AGENT_CARD_W + 68;
+  // Anel 1 coeso: todas as etapas formam um anel limpo sem sobreposição ao redor do Octógono Central
+  const minSlice = Math.min(...stageAngles.map((s) => s.slice));
+  const R_STAGE_RING = Math.max(980, Math.ceil(390 / Math.max(0.18, minSlice)));
+  const TIER_STEP_R = 275;
 
   columns.forEach((col, colIdx) => {
     const meta = STEP_EXECUTION_META[col.node.stepCode];
@@ -841,21 +906,13 @@ export function buildNeuralGenealogyGraph(params: {
     const cosA = Math.cos(angle);
     const sinA = Math.sin(angle);
 
-    const isHeavyStage = col.agentSlots.length >= 3;
-    const baseStageR = isHeavyStage ? R_STAGE_HEAVY : R_STAGE_LIGHT;
-    const usableArcAngle = Math.max(0.22, sliceAngle * 0.88);
-    const neededArcLen = Math.max(0, col.agentSlots.length - 1) * AGENT_ARC_STEP;
-    const minAgentRForArc =
-      col.agentSlots.length > 1 ? Math.ceil(neededArcLen / usableArcAngle) : baseStageR + 440;
-    const agentR = Math.max(baseStageR + 440, Math.min(3200, minAgentRForArc));
-    const stageR = isHeavyStage ? Math.max(baseStageR, agentR - 500) : baseStageR;
-    const artifactR = agentR + 340;
-
+    const stageR = R_STAGE_RING;
     const stageCenterX = cosA * stageR;
     const stageCenterY = sinA * stageR;
     const stageX = Math.round(stageCenterX - STAGE_CARD_W / 2);
-    const stageY = Math.round(stageCenterY - 105);
+    const stageY = Math.round(stageCenterY - 132);
     const isStageSelected = selectedSelectionId === col.taskId;
+    const stageLineageFocus = selectedLineageIds.has(col.taskId);
 
     rfNodes.push({
       id: col.taskId,
@@ -878,11 +935,14 @@ export function buildNeuralGenealogyGraph(params: {
       } satisfies SubcoreNodeData,
     });
 
-    // Conecta à porta mais próxima dos 8 lados do Octógono Central (oct-0..oct-7)
     const normalizedAngle = ((angle + Math.PI / 2) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
     const octPortIdx = Math.round(normalizedAngle / (Math.PI / 4)) % 8;
     const mappedOctPort = `oct-${octPortIdx}`;
-    const stageEdgeStatus = resolveEdgeStatus(col.node.status, isStageSelected, false);
+    const stageEdgeStatus = resolveEdgeStatus(
+      col.node.status,
+      isStageSelected || stageLineageFocus,
+      false
+    );
     rfEdges.push({
       id: `e-core-${col.taskId}`,
       source: 'core_orchestrator',
@@ -901,23 +961,75 @@ export function buildNeuralGenealogyGraph(params: {
       },
     });
 
-    // Galhos de Subtrabalhos em ARCO CIRCULAR LIMPO dentro da fatia angular ponderada (idêntico à Base 3D)
+    // Particionamento angular estritamente disjunto para Ring 2 (Subtrabalhos), Ring 3 (Especialistas) e Ring 4 (Artefatos)
     if (col.agentSlots.length > 0) {
       const slotCount = col.agentSlots.length;
-      const deltaAngle =
-        slotCount > 1 ? Math.min(usableArcAngle / (slotCount - 1), AGENT_ARC_STEP / Math.max(1, agentR)) : 0;
+      const usableArc = Math.max(0.24, sliceAngle * 0.9);
+      const slotWeights = col.agentSlots.map((s) =>
+        Math.max(1, s.specialists?.length || 0, s.artifacts.length > 1 ? 1.4 : 1)
+      );
+      const totalSlotWeight = slotWeights.reduce((a, b) => a + b, 0) || 1;
+
+      let subCursor = angle - usableArc / 2;
+      const slotSectors = col.agentSlots.map((_, i) => {
+        const span = usableArc * (slotWeights[i] / totalSlotWeight);
+        const sector = { start: subCursor, end: subCursor + span, center: subCursor + span / 2 };
+        subCursor += span;
+        return sector;
+      });
+
+      let minSlotGap = usableArc;
+      for (let i = 1; i < slotSectors.length; i++) {
+        minSlotGap = Math.min(minSlotGap, slotSectors[i].center - slotSectors[i - 1].center);
+      }
+
+      const rawAgentR = Math.ceil(320 / Math.max(0.02, minSlotGap));
+      const agentTiers = slotCount >= 6 && rawAgentR > R_STAGE_RING + 1050 ? 2 : 1;
+      const agentBaseR = Math.max(
+        R_STAGE_RING + 440,
+        Math.ceil(320 / Math.max(0.03, minSlotGap * agentTiers))
+      );
+      const stageAgentMaxR = agentBaseR + (agentTiers - 1) * TIER_STEP_R;
+
+      // Calcula espaçamento angular dos Especialistas Nível 3 em toda a etapa para escalonar em 1..3 anéis
+      const allSpecAngles: number[] = [];
+      col.agentSlots.forEach((slot, sIdx) => {
+        const specs = slot.specialists || [];
+        if (specs.length === 0) return;
+        const sec = slotSectors[sIdx];
+        const secSpan = sec.end - sec.start;
+        specs.forEach((_, k) => {
+          allSpecAngles.push(sec.start + secSpan * ((k + 0.5) / specs.length));
+        });
+      });
+      allSpecAngles.sort((a, b) => a - b);
+      let minSpecGap = usableArc;
+      for (let i = 1; i < allSpecAngles.length; i++) {
+        minSpecGap = Math.min(minSpecGap, allSpecAngles[i] - allSpecAngles[i - 1]);
+      }
+      const totalSpecs = allSpecAngles.length;
+      const specTiers =
+        totalSpecs <= 1 ? 1 : minSpecGap < 0.065 ? 3 : minSpecGap < 0.14 ? 2 : 1;
+      const specBaseR = Math.max(
+        stageAgentMaxR + 370,
+        Math.ceil(316 / Math.max(0.03, minSpecGap * specTiers))
+      );
+      const stageSpecMaxR = specBaseR + (specTiers - 1) * TIER_STEP_R;
+
+      let globalSpecIdx = 0;
 
       col.agentSlots.forEach((slot, slotIdx) => {
-        const slotAngle = angle + (slotIdx - (slotCount - 1) / 2) * deltaAngle;
+        const sector = slotSectors[slotIdx];
+        const slotAngle = sector.center;
         const slotCos = Math.cos(slotAngle);
         const slotSin = Math.sin(slotAngle);
-        const slotPerpX = -slotSin;
-        const slotPerpY = slotCos;
+        const agentR = agentBaseR + (slotIdx % agentTiers) * TIER_STEP_R;
         const slotCenterX = slotCos * agentR;
         const slotCenterY = slotSin * agentR;
         const agentCardX = Math.round(slotCenterX - AGENT_CARD_W / 2);
-        const agentCardY = Math.round(slotCenterY - 90);
+        const agentCardY = Math.round(slotCenterY - 108);
         const isAgentSelected = selectedSelectionId === slot.id;
+        const agentLineageFocus = selectedLineageIds.has(slot.id);
         const hasOfficialChild = slot.artifacts.some((a) => a.isSelected);
 
         rfNodes.push({
@@ -939,7 +1051,7 @@ export function buildNeuralGenealogyGraph(params: {
 
         const agentEdgeStatus = resolveEdgeStatus(
           slot.branch.status,
-          isAgentSelected,
+          isAgentSelected || agentLineageFocus,
           hasOfficialChild
         );
 
@@ -961,19 +1073,24 @@ export function buildNeuralGenealogyGraph(params: {
           },
         });
 
-        // Nível 3: Filhos Especialistas de Cena (ramificados a partir do Pai da Cena)
+        // Nível 3: Especialistas dentro do sub-setor angular exclusivo [sector.start, sector.end]
         if (slot.specialists && slot.specialists.length > 0) {
-          const specR = agentR + 340;
-          const specArtR = specR + 290;
-          const specStep = AGENT_CARD_W + 44;
+          const secSpan = sector.end - sector.start;
+          const spCount = slot.specialists.length;
 
           slot.specialists.forEach((sp, spIdx) => {
-            const spTangOffset = (spIdx - (slot.specialists!.length - 1) / 2) * specStep;
-            const spCenterX = slotCos * specR + slotPerpX * spTangOffset;
-            const spCenterY = slotSin * specR + slotPerpY * spTangOffset;
+            const spAngle = sector.start + secSpan * ((spIdx + 0.5) / spCount);
+            const spCos = Math.cos(spAngle);
+            const spSin = Math.sin(spAngle);
+            const spR = specBaseR + (globalSpecIdx % specTiers) * TIER_STEP_R;
+            globalSpecIdx += 1;
+
+            const spCenterX = spCos * spR;
+            const spCenterY = spSin * spR;
             const spCardX = Math.round(spCenterX - AGENT_CARD_W / 2);
-            const spCardY = Math.round(spCenterY - 90);
+            const spCardY = Math.round(spCenterY - 108);
             const isSpSelected = selectedSelectionId === sp.id;
+            const spLineageFocus = selectedLineageIds.has(sp.id);
             const spHasOfficial = sp.artifacts.some((a) => a.isSelected);
 
             rfNodes.push({
@@ -993,7 +1110,11 @@ export function buildNeuralGenealogyGraph(params: {
               } satisfies AgentBranchNodeData,
             });
 
-            const spEdgeStatus = resolveEdgeStatus(sp.branch.status, isSpSelected, spHasOfficial);
+            const spEdgeStatus = resolveEdgeStatus(
+              sp.branch.status,
+              isSpSelected || spLineageFocus,
+              spHasOfficial
+            );
             rfEdges.push({
               id: `e-spec-${slot.id}-${sp.id}`,
               source: slot.id,
@@ -1008,19 +1129,18 @@ export function buildNeuralGenealogyGraph(params: {
                   spEdgeStatus === 'done' ||
                   spHasOfficial,
                 siblingIndex: spIdx,
-                siblingCount: slot.specialists!.length,
+                siblingCount: spCount,
               },
             });
 
+            // Artefatos dos Especialistas empilhados radialmente além de stageSpecMaxR
             if (sp.artifacts.length > 0) {
-              const spArtStep = ARTIFACT_W + 28;
-              const baseSpArtX = slotCos * specArtR + slotPerpX * spTangOffset;
-              const baseSpArtY = slotSin * specArtR + slotPerpY * spTangOffset;
               sp.artifacts.forEach((art, artIdx) => {
-                const aOff = (artIdx - (sp.artifacts.length - 1) / 2) * spArtStep;
-                const artX = Math.round(baseSpArtX + slotPerpX * aOff - ARTIFACT_W / 2);
-                const artY = Math.round(baseSpArtY + slotPerpY * aOff - 75);
+                const artR = stageSpecMaxR + 270 + artIdx * 200;
+                const artX = Math.round(spCos * artR - ARTIFACT_W / 2);
+                const artY = Math.round(spSin * artR - 87);
                 const isArtSelected = selectedSelectionId === art.artifactId;
+                const artLineageFocus = selectedLineageIds.has(art.artifactId);
                 rfNodes.push({
                   id: art.artifactId,
                   type: 'digitalArtifactOctagon',
@@ -1033,7 +1153,11 @@ export function buildNeuralGenealogyGraph(params: {
                     isSelectedInInspector: isArtSelected,
                   } satisfies ArtifactOctagonNodeData,
                 });
-                const artEdgeStatus = resolveEdgeStatus('done', isArtSelected, art.isSelected);
+                const artEdgeStatus = resolveEdgeStatus(
+                  'done',
+                  isArtSelected || artLineageFocus,
+                  art.isSelected
+                );
                 rfEdges.push({
                   id: `e-art-${sp.id}-${art.artifactId}`,
                   source: sp.id,
@@ -1042,7 +1166,7 @@ export function buildNeuralGenealogyGraph(params: {
                   data: {
                     variant: 'artifact',
                     status: artEdgeStatus,
-                    animatedPulse: art.isSelected || isArtSelected,
+                    animatedPulse: art.isSelected || isArtSelected || artLineageFocus,
                     siblingIndex: artIdx,
                     siblingCount: sp.artifacts.length,
                   },
@@ -1052,25 +1176,28 @@ export function buildNeuralGenealogyGraph(params: {
           });
         }
 
-        // Artefatos Digitais irradiando para fora em grade radial de no máximo 2 colunas por subagente
-        // (impede que um subagente com 4+ artefatos invada o espaço dos vizinhos!)
+        // Ring 4: Artefatos diretos de subtrabalhos (Etapas 2, 3, 5) fora do anel de agentes
         if (slot.artifacts.length > 0) {
-          const artStep = ARTIFACT_W + 24;
-          const colsPerRow = slot.artifacts.length > 1 ? 2 : 1;
-          const rowStepR = 185;
+          const baseArtR = stageAgentMaxR + 280;
+          const secSpan = Math.max(0.04, sector.end - sector.start);
+          const canFitTwoCols =
+            slot.artifacts.length > 1 && baseArtR * secSpan >= (ARTIFACT_W + 24) * 2;
+          const colsPerRow = canFitTwoCols ? 2 : 1;
+          const rowStepR = 200;
 
           slot.artifacts.forEach((art, artIdx) => {
             const row = Math.floor(artIdx / colsPerRow);
             const colInRow = artIdx % colsPerRow;
-            const itemsInThisRow = Math.min(
-              colsPerRow,
-              slot.artifacts.length - row * colsPerRow
-            );
-            const curArtR = artifactR + row * rowStepR;
-            const artTangOffset = (colInRow - (itemsInThisRow - 1) / 2) * artStep;
-            const artX = Math.round(slotCos * curArtR + slotPerpX * artTangOffset - ARTIFACT_W / 2);
-            const artY = Math.round(slotSin * curArtR + slotPerpY * artTangOffset - 75);
+            const itemsInThisRow = Math.min(colsPerRow, slot.artifacts.length - row * colsPerRow);
+            const curArtR = baseArtR + row * rowStepR;
+            const artAngle =
+              itemsInThisRow === 1
+                ? slotAngle
+                : sector.start + secSpan * ((colInRow + 0.5) / itemsInThisRow);
+            const artX = Math.round(Math.cos(artAngle) * curArtR - ARTIFACT_W / 2);
+            const artY = Math.round(Math.sin(artAngle) * curArtR - 87);
             const isArtSelected = selectedSelectionId === art.artifactId;
+            const artLineageFocus = selectedLineageIds.has(art.artifactId);
             rfNodes.push({
               id: art.artifactId,
               type: 'digitalArtifactOctagon',
@@ -1083,7 +1210,11 @@ export function buildNeuralGenealogyGraph(params: {
               } satisfies ArtifactOctagonNodeData,
             });
 
-            const artEdgeStatus = resolveEdgeStatus('done', isArtSelected, art.isSelected);
+            const artEdgeStatus = resolveEdgeStatus(
+              'done',
+              isArtSelected || artLineageFocus,
+              art.isSelected
+            );
             rfEdges.push({
               id: `e-art-${slot.id}-${art.artifactId}`,
               source: slot.id,
@@ -1092,7 +1223,7 @@ export function buildNeuralGenealogyGraph(params: {
               data: {
                 variant: 'artifact',
                 status: artEdgeStatus,
-                animatedPulse: isArtSelected || art.isSelected,
+                animatedPulse: isArtSelected || art.isSelected || artLineageFocus,
                 siblingIndex: artIdx,
                 siblingCount: slot.artifacts.length,
               },
@@ -1102,6 +1233,54 @@ export function buildNeuralGenealogyGraph(params: {
       });
     }
   });
+
+  // ── Passe Determinístico Anti-Sobreposição (AABB Radial Safety Net · 8 iterações) ──
+  const NODE_DIMS: Record<string, { w: number; h: number }> = {
+    neuralSubcore: { w: STAGE_CARD_W, h: 264 },
+    neuralAgentBranch: { w: AGENT_CARD_W, h: 216 },
+    digitalArtifactOctagon: { w: ARTIFACT_W, h: 174 },
+  };
+  const AABB_PAD = 24;
+
+  for (let iter = 0; iter < 8; iter++) {
+    let movedAny = false;
+    for (let i = 0; i < rfNodes.length; i++) {
+      const a = rfNodes[i];
+      if (a.id === 'core_orchestrator') continue;
+      const dimA = NODE_DIMS[a.type || ''] || { w: AGENT_CARD_W, h: 216 };
+      for (let j = i + 1; j < rfNodes.length; j++) {
+        const b = rfNodes[j];
+        if (b.id === 'core_orchestrator') continue;
+        const dimB = NODE_DIMS[b.type || ''] || { w: AGENT_CARD_W, h: 216 };
+
+        const aCx = a.position.x + dimA.w / 2;
+        const aCy = a.position.y + dimA.h / 2;
+        const bCx = b.position.x + dimB.w / 2;
+        const bCy = b.position.y + dimB.h / 2;
+
+        const reqW = (dimA.w + dimB.w) / 2 + AABB_PAD;
+        const reqH = (dimA.h + dimB.h) / 2 + AABB_PAD;
+        const overlapX = reqW - Math.abs(aCx - bCx);
+        const overlapY = reqH - Math.abs(aCy - bCy);
+
+        if (overlapX > 0 && overlapY > 0) {
+          const distA = Math.hypot(aCx, aCy) || 1;
+          const distB = Math.hypot(bCx, bCy) || 1;
+          const outer = distB >= distA ? b : a;
+          const outerCx = distB >= distA ? bCx : aCx;
+          const outerCy = distB >= distA ? bCy : aCy;
+          const outerDist = distB >= distA ? distB : distA;
+          const push = Math.min(overlapX, overlapY) + AABB_PAD;
+          outer.position = {
+            x: Math.round(outer.position.x + (outerCx / outerDist) * push),
+            y: Math.round(outer.position.y + (outerCy / outerDist) * push),
+          };
+          movedAny = true;
+        }
+      }
+    }
+    if (!movedAny) break;
+  }
 
   return { nodes: rfNodes, edges: rfEdges };
 }

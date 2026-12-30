@@ -311,12 +311,14 @@ export function CoreOrchestratorNode({ data }: NodeProps<Node<CoreNodeData>>) {
   return (
     <div
       style={{ width: octSize, height: octSize }}
-      className="relative flex items-center justify-center select-none"
+      className={`relative flex items-center justify-center select-none cursor-pointer transition-transform duration-200 ${
+        data.isSelected ? 'scale-[1.02]' : 'hover:scale-[1.01]'
+      }`}
     >
       {/* Aura Radial Neural */}
       <div
         className={`pointer-events-none absolute -inset-6 rounded-full blur-3xl -z-10 ${
-          isRunning ? 'opacity-45 animate-pulse' : 'opacity-20'
+          isRunning ? 'opacity-50 animate-pulse' : data.isSelected ? 'opacity-40' : 'opacity-20'
         }`}
         style={{
           background: isError
@@ -330,7 +332,11 @@ export function CoreOrchestratorNode({ data }: NodeProps<Node<CoreNodeData>>) {
       {/* Moldura SVG do Octógono Regular (8 lados simétricos com borda dourada) */}
       <svg
         viewBox="0 0 100 100"
-        className="pointer-events-none absolute inset-0 w-full h-full drop-shadow-[0_0_45px_rgba(245,184,0,0.22)]"
+        className={`pointer-events-none absolute inset-0 w-full h-full ${
+          data.isSelected
+            ? 'drop-shadow-[0_0_60px_rgba(245,184,0,0.45)]'
+            : 'drop-shadow-[0_0_45px_rgba(245,184,0,0.22)]'
+        }`}
       >
         <defs>
           <linearGradient id="vt-orch-oct-bg" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -343,8 +349,8 @@ export function CoreOrchestratorNode({ data }: NodeProps<Node<CoreNodeData>>) {
           points="29.3,0.8 70.7,0.8 99.2,29.3 99.2,70.7 70.7,99.2 29.3,99.2 0.8,70.7 0.8,29.3"
           fill="url(#vt-orch-oct-bg)"
           stroke={ringStroke}
-          strokeOpacity="0.72"
-          strokeWidth="1.2"
+          strokeOpacity={data.isSelected ? '1' : '0.72'}
+          strokeWidth={data.isSelected ? '2.2' : '1.2'}
         />
         <polygon
           points="31,3.5 69,3.5 96.5,31 96.5,69 69,96.5 31,96.5 3.5,69 3.5,31"
@@ -362,6 +368,11 @@ export function CoreOrchestratorNode({ data }: NodeProps<Node<CoreNodeData>>) {
           <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-[9px] font-black uppercase tracking-[0.18em] text-amber-300">
             Núcleo Orquestrador
           </span>
+          {data.isSelected && (
+            <span className="px-2 py-0.5 rounded-full bg-[#F5B800] text-zinc-950 text-[8.5px] font-black uppercase tracking-wider shadow-[0_0_12px_rgba(245,184,0,0.5)]">
+              Selecionado
+            </span>
+          )}
           <span
             className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
               isError
@@ -930,21 +941,58 @@ export function NeuralSynapseEdge({
           ? '#f43f5e'
           : status === 'waiting_approval'
             ? '#38bdf8'
-            : '#3f3f46';
+            : variant === 'core'
+              ? '#9ca3af'
+              : variant === 'artifact'
+                ? '#818cf8'
+                : '#94a3b8';
 
-  const strokeWidth = variant === 'core' || status === 'official' || status === 'done' || status === 'running' ? 2.1 : 1.7;
-  const opacity = status === 'pending' ? 0.45 : 0.92;
+  const strokeWidth =
+    status === 'running' || status === 'active_focus'
+      ? 3.0
+      : status === 'official' || status === 'done' || status === 'error'
+        ? 2.6
+        : status === 'waiting_approval'
+          ? 2.4
+          : variant === 'core'
+            ? 2.2
+            : 1.8;
+
+  const opacity =
+    status === 'running' || status === 'active_focus'
+      ? 1.0
+      : status === 'pending'
+        ? variant === 'core'
+          ? 0.82
+          : variant === 'artifact'
+            ? 0.78
+            : 0.72
+        : 0.96;
+
+  const haloWidth =
+    status === 'running' || status === 'active_focus'
+      ? 8
+      : status === 'pending'
+        ? 5
+        : 7;
+  const haloOpacity =
+    status === 'running' || status === 'active_focus'
+      ? 0.3
+      : status === 'pending'
+        ? 0.14
+        : 0.24;
 
   return (
     <g>
-      {status !== 'pending' && (
+      {(status !== 'pending' || variant === 'core') && (
         <path
           d={edgePath}
           fill="none"
           stroke={strokeColor}
-          strokeWidth={strokeWidth + 4}
-          strokeOpacity={0.18}
+          strokeWidth={haloWidth}
+          strokeOpacity={haloOpacity}
           strokeLinecap="round"
+          vectorEffect="non-scaling-stroke"
         />
       )}
 
@@ -955,7 +1003,8 @@ export function NeuralSynapseEdge({
           stroke: strokeColor,
           strokeWidth,
           strokeOpacity: opacity,
-          strokeDasharray: status === 'pending' && variant !== 'core' ? '4 4' : undefined,
+          strokeDasharray: status === 'pending' && variant === 'agent' ? '7 5' : undefined,
+          vectorEffect: 'non-scaling-stroke',
         }}
       />
 

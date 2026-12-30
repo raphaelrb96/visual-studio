@@ -90,7 +90,7 @@ export function buildMediaCacheHash(params: {
 }): string {
   const parts = [
     String(params.kind || 'image').trim().toLowerCase(),
-    String(params.model || 'sdxl-turbo').trim().toLowerCase(),
+    String(params.model || 'dreamshaper-xl-v2-turbo').trim().toLowerCase(),
     String(params.aspectRatio || 'default').trim().toLowerCase(),
     normalizeMediaPrompt(params.prompt),
   ];
@@ -104,19 +104,39 @@ export function buildMediaCacheHash(params: {
   return crypto.createHash('sha1').update(parts.join('|')).digest('hex');
 }
 
+const TRAILING_STOPWORDS_PT = new Set([
+  'de', 'da', 'do', 'das', 'dos', 'e', 'ou', 'para', 'pra', 'com', 'sem',
+  'em', 'no', 'na', 'nos', 'nas', 'que', 'um', 'uma', 'uns', 'umas',
+  'o', 'a', 'os', 'as', 'ao', 'aos', 'à', 'às', 'por', 'pelo', 'pela',
+  'seu', 'sua', 'seus', 'suas', 'se', 'te', 'como', 'mas',
+]);
+
 /**
  * Limita determinísticamente texto de tela (`headline` / `onScreenText`) para caber
- * no limite visual sem cortar palavras no meio quando possível.
+ * no limite visual sem cortar palavras no meio nem terminar em preposição/artigo solto.
  */
 export function clampHeadlineText(raw: string, maxChars = 28): string {
   const clean = String(raw || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxChars) return clean;
-  const sliced = clean.slice(0, maxChars);
-  const lastSpace = sliced.lastIndexOf(' ');
-  if (lastSpace >= Math.floor(maxChars * 0.55)) {
-    return sliced.slice(0, lastSpace).trim();
+  if (!clean) return '';
+  let candidate = clean;
+  if (candidate.length > maxChars) {
+    const sliced = candidate.slice(0, maxChars);
+    const lastSpace = sliced.lastIndexOf(' ');
+    candidate =
+      lastSpace >= Math.floor(maxChars * 0.45) ? sliced.slice(0, lastSpace).trim() : sliced.trim();
   }
-  return sliced.trim();
+  const words = candidate.split(/\s+/).filter(Boolean);
+  while (words.length > 2) {
+    const lastWord = words[words.length - 1]
+      .toLowerCase()
+      .replace(/[.,;:!?—-]+$/g, '');
+    if (TRAILING_STOPWORDS_PT.has(lastWord)) {
+      words.pop();
+    } else {
+      break;
+    }
+  }
+  return words.join(' ').replace(/[,;:\s-]+$/g, '').trim();
 }
 
 /**

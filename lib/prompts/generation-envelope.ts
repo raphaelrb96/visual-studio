@@ -59,6 +59,8 @@ export interface GenerationEnvelopeInput {
   brandBgHex?: string;
   requiresTransparency?: boolean;
   durationSec?: number;
+  /** Modelo de destino (ex.: 'flux-1-schnell', 'sdxl-turbo') para calibrar estilo de prosa e orçamento de tokens */
+  targetModel?: string;
   /** Override ao vivo do Prompt Studio (Firestore `prompt_templates/{kind}`) */
   promptStudioOverride?: PromptTemplateOverride | null;
 }
@@ -108,7 +110,7 @@ export function hexToDiffusionColorName(hex?: string): string {
   return 'vibrant magenta rose';
 }
 
-/** Remove lixo de template, cores hardcoded antigas (plum/violet) e termos que ativam grid/collage em CFG=0 */
+/** Remove lixo de template, cores hardcoded antigas (plum/violet), hex literais e termos que ativam grid/collage/texto */
 export function sanitizeRawGenerationConcept(raw: string, customNegativeRules?: string): string {
   let out = String(raw || '')
     .replace(/^<+|>+$/g, '')
@@ -116,6 +118,11 @@ export function sanitizeRawGenerationConcept(raw: string, customNegativeRules?: 
     .replace(/(?:in\s+)?tinta\s+plum\s*#?241726/gi, '')
     .replace(/(?:and\s+)?shadows?\s+in\s+violet\s*#?5B5173/gi, '')
     .replace(/#(?:241726|5B5173)/gi, '')
+    .replace(/\(\s*#[0-9a-f]{6}\s*\)/gi, '')
+    .replace(/#([0-9a-f]{6})\b/gi, (_, hex) => hexToDiffusionColorName(hex) || '')
+    .replace(/\b(?:the\s+)?text\s+['"][^'"]{1,80}['"]\s*(?:is\s+)?[^.,;]{0,60}[.,;]?/gi, '')
+    .replace(/['"][^'"]{2,40}['"]\s+is\s+centered\s+in\s+bold[^.,;]{0,60}[.,;]?/gi, '')
+    .replace(/\b(?:swiss\s+international\s+typographic\s+modernist\s+(?:poster\s+)?design|typographic\s+modernist\s+poster\s+design|strict\s+mathematical\s+grid|poster\s+design|backdrop-word\s+effect|off-white\s+paper|museum[- ]like\s+graphic)\b/gi, 'clean minimalist editorial studio photography')
     .replace(/\b(?:no\s+)?(?:collage|grid|split\s*screen|multi[- ]?panel|watermarks?|logos?)\b/gi, '');
 
   if (customNegativeRules && customNegativeRules.trim()) {
@@ -129,7 +136,88 @@ export function sanitizeRawGenerationConcept(raw: string, customNegativeRules?: 
     }
   }
 
-  return out.replace(/\s+/g, ' ').trim();
+  return out.replace(/\(\s*\)/g, '').replace(/\s+/g, ' ').trim();
+}
+
+type StyleMediaFamily = 'photorealistic' | 'stylized_3d' | 'illustration_2d' | 'editorial_graphic';
+
+function classifyStyleMediaFamily(styleId: string, directive: string): StyleMediaFamily {
+  const s = `${styleId} ${directive}`.toLowerCase();
+  if (/pixar|3d-animation|cinematic-3d|cel-shaded-3d|claymation|voxel|toy-brick|tin-toy|needle-felt|3d render|octane/.test(s)) {
+    return 'stylized_3d';
+  }
+  if (/anime|cartoon|storybook|rubber-hose|crayon|sand-animation|watercolor|comic|manga|hand-drawn|2d animation|illustrat/.test(s)) {
+    return 'illustration_2d';
+  }
+  if (/swiss-editorial|flat-vector|neon-line|minimal-dark|editorial|typograph|poster|modernist|graphic|blueprint/.test(s)) {
+    return 'editorial_graphic';
+  }
+  return 'photorealistic';
+}
+
+/** Remove termos de pôster/tipografia/grade que induzem modelos de difusão a desenhar letras borradas ou grids divididos */
+function cleanStyleDirectiveForDiffusion(directive: string, family: StyleMediaFamily): string {
+  const cleaned = String(directive || '')
+    .replace(/\b(strict\s+mathematical\s+grid|typographic\s+modernist\s+poster\s+design|swiss\s+international\s+typographic|poster\s+design|newspaper\s+layout|bold\s+typography|sans-serif\s+text|grid\s+layout|split\s*screen|collage)\b/gi, '')
+    .replace(/#([0-9a-f]{6})\b/gi, (_, hex) => hexToDiffusionColorName(hex) || '')
+    .replace(/\s*,\s*,+/g, ', ')
+    .replace(/^[\s,.;]+|[\s,.;]+$/g, '')
+    .trim();
+
+  if (family === 'editorial_graphic') {
+    return cleaned.length >= 16
+      ? `refined modern editorial visual direction, ${cleaned}, clean architectural space and bold figure-ground contrast`
+      : 'refined modern editorial studio art direction, crisp minimalist geometry, rich studio contrast and clean visual hierarchy';
+  }
+  return cleaned || 'high-end cinematic studio art direction with cohesive lighting';
+}
+
+function buildSlotCompositionDirective(slotName?: string, isIsolated?: boolean): string {
+  if (isIsolated) {
+    return 'single isolated subject centered cleanly with breathing margin against a uniform seamless studio backdrop, sharp silhouette edges, uncluttered frame';
+  }
+  const s = String(slotName || '').toLowerCase();
+  if (s === 'bg' || s === 'background' || s === 'backdrop') {
+    return 'wide atmospheric background environment shot with generous clean negative space across the center and upper third, soft depth-of-field backdrop that supports foreground motion graphics without visual clutter';
+  }
+  if (s.startsWith('card')) {
+    return 'expressive medium-shot storytelling composition framed cleanly for a vertical feature card, clear focal silhouette, strong separation between subject and soft backdrop';
+  }
+  if (s === 'hero') {
+    return 'commanding central focal subject filling half the frame, eye-level cinematic framing, expressive posture and crisp separation from the background';
+  }
+  return 'single continuous full-bleed cinematic frame, cohesive focal hierarchy, clean uncluttered background';
+}
+
+function buildOpticsDirectiveForFamily(family: StyleMediaFamily): string {
+  switch (family) {
+    case 'stylized_3d':
+      return 'Pixar and feature-film 3D render quality, soft subsurface scattering, tactile volumetric surfaces, expressive studio key light and subtle rim lighting, crisp focal depth';
+    case 'illustration_2d':
+      return 'feature animation studio keyframe quality, expressive hand-crafted brushwork, clean readable silhouettes, atmospheric cinematic lighting and depth';
+    case 'editorial_graphic':
+      return 'high-fashion editorial studio lighting, sculpted shadows, crisp clean textures, balanced contrast, clean borderless frame free of any rendered words or letters';
+    default:
+      return 'shot on 35mm cinema prime lens, shallow depth of field, dramatic studio key light and subtle rim light, natural authentic textures, crisp focus, borderless frame free of any rendered words or letters';
+  }
+}
+
+function trimToWords(str: string, maxWords: number): string {
+  const words = String(str || '').replace(/\s+/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return words.join(' ');
+  return words.slice(0, maxWords).join(' ').replace(/[,;:\s]+$/, '');
+}
+
+function compactPromptForClip77(
+  parts: Array<{ text: string; budget: number }>
+): string {
+  const budgeted = parts
+    .map((p) => trimToWords(p.text, p.budget))
+    .filter(Boolean)
+    .join(', ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return trimToWords(budgeted, 64);
 }
 
 function interpolateTemplate(template: string, vars: Record<string, string>): string {
@@ -292,17 +380,31 @@ export function wrapGenerationPromptEnvelope(
     };
   }
 
-  // ── 3. MOTOR DE IMAGEM / OVERLAY GPU (SDXL-Turbo / FLUX) ─────────────────────────
+  // ── 3. MOTOR DE IMAGEM / OVERLAY GPU (DreamShaper XL / RealVisXL / SDXL-Turbo / FLUX) ───
   const isIsolated = args.kind === 'overlay' || Boolean(args.requiresTransparency);
-  const compositionLock = isIsolated
-    ? 'single clean isolated subject centered in frame, uniform clean backdrop ready for alpha cutout, balanced silhouette'
-    : 'single unbroken full-bleed cinematic photograph, one unified continuous scene, one single camera shot, edge-to-edge borderless composition, clean uncluttered background';
-  const opticsSpec =
-    '35mm cinema lens, shallow depth of field, dramatic studio key light and subtle rim light, ultra sharp micro-details, crisp focus, clean frame';
+  const mediaFamily = classifyStyleMediaFamily(args.styleId, args.styleConceptualDirective);
+  const diffusionStyleDirective = cleanStyleDirectiveForDiffusion(
+    args.styleConceptualDirective,
+    mediaFamily
+  );
+  const compositionLock = buildSlotCompositionDirective(args.slotName, isIsolated);
+  const opticsSpec = buildOpticsDirectiveForFamily(mediaFamily);
+  const effectiveModel = String(args.targetModel || 'dreamshaper-xl-v2-turbo');
+  const isSdxlClip = !/flux/i.test(effectiveModel);
+
+  // Remove instruções extras fotográficas quando o estilo for ilustrativo/3D/editorial (evita conflito de mídia)
+  const compatibleExtra =
+    mediaFamily === 'photorealistic'
+      ? extraInstructions
+      : extraInstructions
+          .replace(/,?\s*photorealistic\s+surface\s+fidelity/gi, '')
+          .replace(/,?\s*photorealistic/gi, '')
+          .replace(/^[\s,]+|[\s,]+$/g, '')
+          .trim();
 
   const vars: Record<string, string> = {
     CONCEITO_IA: sanitizedConcept,
-    ESTILO_CONCEITUAL: args.styleConceptualDirective,
+    ESTILO_CONCEITUAL: diffusionStyleDirective,
     PALETA_MARCA: resolvedPaletteEnglish,
     ENQUADRAMENTO: fullFraming,
     COMPOSICAO: compositionLock,
@@ -312,24 +414,46 @@ export function wrapGenerationPromptEnvelope(
     BRAND_NAME: args.brandName || 'Marca Ativa',
   };
 
-  const baseTemplate = customTemplate || DEFAULT_IMAGE_ENVELOPE_TEMPLATE;
-  let motorPrompt = interpolateTemplate(baseTemplate, vars);
-  if (!baseTemplate.includes('{{CONCEITO_IA}}')) {
-    motorPrompt = `${sanitizedConcept}, ${motorPrompt}`;
-  }
-  if (extraInstructions) {
-    motorPrompt = `${motorPrompt}, ${extraInstructions}`;
+  let motorPrompt: string;
+  if (isSdxlClip) {
+    // Modo com orçamento equilibrado por pilar (<= 64 palavras / ~75 tokens CLIP) para preservar
+    // sujeito, câmera, luz, estilo, paleta e enquadramento sem truncar o final no encoder SDXL
+    const shortSlotHint = isIsolated
+      ? 'isolated centered subject on clean uniform studio backdrop'
+      : /^(bg|background|backdrop)$/i.test(String(args.slotName || ''))
+        ? `${framingSpec}, wide background with clean negative space`
+        : `${framingSpec}, centered expressive focal subject`;
+    motorPrompt = compactPromptForClip77([
+      { text: sanitizedConcept, budget: 36 },
+      { text: diffusionStyleDirective, budget: 11 },
+      { text: resolvedPaletteEnglish, budget: 9 },
+      { text: shortSlotHint, budget: 8 },
+    ]);
+  } else {
+    const baseTemplate = customTemplate || DEFAULT_IMAGE_ENVELOPE_TEMPLATE;
+    motorPrompt = interpolateTemplate(baseTemplate, vars);
+    if (!baseTemplate.includes('{{CONCEITO_IA}}')) {
+      motorPrompt = `${sanitizedConcept}. ${motorPrompt}`;
+    }
+    if (compatibleExtra) {
+      motorPrompt = `${motorPrompt}, ${compatibleExtra}`;
+    }
+    // Prosa natural sem texto renderizado, ideal para T5-XXL do FLUX.1-schnell
+    motorPrompt = `${motorPrompt}. Pure visual storytelling with zero embedded text, letters, numbers, or UI overlays.`
+      .replace(/\.{2,}/g, '.')
+      .replace(/,\s*,+/g, ', ')
+      .trim();
   }
 
   const displayPrompt = [
-    `[ENVELOPE PROMPT STUDIO · ${promptStudioKind} · ${args.scopeLabel || 'GLOBAL'}]`,
+    `[ENVELOPE PROMPT STUDIO · ${promptStudioKind} · ${args.scopeLabel || 'GLOBAL'} · motor=${effectiveModel} · mídia=${mediaFamily}]`,
     `• Conceito IA: ${sanitizedConcept}`,
-    `• Estilo Conceitual (${args.styleId}): ${args.styleConceptualDirective}`,
+    `• Estilo Adaptado (${args.styleId}): ${diffusionStyleDirective}`,
     `• Paleta & Luz (${colorMode}): ${resolvedPaletteEnglish}`,
     `• Enquadramento: ${fullFraming}`,
-    `• Composição (Quadro Único): ${compositionLock}`,
+    `• Composição (Slot "${args.slotName || 'global'}"): ${compositionLock}`,
     `• Óptica & Acabamento: ${opticsSpec}`,
-    extraInstructions ? `• Extras (Prompt Studio): ${extraInstructions}` : '',
+    compatibleExtra ? `• Extras (Prompt Studio): ${compatibleExtra}` : '',
     `--- PROMPT FINAL ENVIADO AO MOTOR ---`,
     motorPrompt,
   ]

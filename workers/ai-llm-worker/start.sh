@@ -58,6 +58,11 @@ if [ "${ENABLE_PREFIX_CACHING:-true}" = "true" ]; then
   ARGS+=(--enable-prefix-caching)
 fi
 
+# Pula captura lenta de CUDA graphs no startup para reduzir cold start no Cloud Run
+if [ "${ENFORCE_EAGER:-true}" = "true" ]; then
+  ARGS+=(--enforce-eager)
+fi
+
 # Autentica via variável de ambiente VLLM_API_KEY (evita expor o segredo em args: Namespace nos logs)
 if [ -n "${WORKER_SHARED_SECRET:-}" ]; then
   export VLLM_API_KEY="${WORKER_SHARED_SECRET}"

@@ -26,7 +26,7 @@ export const DEFAULT_PLATFORM_FEATURE_FLAGS: PlatformFeatureFlags = {
   enableRenderQueueDispatch: true,
   maintenanceMode: false,
   enableGenerativeVideoGpu: true,
-  enableHeavyFluxImageGpu: false,
+  enableHeavyFluxImageGpu: true,
   enableDirectSignedMediaUpload: true,
   enableOssLoraRollout: false,
   ossLoraRolloutPct: 0,

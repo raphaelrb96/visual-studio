@@ -5,6 +5,160 @@ import React from 'react';
 interface RichMarkdownPromptProps {
   content: string;
   className?: string;
+  /** Quando true, interpreta visualmente um prompt `compact` em seções, bullets e JSON identado sem alterar o texto real enviado à IA */
+  formatCompact?: boolean;
+}
+
+function wrapCatalogTokens(itemsStr: string): string {
+  return itemsStr
+    .split(/,\s*/)
+    .filter(Boolean)
+    .map((item) => {
+      const clean = item.trim();
+      if (clean.startsWith('`')) return clean;
+      const parenIdx = clean.indexOf('(');
+      if (parenIdx > 0) {
+        const id = clean.slice(0, parenIdx).trim();
+        const meta = clean.slice(parenIdx).trim();
+        return `\`${id}\` ${meta}`;
+      }
+      return `\`${clean}\``;
+    })
+    .join(' · ');
+}
+
+function interpretCompactToRichMarkdown(raw: string): string {
+  if (!raw) return '';
+  const lines = raw.split('\n');
+  const out: string[] = [];
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+
+    // 1. Linha de JSON puro minificado -> formata bonitinho dentro de bloco ```json
+    if (
+      (line.startsWith('{') && line.endsWith('}')) ||
+      (line.startsWith('[') && line.endsWith(']'))
+    ) {
+      try {
+        const parsed = JSON.parse(line);
+        out.push(`\`\`\`json\n${JSON.stringify(parsed, null, 2)}\n\`\`\``);
+        continue;
+      } catch {
+        out.push(`\`\`\`json\n${line}\n\`\`\``);
+        continue;
+      }
+    }
+
+    // 2. Cabeçalho compacto de identidade
+    if (line.startsWith('Marca: Vídeo Turbo')) {
+      out.push(`### Identidade da Marca (Compact)`);
+      out.push(`- ${line.replace('Vídeo Turbo', '**Vídeo Turbo**')}`);
+      continue;
+    }
+
+    // 3. Contexto inline separado por " | " (Marca:... | Título:... | Briefing:...)
+    if (line.includes(' | ') && /^(Marca|Título|Briefing|Estilo|Formato|Min):/.test(line)) {
+      out.push(`### Contexto da Execução`);
+      const parts = line.split(/\s*\|\s*/);
+      for (const p of parts) {
+        const colon = p.indexOf(':');
+        if (colon > 0) {
+          const k = p.slice(0, colon).trim();
+          const v = p.slice(colon + 1).trim();
+          out.push(`- **${k}:** ${v}`);
+        } else {
+          out.push(`- ${p}`);
+        }
+      }
+      continue;
+    }
+
+    // 4. Regras canônicas de paleta / narrativa / curadoria / geração visual
+    if (line.startsWith('Paleta da marca')) {
+      out.push(`### Identidade & Paleta Dual-Color`);
+      const sentences = line.split(/\.\s+/).filter(Boolean);
+      for (const s of sentences) {
+        out.push(`- ${s.endsWith('.') ? s : `${s}.`}`);
+      }
+      continue;
+    }
+    if (line.startsWith('PT-BR natural')) {
+      out.push(`### Lei Narrativa-Primeiro`);
+      const sentences = line.split(/\.\s+/).filter(Boolean);
+      for (const s of sentences) {
+        out.push(`- ${s.endsWith('.') ? s : `${s}.`}`);
+      }
+      continue;
+    }
+    if (line.startsWith('Considerar somente ativos')) {
+      out.push(`### Curadoria & Mídias da Marca`);
+      out.push(`- ${line}`);
+      continue;
+    }
+    if (line.startsWith('Prompt visual em inglês')) {
+      out.push(`### Geração Visual Sob Demanda`);
+      out.push(`- ${line}`);
+      continue;
+    }
+
+    // 5. Catálogos completos (Estilos:, Legendas:, Áudio:, Efeitos:, etc.)
+    if (line === 'Efeitos:' || line.startsWith('Respeite min Xs')) {
+      if (line.startsWith('Respeite min Xs')) {
+        out.push(`### Catálogo Completo · Efeitos Visuais`);
+        out.push(`- ${line}`);
+      }
+      continue;
+    }
+    const catalogMatch = line.match(
+      /^(.*?)(Estilos|Legendas|Modelos|Efeitos|Ambientes|Personagens|Objetos|Áudio|BGM|SFX)(?:\(top\))?:\s*(.+)$/
+    );
+    if (catalogMatch) {
+      const prefixNote = catalogMatch[1].trim();
+      const catName = catalogMatch[2].trim();
+      const itemsStr = catalogMatch[3].trim();
+      out.push(`### Catálogo Completo · ${catName}`);
+      if (prefixNote) out.push(`- ${prefixNote}`);
+      out.push(`- ${wrapCatalogTokens(itemsStr)}`);
+      continue;
+    }
+
+    if (line.startsWith('Transições:')) {
+      out.push(`### Transições Nativas`);
+      out.push(`- ${wrapCatalogTokens(line.slice('Transições:'.length).trim())}`);
+      continue;
+    }
+
+    // 6. Skills compactas
+    if (line.startsWith('Skills:')) {
+      out.push(`### Skills Ativas (Compact)`);
+      const body = line.slice('Skills:'.length).trim();
+      const items = body.split(/\.\s+/).filter(Boolean);
+      for (const it of items) {
+        out.push(`- ${it.endsWith('.') ? it : `${it}.`}`);
+      }
+      continue;
+    }
+
+    // 7. Cabeçalho do Schema JSON
+    if (/^(JSON|Retorne APENAS JSON)/i.test(line)) {
+      out.push(`### Contrato de Retorno (Schema JSON)`);
+      out.push(`- **${line}**`);
+      continue;
+    }
+
+    // 8. Instrução direta
+    if (line.startsWith('Instrução:')) {
+      out.push(`### Instrução do Operador`);
+      out.push(`- ${line.slice('Instrução:'.length).trim()}`);
+      continue;
+    }
+
+    out.push(line);
+  }
+
+  return out.join('\n\n');
 }
 
 function renderInlineBold(text: string): React.ReactNode[] {
@@ -31,11 +185,17 @@ function renderInlineBold(text: string): React.ReactNode[] {
   });
 }
 
-export default function RichMarkdownPrompt({ content, className = '' }: RichMarkdownPromptProps) {
+export default function RichMarkdownPrompt({
+  content,
+  className = '',
+  formatCompact = false,
+}: RichMarkdownPromptProps) {
   if (!content) return null;
 
+  const displayContent = formatCompact ? interpretCompactToRichMarkdown(content) : content;
+
   // Split by fenced code blocks ```...```
-  const segments = content.split(/(```[\s\S]*?```)/g);
+  const segments = displayContent.split(/(```[\s\S]*?```)/g);
 
   return (
     <div className={`space-y-3 text-xs leading-relaxed text-zinc-300 ${className}`}>

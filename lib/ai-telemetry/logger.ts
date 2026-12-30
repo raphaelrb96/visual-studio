@@ -9,6 +9,7 @@ import type {
   AiTokenUsage,
   AiUsageLog,
 } from '@/types/ai';
+import type { CompiledPromptMetadata } from '@/types/prompt-schemas';
 import { calculateAiCostUsd, DEFAULT_USD_TO_BRL } from './pricing';
 
 export const AI_USAGE_LOGS_COLLECTION = 'aiUsageLogs';
@@ -81,6 +82,7 @@ export interface RecordAiUsageInput {
   outputPayload?: Record<string, unknown>;
   errorMessage?: string;
   triggeredBy?: string;
+  promptMetadata?: CompiledPromptMetadata;
 }
 
 /**
@@ -106,15 +108,18 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
 
     const mode = input.mode || 'standard';
     const exchangeRateBrl = input.exchangeRateBrl || DEFAULT_USD_TO_BRL;
-    const costUsd = calculateAiCostUsd({
-      pricing: modelPricing?.pricing,
-      supportsFlex50PercentOff: modelPricing?.supportsFlex50PercentOff,
-      mode,
-      tokens,
-      media: input.media,
-      gpu: input.gpu,
-    });
-    const costBrl = Number((costUsd * exchangeRateBrl).toFixed(4));
+    const isEdgeVturbo = input.provider === 'vturbo_core';
+    const costUsd = isEdgeVturbo
+      ? 0
+      : calculateAiCostUsd({
+          pricing: modelPricing?.pricing,
+          supportsFlex50PercentOff: modelPricing?.supportsFlex50PercentOff,
+          mode,
+          tokens,
+          media: input.media,
+          gpu: input.gpu,
+        });
+    const costBrl = isEdgeVturbo ? 0 : Number((costUsd * exchangeRateBrl).toFixed(4));
 
     const logDoc: AiUsageLog = {
       timestampIso: new Date().toISOString(),
@@ -142,6 +147,7 @@ export async function recordAiUsage(input: RecordAiUsageInput): Promise<void> {
         : {}),
       ...(input.errorMessage ? { errorMessage: input.errorMessage.slice(0, 2000) } : {}),
       ...(input.triggeredBy ? { triggeredBy: input.triggeredBy } : {}),
+      ...(input.promptMetadata ? { promptMetadata: input.promptMetadata } : {}),
     };
 
     await adminDb.collection(AI_USAGE_LOGS_COLLECTION).add(logDoc);

@@ -23,7 +23,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const startedAt = Date.now();
   let ownerUid = 'unknown';
-  let model = process.env.V1_FAST_IMAGE_MODEL || 'sdxl-turbo';
+  let model = process.env.V1_FAST_IMAGE_MODEL || 'flux-1-schnell';
   let debitedJobId: string | null = null;
   try {
     const auth = await requirePublicApiKey(request, { requiredScope: 'media:image' });
@@ -40,8 +40,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Campo obrigatório: prompt.' }, { status: 400 });
     }
 
-    const fastImageModel = process.env.V1_FAST_IMAGE_MODEL || 'sdxl-turbo';
-    const hdImageModel = process.env.V1_HD_IMAGE_MODEL || 'sdxl-turbo';
+    const fastImageModel = process.env.V1_FAST_IMAGE_MODEL || 'flux-1-schnell';
+    const hdImageModel = process.env.V1_HD_IMAGE_MODEL || 'flux-1-schnell';
     model = body.quality === 'hd' ? hdImageModel : fastImageModel;
     const aspectRatio = body.aspectRatio || '9:16';
     const outputFormat: 'png' | 'webp' | 'jpeg' =

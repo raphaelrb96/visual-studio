@@ -1,6 +1,8 @@
-export type AiProvider = 'gemini' | 'openai' | 'anthropic' | 'self_hosted_oss' | (string & {});
+import type { CompiledPromptMetadata } from '@/types/prompt-schemas';
 
-export type AiProviderProfile = 'gemini_platform' | 'gemini_byok' | 'self_hosted_oss';
+export type AiProvider = 'gemini' | 'openai' | 'anthropic' | 'self_hosted_oss' | 'vturbo_core' | (string & {});
+
+export type AiProviderProfile = 'gemini_platform' | 'gemini_byok' | 'self_hosted_oss' | 'vturbo_core';
 
 export interface AiGpuUsage {
   gpuModel: 'nvidia-l4' | 'nvidia-a100' | (string & {});
@@ -69,6 +71,7 @@ export interface AiUsageLog {
   outputPayload?: Record<string, unknown>;
   errorMessage?: string;
   triggeredBy?: string;
+  promptMetadata?: CompiledPromptMetadata;
 }
 
 export interface AiModelPricing {

@@ -4,7 +4,11 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/app/lib/firebase';
-import { buildPlanningGeneralSchemaJson } from '@/types/prompt-schemas';
+import {
+  buildPlanningGeneralSchemaJson,
+  type PlannedGlobalAssetsBlock,
+  type SceneEnrichmentPlanBlock,
+} from '@/types/prompt-schemas';
 import { buildUnifiedPlanGeneratePayload } from '@/lib/studio/plan-generation-client';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -32,6 +36,9 @@ import {
   BookmarkCheck,
   RotateCcw,
   Play,
+  Plus,
+  Trash2,
+  Box,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import { useActiveBrand } from '@/app/lib/ActiveBrandContext';
@@ -98,6 +105,7 @@ type AccordionKey =
   | 'format'
   | 'visual'
   | 'media'
+  | 'globalAssets'
   | 'captions'
   | 'narration'
   | 'audio'
@@ -182,6 +190,7 @@ export default function VideoPlanningPage() {
     format: false,
     visual: false,
     media: false,
+    globalAssets: false,
     captions: false,
     narration: false,
     audio: false,
@@ -332,6 +341,11 @@ export default function VideoPlanningPage() {
   const [loadedPlan, setLoadedPlan] = useState<PlannedJobRecord | null>(null);
   const [planAssets, setPlanAssets] = useState<JobManifestAsset[]>([]);
   const [planBeats, setPlanBeats] = useState<PlanBeat[]>([]);
+  const [plannedGlobalAssets, setPlannedGlobalAssets] = useState<PlannedGlobalAssetsBlock>({
+    colorPaletteApplied: 'auto',
+    reusedAssets: [],
+    assets: [],
+  });
   const [planPreflight, setPlanPreflight] = useState<PlanPreflight | undefined>(undefined);
   const [strategy, setStrategy] = useState<PlanStrategy>({});
   const [scheduledFor, setScheduledFor] = useState('');
@@ -631,6 +645,13 @@ export default function VideoPlanningPage() {
 
       if (plan.manifestAssets) setPlanAssets(plan.manifestAssets);
       if (plan.beats) setPlanBeats(plan.beats);
+      if (plan.plannedGlobalAssets) {
+        setPlannedGlobalAssets({
+          colorPaletteApplied: plan.plannedGlobalAssets.colorPaletteApplied || 'auto',
+          reusedAssets: Array.isArray(plan.plannedGlobalAssets.reusedAssets) ? plan.plannedGlobalAssets.reusedAssets : [],
+          assets: Array.isArray(plan.plannedGlobalAssets.assets) ? plan.plannedGlobalAssets.assets : [],
+        });
+      }
       if (plan.preflight) setPlanPreflight(plan.preflight);
       if (plan.strategy) setStrategy(plan.strategy);
       if (plan.scheduledFor) setScheduledFor(plan.scheduledFor);
@@ -962,6 +983,7 @@ export default function VideoPlanningPage() {
             outputFilename: outputFilename || undefined,
             manifestAssets: planAssets,
             beats: planBeats,
+            plannedGlobalAssets,
           },
           loadedPlan.sourceCollection
         );
@@ -989,6 +1011,7 @@ export default function VideoPlanningPage() {
           manifestAssets: planAssets,
           preflight: planPreflight,
           beats: planBeats,
+          plannedGlobalAssets,
         });
         resolvedPlanId = createdId;
         setCreatedPlanId(createdId);
@@ -1066,6 +1089,7 @@ export default function VideoPlanningPage() {
             outputFilename: outputFilename || undefined,
             manifestAssets: planAssets,
             beats: planBeats,
+            plannedGlobalAssets,
           },
           loadedPlan.sourceCollection
         );
@@ -1092,6 +1116,7 @@ export default function VideoPlanningPage() {
           manifestAssets: planAssets,
           preflight: planPreflight,
           beats: planBeats,
+          plannedGlobalAssets,
         });
       }
 
@@ -1265,6 +1290,14 @@ export default function VideoPlanningPage() {
         if (typeof aud?.bgm_track_id === 'string' && aud.bgm_track_id) setBgmStyle(aud.bgm_track_id);
         if (typeof aud?.sfx_profile === 'string' && aud.sfx_profile) setSfxLevel(aud.sfx_profile);
       }
+      const rawGlobalAssets = plan.plannedGlobalAssets as PlannedGlobalAssetsBlock | undefined;
+      if (rawGlobalAssets && typeof rawGlobalAssets === 'object') {
+        setPlannedGlobalAssets({
+          colorPaletteApplied: rawGlobalAssets.colorPaletteApplied || 'auto',
+          reusedAssets: Array.isArray(rawGlobalAssets.reusedAssets) ? rawGlobalAssets.reusedAssets : [],
+          assets: Array.isArray(rawGlobalAssets.assets) ? rawGlobalAssets.assets : [],
+        });
+      }
       const rawScenes = Array.isArray(plan.beats) && plan.beats.length > 0
         ? plan.beats
         : Array.isArray(plan.scenes)
@@ -1279,16 +1312,32 @@ export default function VideoPlanningPage() {
           effectId: String(s.effectId || ''),
           spoken: String(s.spoken || s.narrationSegment || ''),
           onScreenText: String(s.onScreenText || s.headline || ''),
+          headline: String(s.onScreenText || s.headline || s.title || ''),
+          caption: String(s.caption || s.onScreenText || ''),
           visualIntent: String(s.visualIntent || s.visualDescription || ''),
           characterIds: Array.isArray(s.characterIds) ? (s.characterIds as string[]) : [],
           worldId: typeof s.worldId === 'string' ? s.worldId : undefined,
           propIds: Array.isArray(s.propIds) ? (s.propIds as string[]) : [],
           sfxRoles: Array.isArray(s.sfxRoles) ? (s.sfxRoles as string[]) : [],
+          enrichmentPlan:
+            s.enrichmentPlan && typeof s.enrichmentPlan === 'object'
+              ? (s.enrichmentPlan as SceneEnrichmentPlanBlock)
+              : undefined,
         }));
         setPlanBeats(mappedBeats);
         setScenesModalOpen(true);
       }
-      setLoadedPlan((prev) => (prev ? { ...prev, ...plan, beats: rawScenes.length > 0 ? rawScenes : prev.beats, status: 'ready' } : prev));
+      setLoadedPlan((prev) =>
+        prev
+          ? {
+              ...prev,
+              ...plan,
+              beats: rawScenes.length > 0 ? rawScenes : prev.beats,
+              plannedGlobalAssets: rawGlobalAssets || prev.plannedGlobalAssets,
+              status: 'ready',
+            }
+          : prev
+      );
       setSavedDraft(true);
       setTimeout(() => setSavedDraft(false), 2500);
     } catch (err) {
@@ -1346,6 +1395,9 @@ export default function VideoPlanningPage() {
             styleId: selectedStyleId,
             modelId: selectedModelId || undefined,
             durationSec,
+            ...(plannedGlobalAssets.assets.length > 0 || plannedGlobalAssets.reusedAssets.length > 0
+              ? { plannedGlobalAssets }
+              : {}),
           },
         }),
       });
@@ -1401,8 +1453,9 @@ ${pronunciation.trim() ? `- **Pronúncia TTS**: ${pronunciation.trim()}\n` : ''}
 - **Narração**: ${ttsVoice} · Velocidade: ${ttsSpeed} · Tom: ${ttsTone}
 - **Trilha Sonora**: ${includeBgm ? `${bgmStyle || 'Automática'} (SFX: ${sfxLevel} · Ducking: ${bgmDucking})` : 'Sem BGM (apenas Voz + SFX)'}
 - **Estratégia**: Pilar=${strategy.pillar || 'Automático'} · Persona=${strategy.persona || 'Automática'} · Funil=${strategy.funnel_stage || 'Automático'}
+- **Ativos Globais (Etapa 5 — Combo Único)**: ${plannedGlobalAssets.assets.length} novo(s) + ${plannedGlobalAssets.reusedAssets.length} reutilizado(s) da biblioteca (apenas Favoritos/Essenciais, separados por tipo e NUNCA por cena)
 ${extraNotes.trim() ? `- **Observações Extras**: ${extraNotes.trim()}\n` : ''}
-#### 4. Schema JSON Estrito de Retorno (OBRIGATÓRIO · SEM "scenes")
+#### 4. Schema JSON Estrito de Retorno (OBRIGATÓRIO · SEM "scenes" · INCLUI "plannedGlobalAssets")
 \`\`\`json
 ${buildPlanningGeneralSchemaJson({
   typography,
@@ -1528,8 +1581,9 @@ ${effectsCatalogLines || '- (carregando catálogo de efeitos da nuvem)'}
 **Personagens 2D:** ${charsCatalog}
 **Transições Permitidas:** ${transitionsCatalog}
 **Design Sonoro (SFX):** inclua \`sfxRoles\` em toda cena (ex.: \`whoosh\`, \`pop\`, \`hit\`, \`riser\`, \`chime\`), sem repetir o mesmo SFX consecutivamente.
+**Enriquecimento por Cena (Etapa 6 — Combo Único):** inclua \`enrichmentPlan\` em toda cena com \`variablesOverride\`, \`mediaBindings\` (mapa por slot com \`type\`, \`source: "generate" | "library"\`, \`prompt\`/\`assetUrl\`) e \`colorContrast\` (\`{ contrastBoost, brightness, overlayOpacity }\`).
 
-#### 3. Comando Final · Schema JSON Estrito (OBRIGATORIAMENTE APENAS "scenes")
+#### 3. Comando Final · Schema JSON Estrito (OBRIGATORIAMENTE APENAS "scenes" + "enrichmentPlan")
 Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campos globais de briefing/estratégia):
 \`\`\`json
 {
@@ -1550,7 +1604,18 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
       "transitionIn": "cross-zoom | whip-pan | fade-black",
       "spoken": "trecho exato falado nesta cena",
       "onScreenText": "TEXTO CURTO NA TELA",
-      "visualIntent": "Descrição visual clara da cena"
+      "visualIntent": "Descrição visual clara da cena",
+      "enrichmentPlan": {
+        "variablesOverride": { "headline": "TEXTO CURTO" },
+        "mediaBindings": {
+          "bg": {
+            "type": "image",
+            "source": "generate",
+            "prompt": "Prompt contextualizado para o slot bg"
+          }
+        },
+        "colorContrast": { "contrastBoost": 1.05, "brightness": 1.0, "overlayOpacity": 0.25 }
+      }
     }
   ]
 }
@@ -1768,7 +1833,7 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                     }
                     subtitle={
                       planBeats.length > 0
-                        ? `${Number((planBeats.length * Math.max(1, sceneDurationSec)).toFixed(1))}s totais • ${sceneDurationSec}s/cena`
+                        ? `${Number((planBeats.length * Math.max(1, sceneDurationSec)).toFixed(1))}s totais • ${planBeats.reduce((acc, b) => acc + Object.keys(b.enrichmentPlan?.mediaBindings || {}).length, 0)} especialistas Etapa 6`
                         : `Cadência de ${sceneDurationSec}s/cena (~${estScenes} cenas)`
                     }
                     badge={planBeats.length > 0 ? `${planBeats.length} CENAS` : 'VAZIO'}
@@ -1781,6 +1846,31 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                     brandPalette={brandPalette}
                     emptyIcon={<Clapperboard className="w-5 h-5" />}
                     onOpenModal={() => setScenesModalOpen(true)}
+                  />
+                  <VisualSummaryPickerCard
+                    label="Ativos Globais (Etapa 5)"
+                    title={
+                      plannedGlobalAssets.assets.length + plannedGlobalAssets.reusedAssets.length > 0
+                        ? `${plannedGlobalAssets.assets.length} gerado(s) · ${plannedGlobalAssets.reusedAssets.length} biblioteca`
+                        : 'Sem ativos globais ainda'
+                    }
+                    subtitle={
+                      plannedGlobalAssets.assets.length + plannedGlobalAssets.reusedAssets.length > 0
+                        ? `Paleta: ${plannedGlobalAssets.colorPaletteApplied || 'auto'} · Clique para editar`
+                        : 'Gerados na Etapa 1 e pré-montados na Etapa 5 (0ms)'
+                    }
+                    badge={
+                      plannedGlobalAssets.assets.length + plannedGlobalAssets.reusedAssets.length > 0
+                        ? `${plannedGlobalAssets.assets.length + plannedGlobalAssets.reusedAssets.length} ATIVOS`
+                        : 'AUTO'
+                    }
+                    skinStyle={activeSkinStyle}
+                    brandPalette={brandPalette}
+                    emptyIcon={<Box className="w-5 h-5" />}
+                    onOpenModal={() => {
+                      setMode('manual');
+                      setOpenAccordions((prev) => ({ ...prev, globalAssets: true }));
+                    }}
                   />
                 </div>
 
@@ -2015,6 +2105,47 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                     hint="Ajusta automaticamente listas e cards conforme o tamanho do roteiro."
                   />
                 </div>
+
+                {(plannedGlobalAssets.assets.length > 0 || plannedGlobalAssets.reusedAssets.length > 0) && (
+                  <div className="rounded-xl bg-zinc-950/90 border border-gold-500/30 p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Box className="w-4 h-4 text-gold-400" />
+                        <span className="text-xs font-extrabold text-white">
+                          Ativos Globais (Etapa 5 · Combo Único)
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('manual');
+                          setOpenAccordions((prev) => ({ ...prev, globalAssets: true }));
+                        }}
+                        className="text-[10px] font-bold text-gold-400 hover:text-gold-300 underline"
+                      >
+                        Editar no Manual ({plannedGlobalAssets.assets.length} novos · {plannedGlobalAssets.reusedAssets.length} lib)
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {plannedGlobalAssets.assets.map((asset, i) => (
+                        <span
+                          key={`${asset.kind}-${i}`}
+                          className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] text-zinc-200"
+                        >
+                          <strong className="text-gold-400 uppercase">{asset.kind}</strong>: {asset.label}
+                        </span>
+                      ))}
+                      {plannedGlobalAssets.reusedAssets.map((reused, i) => (
+                        <span
+                          key={`${reused.assetId}-${i}`}
+                          className="px-2 py-0.5 rounded-md bg-emerald-950/40 border border-emerald-500/30 text-[10px] text-emerald-300"
+                        >
+                          ♻ {reused.kind}: {reused.label}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="space-y-3">
@@ -2947,6 +3078,199 @@ Retorne **APENAS JSON válido** contendo somente a chave \`"scenes"\` (sem campo
                           placeholder="Ex: Regras específicas de compliance, termos proibidos..."
                           className={INPUT_CLS}
                         />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Accordion 9: Ativos Globais do Vídeo (Etapa 5 · Combo Único) */}
+                <div className="rounded-2xl bg-[#0a0a0c] border border-zinc-800/90 overflow-hidden">
+                  <button
+                    type="button"
+                    onClick={() => toggleAccordion('globalAssets')}
+                    className="w-full px-5 py-4 flex items-center justify-between text-left hover:bg-zinc-900/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-800 flex items-center justify-center text-gold-400">
+                        <Box className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">
+                          Ativos Globais do Vídeo (Etapa 5)
+                        </p>
+                        <p className="text-[11px] text-zinc-400">
+                          {plannedGlobalAssets.assets.length} geração(ões) + {plannedGlobalAssets.reusedAssets.length} biblioteca (Favoritos/Essenciais)
+                        </p>
+                      </div>
+                    </div>
+                    {openAccordions.globalAssets ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+                  {openAccordions.globalAssets && (
+                    <div className="px-5 pb-5 pt-3 border-t border-zinc-800/70 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[11px] font-bold text-zinc-300">Paleta Aplicada na Etapa 5</label>
+                          <Select
+                            value={plannedGlobalAssets.colorPaletteApplied || 'auto'}
+                            onChange={(val) =>
+                              setPlannedGlobalAssets((prev) => ({
+                                ...prev,
+                                colorPaletteApplied: val as PlannedGlobalAssetsBlock['colorPaletteApplied'],
+                              }))
+                            }
+                            className="w-full"
+                            options={[
+                              { value: 'auto', label: 'Automática (IA)' },
+                              { value: 'brand', label: 'Paleta da Marca' },
+                              { value: 'style', label: 'Paleta do Estilo' },
+                              { value: 'neutral', label: 'Neutra / Sugerida' },
+                            ]}
+                          />
+                        </div>
+                        <div className="flex items-end">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPlannedGlobalAssets((prev) => ({
+                                ...prev,
+                                assets: [
+                                  ...prev.assets,
+                                  { kind: 'image', label: `Ativo Global ${prev.assets.length + 1}`, prompt: '' },
+                                ],
+                              }))
+                            }
+                            className="w-full py-2.5 px-3 rounded-xl bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/40 text-gold-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors"
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            Adicionar Ativo Global
+                          </button>
+                        </div>
+                      </div>
+
+                      {plannedGlobalAssets.reusedAssets.length > 0 && (
+                        <div className="space-y-1.5">
+                          <span className="text-[10px] font-bold uppercase text-emerald-400 block">
+                            Reutilizados da Biblioteca (Favoritos/Essenciais)
+                          </span>
+                          <div className="space-y-1.5">
+                            {plannedGlobalAssets.reusedAssets.map((reused, idx) => (
+                              <div
+                                key={`${reused.assetId}-${idx}`}
+                                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-950/25 border border-emerald-500/30 text-xs"
+                              >
+                                <div className="min-w-0">
+                                  <span className="font-bold text-emerald-300 uppercase text-[10px] mr-1.5">
+                                    {reused.kind}
+                                  </span>
+                                  <span className="text-white font-semibold">{reused.label}</span>
+                                  <span className="text-zinc-500 text-[10px] ml-2">({reused.assetId})</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setPlannedGlobalAssets((prev) => ({
+                                      ...prev,
+                                      reusedAssets: prev.reusedAssets.filter((_, i) => i !== idx),
+                                    }))
+                                  }
+                                  className="p-1 text-zinc-400 hover:text-red-400 transition-colors"
+                                  title="Remover reutilização"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="space-y-2">
+                        {plannedGlobalAssets.assets.length === 0 ? (
+                          <p className="text-[11px] text-zinc-500 italic">
+                            Nenhum ativo global novo planejado. Gere o plano com IA ou clique em &quot;Adicionar Ativo Global&quot;.
+                          </p>
+                        ) : (
+                          plannedGlobalAssets.assets.map((asset, idx) => (
+                            <div
+                              key={idx}
+                              className="p-3 rounded-xl bg-zinc-950/90 border border-zinc-800 space-y-2"
+                            >
+                              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                <div className="sm:col-span-4">
+                                  <Select
+                                    value={asset.kind}
+                                    onChange={(val) =>
+                                      setPlannedGlobalAssets((prev) => ({
+                                        ...prev,
+                                        assets: prev.assets.map((a, i) =>
+                                          i === idx ? { ...a, kind: val as PlannedGlobalAssetsBlock['assets'][number]['kind'] } : a
+                                        ),
+                                      }))
+                                    }
+                                    className="w-full"
+                                    options={[
+                                      { value: 'environment', label: 'Ambiente 2D/2.5D' },
+                                      { value: 'character', label: 'Personagem 2D' },
+                                      { value: 'object', label: 'Objeto 2D/3D' },
+                                      { value: 'image', label: 'Imagem' },
+                                      { value: 'video', label: 'Vídeo' },
+                                      { value: 'overlay', label: 'Overlay' },
+                                    ]}
+                                  />
+                                </div>
+                                <div className="sm:col-span-7">
+                                  <input
+                                    type="text"
+                                    value={asset.label}
+                                    onChange={(e) =>
+                                      setPlannedGlobalAssets((prev) => ({
+                                        ...prev,
+                                        assets: prev.assets.map((a, i) =>
+                                          i === idx ? { ...a, label: e.target.value } : a
+                                        ),
+                                      }))
+                                    }
+                                    placeholder="Nome / Rótulo do ativo"
+                                    className={INPUT_CLS}
+                                  />
+                                </div>
+                                <div className="sm:col-span-1 flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPlannedGlobalAssets((prev) => ({
+                                        ...prev,
+                                        assets: prev.assets.filter((_, i) => i !== idx),
+                                      }))
+                                    }
+                                    className="p-2 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                                    title="Remover ativo"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                              <textarea
+                                rows={2}
+                                value={asset.prompt}
+                                onChange={(e) =>
+                                  setPlannedGlobalAssets((prev) => ({
+                                    ...prev,
+                                    assets: prev.assets.map((a, i) =>
+                                      i === idx ? { ...a, prompt: e.target.value } : a
+                                    ),
+                                  }))
+                                }
+                                placeholder="Conceito / Prompt visual para geração do ativo global..."
+                                className={INPUT_CLS}
+                              />
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
                   )}

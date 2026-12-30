@@ -69,6 +69,10 @@ export function ScenesPlanModal({
   if (!open || typeof document === 'undefined') return null;
 
   const totalEffectsCount = beats.filter((b) => Boolean(b.effectId?.trim())).length;
+  const totalSpecialistsCount = beats.reduce((acc, b) => {
+    const bindings = b.enrichmentPlan?.mediaBindings;
+    return acc + (bindings ? Object.keys(bindings).length : 0);
+  }, 0);
   const fixedStep = Math.max(1, sceneDurationSec || 2);
   const actualDurationSec =
     beats.length > 0 ? Number((beats.length * fixedStep).toFixed(1)) : durationSec;
@@ -113,7 +117,7 @@ export function ScenesPlanModal({
               Plano de Cenas
             </h2>
             <p className="text-xs text-zinc-400 truncate">
-              {beats.length} cena(s) · {actualDurationSec}s totais (mínimo {durationSec}s · {fixedStep}s/cena) · {totalEffectsCount} efeito(s) aplicado(s)
+              {beats.length} cena(s) · {actualDurationSec}s totais (mínimo {durationSec}s · {fixedStep}s/cena) · {totalEffectsCount} efeito(s) · {totalSpecialistsCount} especialista(s)
             </p>
           </div>
         </div>
@@ -245,6 +249,251 @@ export function ScenesPlanModal({
                       placeholder="Texto na tela (caption)"
                       className="w-full px-3 py-2 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-zinc-300 focus:outline-none focus:border-gold-500/60"
                     />
+
+                    {/* Enriquecimento da Cena · Etapa 6 (variablesOverride + mediaBindings + colorContrast) */}
+                    {(() => {
+                      const enrich = beat.enrichmentPlan || {};
+                      const vars = enrich.variablesOverride || {};
+                      const bindings = enrich.mediaBindings || {};
+                      const slotEntries = Object.entries(bindings);
+                      const contrast = enrich.colorContrast || {};
+
+                      const patchEnrich = (patch: Partial<NonNullable<PlanBeat['enrichmentPlan']>>) => {
+                        handleUpdate(idx, {
+                          enrichmentPlan: {
+                            ...enrich,
+                            ...patch,
+                          },
+                        });
+                      };
+
+                      return (
+                        <details className="rounded-xl border border-zinc-800/90 bg-zinc-950/70 overflow-hidden">
+                          <summary className="px-3 py-2 text-[11px] font-bold text-emerald-300 cursor-pointer hover:text-emerald-200 select-none flex items-center justify-between">
+                            <span>Enriquecimento da Cena (Etapa 6 · {slotEntries.length} slot{slotEntries.length === 1 ? '' : 's'})</span>
+                            <span className="text-[10px] font-normal text-zinc-400">Expandir</span>
+                          </summary>
+                          <div className="p-3 border-t border-zinc-800/80 space-y-3">
+                            {/* Variáveis de texto do efeito */}
+                            <div className="space-y-1.5">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 block">
+                                Variáveis de Texto (variablesOverride)
+                              </span>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                <input
+                                  type="text"
+                                  value={vars.headline || ''}
+                                  onChange={(e) =>
+                                    patchEnrich({
+                                      variablesOverride: { ...vars, headline: e.target.value },
+                                    })
+                                  }
+                                  placeholder="Headline"
+                                  className="px-2.5 py-1.5 rounded-lg bg-black border border-zinc-800 text-[11px] text-zinc-100 focus:outline-none focus:border-gold-500/60"
+                                />
+                                <input
+                                  type="text"
+                                  value={vars.badge || ''}
+                                  onChange={(e) =>
+                                    patchEnrich({
+                                      variablesOverride: { ...vars, badge: e.target.value },
+                                    })
+                                  }
+                                  placeholder="Badge (opcional)"
+                                  className="px-2.5 py-1.5 rounded-lg bg-black border border-zinc-800 text-[11px] text-zinc-100 focus:outline-none focus:border-gold-500/60"
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                value={vars.subtitle || ''}
+                                onChange={(e) =>
+                                  patchEnrich({
+                                    variablesOverride: { ...vars, subtitle: e.target.value },
+                                  })
+                                }
+                                placeholder="Subtítulo"
+                                className="w-full px-2.5 py-1.5 rounded-lg bg-black border border-zinc-800 text-[11px] text-zinc-200 focus:outline-none focus:border-gold-500/60"
+                              />
+                            </div>
+
+                            {/* Slots Visuais / Especialistas */}
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                                  Especialistas Visuais ({slotEntries.length})
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextKey = !bindings.bg
+                                      ? 'bg'
+                                      : !bindings.hero
+                                        ? 'hero'
+                                        : `card-${slotEntries.length + 1}`;
+                                    patchEnrich({
+                                      mediaBindings: {
+                                        ...bindings,
+                                        [nextKey]: {
+                                          type: 'image',
+                                          source: 'generate',
+                                          prompt: '',
+                                        },
+                                      },
+                                    });
+                                  }}
+                                  className="px-2 py-0.5 rounded bg-gold-500/15 hover:bg-gold-500/25 border border-gold-500/40 text-[10px] font-bold text-gold-300"
+                                >
+                                  + Adicionar Slot
+                                </button>
+                              </div>
+                              {slotEntries.map(([slotName, slotCfg]) => (
+                                <div
+                                  key={slotName}
+                                  className="p-2 rounded-lg bg-black/70 border border-zinc-800 space-y-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-[10px] font-mono font-bold text-amber-300">
+                                      slot: {slotName}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        const nextB = { ...bindings };
+                                        delete nextB[slotName];
+                                        patchEnrich({ mediaBindings: nextB });
+                                      }}
+                                      className="text-[10px] text-rose-400 hover:text-rose-300 font-bold"
+                                    >
+                                      Remover
+                                    </button>
+                                  </div>
+                                  <div className="grid grid-cols-2 gap-1.5">
+                                    <Select
+                                      size="sm"
+                                      value={slotCfg.type || 'image'}
+                                      onChange={(val) =>
+                                        patchEnrich({
+                                          mediaBindings: {
+                                            ...bindings,
+                                            [slotName]: {
+                                              ...slotCfg,
+                                              type: val as 'image' | 'video' | 'environment' | 'character' | 'object',
+                                            },
+                                          },
+                                        })
+                                      }
+                                      options={[
+                                        { value: 'image', label: 'Imagem' },
+                                        { value: 'video', label: 'Vídeo' },
+                                        { value: 'object', label: 'Objeto 2D/3D' },
+                                        { value: 'environment', label: 'Ambiente' },
+                                        { value: 'character', label: 'Personagem' },
+                                      ]}
+                                    />
+                                    <Select
+                                      size="sm"
+                                      value={slotCfg.source || 'generate'}
+                                      onChange={(val) =>
+                                        patchEnrich({
+                                          mediaBindings: {
+                                            ...bindings,
+                                            [slotName]: {
+                                              ...slotCfg,
+                                              source: val as 'generate' | 'library',
+                                            },
+                                          },
+                                        })
+                                      }
+                                      options={[
+                                        { value: 'generate', label: '✨ Gerar Novo' },
+                                        { value: 'library', label: '♻️ Biblioteca' },
+                                      ]}
+                                    />
+                                  </div>
+                                  {slotCfg.source === 'library' ? (
+                                    <input
+                                      type="text"
+                                      value={slotCfg.assetUrl || ''}
+                                      onChange={(e) =>
+                                        patchEnrich({
+                                          mediaBindings: {
+                                            ...bindings,
+                                            [slotName]: { ...slotCfg, assetUrl: e.target.value },
+                                          },
+                                        })
+                                      }
+                                      placeholder="URL do ativo na biblioteca da marca..."
+                                      className="w-full px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200 focus:outline-none focus:border-gold-500/60"
+                                    />
+                                  ) : (
+                                    <textarea
+                                      rows={2}
+                                      value={slotCfg.prompt || ''}
+                                      onChange={(e) =>
+                                        patchEnrich({
+                                          mediaBindings: {
+                                            ...bindings,
+                                            [slotName]: { ...slotCfg, prompt: e.target.value },
+                                          },
+                                        })
+                                      }
+                                      placeholder="Prompt visual em inglês para este slot..."
+                                      className="w-full resize-none px-2 py-1.5 rounded bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200 focus:outline-none focus:border-gold-500/60"
+                                    />
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Contraste & Luz */}
+                            <div className="grid grid-cols-3 gap-1.5 pt-1 border-t border-zinc-800/70">
+                              <div>
+                                <span className="text-[9px] text-zinc-500 block">Contraste</span>
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  value={contrast.contrastBoost ?? 1.08}
+                                  onChange={(e) =>
+                                    patchEnrich({
+                                      colorContrast: { ...contrast, contrastBoost: Number(e.target.value) },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1 rounded bg-black border border-zinc-800 text-[11px] text-zinc-200"
+                                />
+                              </div>
+                              <div>
+                                <span className="text-[9px] text-zinc-500 block">Brilho</span>
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  value={contrast.brightness ?? 1.02}
+                                  onChange={(e) =>
+                                    patchEnrich({
+                                      colorContrast: { ...contrast, brightness: Number(e.target.value) },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1 rounded bg-black border border-zinc-800 text-[11px] text-zinc-200"
+                                />
+                              </div>
+                              <div>
+                                <span className="text-[9px] text-zinc-500 block">Overlay</span>
+                                <input
+                                  type="number"
+                                  step="0.05"
+                                  value={contrast.overlayOpacity ?? 0.35}
+                                  onChange={(e) =>
+                                    patchEnrich({
+                                      colorContrast: { ...contrast, overlayOpacity: Number(e.target.value) },
+                                    })
+                                  }
+                                  className="w-full px-2 py-1 rounded bg-black border border-zinc-800 text-[11px] text-zinc-200"
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </details>
+                      );
+                    })()}
                   </div>
                 );
               })}

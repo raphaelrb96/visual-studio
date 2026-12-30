@@ -2,13 +2,16 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   BookOpen,
   Braces,
   Check,
   ChevronDown,
+  Columns2,
   Copy,
   Database,
   FileCode2,
+  Gauge,
   Layers,
   Loader2,
   MapPin,
@@ -22,6 +25,7 @@ import {
   Trash2,
   Wand2,
   X,
+  Zap,
 } from 'lucide-react';
 import type {
   PromptKindMeta,
@@ -32,11 +36,14 @@ import {
   PROMPT_RESPONSE_SCHEMAS,
   PROMPT_SCHEMA_TOPICS_META,
   SCHEMA_VAR_TO_KIND,
+  type CompiledPromptMetadata,
+  type PromptDensity,
 } from '@/types/prompt-schemas';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
 
 interface PromptEntry extends PromptKindMeta {
   defaultTopicContents: Record<string, string>;
+  defaultCompactTopicContents?: Record<string, string>;
   override: PromptTemplateOverride | null;
 }
 
@@ -46,6 +53,7 @@ interface TopicEntry {
   section?: string;
   description?: string;
   content?: string;
+  compactContent?: string;
   isCustom?: boolean;
   updatedAtIso?: string;
 }
@@ -56,12 +64,44 @@ interface SkillEntry {
   style: string;
   desc: string;
   content: string;
+  compactContent?: string;
   defaultLabel: string;
   defaultStyle: string;
   defaultDesc: string;
   defaultContent: string;
+  defaultCompactContent?: string;
   isCustomized: boolean;
   updatedAtIso?: string;
+}
+
+function estimateTokensLocal(text?: string | null): number {
+  return Math.ceil((text || '').length / 4);
+}
+
+function getTokenHealth(tokens: number): {
+  label: 'Ótimo' | 'Moderado' | 'Pesado';
+  badgeClass: string;
+  isHeavy: boolean;
+} {
+  if (tokens <= 500) {
+    return {
+      label: 'Ótimo',
+      badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+      isHeavy: false,
+    };
+  }
+  if (tokens <= 800) {
+    return {
+      label: 'Moderado',
+      badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+      isHeavy: false,
+    };
+  }
+  return {
+    label: 'Pesado',
+    badgeClass: 'bg-red-500/15 text-red-300 border-red-500/35',
+    isHeavy: true,
+  };
 }
 
 const VARIABLE_REGEX = /(\{\{[A-Z0-9_]+\}\})/g;
@@ -249,6 +289,14 @@ const PLATFORM_VARIABLES: Array<{
 
 const PROMPT_USAGE_REF: Record<UniversalPromptKind, { where: string; route: string }> = {
   planning: { where: 'Criar Vídeo · Etapa 1 (Geral)', route: '/create → POST /api/studio/plans/generate' },
+  planning_m1_identity: { where: 'Etapa 1 · M1 Identidade & Estratégia (Nyx)', route: 'POST /api/studio/plans/generate (Onda 1)' },
+  planning_m2_narration: { where: 'Etapa 1 · M2 Narração & Locução (Lyra)', route: 'POST /api/studio/plans/generate (Onda 2)' },
+  planning_m3_style_look: { where: 'Etapa 1 · M3 Estilo & Paleta (Prism)', route: 'POST /api/studio/plans/generate (Onda 2)' },
+  planning_m4_format_pacing: { where: 'Etapa 1 · M4 Formato & Cadência (Atlas)', route: 'POST /api/studio/plans/generate (Onda 2)' },
+  planning_m5_motion_visual_rules: { where: 'Etapa 1 · M5 Motion & Visual (Kael)', route: 'POST /api/studio/plans/generate (Onda 3)' },
+  planning_m6_audio_design: { where: 'Etapa 1 · M6 Áudio & BGM (Sonic)', route: 'POST /api/studio/plans/generate (Onda 3)' },
+  planning_m7_global_assets: { where: 'Etapa 1 · M7 Ativos Globais (Nova)', route: 'POST /api/studio/plans/generate (Onda 4)' },
+  planning_m8_social_delivery_qa: { where: 'Etapa 1 · M8 Social & Entrega (Aegis)', route: 'POST /api/studio/plans/generate (Onda 4)' },
   planning_scenes_batch: { where: 'Criar Vídeo · Etapa 2 (Cenas)', route: '/create → POST /api/studio/plans/generate' },
   worker_job: { where: 'Motor / Fila de Render', route: '/engine/[jobId] · Worker Cloud/Local' },
   scene_enrichment: { where: 'Enriquecimento de Cenas IA', route: 'cloud-ai-orchestrator · Lotes de 3 cenas' },
@@ -269,6 +317,7 @@ const PROMPT_USAGE_REF: Record<UniversalPromptKind, { where: string; route: stri
   narration_expand: { where: 'Roteiro · Expansão de Narração', route: '/create → Expansão de fala PT-BR' },
   image_generation_envelope: { where: 'Etapas 5 e 6 · Encapador de Imagem/Overlay (GPU)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
   video_generation_envelope: { where: 'Etapas 5 e 6 · Encapador de Vídeo (GPU)', route: 'orchestrator · step_5_asset_item & step_6_specialist' },
+  procedural_generation_envelope: { where: 'Etapas 5 e 6 · Encapador Procedural 2D/2.5D', route: 'orchestrator · Terra / Kira / Bolt' },
 };
 
 function extractVariables(text: string): string[] {
@@ -293,6 +342,7 @@ export default function AdminPromptStudioPage() {
   const [topics, setTopics] = useState<TopicEntry[]>([]);
   const [skillsCatalog, setSkillsCatalog] = useState<SkillEntry[]>([]);
   const [globalTopicOverrides, setGlobalTopicOverrides] = useState<Record<string, string>>({});
+  const [globalTopicCompactOverrides, setGlobalTopicCompactOverrides] = useState<Record<string, string>>({});
   const [resolvedVariables, setResolvedVariables] = useState<Record<string, string>>({});
   const [selectedKind, setSelectedKind] = useState<UniversalPromptKind>('planning');
   const [loading, setLoading] = useState(true);
@@ -323,6 +373,7 @@ export default function AdminPromptStudioPage() {
   const [selectedVarName, setSelectedVarName] = useState<string>(PLATFORM_VARIABLES[0].varName);
 
   // --- Estado de Edição: Modo PROMPT ---
+  const [promptDensityDraft, setPromptDensityDraft] = useState<PromptDensity>('standard');
   const [systemPreamble, setSystemPreamble] = useState('');
   const [extraInstructions, setExtraInstructions] = useState('');
   const [negativeRules, setNegativeRules] = useState('');
@@ -340,6 +391,7 @@ export default function AdminPromptStudioPage() {
   );
   const [topicDescInput, setTopicDescInput] = useState('');
   const [topicContentDraft, setTopicContentDraft] = useState('');
+  const [topicCompactContentDraft, setTopicCompactContentDraft] = useState('');
   const topicTextareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // --- Estado de Edição: Modo SKILL (Exclusivo) ---
@@ -348,10 +400,23 @@ export default function AdminPromptStudioPage() {
   const [skillStyleDraft, setSkillStyleDraft] = useState('');
   const [skillDescDraft, setSkillDescDraft] = useState('');
   const [skillContentDraft, setSkillContentDraft] = useState('');
+  const [skillCompactContentDraft, setSkillCompactContentDraft] = useState('');
 
-  // --- Prévia Oficial do Banco de Dados (Aba Prompt) ---
+  // --- Prévia Oficial do Banco de Dados + Comparativo Standard vs Compact + Split SYSTEM/USER ---
+  const [previewDensityView, setPreviewDensityView] = useState<'standard' | 'compact' | 'compare'>('compact');
+  const [previewLayoutMode, setPreviewLayoutMode] = useState<'split' | 'unified'>('split');
+  const [previewExecutionTarget, setPreviewExecutionTarget] = useState<'gemini_json' | 'vllm_guided_json'>('gemini_json');
   const [compiledPrompt, setCompiledPrompt] = useState('');
+  const [compiledSystemPrompt, setCompiledSystemPrompt] = useState('');
+  const [compiledUserPrompt, setCompiledUserPrompt] = useState('');
   const [compiledTokens, setCompiledTokens] = useState<number>(0);
+  const [compiledCompactPrompt, setCompiledCompactPrompt] = useState('');
+  const [compiledCompactSystemPrompt, setCompiledCompactSystemPrompt] = useState('');
+  const [compiledCompactUserPrompt, setCompiledCompactUserPrompt] = useState('');
+  const [compiledCompactTokens, setCompiledCompactTokens] = useState<number>(0);
+  const [compiledStandardMeta, setCompiledStandardMeta] = useState<CompiledPromptMetadata | null>(null);
+  const [compiledCompactMeta, setCompiledCompactMeta] = useState<CompiledPromptMetadata | null>(null);
+  const [compiledSavingsPercent, setCompiledSavingsPercent] = useState<number>(0);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -365,6 +430,7 @@ export default function AdminPromptStudioPage() {
         setTopics(json.topics || []);
         setSkillsCatalog(json.skills || []);
         setGlobalTopicOverrides(json.globalTopicOverrides || {});
+        setGlobalTopicCompactOverrides(json.globalTopicCompactOverrides || {});
         setResolvedVariables(json.resolvedVariables || {});
       }
     } finally {
@@ -400,6 +466,7 @@ export default function AdminPromptStudioPage() {
   // Sincroniza o estado do editor de Prompt ao trocar de prompt selecionado
   useEffect(() => {
     if (!currentPrompt) return;
+    setPromptDensityDraft(currentPrompt.override?.promptDensity || 'standard');
     setSystemPreamble(currentPrompt.override?.systemPreamble || '');
     setExtraInstructions(currentPrompt.override?.extraInstructions || '');
     setNegativeRules(currentPrompt.override?.negativeRules || '');
@@ -427,6 +494,14 @@ export default function AdminPromptStudioPage() {
     if (globalTopicOverrides[topicId]) return globalTopicOverrides[topicId];
     if (customObj?.isCustom && customObj.content) return customObj.content;
     return refPrompt?.defaultTopicContents?.[topicId] || '';
+  };
+
+  const getTopicEffectiveCompactContent = (topicId: string, promptRef?: PromptEntry | null): string => {
+    const refPrompt = promptRef || currentPrompt || prompts[0];
+    const customObj = topics.find((t) => t.id === topicId);
+    if (globalTopicCompactOverrides[topicId]) return globalTopicCompactOverrides[topicId];
+    if (customObj?.isCustom && customObj.compactContent) return customObj.compactContent;
+    return refPrompt?.defaultCompactTopicContents?.[topicId] || '';
   };
 
   // Mapa: TopicID -> Prompts que usam esse tópico
@@ -486,11 +561,20 @@ export default function AdminPromptStudioPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topics, prompts, globalTopicOverrides]);
 
-  // Carrega o prompt oficial compilado EXATAMENTE como está salvo no banco de dados
-  const handleLoadCompiledPrompt = async (kindOverride?: UniversalPromptKind) => {
+  // Carrega o prompt oficial compilado EXATAMENTE como está salvo no banco de dados (Standard + Compact + SYSTEM/USER)
+  const handleLoadCompiledPrompt = async (
+    kindOverride?: UniversalPromptKind,
+    execTargetOverride?: 'gemini_json' | 'vllm_guided_json'
+  ) => {
     const targetKind = kindOverride || selectedKind;
+    const targetExec = execTargetOverride || previewExecutionTarget;
     setPreviewLoading(true);
     setCompiledPrompt('');
+    setCompiledSystemPrompt('');
+    setCompiledUserPrompt('');
+    setCompiledCompactPrompt('');
+    setCompiledCompactSystemPrompt('');
+    setCompiledCompactUserPrompt('');
     try {
       const res = await fetch('/api/studio/prompts/build', {
         method: 'POST',
@@ -498,18 +582,31 @@ export default function AdminPromptStudioPage() {
         body: JSON.stringify({
           kind: targetKind,
           forceRefresh: true,
+          compareBoth: true,
+          executionTarget: targetExec,
           params: {
-            brandName: 'VideoTurbo Demo',
+            brandName: 'Vídeo Turbo',
             title: 'Prévia Oficial do Prompt Universal',
-            idea: 'Exemplo de geração sincronizada 100% Cloud-First',
+            idea: 'Criação de vídeos cinematográficos com IA em PT-BR',
             durationSec: 30,
           },
         }),
       });
       if (res.ok) {
         const json = await res.json();
-        setCompiledPrompt(json.prompt || '');
-        setCompiledTokens(Number(json.estimatedTokens || 0));
+        const std = json.comparison?.standard || json;
+        const cmp = json.comparison?.compact || json;
+        setCompiledPrompt(std.prompt || '');
+        setCompiledSystemPrompt(std.systemPrompt || '');
+        setCompiledUserPrompt(std.userPrompt || '');
+        setCompiledTokens(Number(std.estimatedTokens || 0));
+        setCompiledCompactPrompt(cmp.prompt || '');
+        setCompiledCompactSystemPrompt(cmp.systemPrompt || '');
+        setCompiledCompactUserPrompt(cmp.userPrompt || '');
+        setCompiledCompactTokens(Number(cmp.estimatedTokens || 0));
+        setCompiledStandardMeta(std.metadata || null);
+        setCompiledCompactMeta(cmp.metadata || null);
+        setCompiledSavingsPercent(Number(json.comparison?.savingsPercent || 0));
       }
     } finally {
       setPreviewLoading(false);
@@ -521,7 +618,7 @@ export default function AdminPromptStudioPage() {
       handleLoadCompiledPrompt();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rightTab, selectedKind]);
+  }, [rightTab, selectedKind, previewExecutionTarget]);
 
   // --- Navegação do Editor Híbrido & Preview Contextual ---
   const selectPromptItem = (kind: UniversalPromptKind, switchToEditor = false) => {
@@ -543,6 +640,7 @@ export default function AdminPromptStudioPage() {
     setTopicSectionInput(topic.section || 'Sessão 6 · Tópicos Padronizados da Plataforma');
     setTopicDescInput(topic.description || '');
     setTopicContentDraft(getTopicEffectiveContent(topic.id));
+    setTopicCompactContentDraft(getTopicEffectiveCompactContent(topic.id));
     setPreviewContext('topic');
     setEditorMode('topic');
     if (switchToEditor) setRightTab('editor');
@@ -560,6 +658,7 @@ export default function AdminPromptStudioPage() {
     setTopicSectionInput('Sessão 6 · Tópicos Padronizados da Plataforma');
     setTopicDescInput('');
     setTopicContentDraft('### NOVO TÓPICO DE COMANDO DA PLATAFORMA\n- Descreva aqui as regras reutilizáveis em português...');
+    setTopicCompactContentDraft('');
     setPreviewContext('topic');
     setEditorMode('topic');
     setRightTab('editor');
@@ -571,6 +670,7 @@ export default function AdminPromptStudioPage() {
     setSkillStyleDraft(skill.style);
     setSkillDescDraft(skill.desc);
     setSkillContentDraft(skill.content);
+    setSkillCompactContentDraft(skill.compactContent || skill.defaultCompactContent || '');
     setPreviewContext('skill');
     setEditorMode('skill');
     if (switchToEditor) setRightTab('editor');
@@ -596,6 +696,7 @@ export default function AdminPromptStudioPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           kind: selectedKind,
+          promptDensity: promptDensityDraft,
           systemPreamble,
           extraInstructions,
           negativeRules,
@@ -665,6 +766,7 @@ export default function AdminPromptStudioPage() {
               section: topicSectionInput.trim() || 'Sessão 6 · Tópicos Padronizados da Plataforma',
               description: topicDescInput.trim(),
               content: topicContentDraft.trim(),
+              compactContent: topicCompactContentDraft.trim(),
             },
           }),
         });
@@ -680,8 +782,12 @@ export default function AdminPromptStudioPage() {
         }
       } else {
         const defaultVal = currentPrompt?.defaultTopicContents?.[editingTopicId] || '';
+        const defaultCompactVal = currentPrompt?.defaultCompactTopicContents?.[editingTopicId] || '';
         const isDefault =
           topicContentDraft.trim() === defaultVal.trim() || !topicContentDraft.trim();
+        const isCompactDefault =
+          topicCompactContentDraft.trim() === defaultCompactVal.trim() ||
+          !topicCompactContentDraft.trim();
 
         const res = await fetch('/api/admin/prompts', {
           method: 'PUT',
@@ -689,6 +795,7 @@ export default function AdminPromptStudioPage() {
           body: JSON.stringify({
             globalTopicId: editingTopicId,
             globalTopicContent: isDefault ? null : topicContentDraft.trim(),
+            globalTopicCompactContent: isCompactDefault ? null : topicCompactContentDraft.trim(),
           }),
         });
         if (res.ok) {
@@ -726,7 +833,9 @@ export default function AdminPromptStudioPage() {
 
   const handleResetBuiltinTopic = () => {
     const fallback = currentPrompt?.defaultTopicContents?.[editingTopicId] || '';
+    const fallbackCompact = currentPrompt?.defaultCompactTopicContents?.[editingTopicId] || '';
     setTopicContentDraft(fallback);
+    setTopicCompactContentDraft(fallbackCompact);
   };
 
   const handleSaveSkill = async () => {
@@ -744,6 +853,7 @@ export default function AdminPromptStudioPage() {
             style: skillStyleDraft.trim(),
             desc: skillDescDraft.trim(),
             content: skillContentDraft.trim(),
+            compactContent: skillCompactContentDraft.trim(),
           },
         }),
       });
@@ -778,6 +888,7 @@ export default function AdminPromptStudioPage() {
           setSkillStyleDraft(sk.defaultStyle);
           setSkillDescDraft(sk.defaultDesc);
           setSkillContentDraft(sk.defaultContent);
+          setSkillCompactContentDraft(sk.defaultCompactContent || '');
         }
         setToast('Skill restaurada para o padrão em português.');
         await loadAll(true);
@@ -1139,6 +1250,22 @@ export default function AdminPromptStudioPage() {
                         <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">
                           {activeTCount} tópicos · {activeSCount} skills
                         </span>
+                        {(() => {
+                          const effTopics = getEffectiveTopicsForPrompt(p);
+                          const stdTok = effTopics.reduce(
+                            (sum, tid) => sum + estimateTokensLocal(getTopicEffectiveContent(tid, p)),
+                            0
+                          );
+                          const cmpTok = effTopics.reduce(
+                            (sum, tid) => sum + estimateTokensLocal(getTopicEffectiveCompactContent(tid, p) || getTopicEffectiveContent(tid, p)),
+                            0
+                          );
+                          return (
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                              Std ~{stdTok}t · Cmp ~{cmpTok}t
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
                   );
@@ -1197,6 +1324,9 @@ export default function AdminPromptStudioPage() {
                                 Personalizado
                               </span>
                             ) : null}
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">
+                              Std {estimateTokensLocal(previewText)}t · Cmp {estimateTokensLocal(getTopicEffectiveCompactContent(t.id) || previewText)}t
+                            </span>
                           </div>
                           {t.description && (
                             <p className="text-[11px] text-zinc-400 mt-0.5">{t.description}</p>
@@ -1305,6 +1435,9 @@ export default function AdminPromptStudioPage() {
                                 Personalizada
                               </span>
                             )}
+                            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-zinc-900 text-zinc-400 border border-zinc-800">
+                              Std {estimateTokensLocal(sk.content)}t · Cmp {estimateTokensLocal(sk.compactContent || sk.defaultCompactContent || sk.content)}t
+                            </span>
                           </div>
                           <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-violet-500/10 border border-violet-500/25 text-[10px] font-semibold text-violet-300">
                             <Wand2 className="w-3 h-3 shrink-0" />
@@ -1605,6 +1738,43 @@ export default function AdminPromptStudioPage() {
               {/* ---------- MODO 1: EDITOR DE PROMPT ---------- */}
               {editorMode === 'prompt' && currentPrompt && (
                 <div className="space-y-4 max-h-[63vh] overflow-y-auto pr-1">
+                  {/* Perfil de Densidade Padrão do Prompt (Standard vs Compact) */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-zinc-950/75 border border-zinc-800 px-3 py-2.5">
+                    <div>
+                      <p className="text-[11px] font-bold text-white flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5 text-gold-400" />
+                        Perfil de Densidade Padrão
+                      </p>
+                      <p className="text-[10px] text-zinc-400">
+                        Compact remove redundâncias e verbosidade preservando 100% dos catálogos completos (Estilos, Efeitos, etc.).
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 bg-zinc-900 p-0.5 rounded-lg border border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() => setPromptDensityDraft('standard')}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          promptDensityDraft === 'standard'
+                            ? 'bg-zinc-700 text-white'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        Standard
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPromptDensityDraft('compact')}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors ${
+                          promptDensityDraft === 'compact'
+                            ? 'bg-emerald-500 text-black'
+                            : 'text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        Compact
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Skills Ativas neste Prompt (Multiseletor + Etiquetas Minimalistas) */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between border-b border-zinc-800/80 pb-1 px-1">
@@ -1961,8 +2131,42 @@ export default function AdminPromptStudioPage() {
                       ref={topicTextareaRef}
                       value={topicContentDraft}
                       onChange={(e) => setTopicContentDraft(e.target.value)}
-                      rows={13}
+                      rows={9}
                       className="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 text-xs font-mono text-zinc-200 leading-relaxed focus:outline-none focus:border-gold-500/50"
+                    />
+                    <div className="mt-1 flex items-center justify-between text-[10px] font-mono text-zinc-500">
+                      <span>Standard: {topicContentDraft.length} chars · ~{estimateTokensLocal(topicContentDraft)} tokens</span>
+                    </div>
+                  </div>
+
+                  {/* Versão Compacta do Tópico (`compactContent`) */}
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5" />
+                        Versão Compacta (compactContent · opcional)
+                      </label>
+                      <span className="text-[10px] font-mono text-emerald-400">
+                        ~{estimateTokensLocal(topicCompactContentDraft)} tokens
+                        {estimateTokensLocal(topicContentDraft) > 0 && topicCompactContentDraft.trim()
+                          ? ` (-${Math.max(
+                              0,
+                              Math.round(
+                                ((estimateTokensLocal(topicContentDraft) -
+                                  estimateTokensLocal(topicCompactContentDraft)) /
+                                  estimateTokensLocal(topicContentDraft)) *
+                                  100
+                              )
+                            )}%)`
+                          : ''}
+                      </span>
+                    </div>
+                    <textarea
+                      value={topicCompactContentDraft}
+                      onChange={(e) => setTopicCompactContentDraft(e.target.value)}
+                      rows={3}
+                      placeholder="Redação canônica enxuta (1–2 linhas). Se vazio, o compilador normaliza automaticamente o conteúdo Standard..."
+                      className="w-full rounded-xl bg-zinc-950 border border-emerald-500/25 p-3 text-xs font-mono text-emerald-100 leading-relaxed focus:outline-none focus:border-emerald-400/60"
                     />
                   </div>
 
@@ -2106,14 +2310,38 @@ export default function AdminPromptStudioPage() {
                   </div>
 
                   <div>
-                    <label className="text-[11px] font-bold text-zinc-300 block mb-1.5">
-                      Diretrizes da Skill (Conteúdo completo injetado nos prompts · PT-BR)
-                    </label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[11px] font-bold text-zinc-300">
+                        Diretrizes da Skill — Standard (PT-BR)
+                      </label>
+                      <span className="text-[10px] font-mono text-zinc-400">
+                        ~{estimateTokensLocal(skillContentDraft)} tokens
+                      </span>
+                    </div>
                     <textarea
                       value={skillContentDraft}
                       onChange={(e) => setSkillContentDraft(e.target.value)}
-                      rows={11}
+                      rows={7}
                       className="w-full rounded-xl bg-zinc-950 border border-zinc-800 p-3.5 text-xs font-mono text-zinc-200 leading-relaxed focus:outline-none focus:border-violet-500/50"
+                    />
+                  </div>
+
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-[11px] font-bold text-emerald-300 flex items-center gap-1.5">
+                        <Zap className="w-3.5 h-3.5" />
+                        Diretriz Compacta da Skill (compactContent · 1 linha)
+                      </label>
+                      <span className="text-[10px] font-mono text-emerald-400">
+                        ~{estimateTokensLocal(skillCompactContentDraft)} tokens
+                      </span>
+                    </div>
+                    <textarea
+                      value={skillCompactContentDraft}
+                      onChange={(e) => setSkillCompactContentDraft(e.target.value)}
+                      rows={2}
+                      placeholder="Regra canônica enxuta para o modo Compact (~15–25 tokens)..."
+                      className="w-full rounded-xl bg-zinc-950 border border-emerald-500/25 p-3 text-xs font-mono text-emerald-100 leading-relaxed focus:outline-none focus:border-emerald-400/60"
                     />
                   </div>
 
@@ -2352,69 +2580,323 @@ export default function AdminPromptStudioPage() {
                 );
               })()
             ) : (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-gold-500/35">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <p className="text-xs font-bold text-white">Prompt Oficial (Banco de Dados)</p>
-                    {currentPrompt && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300">
-                        <MapPin className="w-3 h-3 shrink-0" />
-                        {PROMPT_USAGE_REF[currentPrompt.kind]?.where}
-                      </span>
-                    )}
-                    {compiledTokens > 0 && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">
-                        <Layers className="w-3 h-3 text-gold-400" />
-                        ~{compiledTokens.toLocaleString('pt-BR')} tokens
-                      </span>
-                    )}
+            (() => {
+              const activeText =
+                previewDensityView === 'standard' ? compiledPrompt : compiledCompactPrompt;
+              const activeSystemText =
+                previewDensityView === 'standard' ? compiledSystemPrompt : compiledCompactSystemPrompt;
+              const activeUserText =
+                previewDensityView === 'standard' ? compiledUserPrompt : compiledCompactUserPrompt;
+              const activeTokens =
+                previewDensityView === 'standard' ? compiledTokens : compiledCompactTokens;
+              const activeMeta =
+                previewDensityView === 'standard' ? compiledStandardMeta : compiledCompactMeta;
+              const health = getTokenHealth(activeTokens);
+              const coverage = activeMeta?.catalogCoverage;
+
+              return (
+                <div className="space-y-3">
+                  {/* Barra de Auditoria de Tokens + Seletor Standard / Compact / Comparar + Prefix Cache */}
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-gold-500/35">
+                    <div className="min-w-0 space-y-1.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="text-xs font-bold text-white">Auditoria do Prompt (Tempo Real · Banco)</p>
+                        {!previewLoading && activeTokens > 0 && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${health.badgeClass}`}
+                          >
+                            <Gauge className="w-3 h-3" />
+                            {health.label} · ~{activeTokens.toLocaleString('pt-BR')}t ({activeText.length.toLocaleString('pt-BR')} chars)
+                          </span>
+                        )}
+                        {!previewLoading && activeMeta?.prefixCacheHash && (
+                          <span
+                            title="Hash determinístico do bloco SYSTEM congelado enviado ao vLLM Prefix Cache na GPU L4"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-mono font-bold text-emerald-300"
+                          >
+                            Cache #{activeMeta.prefixCacheHash} · SYS ~{activeMeta.systemTokensEstimate || 0}t · USR ~{activeMeta.userTokensEstimate || 0}t
+                          </span>
+                        )}
+                        {!previewLoading && compiledSavingsPercent > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-black text-emerald-300">
+                            <Zap className="w-3 h-3" />
+                            -{compiledSavingsPercent}% em Compact
+                          </span>
+                        )}
+                        {!previewLoading && activeMeta && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400">
+                            <Layers className="w-3 h-3 text-gold-400" />
+                            {activeMeta.catalogItemsInjected} itens
+                            {coverage && coverage.stylesInjected > 0
+                              ? ` · Estilos ${coverage.stylesInjected}/${coverage.stylesTotal} (100%)`
+                              : ''}
+                            {coverage && coverage.effectsInjected > 0
+                              ? ` · Efeitos ${coverage.effectsInjected}/${coverage.effectsTotal} (100%)`
+                              : ''}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Alternadores: Densidade | Visão SYSTEM+USER | Alvo GPU */}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="inline-flex items-center gap-0.5 bg-zinc-900 p-0.5 rounded-lg border border-zinc-800">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDensityView('compact')}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              previewDensityView === 'compact'
+                                ? 'bg-emerald-500 text-black'
+                                : 'text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            Compact ({compiledCompactTokens}t)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDensityView('standard')}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              previewDensityView === 'standard'
+                                ? 'bg-gold-500 text-black'
+                                : 'text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            Standard ({compiledTokens}t)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewDensityView('compare')}
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              previewDensityView === 'compare'
+                                ? 'bg-sky-500 text-black'
+                                : 'text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            <Columns2 className="w-3 h-3" />
+                            Comparar
+                          </button>
+                        </div>
+
+                        {previewDensityView !== 'compare' && (
+                          <div className="inline-flex items-center gap-0.5 bg-zinc-900 p-0.5 rounded-lg border border-zinc-800">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewLayoutMode('split')}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                                previewLayoutMode === 'split'
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                  : 'text-zinc-400 hover:text-white'
+                              }`}
+                            >
+                              Execução Real (SYSTEM + USER)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPreviewLayoutMode('unified')}
+                              className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                                previewLayoutMode === 'unified'
+                                  ? 'bg-zinc-700 text-white'
+                                  : 'text-zinc-400 hover:text-white'
+                              }`}
+                            >
+                              Unificado (Cópia)
+                            </button>
+                          </div>
+                        )}
+
+                        <div className="inline-flex items-center gap-0.5 bg-zinc-900 p-0.5 rounded-lg border border-zinc-800">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewExecutionTarget('gemini_json')}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              previewExecutionTarget === 'gemini_json'
+                                ? 'bg-gold-500/20 text-gold-300'
+                                : 'text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            Padrão (JSON)
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPreviewExecutionTarget('vllm_guided_json')}
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-colors ${
+                              previewExecutionTarget === 'vllm_guided_json'
+                                ? 'bg-purple-500/25 text-purple-200'
+                                : 'text-zinc-400 hover:text-white'
+                            }`}
+                          >
+                            GPU Guided JSON
+                          </button>
+                        </div>
+
+                        {currentPrompt && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/10 border border-sky-500/25 text-[10px] font-semibold text-sky-300">
+                            <MapPin className="w-3 h-3 shrink-0" />
+                            {PROMPT_USAGE_REF[currentPrompt.kind]?.where}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={previewLoading}
+                        onClick={() => handleLoadCompiledPrompt()}
+                        title="Recarregar direto do banco de dados"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${previewLoading ? 'animate-spin' : ''}`} />
+                        Atualizar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={previewLoading || !activeText}
+                        onClick={() => {
+                          navigator.clipboard.writeText(activeText);
+                          setCopied(true);
+                          setTimeout(() => setCopied(false), 2000);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black shrink-0 disabled:opacity-50"
+                      >
+                        {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied ? 'Copiado!' : `Copiar ${previewDensityView === 'standard' ? 'Standard' : 'Compact'}`}
+                      </button>
+                    </div>
                   </div>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">
-                    Exibição exata do que está salvo no Firestore (prompts, tópicos globais, skills e catálogo vivo).
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    disabled={previewLoading}
-                    onClick={() => handleLoadCompiledPrompt()}
-                    title="Recarregar direto do banco de dados"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${previewLoading ? 'animate-spin' : ''}`} />
-                    Atualizar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={previewLoading || !compiledPrompt}
-                    onClick={() => {
-                      navigator.clipboard.writeText(compiledPrompt);
-                      setCopied(true);
-                      setTimeout(() => setCopied(false), 2000);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-black bg-gradient-to-r from-gold-600 to-gold-500 hover:brightness-110 text-black shrink-0 disabled:opacity-50"
-                  >
-                    {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copied ? 'Copiado!' : 'Copiar Prompt'}
-                  </button>
-                </div>
-              </div>
+                  {/* Alerta de Saúde quando > 800 tokens */}
+                  {!previewLoading && health.isHeavy && previewDensityView !== 'compare' && (
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-red-500/10 border border-red-500/30 text-[11px] text-red-200">
+                      <div className="flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                        <span>
+                          <strong>Prompt Pesado ({activeTokens} tokens &gt; 800):</strong> o bloco <strong>SYSTEM</strong> (~{activeMeta?.systemTokensEstimate || 0}t) fica em <strong>Prefix Cache na VRAM</strong> da GPU, reduzindo drasticamente o custo nas chamadas seguintes.
+                        </span>
+                      </div>
+                      {previewDensityView === 'standard' && (
+                        <button
+                          type="button"
+                          onClick={() => setPreviewDensityView('compact')}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500 text-black font-bold text-[10px] shrink-0"
+                        >
+                          Ver Compact
+                        </button>
+                      )}
+                    </div>
+                  )}
 
-              {previewLoading ? (
-                <div className="rounded-xl bg-zinc-950 border border-zinc-800 py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
-                  <Loader2 className="w-6 h-6 animate-spin text-gold-400" />
-                  <p className="text-xs font-semibold text-zinc-300">
-                    Carregando prompt exato do banco de dados...
-                  </p>
+                  {previewLoading ? (
+                    <div className="rounded-xl bg-zinc-950 border border-zinc-800 py-24 flex flex-col items-center justify-center gap-3 text-zinc-400">
+                      <Loader2 className="w-6 h-6 animate-spin text-gold-400" />
+                      <p className="text-xs font-semibold text-zinc-300">
+                        Compilando blocos SYSTEM (Cache) &amp; USER (Dinâmico) direto do banco...
+                      </p>
+                    </div>
+                  ) : previewDensityView === 'compare' ? (
+                    <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                      <div className="rounded-xl bg-zinc-950 border border-zinc-800 overflow-hidden flex flex-col">
+                        <div className="px-3 py-2 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/90">
+                          <span className="text-[11px] font-bold text-gold-300">
+                            Standard · ~{compiledTokens}t (SYS ~{compiledStandardMeta?.systemTokensEstimate || 0}t · USR ~{compiledStandardMeta?.userTokensEstimate || 0}t)
+                          </span>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${getTokenHealth(compiledTokens).badgeClass}`}>
+                            {getTokenHealth(compiledTokens).label}
+                          </span>
+                        </div>
+                        <div className="p-3 max-h-[54vh] overflow-y-auto">
+                          <RichMarkdownPrompt content={compiledPrompt} />
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-zinc-950 border border-emerald-500/35 overflow-hidden flex flex-col">
+                        <div className="px-3 py-2 border-b border-zinc-800 flex items-center justify-between bg-zinc-950/90">
+                          <span className="text-[11px] font-bold text-emerald-300">
+                            Compact · ~{compiledCompactTokens}t (SYS ~{compiledCompactMeta?.systemTokensEstimate || 0}t · USR ~{compiledCompactMeta?.userTokensEstimate || 0}t · -{compiledSavingsPercent}%)
+                          </span>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${getTokenHealth(compiledCompactTokens).badgeClass}`}>
+                            {getTokenHealth(compiledCompactTokens).label}
+                          </span>
+                        </div>
+                        <div className="p-3 max-h-[54vh] overflow-y-auto">
+                          <RichMarkdownPrompt content={compiledCompactPrompt} formatCompact />
+                        </div>
+                      </div>
+                    </div>
+                  ) : previewLayoutMode === 'split' ? (
+                    <div className="space-y-3">
+                      <div className="rounded-xl bg-zinc-950 border border-emerald-500/35 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-emerald-500/20 bg-emerald-500/5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/35">
+                              1. SYSTEM · Congelado (Prefix Cache VRAM)
+                            </span>
+                            <span className="text-[10px] font-mono text-emerald-200/80">
+                              ~{activeMeta?.systemTokensEstimate || 0} tokens · {activeSystemText.length.toLocaleString('pt-BR')} chars
+                              {activeMeta?.prefixCacheHash ? ` · #${activeMeta.prefixCacheHash}` : ''}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(activeSystemText);
+                              setCopied(true);
+                              setTimeout(() => setCopied(false), 1800);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 text-emerald-300 border border-emerald-500/30"
+                          >
+                            <Copy className="w-3 h-3" />
+                            Copiar SYSTEM
+                          </button>
+                        </div>
+                        <div className="p-4 max-h-[34vh] overflow-y-auto">
+                          <RichMarkdownPrompt
+                            content={activeSystemText || '(Vazio)'}
+                            formatCompact={previewDensityView === 'compact'}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-zinc-950 border border-amber-500/35 overflow-hidden">
+                        <div className="px-3.5 py-2 border-b border-amber-500/20 bg-amber-500/5 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/35">
+                              2. USER · Dinâmico (Por Vídeo / Lote)
+                            </span>
+                            <span className="text-[10px] font-mono text-amber-200/80">
+                              ~{activeMeta?.userTokensEstimate || 0} tokens · {activeUserText.length.toLocaleString('pt-BR')} chars
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard.writeText(activeUserText);
+                              setCopied(true);
+                              setTimeout(() => setCopied(false), 1800);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-zinc-900 hover:bg-zinc-800 text-amber-300 border border-amber-500/30"
+                          >
+                            <Copy className="w-3 h-3" />
+                            Copiar USER
+                          </button>
+                        </div>
+                        <div className="p-4 max-h-[24vh] overflow-y-auto">
+                          <RichMarkdownPrompt
+                            content={activeUserText || '(Apenas variáveis dinâmicas da chamada em tempo de execução)'}
+                            formatCompact={previewDensityView === 'compact'}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-4 max-h-[58vh] overflow-y-auto">
+                      <RichMarkdownPrompt
+                        content={activeText}
+                        formatCompact={previewDensityView === 'compact'}
+                      />
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="rounded-xl bg-zinc-950 border border-zinc-800 p-4 max-h-[58vh] overflow-y-auto">
-                  <RichMarkdownPrompt content={compiledPrompt} />
-                </div>
-              )}
-            </div>
+              );
+            })()
             )
           )}
         </div>

@@ -11,10 +11,12 @@ import {
 import { db } from '@/app/lib/firebase';
 import { JobManifestAsset, JobPriority } from '@/types/job-queue';
 import type {
+  PlannedGlobalAssetsBlock,
   PlanningBriefingSchema,
   PlanningDeliverySchema,
   PlanningProductionSchema,
   PlanningVisualSchema,
+  SceneEnrichmentPlanBlock,
   SocialPublicationCopySchema,
 } from '@/types/prompt-schemas';
 import type { AnimatedTextLayer, CaptionThemeId } from '@/lib/animated-text';
@@ -91,10 +93,14 @@ export interface CustomEffectSpec {
 
 export interface PlanBeat {
   id?: string;
+  order?: number;
+  title?: string;
   act?: string;
   startSec?: number;
   endSec?: number;
   headline?: string;
+  onScreenText?: string;
+  visualIntent?: string;
   sfx?: string;
   spoken?: string;
   caption?: string;
@@ -129,6 +135,7 @@ export interface PlanBeat {
   characterBindings?: SceneCharacterBinding[];
   propBindings?: ScenePropBinding[];
   animatedTextLayers?: AnimatedTextLayer[];
+  enrichmentPlan?: SceneEnrichmentPlanBlock;
 }
 
 export interface PlanProductionConfig {
@@ -203,6 +210,7 @@ export interface PlannedJobRecord {
   attachments?: Array<{ url: string; mimeType?: string; filename?: string }>;
   customOptions?: Record<string, unknown>;
   vault_refs?: Record<string, unknown>;
+  plannedGlobalAssets?: PlannedGlobalAssetsBlock;
   scenes?: PlanBeat[];
   beats?: PlanBeat[];
   rawDoc?: Record<string, unknown>;
@@ -385,6 +393,10 @@ function normalizePlanDoc(
         ? (raw.customOptions as Record<string, unknown>)
         : undefined,
     vault_refs: (raw.vault_refs as Record<string, unknown>) || undefined,
+    plannedGlobalAssets:
+      raw.plannedGlobalAssets && typeof raw.plannedGlobalAssets === 'object'
+        ? (raw.plannedGlobalAssets as PlannedGlobalAssetsBlock)
+        : undefined,
     scenes: resolvedScenes,
     beats: resolvedScenes,
     rawDoc: raw,

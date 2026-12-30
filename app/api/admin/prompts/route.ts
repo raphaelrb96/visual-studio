@@ -7,6 +7,7 @@ import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
 import {
   getAllPromptTemplateOverrides,
   getGlobalSkillOverrides,
+  getGlobalTopicCompactOverrides,
   getGlobalTopicOverrides,
   getPlatformCustomTopics,
   GLOBAL_SKILLS_DOC_ID,
@@ -16,6 +17,8 @@ import {
 } from '@/lib/server/prompt-templates-store';
 import {
   ALL_PROMPT_TOPICS,
+  COMPACT_SKILLS_DEFAULTS,
+  getDefaultCompactTopicTemplates,
   getDefaultTopicTemplates,
   PROMPT_KIND_REGISTRY,
   STUDIO_SKILLS_CATALOG,
@@ -58,14 +61,21 @@ export async function GET(request: Request) {
   try {
     await requireSuperAdmin(request);
     const overridesMap = await getAllPromptTemplateOverrides(true);
-    const [globalTopicOverrides, customTopics, globalSkillOverrides, defaultSkillContents, snapshot] =
-      await Promise.all([
-        getGlobalTopicOverrides(false),
-        getPlatformCustomTopics(false),
-        getGlobalSkillOverrides(false),
-        loadDefaultSkillContents(),
-        getLiveCloudCatalogSnapshot({ forceRefresh: false }),
-      ]);
+    const [
+      globalTopicOverrides,
+      globalTopicCompactOverrides,
+      customTopics,
+      globalSkillOverrides,
+      defaultSkillContents,
+      snapshot,
+    ] = await Promise.all([
+      getGlobalTopicOverrides(false),
+      getGlobalTopicCompactOverrides(false),
+      getPlatformCustomTopics(false),
+      getGlobalSkillOverrides(false),
+      loadDefaultSkillContents(),
+      getLiveCloudCatalogSnapshot({ forceRefresh: false }),
+    ]);
 
     // Conteúdo real vivo de todas as variáveis da plataforma (Cloud + Schemas JSON)
     const resolvedVariables: Record<string, string> = {
@@ -116,6 +126,7 @@ export async function GET(request: Request) {
       return {
         ...meta,
         defaultTopicContents: getDefaultTopicTemplates(meta.kind),
+        defaultCompactTopicContents: getDefaultCompactTopicTemplates(meta.kind),
         override: specific
           ? {
               ...specific,
@@ -123,12 +134,18 @@ export async function GET(request: Request) {
                 ...(specific.topicOverrides || {}),
                 ...globalTopicOverrides,
               },
+              topicCompactOverrides: {
+                ...(specific.topicCompactOverrides || {}),
+                ...globalTopicCompactOverrides,
+              },
             }
-          : Object.keys(globalTopicOverrides).length > 0
+          : Object.keys(globalTopicOverrides).length > 0 ||
+              Object.keys(globalTopicCompactOverrides).length > 0
             ? {
                 kind: meta.kind,
                 enabledTopics: meta.defaultTopics,
                 topicOverrides: globalTopicOverrides,
+                topicCompactOverrides: globalTopicCompactOverrides,
               }
             : null,
       };
@@ -147,25 +164,29 @@ export async function GET(request: Request) {
         section: ct.section || 'Sessão 6 · Tópicos Padronizados da Plataforma',
         description: ct.description || '',
         content: ct.content,
+        compactContent: ct.compactContent || '',
         isCustom: true,
         updatedAtIso: ct.updatedAtIso,
       })),
     ];
 
-    // Mescla skills nativas (PT-BR) + overrides salvos no banco + conteúdo padrão
+    // Mescla skills nativas (PT-BR) + overrides salvos no banco + conteúdo padrão e compacto
     const mergedSkills = STUDIO_SKILLS_CATALOG.map((sk) => {
       const ov = globalSkillOverrides[sk.id] || null;
       const defaultContent = defaultSkillContents[sk.id] || sk.desc;
+      const defaultCompactContent = COMPACT_SKILLS_DEFAULTS[sk.id] || sk.desc;
       return {
         id: sk.id,
         label: ov?.label?.trim() || sk.label,
         style: ov?.style?.trim() || sk.style,
         desc: ov?.desc?.trim() || sk.desc,
         content: ov?.content?.trim() || defaultContent,
+        compactContent: ov?.compactContent?.trim() || defaultCompactContent,
         defaultLabel: sk.label,
         defaultStyle: sk.style,
         defaultDesc: sk.desc,
         defaultContent,
+        defaultCompactContent,
         isCustomized: Boolean(ov),
         updatedAtIso: ov?.updatedAtIso,
       };
@@ -177,6 +198,7 @@ export async function GET(request: Request) {
       customTopics,
       skills: mergedSkills,
       globalTopicOverrides,
+      globalTopicCompactOverrides,
       globalSkillOverrides,
       resolvedVariables,
       prompts: items,
@@ -195,12 +217,14 @@ export async function PUT(request: Request) {
     const body = (await request.json()) as PromptTemplateOverride & {
       globalTopicId?: string;
       globalTopicContent?: string | null;
+      globalTopicCompactContent?: string | null;
       customTopic?: {
         id: string;
         label: string;
         section?: string;
         description?: string;
         content: string;
+        compactContent?: string;
       };
       deleteCustomTopicId?: string;
       globalSkillId?: string;
@@ -209,6 +233,7 @@ export async function PUT(request: Request) {
         style?: string;
         desc?: string;
         content?: string;
+        compactContent?: string;
         reset?: boolean;
       };
     };
@@ -221,6 +246,9 @@ export async function PUT(request: Request) {
       const nextOverrides: Record<string, string> = {
         ...((prevData.topicOverrides as Record<string, string>) || {}),
       };
+      const nextCompactOverrides: Record<string, string> = {
+        ...((prevData.topicCompactOverrides as Record<string, string>) || {}),
+      };
       let nextCustomTopics: PlatformCustomTopic[] = Array.isArray(prevData.customTopics)
         ? [...(prevData.customTopics as PlatformCustomTopic[])]
         : [];
@@ -228,6 +256,7 @@ export async function PUT(request: Request) {
       if (body.deleteCustomTopicId) {
         nextCustomTopics = nextCustomTopics.filter((t) => t.id !== body.deleteCustomTopicId);
         delete nextOverrides[body.deleteCustomTopicId];
+        delete nextCompactOverrides[body.deleteCustomTopicId];
       } else if (body.customTopic) {
         const cleanId = body.customTopic.id
           .trim()
@@ -243,6 +272,9 @@ export async function PUT(request: Request) {
             body.customTopic.section?.trim() || 'Sessão 6 · Tópicos Padronizados da Plataforma',
           description: body.customTopic.description?.trim() || '',
           content: body.customTopic.content.trim(),
+          ...(body.customTopic.compactContent?.trim()
+            ? { compactContent: body.customTopic.compactContent.trim() }
+            : {}),
           updatedAtIso: new Date().toISOString(),
           updatedByAdminUid: session.uid,
         };
@@ -250,18 +282,32 @@ export async function PUT(request: Request) {
         if (idx >= 0) nextCustomTopics[idx] = topicEntry;
         else nextCustomTopics.push(topicEntry);
         nextOverrides[cleanId] = topicEntry.content;
+        if (topicEntry.compactContent) nextCompactOverrides[cleanId] = topicEntry.compactContent;
+        else delete nextCompactOverrides[cleanId];
       } else if (body.globalTopicId) {
         if (!body.globalTopicContent || !body.globalTopicContent.trim()) {
           delete nextOverrides[body.globalTopicId];
         } else {
           nextOverrides[body.globalTopicId] = body.globalTopicContent.trim();
         }
+        if (body.globalTopicCompactContent !== undefined) {
+          if (!body.globalTopicCompactContent || !body.globalTopicCompactContent.trim()) {
+            delete nextCompactOverrides[body.globalTopicId];
+          } else {
+            nextCompactOverrides[body.globalTopicId] = body.globalTopicCompactContent.trim();
+          }
+        }
         // Se for um tópico customizado existente, atualiza o conteúdo dele também
         const cIdx = nextCustomTopics.findIndex((t) => t.id === body.globalTopicId);
-        if (cIdx >= 0 && body.globalTopicContent?.trim()) {
+        if (cIdx >= 0) {
           nextCustomTopics[cIdx] = {
             ...nextCustomTopics[cIdx],
-            content: body.globalTopicContent.trim(),
+            ...(body.globalTopicContent?.trim()
+              ? { content: body.globalTopicContent.trim() }
+              : {}),
+            ...(body.globalTopicCompactContent !== undefined
+              ? { compactContent: body.globalTopicCompactContent?.trim() || '' }
+              : {}),
             updatedAtIso: new Date().toISOString(),
             updatedByAdminUid: session.uid,
           };
@@ -270,6 +316,7 @@ export async function PUT(request: Request) {
 
       await globalRef.set({
         topicOverrides: nextOverrides,
+        topicCompactOverrides: nextCompactOverrides,
         customTopics: nextCustomTopics,
         updatedByAdminUid: session.uid,
         updatedAtIso: new Date().toISOString(),
@@ -279,6 +326,7 @@ export async function PUT(request: Request) {
       return NextResponse.json({
         ok: true,
         globalTopicOverrides: nextOverrides,
+        globalTopicCompactOverrides: nextCompactOverrides,
         customTopics: nextCustomTopics,
       });
     }
@@ -301,6 +349,7 @@ export async function PUT(request: Request) {
           style: body.globalSkillPayload.style?.trim() || undefined,
           desc: body.globalSkillPayload.desc?.trim() || undefined,
           content: body.globalSkillPayload.content?.trim() || undefined,
+          compactContent: body.globalSkillPayload.compactContent?.trim() || undefined,
           updatedAtIso: new Date().toISOString(),
           updatedByAdminUid: session.uid,
         };
@@ -327,6 +376,10 @@ export async function PUT(request: Request) {
 
     const payload: Record<string, unknown> = {
       kind: body.kind,
+      promptDensity:
+        body.promptDensity === 'compact' || body.promptDensity === 'standard'
+          ? body.promptDensity
+          : 'standard',
       systemPreamble: typeof body.systemPreamble === 'string' ? body.systemPreamble : '',
       extraInstructions: typeof body.extraInstructions === 'string' ? body.extraInstructions : '',
       negativeRules: typeof body.negativeRules === 'string' ? body.negativeRules : '',

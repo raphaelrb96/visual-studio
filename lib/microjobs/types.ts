@@ -1,5 +1,21 @@
+import type { EdgeTaskSubType } from '@/lib/ai/vturbo-core-types';
 import type { AiProviderProfile } from '@/types/ai';
 import type { RenderJobStatus } from '@/types/job-queue';
+import type { UniversalPromptKind } from '@/types/prompt-schemas';
+
+export type AgentLayer = 'pipeline' | 'asset_factory' | 'admin_ops';
+
+export interface SpecialistIdentityRef {
+  specialistId: string;
+  specialistCode: string;
+  specialistDisplayName: string;
+  specialistLayer: AgentLayer;
+  specialtyTag: string;
+  subType: EdgeTaskSubType;
+  promptKind?: UniversalPromptKind;
+  accentColor?: string;
+  avatarFile?: string;
+}
 
 export type MicrojobStepCode =
   | 'step_1_init'
@@ -64,6 +80,7 @@ export interface MicrojobAgentBranch {
   createdAt: string;
   lastRunAt: string;
   specs: Record<string, string>;
+  specialist?: SpecialistIdentityRef;
 }
 
 export interface MicrojobArtifactRecord {
@@ -256,11 +273,31 @@ export interface MicrojobNode {
   error?: string;
   startedAt?: string;
   finishedAt?: string;
+  specialist?: SpecialistIdentityRef;
 }
 
 export interface MicrojobGraphState {
   version: 'v13-dag';
   state: 'idle' | 'running' | 'paused_checkpoint' | 'error' | 'done';
+  executionMode?: 'auto' | 'manual';
+  executionPrefs?: {
+    providerProfile?: string;
+    llmModel?: string;
+    voiceLib?: string;
+    voice?: string;
+    voiceSpeed?: string;
+    bgmAssetId?: string;
+    styleId?: string;
+    minScenes?: string;
+    imageProvider?: string;
+    imageModel?: string;
+    videoProvider?: string;
+    videoModel?: string;
+    assetSourcePolicy?: 'auto' | 'prioritize_library' | 'library_only' | 'generate_only';
+    colorInputMode?: 'auto' | 'brand' | 'style' | 'neutral';
+    minGlobalAssets?: number;
+    visualTypePreferences?: Array<'image' | 'video' | 'object'>;
+  };
   currentTaskId: string | null;
   totalNodes: number;
   completedNodes: number;
@@ -280,6 +317,7 @@ export interface MicrojobSpawnTask {
   recommendedModel?: string;
   sceneIndex?: number;
   input: Record<string, unknown>;
+  specialist?: SpecialistIdentityRef;
 }
 
 export interface MicrojobExecutionResult {
@@ -303,6 +341,7 @@ export const VALID_MICROJOB_STEP_CODES: ReadonlySet<MicrojobStepCode> = new Set<
   'step_5_asset_item',
   'step_6_enrich',
   'step_6_enrich_scene',
+  'step_6_specialist',
   'step_7_validate',
   'step_7_validate_scene',
   'step_8_render',
@@ -448,7 +487,7 @@ export const OFFICIAL_11_SUBCORES: Array<{
   { taskId: 'step_2_tts', stepCode: 'step_2_tts', label: '2. Narração & Tempos Reais', dependsOn: ['step_1_init'], recommendedModel: 'fish-speech-1.5' },
   { taskId: 'step_3_temp_model', stepCode: 'step_3_temp_model', label: '3. Trilha + Modelo Temporário', dependsOn: ['step_2_tts'], recommendedModel: 'qwen3-14b' },
   { taskId: 'step_4_checkpoint_1', stepCode: 'step_4_checkpoint_1', label: '4. Checkpoint 1 · Aprovação Sonora', dependsOn: ['step_3_temp_model'] },
-  { taskId: 'step_5_assets', stepCode: 'step_5_assets', label: '5. Geração de Ativos Novos', dependsOn: ['step_4_checkpoint_1'], recommendedModel: 'flux-1-schnell' },
+  { taskId: 'step_5_assets', stepCode: 'step_5_assets', label: '5. Geração de Ativos Novos', dependsOn: ['step_4_checkpoint_1'], recommendedModel: 'dreamshaper-xl-v2-turbo' },
   { taskId: 'step_6_enrich', stepCode: 'step_6_enrich', label: '6. Enriquecimento por Cena', dependsOn: ['step_5_assets'], recommendedModel: 'qwen3-coder' },
   { taskId: 'step_7_validate', stepCode: 'step_7_validate', label: '7. Validação & Sincronia SFX', dependsOn: ['step_6_enrich'] },
   { taskId: 'step_8_render', stepCode: 'step_8_render', label: '8. Renderização dos Blocos', dependsOn: ['step_7_validate'] },

@@ -98,6 +98,42 @@ function cleanLegacyLockText(str) {
       enabledSkills: ['impeccable-visual-qa'],
       updatedAtIso: now,
     },
+    {
+      id: 'scene_enrichment',
+      kind: 'scene_enrichment',
+      systemPreamble:
+        'Você é o Diretor de Cena da Vídeo Turbo v13.0 (Etapa 6 — Enriquecimento por Cena). Para a cena recebida, preencha as variáveis de texto do efeito em PT-BR e planeje os slots visuais (mediaBindings) com prompts cinematográficos concretos em INGLÊS 100% alinhados à narração exata da cena, ao estilo conceitual e à paleta real da marca ativa.',
+      extraInstructions:
+        'Nunca deixe mediaBindings vazio quando houver slots visuais; cada slot (bg, hero, card-1..3) deve ter um prompt visual distinto e concreto em inglês ligado ao que é falado na cena. Reutilize da biblioteca apenas ativos Favoritos/Essenciais compatíveis.',
+      negativeRules: 'cat mascot\nrandom animals\ntinta plum #241726\nviolet #5B5173\ncollage grid',
+      enabledTopics: ['brand_identity', 'ondemand_assets', 'schema_scene_enrichment'],
+      enabledSkills: ['impeccable-visual-qa'],
+      updatedAtIso: now,
+    },
+    {
+      id: 'planning',
+      kind: 'planning',
+      systemPreamble:
+        'Você é o Diretor Criativo da Vídeo Turbo v13.0 (Etapa 1 — Planejamento Geral + Ativos Globais da Etapa 5). Preencha todos os blocos globais (briefing, formato, visual, narração contínua PT-BR, áudio, estratégia, copy social e plannedGlobalAssets) sem gerar o array scenes.',
+      extraInstructions:
+        'Em plannedGlobalAssets, planeje os ativos GLOBAIS do vídeo separados por tipo (environment, character, object, image, overlay, video) — nunca por cena — com prompts concretos em inglês alinhados à paleta real da marca e ao estilo selecionado, reutilizando apenas Favoritos/Essenciais listados.',
+      negativeRules: 'cat mascot\nrandom animals\ntinta plum #241726\nviolet #5B5173\ncollage grid',
+      enabledTopics: ['brand_identity', 'narration_first', 'styles', 'schema_planning'],
+      enabledSkills: ['video-script-architect', 'humanizer-copy', 'impeccable-visual-qa'],
+      updatedAtIso: now,
+    },
+    {
+      id: 'planning_scenes_batch',
+      kind: 'planning_scenes_batch',
+      systemPreamble:
+        'Você é o Diretor de Cenas da Vídeo Turbo v13.0 (Etapa 2 — Lote de Cenas + Enriquecimento da Etapa 6). Para cada cena do lote, escolha efeitos sem repetição consecutiva respeitando o tempo mínimo, preserve a fala exata em spoken e já entregue enrichmentPlan completo (variablesOverride em PT-BR + mediaBindings com prompts concretos em inglês por slot visual).',
+      extraInstructions:
+        'Cada cena deve trazer enrichmentPlan preenchido para evitar replanejamento na Etapa 6: textos em PT-BR dentro dos limites min..max do efeito e prompts visuais em inglês concreto alinhados ao spoken da cena e à paleta da marca.',
+      negativeRules: 'cat mascot\nrandom animals\ntinta plum #241726\nviolet #5B5173\ncollage grid',
+      enabledTopics: ['brand_identity', 'effects', 'transitions', 'ondemand_assets', 'schema_planning_scenes'],
+      enabledSkills: ['cinema-director-opus', 'impeccable-visual-qa'],
+      updatedAtIso: now,
+    },
   ];
 
   for (const tpl of canonicalTemplates) {

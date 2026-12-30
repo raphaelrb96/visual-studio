@@ -324,12 +324,32 @@ export function formatEffectSchemaForPrompt(schema: EffectVariableSchema): strin
   return parts.join(', ');
 }
 
+const TRAILING_STOPWORDS_PT = new Set([
+  'de', 'da', 'do', 'das', 'dos', 'e', 'ou', 'para', 'pra', 'com', 'sem',
+  'em', 'no', 'na', 'nos', 'nas', 'que', 'um', 'uma', 'uns', 'umas',
+  'o', 'a', 'os', 'as', 'ao', 'aos', 'à', 'às', 'por', 'pelo', 'pela',
+  'seu', 'sua', 'seus', 'suas', 'se', 'te', 'como', 'mas',
+]);
+
 function truncateText(value: string, maxChars: number): string {
   const clean = String(value || '').replace(/\s+/g, ' ').trim();
-  if (clean.length <= maxChars) return clean;
-  const cut = clean.slice(0, Math.max(1, maxChars - 1)).trim();
-  const lastSpace = cut.lastIndexOf(' ');
-  return (lastSpace > maxChars * 0.55 ? cut.slice(0, lastSpace) : cut).replace(/[.,;:!?-]+$/, '');
+  if (!clean) return '';
+  let candidate = clean;
+  if (candidate.length > maxChars) {
+    const cut = candidate.slice(0, Math.max(1, maxChars - 1)).trim();
+    const lastSpace = cut.lastIndexOf(' ');
+    candidate = lastSpace > maxChars * 0.45 ? cut.slice(0, lastSpace) : cut;
+  }
+  const words = candidate.split(/\s+/).filter(Boolean);
+  while (words.length > 2) {
+    const lastWord = words[words.length - 1].toLowerCase().replace(/[.,;:!?—-]+$/g, '');
+    if (TRAILING_STOPWORDS_PT.has(lastWord)) {
+      words.pop();
+    } else {
+      break;
+    }
+  }
+  return words.join(' ').replace(/[.,;:!?-]+$/, '').trim();
 }
 
 /**

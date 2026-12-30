@@ -9,7 +9,7 @@ import {
 } from '@/lib/microjobs/types';
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 300;
+export const maxDuration = 3600;
 
 export async function POST(
   req: NextRequest,
@@ -95,7 +95,7 @@ export async function POST(
                   .catch(() => {});
                 return false;
               }
-              const childExec = await executeMicrojobStep({
+              let childExec = await executeMicrojobStep({
                 uid,
                 brandId,
                 jobId,
@@ -105,22 +105,59 @@ export async function POST(
                 providerProfile: resolvedProviderProfile,
                 isAdmin,
               });
+              if (
+                !childExec.result.ok &&
+                /502|503|504|timeout|terminated|fetch failed|abort|econnreset/i.test(
+                  String(childExec.result.error || '')
+                )
+              ) {
+                await new Promise((r) => setTimeout(r, 4000));
+                childExec = await executeMicrojobStep({
+                  uid,
+                  brandId,
+                  jobId,
+                  stepCode: st.stepCode,
+                  taskId: st.taskId,
+                  input: (st.input || {}) as Record<string, unknown>,
+                  providerProfile: resolvedProviderProfile,
+                  isAdmin,
+                });
+              }
               if (!childExec.result.ok) {
-                // Interrompe a fila ao ocorrer erro para não continuar queimando etapas com falha
+                // Interrompe a fila ao ocorrer erro, mas marca APENAS o subtrabalho que falhou como `error`.
+                // Nós pais já ramificados nunca são contaminados como `error` por falha de um filho/neto.
+                const failedTaskId = childExec.node?.taskId || st.taskId;
                 const errSnap = await jobRef.get();
                 const errGraph = errSnap.data()?.microjobGraph as
-                  | { nodes?: Array<{ taskId: string; status: string; error?: string }> }
+                  | {
+                      nodes?: Array<{
+                        taskId: string;
+                        status: string;
+                        error?: string;
+                        output?: Record<string, unknown>;
+                        category?: string;
+                      }>;
+                    }
                   | undefined;
                 if (Array.isArray(errGraph?.nodes)) {
-                  const fixedNodes = errGraph.nodes.map((n) =>
-                    n.status === 'running'
-                      ? {
-                          ...n,
-                          status: 'error',
-                          error: childExec.result.error || 'Falha em subtrabalho filho.',
-                        }
-                      : n
-                  );
+                  const fixedNodes = errGraph.nodes.map((n) => {
+                    if (n.taskId === failedTaskId) {
+                      return {
+                        ...n,
+                        status: 'error',
+                        error: childExec.result.error || 'Falha em subtrabalho filho.',
+                      };
+                    }
+                    if (n.status === 'running') {
+                      const hasCompletedOwnWork =
+                        Boolean(n.output && Object.keys(n.output).length > 0);
+                      return {
+                        ...n,
+                        status: hasCompletedOwnWork ? 'done' : 'pending',
+                      };
+                    }
+                    return n;
+                  });
                   await jobRef
                     .update({
                       'microjobGraph.state': 'error',
