@@ -662,17 +662,31 @@ export function NeuralSubcoreNode({ data }: NodeProps<Node<SubcoreNodeData>>) {
 }
 
 /**
- * NÍVEL 2 — CARD ENRIQUECIDO DO AGENTE (258px · Especificações Completas + Timestamps)
+ * NÍVEL 2 — CARD ENRIQUECIDO DO AGENTE ESPECIALISTA (276px · Cabeçalho 2 Níveis + Especialidades)
  */
+const LAYER_BADGE_META: Record<
+  'pipeline' | 'asset_factory' | 'admin_ops',
+  { label: string; cls: string }
+> = {
+  pipeline: { label: 'Esteira', cls: 'bg-amber-500/15 border-amber-400/35 text-amber-200' },
+  asset_factory: { label: 'Fábrica', cls: 'bg-fuchsia-500/15 border-fuchsia-400/35 text-fuchsia-200' },
+  admin_ops: { label: 'Ops', cls: 'bg-sky-500/15 border-sky-400/35 text-sky-200' },
+};
+
 export function NeuralAgentBranchNode({ data }: NodeProps<Node<AgentBranchNodeData>>) {
   const { agent, subtaskNode, artifactCount, hasOfficialArtifact, isSelected, isBusy } = data;
   const st = NODE_STATUS_META[agent.status];
   const runningNow = isBusy || agent.status === 'running';
   const specEntries = Object.entries(agent.specs || {}).slice(0, 4);
+  const specInfo = agent.specialist;
+  const layerMeta = specInfo?.specialistLayer ? LAYER_BADGE_META[specInfo.specialistLayer] : null;
+  const specialtySubtitle = specInfo?.specialistDisplayName
+    ? specInfo.specialistDisplayName.replace(/^[^·]+·\s*/, '')
+    : '';
 
   return (
     <div
-      className={`relative w-[258px] rounded-2xl border px-3.5 py-3 transition-all cursor-pointer backdrop-blur-md ${
+      className={`relative w-[276px] rounded-2xl border px-3.5 py-3 transition-all cursor-pointer backdrop-blur-md ${
         isSelected
           ? 'border-[#F5B800] bg-gradient-to-b from-amber-950/50 via-[#15110a]/95 to-[#0b0a07]/95 shadow-[0_0_26px_rgba(245,184,0,0.38)] ring-1 ring-[#F5B800]/50'
           : hasOfficialArtifact
@@ -695,19 +709,42 @@ export function NeuralAgentBranchNode({ data }: NodeProps<Node<AgentBranchNodeDa
         }}
       />
 
-      {/* Cabeçalho do Agente */}
-      <div className="flex items-center justify-between gap-1.5 mb-1.5">
-        <span className="inline-flex items-center gap-1 text-[9.5px] font-black uppercase tracking-wider text-amber-300">
-          <Bot className="w-3.5 h-3.5" />
-          Agente Especialista
-        </span>
-        <div className="flex items-center gap-1">
+      {/* Cabeçalho 2 Níveis do Agente Especialista Nomeado (Grau Filho / Neto) */}
+      <div className="flex items-center justify-between gap-1.5 mb-1">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span
+            className="inline-flex items-center gap-1 text-[10.5px] font-black uppercase tracking-wider shrink-0"
+            style={{ color: specInfo?.accentColor || '#FCD34D' }}
+          >
+            <Bot className="w-3.5 h-3.5 shrink-0" />
+            {specInfo?.specialistCode || 'Especialista'}
+          </span>
+          {layerMeta && (
+            <span
+              className={`px-1.5 py-0.2 rounded border text-[8.5px] font-bold uppercase tracking-wider shrink-0 ${layerMeta.cls}`}
+            >
+              {layerMeta.label}
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-1 shrink-0">
           {hasOfficialArtifact && <Crown className="w-3 h-3 text-emerald-400" />}
           <NatureBadge nature={agent.executionNature} />
         </div>
       </div>
 
-      <div className="text-[12.5px] font-extrabold text-white truncate">{agent.label}</div>
+      {specialtySubtitle && (
+        <div
+          className="text-[10px] font-semibold text-zinc-300 leading-snug line-clamp-1 mb-1"
+          title={specInfo?.specialistDisplayName}
+        >
+          {specialtySubtitle}
+        </div>
+      )}
+
+      <div className="text-[12px] font-extrabold text-white truncate" title={agent.label}>
+        {agent.label}
+      </div>
       <div className="text-[10px] font-mono text-zinc-400 truncate mt-0.5">
         Motor: <span className="text-zinc-200">{agent.engine}</span>
       </div>

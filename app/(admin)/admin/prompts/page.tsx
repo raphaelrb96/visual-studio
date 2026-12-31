@@ -39,7 +39,12 @@ import {
   type CompiledPromptMetadata,
   type PromptDensity,
 } from '@/types/prompt-schemas';
+import { SPECIALIST_AGENTS_REGISTRY } from '@/lib/agents/specialists-registry';
 import RichMarkdownPrompt from '@/components/ui/RichMarkdownPrompt';
+
+function findOwnerSpecialistForPrompt(kind: UniversalPromptKind) {
+  return SPECIALIST_AGENTS_REGISTRY.find((a) => a.promptKinds.includes(kind)) || null;
+}
 
 interface PromptEntry extends PromptKindMeta {
   defaultTopicContents: Record<string, string>;
@@ -346,6 +351,51 @@ export default function AdminPromptStudioPage() {
   const [resolvedVariables, setResolvedVariables] = useState<Record<string, string>>({});
   const [selectedKind, setSelectedKind] = useState<UniversalPromptKind>('planning');
   const [loading, setLoading] = useState(true);
+  const [aiCacheRevision, setAiCacheRevision] = useState<string>('');
+  const [aiCacheUpdatedAt, setAiCacheUpdatedAt] = useState<string>('');
+  const [refreshingAiCache, setRefreshingAiCache] = useState(false);
+
+  const loadAiCacheState = async () => {
+    try {
+      const r = await fetch('/api/admin/ai-cache/refresh', { cache: 'no-store' });
+      const d = await r.json();
+      if (d?.ok && d.cacheState) {
+        setAiCacheRevision(String(d.cacheState.cacheRevision || ''));
+        setAiCacheUpdatedAt(String(d.cacheState.updatedAtIso || ''));
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleRefreshAiCache = async () => {
+    setRefreshingAiCache(true);
+    try {
+      const r = await fetch('/api/admin/ai-cache/refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reason: 'prompt_studio_manual_refresh',
+          seedRegistry: true,
+          seedMicroTemplates: true,
+        }),
+      });
+      const d = await r.json();
+      if (r.ok && d?.ok && d.cacheState) {
+        setAiCacheRevision(String(d.cacheState.cacheRevision || ''));
+        setAiCacheUpdatedAt(String(d.cacheState.updatedAtIso || ''));
+        setToast(
+          `Cache IA atualizado (rev #${d.cacheState.cacheRevision}) · ${d.seededAgents || 20} especialistas sincronizados.`
+        );
+      }
+    } finally {
+      setRefreshingAiCache(false);
+    }
+  };
+
+  useEffect(() => {
+    void loadAiCacheState();
+  }, []);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [promptMenuOpen, setPromptMenuOpen] = useState(false);
@@ -961,9 +1011,32 @@ export default function AdminPromptStudioPage() {
             <Sparkles className="w-5 h-5 text-gold-400" />
           </div>
           <div>
-            <h1 className="text-lg font-black text-white tracking-tight">
-              Prompt Studio
-            </h1>
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-lg font-black text-white tracking-tight">
+                Prompt Studio
+              </h1>
+              <span className="px-2 py-0.5 rounded-md bg-zinc-900 border border-zinc-700 text-[10px] font-mono text-zinc-300">
+                30 prompts · 20 especialistas
+              </span>
+              {aiCacheRevision && (
+                <span
+                  className="px-2 py-0.5 rounded-md bg-emerald-500/10 border border-emerald-500/35 text-[10px] font-mono text-emerald-300"
+                  title={aiCacheUpdatedAt ? `Última atualização: ${aiCacheUpdatedAt}` : undefined}
+                >
+                  Cache IA #{aiCacheRevision}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleRefreshAiCache}
+                disabled={refreshingAiCache}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-400/40 text-[10px] font-bold text-amber-200 transition disabled:opacity-50"
+                title="Invalida caches da Matriz, sincroniza os 20 especialistas e gera nova revisão para Nuvem/Edge"
+              >
+                <RefreshCw className={`w-3 h-3 ${refreshingAiCache ? 'animate-spin' : ''}`} />
+                {refreshingAiCache ? 'Atualizando Cache...' : 'Atualizar Cache IA'}
+              </button>
+            </div>
             <p className="text-xs text-zinc-400 mt-0.5">
               Engenharia modular de prompts, tópicos reutilizáveis, skills e variáveis 100% sincronizados no banco de dados.
             </p>
@@ -982,6 +1055,11 @@ export default function AdminPromptStudioPage() {
                 <span className="text-xs font-bold text-white truncate">
                   {currentPrompt?.label || 'Selecionar Prompt'}
                 </span>
+                {currentPrompt && findOwnerSpecialistForPrompt(currentPrompt.kind) && (
+                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-400/35 shrink-0">
+                    {findOwnerSpecialistForPrompt(currentPrompt.kind)!.code}
+                  </span>
+                )}
                 {currentPrompt?.override && (
                   <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30 shrink-0">
                     Personalizado
@@ -1029,6 +1107,8 @@ export default function AdminPromptStudioPage() {
                   })
                   .map((p) => {
                     const active = p.kind === selectedKind;
+                    const ownerSpec = findOwnerSpecialistForPrompt(p.kind);
+                    const isP1Micro = p.kind.startsWith('planning_m');
                     return (
                       <button
                         key={p.kind}
@@ -1047,6 +1127,19 @@ export default function AdminPromptStudioPage() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-bold text-white">{p.label}</span>
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {isP1Micro && (
+                              <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                                P1 Micro
+                              </span>
+                            )}
+                            {ownerSpec && (
+                              <span
+                                className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 border border-amber-400/35"
+                                title={ownerSpec.displayName}
+                              >
+                                {ownerSpec.code}
+                              </span>
+                            )}
                             {p.override && (
                               <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-gold-500/15 text-gold-300 border border-gold-500/30">
                                 Personalizado

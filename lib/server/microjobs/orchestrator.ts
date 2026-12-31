@@ -34,10 +34,16 @@ import {
   MICROJOB_BGM_SELECTION_JSON_SCHEMA,
   MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
   MICROJOB_POLISH_QA_JSON_SCHEMA,
+  MICROJOB_TEMP_SCENE_EFFECT_JSON_SCHEMA,
   NARRATION_CONTINUATION_JSON_SCHEMA,
   NARRATION_EXPAND_JSON_SCHEMA,
   type JsonSchemaObject,
 } from '@/lib/prompts/schemas/planning-schemas';
+import {
+  resolveSpecialistById,
+  resolveSpecialistForMicrojob,
+} from '@/lib/agents/specialists-registry';
+import { getAiEngineCacheState } from '@/lib/server/ai-engine-cache';
 import {
   WORLD_SCENE_GRAPH_JSON_SCHEMA,
   CHARACTER_MODULAR_JSON_SCHEMA,
@@ -276,16 +282,22 @@ function materializePlannedBranchesIntoGraph(args: {
     const aspectRatio = String(tempModel?.aspectRatio || jobData.aspectRatio || '9:16');
 
     if (Array.isArray(globalPlan.reusedAssets) && globalPlan.reusedAssets.length > 0) {
+      const reusedSpec = resolveSpecialistForMicrojob({
+        stepCode: 'step_5_asset_item',
+        mode: 'reused_bundle',
+        kind: 'reused_bundle',
+      });
       graph.nodes.push({
         taskId: 'step_5_asset_item:reused_library',
         stepCode: 'step_5_asset_item',
-        label: `♻️ Reutilizados da Biblioteca (${globalPlan.reusedAssets.length} ativo${globalPlan.reusedAssets.length > 1 ? 's' : ''})`,
+        label: `♻️ ${reusedSpec.specialistCode} (Reuso Biblioteca 0ms) · ${globalPlan.reusedAssets.length} ativo${globalPlan.reusedAssets.length > 1 ? 's' : ''}`,
         category: 'subtask',
         parentTaskId: 'step_5_assets',
         dependsOn: ['step_5_assets'],
         status: 'pending',
         attempts: 0,
         recommendedModel: 'Biblioteca da Marca (0ms)',
+        specialist: reusedSpec,
         input: {
           mode: 'reused_bundle',
           kind: 'reused_bundle',
@@ -321,16 +333,21 @@ function materializePlannedBranchesIntoGraph(args: {
           .replace(/[<>]/g, '')
           .replace(/^cena\s*\d+\s*[-:·]?\s*/i, '')
           .trim() || `Ativo ${seq}`;
+      const itemSpecialist = resolveSpecialistForMicrojob({
+        stepCode: 'step_5_asset_item',
+        kind: kindKey,
+      });
       graph.nodes.push({
         taskId: `step_5_asset_item:${kindKey}_${seq}`,
         stepCode: 'step_5_asset_item',
-        label: `✨ ${KIND_LABEL_PT[kindKey] || 'Imagem Global'} ${seq}: ${cleanLabel}`,
+        label: `✨ ${itemSpecialist.specialistCode} (${KIND_LABEL_PT[kindKey] || 'Imagem Global'} ${seq}) · ${cleanLabel}`,
         category: 'subtask',
         parentTaskId: 'step_5_assets',
         dependsOn: ['step_5_assets'],
         status: 'pending',
         attempts: 0,
         recommendedModel: enforcedModel,
+        specialist: itemSpecialist,
         input: {
           label: cleanLabel,
           kind: kindKey,
@@ -404,10 +421,13 @@ function materializePlannedBranchesIntoGraph(args: {
       const engineMode = (sc.engineMode as SceneEngineMode) || '2d-vector';
       const sceneTaskId = `step_6_enrich_scene:${idx + 1}`;
 
+      const sceneSpecialist = resolveSpecialistForMicrojob({
+        stepCode: 'step_6_enrich_scene',
+      });
       graph.nodes.push({
         taskId: sceneTaskId,
         stepCode: 'step_6_enrich_scene',
-        label: `Cena ${idx + 1}/${sourceScenes.length} · ${effectLabel}`,
+        label: `${sceneSpecialist.specialistCode} (Diretor Cena ${idx + 1}/${sourceScenes.length}) · ${effectLabel}`,
         category: 'subtask',
         parentTaskId: 'step_6_enrich',
         dependsOn: ['step_6_enrich'],
@@ -416,6 +436,7 @@ function materializePlannedBranchesIntoGraph(args: {
         engineMode,
         recommendedModel: enrichmentPlan ? 'Plano Inicial (0ms)' : defaults.llmModel,
         sceneIndex: idx,
+        specialist: sceneSpecialist,
         input: {
           sceneIndex: idx,
           engineMode,
@@ -464,10 +485,15 @@ function materializePlannedBranchesIntoGraph(args: {
           visualIntent ||
           spokenText;
 
+        const slotSpecialist = resolveSpecialistForMicrojob({
+          stepCode: 'step_6_specialist',
+          kind: specKind,
+          mode: binding?.source === 'library' && binding?.assetUrl ? 'reused_bundle' : 'generate_new',
+        });
         graph.nodes.push({
           taskId: `${sceneTaskId}:spec:${slotName}`,
           stepCode: 'step_6_specialist',
-          label: `✨ ${SPECIALIST_KIND_PT[specKind] || 'Imagem'} · ${slotName} (Cena ${idx + 1})`,
+          label: `✨ ${slotSpecialist.specialistCode} (${SPECIALIST_KIND_PT[specKind] || 'Imagem'}) · ${slotName} (Cena ${idx + 1})`,
           category: 'subtask',
           parentTaskId: sceneTaskId,
           dependsOn: [sceneTaskId],
@@ -475,6 +501,7 @@ function materializePlannedBranchesIntoGraph(args: {
           attempts: 0,
           recommendedModel: lockedModel,
           sceneIndex: idx,
+          specialist: slotSpecialist,
           input: {
             sceneIndex: idx,
             slotName,
@@ -597,7 +624,7 @@ function slugAgentKey(raw: string): string {
 function upsertAgentAndAppendArtifacts(params: {
   node: MicrojobNode;
   agentIdOverride?: string;
-  subjobRole?: 'bgm' | 'temp_model';
+  subjobRole?: 'bgm' | 'temp_model' | 'temp_scene' | 'temp_assemble';
   agentKey: string;
   agentLabel: string;
   engine: string;
@@ -633,11 +660,18 @@ function upsertAgentAndAppendArtifacts(params: {
   const artifacts = Array.isArray(node.artifacts) ? [...node.artifacts] : [];
 
   const agentId = agentIdOverride?.trim() || `agent:${node.taskId}:${slugAgentKey(agentKey)}`;
+  const resolvedSpec = resolveSpecialistForMicrojob({
+    stepCode: node.stepCode,
+    subjobRole,
+    kind: typeof node.input?.kind === 'string' ? node.input.kind : undefined,
+    mode: typeof node.input?.mode === 'string' ? node.input.mode : undefined,
+  });
   const existingIdx = branches.findIndex((b) => b.agentId === agentId);
   if (existingIdx >= 0) {
     branches[existingIdx] = {
       ...branches[existingIdx],
       ...(subjobRole ? { subjobRole } : {}),
+      specialist: branches[existingIdx].specialist || resolvedSpec,
       label: agentLabel,
       status: 'done',
       durationMs,
@@ -651,6 +685,7 @@ function upsertAgentAndAppendArtifacts(params: {
       parentTaskId: node.taskId,
       stepCode: node.stepCode,
       ...(subjobRole ? { subjobRole } : {}),
+      specialist: resolvedSpec,
       label: agentLabel,
       executionNature: nature,
       engine,
@@ -894,6 +929,10 @@ async function callMicrojobLlmJson(params: {
   brandId: string;
   uid?: string;
   sceneRange?: string;
+  sceneIndex?: number;
+  slotName?: string;
+  specialistId?: string;
+  specialtyTag?: string;
   jsonSchema?: JsonSchemaObject;
   schemaName?: string;
   maxNewTokens?: number;
@@ -911,11 +950,16 @@ async function callMicrojobLlmJson(params: {
     brandId,
     uid,
     sceneRange,
+    sceneIndex,
+    slotName,
+    specialistId,
+    specialtyTag,
     jsonSchema,
     schemaName,
     maxNewTokens,
   } = params;
   const triggeredBy = uid || brandId;
+  const specialistDef = specialistId ? resolveSpecialistById(specialistId) : null;
 
   if (target.llmKind === 'gemini' && !target.apiKey) {
     return { parsedJson: null, gpuSeconds: 0, modelUsed: model };
@@ -938,6 +982,18 @@ async function callMicrojobLlmJson(params: {
       stage,
       taskLabel,
       ...(sceneRange ? { sceneRange } : {}),
+      ...(typeof sceneIndex === 'number' ? { sceneIndex } : {}),
+      ...(slotName ? { slotName } : {}),
+      ...(specialistDef
+        ? {
+            agentId: specialistDef.id,
+            agentCode: specialistDef.code,
+            agentDisplayName: specialistDef.displayName,
+            agentLayer: specialistDef.layer,
+            requiredSkills: specialistDef.defaultSkills,
+          }
+        : {}),
+      ...(specialtyTag ? { specialtyTag } : {}),
       uid,
       brandId,
       collectionId: 'jobs',
@@ -1487,6 +1543,7 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         }
 
         const effectsForPreMount = await loadCloudEffectsCatalog().catch(() => []);
+        const aiCacheState = await getAiEngineCacheState();
         const preMountStats = materializePlannedBranchesIntoGraph({
           graph,
           jobData,
@@ -1523,6 +1580,8 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           output: {
             executionNature: 'code',
             usesAi: false,
+            aiEngineCacheRevision: aiCacheState.cacheRevision,
+            aiEngineCacheUpdatedAt: aiCacheState.updatedAtIso,
             sceneCount: totalScenesCount,
             aspectRatio: String(jobData.aspectRatio || '9:16'),
             styleId: String(jobData.styleId || 'neon-line'),
@@ -2153,30 +2212,67 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
         });
         const curationPrompt = curationPromptParts.prompt;
 
-        try {
-          const llmOut = await callMicrojobLlmJson({
-            target,
-            model: effectiveLlmModel,
-            systemPrompt: curationPromptParts.systemPrompt,
-            prompt: curationPromptParts.userPrompt,
-            prefixCacheHash: curationPromptParts.prefixCacheHash,
-            promptKind: curationPromptParts.promptKind,
-            stage: 'step_3_temp_model',
-            taskLabel:
-              resolvedStep3Scope === 'temp_model'
-                ? 'MICROJOB · Subtrabalho Modelo Temporário'
-                : 'MICROJOB · Trilha Sonora & Modelo Temporário',
-            jobId,
-            brandId,
-            uid,
-          });
-          llmParsed = llmOut.parsedJson;
-          gpuSeconds = llmOut.gpuSeconds;
-          modelUsed = llmOut.modelUsed;
-        } catch (llmErr) {
-          // Não derruba a etapa se apenas o LLM auxiliar oscilar: cai para curadoria determinística real da nuvem
-          console.warn('[step_3_temp_model] Fallback determinístico de curadoria:', llmErr);
+        // Regra Oficial v2.1: Trabalho 3 segmenta escolha do efeito CENA POR CENA (3.2.1..3.2.N · Echo)
+        // antes da montagem determinística final (3.3 · Echo · 0ms IA).
+        const perSceneLlmChoices: Array<Record<string, unknown>> = [];
+        let prevChosenEffectId = '';
+        const compactEffectsListText = compactEffectsGuide
+          .slice(0, 28)
+          .map((e) => `- ${e.id} (${e.name}, min ${e.durSec}s, vars: ${e.vars})`)
+          .join('\n');
+
+        for (let sIdx = 0; sIdx < rawSceneDrafts.length; sIdx++) {
+          const draft = rawSceneDrafts[sIdx];
+          await pushStep3Log(
+            `[3.2.${sIdx + 1}/${rawSceneDrafts.length}] Echo · Escolhendo efeito da Cena ${sIdx + 1}...`
+          );
+          try {
+            const sceneLlmOut = await callMicrojobLlmJson({
+              target,
+              model: effectiveLlmModel,
+              systemPrompt:
+                'Marca: Vídeo Turbo. Você é Echo (Construtor de Base Temporária). Escolha EXATAMENTE 1 efeito real da lista para esta cena sem repetir o efeito anterior. Retorne APENAS JSON válido.',
+              prompt: [
+                `Cena ${sIdx + 1}/${rawSceneDrafts.length} | Vídeo: "${String(jobData.title || jobId)}" | Estilo: ${effectiveStyleId}`,
+                `Fala da cena: "${draft.spoken.slice(0, 180)}"`,
+                draft.headline ? `Headline sugerida: "${draft.headline}"` : '',
+                prevChosenEffectId ? `PROIBIDO repetir effectId anterior: "${prevChosenEffectId}".` : '',
+                `Efeitos disponíveis:\n${compactEffectsListText}`,
+                `Retorne JSON: {"order":${sIdx + 1},"act":"hook|tension|demo|proof|climax|cta","effectId":"<id real>","headline":"<curta>","caption":"<curta>","variablesOverride":{"headline":"..."}}`,
+              ]
+                .filter(Boolean)
+                .join('\n'),
+              prefixCacheHash: curationPromptParts.prefixCacheHash,
+              promptKind: 'temporary_model_audio',
+              stage: 'step_3_temp_model',
+              taskLabel: `MICROJOB · 3.2.${sIdx + 1} Echo (Efeito Cena ${sIdx + 1})`,
+              jobId,
+              brandId,
+              uid,
+              sceneIndex: sIdx,
+              specialistId: 'temp-builder',
+              specialtyTag: 'temp_scene_effect',
+              jsonSchema: MICROJOB_TEMP_SCENE_EFFECT_JSON_SCHEMA,
+              schemaName: 'microjob_temp_scene_effect',
+              maxNewTokens: 400,
+            });
+            gpuSeconds += sceneLlmOut.gpuSeconds;
+            modelUsed = sceneLlmOut.modelUsed;
+            const parsedScene = sceneLlmOut.parsedJson || {};
+            if (typeof parsedScene.effectId === 'string' && parsedScene.effectId.trim()) {
+              prevChosenEffectId = parsedScene.effectId.trim();
+            }
+            perSceneLlmChoices.push(parsedScene);
+          } catch (sceneErr) {
+            console.warn(`[step_3_temp_model:scene_${sIdx + 1}] Fallback determinístico:`, sceneErr);
+            perSceneLlmChoices.push({});
+          }
         }
+
+        llmParsed = {
+          ...(llmParsed || {}),
+          scenes: perSceneLlmChoices,
+        };
 
         // 5. Resolve a Trilha Sonora (BGM): se escopo for `temp_model`, preserva a BGM oficial existente!
         const llmBgmId = typeof llmParsed?.bgmAssetId === 'string' ? llmParsed.bgmAssetId.trim() : '';
@@ -2352,8 +2448,41 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           durationSec: s.durationSec,
         }));
 
+        // Materializa os subtrabalhos 3.2.1..3.2.N (Echo · Escolha do Efeito por Cena) nos galhos da Etapa 3
+        assembledScenes.forEach((sc, sIdx) => {
+          const sceneAgentId = buildCanonicalAgentId({
+            taskId: node.taskId,
+            stepCode: node.stepCode,
+            subjobRole: 'temp_scene',
+            sceneIndex: sIdx,
+          });
+          upsertAgentAndAppendArtifacts({
+            node,
+            agentIdOverride: sceneAgentId,
+            subjobRole: 'temp_scene',
+            agentKey: `temp_scene_${sIdx + 1}`,
+            agentLabel: `3.2.${sIdx + 1} · Echo (Efeito Cena ${sIdx + 1})`,
+            engine:
+              providerProfile === 'vturbo_core'
+                ? 'Vturbo Core'
+                : providerProfile === 'self_hosted_oss'
+                  ? 'Motor Nuvem GPU'
+                  : 'Gemini',
+            model: modelUsed,
+            styleId: effectiveStyleId,
+            durationMs: Math.round((Date.now() - t0) / Math.max(1, assembledScenes.length)),
+            specs: {
+              função: `Efeito Cena ${sIdx + 1}`,
+              efeito: sc.effectName || sc.effectId,
+              ato: sc.act,
+              duração: `${sc.durationSec}s`,
+            },
+            newArtifacts: [],
+          });
+        });
+
         await pushStep3Log(
-          `[5/5] Salvando Artefatos na Malha Neural (Trilha BGM + Modelo Temporário com ${assembledScenes.length} cenas) e sincronizando galhos da Etapa 6.`
+          `[5/5] Salvando Artefatos na Malha Neural (3.1 Sonic BGM + 3.2.1..${assembledScenes.length} Echo Efeitos + 3.3 Echo Montagem Final) e sincronizando galhos da Etapa 6.`
         );
 
         // Reconcilia os galhos pré-montados da Etapa 6 (Cenas + Especialistas) com os efeitos finais do Modelo Temporário
@@ -4753,6 +4882,10 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
           (specKind === 'video' && input.videoProvider === 'vturbo_core');
 
         if (useVturboCoreMedia) {
+          const edgeSpec = resolveSpecialistForMicrojob({
+            stepCode: 'step_6_specialist',
+            kind: specKind,
+          });
           edgeResponseFormat = specKind === 'video' ? 'html_gsap' : 'html_svg';
           const edgeMediaSystemPrompt =
             specKind === 'video'
@@ -4773,6 +4906,11 @@ export async function executeMicrojobStep(params: ExecuteMicrojobParams): Promis
             workType: 'asset',
             stepCode: node.stepCode,
             taskId: node.taskId,
+            agentId: edgeSpec.specialistId,
+            agentCode: edgeSpec.specialistCode,
+            agentDisplayName: edgeSpec.specialistDisplayName,
+            agentLayer: edgeSpec.specialistLayer,
+            specialtyTag: edgeSpec.specialtyTag,
             slotName,
             sceneIndex: sceneIdx,
             responseFormat: edgeResponseFormat,

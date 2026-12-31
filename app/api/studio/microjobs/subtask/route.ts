@@ -8,6 +8,7 @@ import {
   type MicrojobStepCode,
   type SceneEngineMode,
 } from '@/lib/microjobs/types';
+import { resolveSpecialistForMicrojob } from '@/lib/agents/specialists-registry';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,11 +98,19 @@ export async function POST(req: NextRequest) {
     const nextIndex = siblingCount + 1;
     const taskId = `${spec.childStepCode}:${Date.now().toString(36)}_${nextIndex}`;
 
-    const label =
+    const specialist = resolveSpecialistForMicrojob({
+      stepCode: spec.childStepCode,
+      kind: body.kind || 'image',
+    });
+
+    const baseLabel =
       body.label?.trim() ||
       (parentTaskId === 'step_5_assets'
         ? `${body.kind === 'video' ? 'Vídeo IA' : 'Imagem IA'} ${nextIndex}`
         : `${spec.defaultPrefix} ${nextIndex}`);
+    const label = baseLabel.startsWith(specialist.specialistCode)
+      ? baseLabel
+      : `${specialist.specialistCode} · ${baseLabel}`;
 
     const newNode: MicrojobNode = {
       taskId,
@@ -112,6 +121,7 @@ export async function POST(req: NextRequest) {
       dependsOn: [parentTaskId],
       status: 'pending',
       attempts: 0,
+      specialist,
       ...(body.engineMode ? { engineMode: body.engineMode } : {}),
       ...(body.model || spec.defaultModel ? { recommendedModel: body.model || spec.defaultModel } : {}),
       sceneIndex: nextIndex - 1,

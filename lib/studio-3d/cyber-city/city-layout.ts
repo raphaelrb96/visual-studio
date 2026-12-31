@@ -11,6 +11,7 @@ import {
   resolveEffectiveBranchesAndArtifacts,
   SCALABLE_SUBCORE_IDS,
 } from '@/components/studio/orchestrator/neural-layout';
+import { resolveSpecialistForMicrojob } from '@/lib/agents/specialists-registry';
 import {
   AGENT_POD_D,
   AGENT_POD_W,
@@ -494,6 +495,15 @@ export function buildSingleJobCityLayout(
           .slice(0, 2)
           .map(([k, v]) => `${k.toUpperCase()}: ${v}`);
 
+        const podSpecialist =
+          slot.branch.specialist ||
+          resolveSpecialistForMicrojob({
+            stepCode: slot.branch.stepCode,
+            subjobRole: slot.branch.subjobRole,
+            kind: typeof slot.subtaskNode?.input?.kind === 'string' ? slot.subtaskNode.input.kind : undefined,
+            mode: typeof slot.subtaskNode?.input?.mode === 'string' ? slot.subtaskNode.input.mode : undefined,
+          });
+
         const agentPodSpec: ContainerSlotSpec = {
           id: `pod_${slot.id}`,
           selectionId: slot.id,
@@ -501,9 +511,9 @@ export function buildSingleJobCityLayout(
           subKind: slot.subtaskNode ? 'node' : 'branch',
           towerId: col.towerId,
           nodeTier: 'specialist_agent',
-          code: 'SUB-AGENTE',
+          code: podSpecialist.specialistCode.toUpperCase(),
           title: slot.branch.label,
-          subtitle: `Motor: ${slot.branch.engine} · ${slot.artifacts.length} art`,
+          subtitle: `${podSpecialist.specialistDisplayName} · ${slot.artifacts.length} art`,
           status: slot.branch.status,
           progressPct: estimateNodeProgress(slot.branch.status),
           robotArchetype: mapExecutionNatureToRobotArchetype(slot.branch.executionNature),
@@ -514,11 +524,12 @@ export function buildSingleJobCityLayout(
           engineLabel: slot.branch.engine,
           durationSec: slot.branch.durationMs ? +(slot.branch.durationMs / 1000).toFixed(1) : undefined,
           attempts: slot.branch.runsCount,
-          summaryLog: slot.subtaskNode?.summaryLog || `${slot.branch.label} · ${slot.branch.status.toUpperCase()}`,
+          summaryLog: slot.subtaskNode?.summaryLog || `${podSpecialist.specialistDisplayName} · ${slot.branch.status.toUpperCase()}`,
           artifactsSummary: slot.artifacts.map(
             (a) => `${a.isSelected ? '★ ' : ''}${a.label} (${a.kind})`
           ),
           screenLines: [
+            `AGENTE: ${podSpecialist.specialistDisplayName.slice(0, 34)}`,
             `MOTOR: ${slot.branch.engine.slice(0, 32)}`,
             `EXECUÇÕES: ${slot.branch.runsCount}x · ${slot.branch.status.toUpperCase()}`,
             ...specPairs,

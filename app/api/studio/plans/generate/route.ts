@@ -30,6 +30,11 @@ import {
 } from '@/lib/server/orchestration-utils';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
+import {
+  computeNarrationBatchCount,
+  runStage1MicroOrchestrator,
+} from '@/lib/planning/stage1-micro-orchestrator';
+import { getAiEngineCacheState } from '@/lib/server/ai-engine-cache';
 import type { EdgeReasoningLevel } from '@/lib/ai/vturbo-core-types';
 import type { AiProviderProfile } from '@/types/ai';
 
@@ -89,7 +94,7 @@ async function callLlmJson(args: {
   promptKind?: string;
   reasoningLevel?: EdgeReasoningLevel;
   onEdgeStatusChange?: (
-    status: 'pending' | 'processing' | 'completed' | 'failed' | 'expired',
+    status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'expired',
     data: Record<string, unknown>
   ) => void;
 }): Promise<{
@@ -502,64 +507,148 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const cacheState = await getAiEngineCacheState();
       logStep(
-        `Etapa 1/2 · Gerando Planejamento Geral + Ativos Globais (100% estilos · cache #${stage1Built.metadata.prefixCacheHash || 'n/a'} · ~${minNarrationWords}-${maxNarrationWords} palavras) com ${body.llmModel || target.llmModel}...`,
-        { stage: 'stage1' }
+        `P0 · Cache do motor de IA verificado (rev #${cacheState.cacheRevision} · ${cacheState.specialistAgentsCount} especialistas · ${cacheState.promptTemplatesCount} templates).`,
+        { stage: 'init' }
       );
-      const stage1Call = await callLlmJson({
-        systemPrompt: stage1SystemPrompt,
-        prompt: stage1UserPrompt,
-        prefixCacheHash: stage1Built.metadata.prefixCacheHash,
-        promptKind: 'planning',
-        reasoningLevel: body.reasoningLevel || 'high',
-        onEdgeStatusChange: (status) => {
-          if (status === 'pending') {
-            logStep(
-              'Na fila do Agent V-Beta (aguardando trabalho anterior finalizar no motor local)...',
-              { stage: 'stage1' }
-            );
-          } else if (status === 'processing') {
-            logStep(
-              'Agent V-Beta assumiu a Etapa 1 e está processando localmente (sem limite de tempo)...',
-              { stage: 'stage1' }
-            );
-          }
-        },
-        target,
-        modelOverride: body.llmModel,
-        maxNewTokens: Math.max(2400, Math.min(4096, Math.round(maxNarrationWords * 4.5) + 1700)),
-        temperature: target.llmKind === 'gemini' ? 0.9 : 0.45,
-        frequencyPenalty: 0.45,
-        presencePenalty: 0.25,
-        jsonSchema: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
-        schemaName: 'planning_general',
-        attachments: body.attachments,
-        jobContext: {
-          stage: 'stage_1_general',
-          taskLabel: 'ETAPA 1 · Planejamento Geral',
-          promptKind: 'planning',
+
+      const useMicroGroupsStage1 =
+        target.llmKind === 'vturbo_core' ||
+        (body as Record<string, unknown>).useMicroGroups === true;
+
+      if (useMicroGroupsStage1) {
+        const narrationBatches = computeNarrationBatchCount(targetDurationSec);
+        logStep(
+          `Etapa 1/2 · Iniciando Esteira dos 8 Especialistas (M1..M8 · P1.2 Narração em ${narrationBatches} lote(s) de 15s) com ${body.llmModel || target.llmModel}...`,
+          { stage: 'stage1' }
+        );
+        const topStyles = snapshot.styles.slice(0, 6);
+        const topStyleIds = topStyles.map((s) => String(s.id || '')).filter(Boolean);
+        const topStyleLines = topStyles
+          .map((s) => `- ${s.id}: ${s.name || s.id}`)
+          .join('\n');
+        const bgmOnlyAssets = snapshot.audioAssets
+          .filter((a) => /bgm|music|trilha/i.test(`${a.category} ${a.role}`))
+          .slice(0, 12);
+        const bgmFavoriteIds = bgmOnlyAssets.map((a) => a.id).filter(Boolean);
+        const bgmFavoriteLines = bgmOnlyAssets
+          .map((a) => `- ${a.id}: ${a.title} (${a.role || a.category})`)
+          .join('\n');
+
+        const microRes = await runStage1MicroOrchestrator({
+          target,
+          modelOverride: body.llmModel,
+          reasoningLevel: body.reasoningLevel || 'high',
           uid,
           brandId,
+          brandDisplayName,
+          brandPaletteText,
+          brandDefaults: {
+            titleFallback: body.title || idea.slice(0, 60),
+            ideaFallback: idea,
+            styleIdFallback:
+              (body.styleId && body.styleId !== 'automatico' ? body.styleId : topStyleIds[0]) ||
+              'flat-vector',
+            primaryColor: '#D4AF37',
+            secondaryColor: '#D4D4D8',
+            sceneBg: '#040406',
+            aspectRatio: normalizedAspect,
+            durationSec: targetDurationSec,
+            sceneDurationSec: targetSceneSec,
+            fps: Number(body.fps || 30),
+          },
+          planId: body.planId?.trim() || undefined,
           collectionId: body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans',
-          targetCollectionPath: `users/${uid}/brands/${brandId}/${body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans'}`,
-          targetDocId: body.planId?.trim() || undefined,
-          workType: 'plan',
-          planId: body.planId || undefined,
-        },
-      });
-      stage1CallModel = stage1Call.modelUsed;
-      stage1InputTokens = stage1Call.usage?.promptTokenCount || 0;
-      stage1OutputTokens = stage1Call.usage?.candidatesTokenCount || 0;
-      stage1CachedTokens = stage1Call.usage?.cachedTokenCount || 0;
-      totalGpuSeconds += stage1Call.gpuSeconds || 0;
+          idea,
+          titleHint: body.title || idea.slice(0, 60),
+          objective: body.objective,
+          narrationTone: body.narrationTone,
+          bgmType: body.bgmType,
+          requestedStyleId:
+            body.styleId && body.styleId !== 'automatico' ? body.styleId : undefined,
+          topStyleIds,
+          topStyleLines,
+          bgmFavoriteIds,
+          bgmFavoriteLines,
+          favoriteBrandCatalogLines,
+          promptText: body.promptText,
+          onLog: (msg, meta) => logStep(msg, meta),
+          onMicroUpdate: (u) => {
+            emit?.({
+              type: 'stage1_micro_update',
+              elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+              ...u,
+            });
+          },
+        });
 
-      const stage1Parsed = safeParseJsonObject(stage1Call.rawText);
-      generalPlan =
-        (stage1Parsed && Array.isArray(stage1Parsed.plans) && (stage1Parsed.plans[0] as Record<string, unknown>)) ||
-        (stage1Parsed && stage1Parsed.plan && typeof stage1Parsed.plan === 'object'
-          ? (stage1Parsed.plan as Record<string, unknown>)
-          : stage1Parsed) ||
-        {};
+        generalPlan = microRes.generalPlan;
+        stage1CallModel = microRes.modelUsed;
+        stage1InputTokens = microRes.inputTokens;
+        stage1OutputTokens = microRes.outputTokens;
+        stage1CachedTokens = microRes.cachedTokens;
+        totalGpuSeconds += microRes.gpuSeconds;
+      } else {
+        logStep(
+          `Etapa 1/2 · Gerando Planejamento Geral + Ativos Globais (100% estilos · cache #${stage1Built.metadata.prefixCacheHash || 'n/a'} · ~${minNarrationWords}-${maxNarrationWords} palavras) com ${body.llmModel || target.llmModel}...`,
+          { stage: 'stage1' }
+        );
+        const stage1Call = await callLlmJson({
+          systemPrompt: stage1SystemPrompt,
+          prompt: stage1UserPrompt,
+          prefixCacheHash: stage1Built.metadata.prefixCacheHash,
+          promptKind: 'planning',
+          reasoningLevel: body.reasoningLevel || 'high',
+          onEdgeStatusChange: (status) => {
+            if (status === 'pending') {
+              logStep(
+                'Na fila do Agent V-Beta (aguardando trabalho anterior finalizar no motor local)...',
+                { stage: 'stage1' }
+              );
+            } else if (status === 'processing') {
+              logStep(
+                'Agent V-Beta assumiu a Etapa 1 e está processando localmente (sem limite de tempo)...',
+                { stage: 'stage1' }
+              );
+            }
+          },
+          target,
+          modelOverride: body.llmModel,
+          maxNewTokens: Math.max(2400, Math.min(4096, Math.round(maxNarrationWords * 4.5) + 1700)),
+          temperature: target.llmKind === 'gemini' ? 0.9 : 0.45,
+          frequencyPenalty: 0.45,
+          presencePenalty: 0.25,
+          jsonSchema: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+          schemaName: 'planning_general',
+          attachments: body.attachments,
+          jobContext: {
+            stage: 'stage_1_general',
+            taskLabel: 'ETAPA 1 · Planejamento Geral',
+            promptKind: 'planning',
+            uid,
+            brandId,
+            collectionId: body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans',
+            targetCollectionPath: `users/${uid}/brands/${brandId}/${body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans'}`,
+            targetDocId: body.planId?.trim() || undefined,
+            workType: 'plan',
+            planId: body.planId || undefined,
+          },
+        });
+        stage1CallModel = stage1Call.modelUsed;
+        stage1InputTokens = stage1Call.usage?.promptTokenCount || 0;
+        stage1OutputTokens = stage1Call.usage?.candidatesTokenCount || 0;
+        stage1CachedTokens = stage1Call.usage?.cachedTokenCount || 0;
+        totalGpuSeconds += stage1Call.gpuSeconds || 0;
+
+        const stage1Parsed = safeParseJsonObject(stage1Call.rawText);
+        generalPlan =
+          (stage1Parsed && Array.isArray(stage1Parsed.plans) && (stage1Parsed.plans[0] as Record<string, unknown>)) ||
+          (stage1Parsed && stage1Parsed.plan && typeof stage1Parsed.plan === 'object'
+            ? (stage1Parsed.plan as Record<string, unknown>)
+            : stage1Parsed) ||
+          {};
+      }
 
       if (!generalPlan || Object.keys(generalPlan).length === 0) {
         throw new Error('A Etapa 1 (Planejamento Geral) não retornou JSON válido. Tente novamente.');
@@ -908,12 +997,15 @@ export async function POST(req: NextRequest) {
     const extraScenesAdded = Math.max(0, expectedSceneCount - minSceneCount);
     const narrationSlices = splitNarrationIntoSceneSlices(lockedNarration, expectedSceneCount);
 
-    const BATCH_SIZE = expectedSceneCount <= 12 ? 1 : 2;
+    // Regra Oficial v2.1: Etapa P2 executa exatamente 1 cena por lote (`batchSize = 1`)
+    // para máxima precisão, mensuração por cena e velocidade em 2 GB RAM.
+    const BATCH_SIZE = 1;
     const totalBatches = Math.max(1, Math.ceil(expectedSceneCount / BATCH_SIZE));
-    const batchConcurrency = Math.max(
-      1,
-      Math.min(8, Number(process.env.LLM_BATCH_CONCURRENCY || 6))
-    );
+    const batchConcurrency =
+      target.llmKind === 'vturbo_core'
+        ? 1
+        : Math.max(1, Math.min(8, Number(process.env.LLM_BATCH_CONCURRENCY || 6)));
+    let lastChosenStage2EffectId = '';
 
     // SYSTEM 100% congelado (idêntico entre todos os lotes e entre vídeos diferentes!)
     const stage2StaticSystemPrompt = stage2BaseBuilt.systemPrompt;
@@ -968,10 +1060,11 @@ export async function POST(req: NextRequest) {
         totalBatches,
       });
 
-      const batchInstruction = `### LOTE ${spec.batchIndex}/${totalBatches} (CENAS ${spec.startOrder} A ${spec.endOrder})
-- **FALAS TRAVADAS DESTE LOTE (USE EXATAMENTE ESTES TRECHOS EM "spoken" — NÃO INVENTE NEM REPITA)**:
+      const batchInstruction = `### LOTE P2.${spec.batchIndex}/${totalBatches} (CENA ${spec.startOrder} · 1 CENA POR LOTE · Atlas)
+- **FALA TRAVADA DESTA CENA (USE EXATAMENTE ESTE TRECHO EM "spoken" — NÃO INVENTE NEM REPITA)**:
 ${spec.batchSlicesBlock}
-- **GERE EXATAMENTE ${spec.batchCount} CENAS INÉDITAS** numeradas de \`order: ${spec.startOrder}\` até \`order: ${spec.endOrder}\`.
+${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectId da cena anterior ("${lastChosenStage2EffectId}").` : ''}
+- **GERE EXATAMENTE ${spec.batchCount} CENA INÉDITA** numerada \`order: ${spec.startOrder}\`.
 - Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
 
       const userPrompt = [
@@ -1019,7 +1112,8 @@ ${spec.batchSlicesBlock}
             schemaName: 'planning_scenes_batch',
             jobContext: {
               stage: 'stage_2_scenes_batch',
-              taskLabel: 'ETAPA 2 · Plano de Cenas',
+              stageCode: 'stage2_scenes',
+              taskLabel: `ETAPA P2.${spec.batchIndex} · Atlas (Cena ${spec.startOrder})`,
               promptKind: 'planning_scenes_batch',
               uid,
               brandId,
@@ -1027,6 +1121,14 @@ ${spec.batchSlicesBlock}
               targetCollectionPath: `users/${uid}/brands/${brandId}/${body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans'}`,
               targetDocId: body.planId?.trim() || undefined,
               workType: 'plan',
+              agentId: 'plan-architect',
+              agentCode: 'Atlas',
+              agentDisplayName: 'Atlas · Planos, Formato, Cadência & Lotes de Cenas',
+              agentLayer: 'pipeline',
+              specialtyTag: 'scenes_batch',
+              microGroupIndex: spec.batchIndex,
+              microGroupTotal: totalBatches,
+              sceneIndex: spec.startOrder - 1,
               batchIndex: spec.batchIndex,
               batchTotal: totalBatches,
               sceneRange: `${spec.startOrder}-${spec.endOrder}`,
@@ -1045,6 +1147,8 @@ ${spec.batchSlicesBlock}
               : [];
           if (parsedScenes.length >= spec.batchCount) {
             batchScenes = parsedScenes.slice(0, spec.batchCount);
+            const firstEff = String(batchScenes[0]?.effectId || '').trim();
+            if (firstEff) lastChosenStage2EffectId = firstEff;
             break;
           }
           if (parsedScenes.length > batchScenes.length) {

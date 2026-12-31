@@ -47,7 +47,7 @@ export type SceneEngineMode = '2d-vector' | '3d-cinema' | 'ai-video-realistic';
 
 export type MicrojobExecutionNature = 'ai' | 'code' | 'human';
 
-export type Step3SubjobScope = 'bgm' | 'temp_model' | 'both';
+export type Step3SubjobScope = 'bgm' | 'temp_model' | 'temp_scene' | 'temp_assemble' | 'both';
 
 export type MicrojobArtifactKind =
   | 'manifest'
@@ -66,7 +66,7 @@ export interface MicrojobAgentBranch {
   agentId: string;
   parentTaskId: string;
   stepCode: MicrojobStepCode;
-  subjobRole?: 'bgm' | 'temp_model';
+  subjobRole?: 'bgm' | 'temp_model' | 'temp_scene' | 'temp_assemble';
   label: string;
   executionNature: MicrojobExecutionNature;
   engine: string;
@@ -115,7 +115,7 @@ export const STEP_EXECUTION_META: Record<
   step_1_init: {
     nature: 'code',
     badgeLabel: 'Código',
-    shortPurpose: 'Compila manifesto, marca e roteiro (sem IA)',
+    shortPurpose: 'Estrutura o workflow, valida cache IA e compila manifesto (0ms)',
   },
   step_2_tts: {
     nature: 'ai',
@@ -125,7 +125,7 @@ export const STEP_EXECUTION_META: Record<
   step_3_temp_model: {
     nature: 'ai',
     badgeLabel: 'IA + Catálogo',
-    shortPurpose: 'Curadoria de trilha BGM e montagem de cenas/efeitos',
+    shortPurpose: '3.1 BGM (Sonic) + 3.2.N Efeito por Cena (Echo) + 3.3 Montagem Final',
   },
   step_4_checkpoint_1: {
     nature: 'human',
@@ -364,7 +364,8 @@ export function normalizeVoiceMotor(raw?: string): string {
 export function buildCanonicalAgentId(params: {
   taskId: string;
   stepCode: MicrojobStepCode;
-  subjobRole?: 'bgm' | 'temp_model';
+  subjobRole?: 'bgm' | 'temp_model' | 'temp_scene' | 'temp_assemble';
+  sceneIndex?: number;
   motor?: string;
   voice?: string;
   speed?: string;
@@ -389,8 +390,11 @@ export function buildCanonicalAgentId(params: {
     return `agent:${params.taskId}:${slug(motor)}`;
   }
   if (params.stepCode === 'step_3_temp_model') {
-    // 2 Subtrabalhos dedicados por MODELO LLM: Trilha Sonora (`bgm`) e Modelo Temporário (`temp_model`)
+    // Subtrabalhos dedicados: 3.1 Trilha Sonora (`bgm`), 3.2.N Efeito por Cena (`temp_scene`) e 3.3 Montagem Final (`temp_model` / `temp_assemble`)
     const role = params.subjobRole || 'temp_model';
+    if (role === 'temp_scene' && typeof params.sceneIndex === 'number') {
+      return `agent:${params.taskId}:temp_scene:${params.sceneIndex + 1}`;
+    }
     const mod = String(params.model || 'qwen3-14b').trim();
     return `agent:${params.taskId}:${role}:${slug(mod)}`;
   }
@@ -483,9 +487,9 @@ export const OFFICIAL_11_SUBCORES: Array<{
   dependsOn: string[];
   recommendedModel?: string;
 }> = [
-  { taskId: 'step_1_init', stepCode: 'step_1_init', label: '1. Inicialização & Manifesto', dependsOn: [] },
+  { taskId: 'step_1_init', stepCode: 'step_1_init', label: '1. Estruturar Workflow & Manifesto', dependsOn: [] },
   { taskId: 'step_2_tts', stepCode: 'step_2_tts', label: '2. Narração & Tempos Reais', dependsOn: ['step_1_init'], recommendedModel: 'fish-speech-1.5' },
-  { taskId: 'step_3_temp_model', stepCode: 'step_3_temp_model', label: '3. Trilha + Modelo Temporário', dependsOn: ['step_2_tts'], recommendedModel: 'qwen3-14b' },
+  { taskId: 'step_3_temp_model', stepCode: 'step_3_temp_model', label: '3. BGM + Efeitos por Cena + Modelo Temp.', dependsOn: ['step_2_tts'], recommendedModel: 'qwen3-14b' },
   { taskId: 'step_4_checkpoint_1', stepCode: 'step_4_checkpoint_1', label: '4. Checkpoint 1 · Aprovação Sonora', dependsOn: ['step_3_temp_model'] },
   { taskId: 'step_5_assets', stepCode: 'step_5_assets', label: '5. Geração de Ativos Novos', dependsOn: ['step_4_checkpoint_1'], recommendedModel: 'dreamshaper-xl-v2-turbo' },
   { taskId: 'step_6_enrich', stepCode: 'step_6_enrich', label: '6. Enriquecimento por Cena', dependsOn: ['step_5_assets'], recommendedModel: 'qwen3-coder' },

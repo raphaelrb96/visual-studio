@@ -79,7 +79,9 @@ import {
   resolveEffectiveBranchesAndArtifacts,
   SCALABLE_SUBCORE_IDS,
   type CoreMetaInput,
+  type NeuralLayoutMode,
 } from './orchestrator/neural-layout';
+import { resolveSpecialistForMicrojob } from '@/lib/agents/specialists-registry';
 import { NEURAL_EDGE_TYPES, NEURAL_NODE_TYPES } from './orchestrator/NeuralFlowNodes';
 import { OrchestratorFactory3DView } from './orchestrator/OrchestratorFactory3DView';
 import { TempModelPreviewModal } from './TempModelPreviewModal';
@@ -199,14 +201,50 @@ const STEP3_LIVE_PHASES = [
 
 function NeuralCanvasControls({
   onFocusSelected,
+  layoutMode,
+  onToggleLayoutMode,
 }: {
   onFocusSelected: () => void;
+  layoutMode: NeuralLayoutMode;
+  onToggleLayoutMode: (mode: NeuralLayoutMode) => void;
 }) {
   const { zoomIn, zoomOut, fitView } = useReactFlow();
   const { zoom } = useViewport();
 
   return (
     <div className="absolute bottom-4 left-4 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0a0a0d]/95 border border-zinc-800/90 backdrop-blur-md shadow-2xl">
+      <div className="inline-flex items-center p-0.5 rounded-lg bg-zinc-950 border border-zinc-800 mr-1">
+        <button
+          type="button"
+          onClick={() => {
+            onToggleLayoutMode('radial');
+            setTimeout(() => fitView({ padding: 0.08, duration: 350 }), 40);
+          }}
+          className={`px-2 py-1 rounded-md text-[10px] font-bold transition ${
+            layoutMode === 'radial'
+              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+          title="Layout Galáxia Radial 360°"
+        >
+          Radial 360°
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onToggleLayoutMode('tree');
+            setTimeout(() => fitView({ padding: 0.08, duration: 350 }), 40);
+          }}
+          className={`px-2 py-1 rounded-md text-[10px] font-bold transition ${
+            layoutMode === 'tree'
+              ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40'
+              : 'text-zinc-400 hover:text-white'
+          }`}
+          title="Layout Hierárquico em Colunas (1.1 → 11.2)"
+        >
+          Árvore
+        </button>
+      </div>
       <button
         type="button"
         onClick={() => zoomOut({ duration: 220 })}
@@ -261,6 +299,7 @@ function NeuralFlowViewport({
   onSelectId: (id: string) => void;
 }) {
   const { fitView, setCenter } = useReactFlow();
+  const [layoutMode, setLayoutMode] = useState<NeuralLayoutMode>('radial');
 
   const { nodes, edges } = useMemo(
     () =>
@@ -269,8 +308,9 @@ function NeuralFlowViewport({
         selectedSelectionId,
         busyTaskId,
         coreMeta,
+        layoutMode,
       }),
-    [graph, selectedSelectionId, busyTaskId, coreMeta]
+    [graph, selectedSelectionId, busyTaskId, coreMeta, layoutMode]
   );
 
   const handleNodeClick: NodeMouseHandler = useCallback(
@@ -358,7 +398,11 @@ function NeuralFlowViewport({
         />
       </ReactFlow>
 
-      <NeuralCanvasControls onFocusSelected={handleFocusSelected} />
+      <NeuralCanvasControls
+        onFocusSelected={handleFocusSelected}
+        layoutMode={layoutMode}
+        onToggleLayoutMode={setLayoutMode}
+      />
     </div>
   );
 }
@@ -1078,6 +1122,10 @@ export function JobNodeGraphCanvas({
                   : 'Gemini';
 
             for (const role of roles) {
+              const roleSpecialist = resolveSpecialistForMicrojob({
+                stepCode: n.stepCode,
+                subjobRole: role,
+              });
               const roleAgentId =
                 (roles.length === 1 && agentId) ||
                 buildCanonicalAgentId({
@@ -1087,9 +1135,11 @@ export function JobNodeGraphCanvas({
                   model: llmM,
                 });
               const roleLabel =
-                role === 'bgm' ? `Trilha Sonora · ${llmM}` : `Modelo Temporário · ${llmM}`;
+                role === 'bgm'
+                  ? `3.1 · ${roleSpecialist.specialistCode} · Trilha Sonora · ${llmM}`
+                  : `3.3 · ${roleSpecialist.specialistCode} · Montagem Final · ${llmM}`;
               const roleSpecs: Record<string, string> = {
-                função: role === 'bgm' ? 'Trilha Sonora (BGM)' : 'Modelo Temporário',
+                função: role === 'bgm' ? 'Trilha Sonora (BGM)' : 'Montagem Modelo Temp.',
                 provedor: providerProfile,
                 modelo: llmM,
                 ...(role === 'temp_model' ? { estilo: stId } : {}),
@@ -1099,6 +1149,7 @@ export function JobNodeGraphCanvas({
                 branches[idx] = {
                   ...branches[idx],
                   subjobRole: role,
+                  specialist: branches[idx].specialist || roleSpecialist,
                   label: roleLabel,
                   status: 'running',
                   lastRunAt: nowIso,
@@ -1109,6 +1160,7 @@ export function JobNodeGraphCanvas({
                   parentTaskId: n.taskId,
                   stepCode: n.stepCode,
                   subjobRole: role,
+                  specialist: roleSpecialist,
                   label: roleLabel,
                   executionNature: STEP_EXECUTION_META[n.stepCode]?.nature || 'ai',
                   engine: engineName,
@@ -3006,6 +3058,74 @@ export function JobNodeGraphCanvas({
                 </div>
               )}
 
+              {/* Identidade do Agente Especialista (Grau Filho / Neto) */}
+              {(() => {
+                const activeSpecialist =
+                  resolvedSelection.agentBranch?.specialist ||
+                  selectedNode.specialist ||
+                  (resolvedSelection.kind === 'agent' || selectedNode.category === 'subtask'
+                    ? resolveSpecialistForMicrojob({
+                        stepCode: selectedNode.stepCode,
+                        subjobRole: resolvedSelection.agentBranch?.subjobRole,
+                        kind: typeof selectedNode.input?.kind === 'string' ? selectedNode.input.kind : undefined,
+                        mode: typeof selectedNode.input?.mode === 'string' ? selectedNode.input.mode : undefined,
+                      })
+                    : null);
+                if (!activeSpecialist) return null;
+                const layerLabel =
+                  activeSpecialist.specialistLayer === 'pipeline'
+                    ? 'Esteira de Produção'
+                    : activeSpecialist.specialistLayer === 'asset_factory'
+                      ? 'Fábrica de Ativos'
+                      : 'Gestão & Operações';
+                const targetColId =
+                  selectedNode.stepCode === 'step_5_asset_item' ||
+                  selectedNode.stepCode === 'step_6_specialist'
+                    ? 'assets'
+                    : selectedNode.stepCode === 'step_11_mix_deliver'
+                      ? 'videos'
+                      : 'jobs';
+                const targetPath = `users/${uid}/brands/${brandId}/${targetColId}`;
+                return (
+                  <div className="p-3 rounded-xl bg-amber-950/15 border border-amber-500/35 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="inline-flex items-center gap-1.5 text-[11px] font-black tracking-wide"
+                        style={{ color: activeSpecialist.accentColor || '#FCD34D' }}
+                      >
+                        <Bot className="w-3.5 h-3.5 shrink-0" />
+                        {activeSpecialist.specialistDisplayName}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-zinc-950 border border-zinc-700 text-[9px] font-bold uppercase text-zinc-300 shrink-0">
+                        {layerLabel}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 text-[10px]">
+                      <div className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">
+                        <span className="text-[8.5px] uppercase text-zinc-500 block">Especialidade / SubType</span>
+                        <span className="font-mono text-zinc-200 truncate block">
+                          {activeSpecialist.specialtyTag} · {activeSpecialist.subType}
+                        </span>
+                      </div>
+                      <div className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">
+                        <span className="text-[8.5px] uppercase text-zinc-500 block">Destino Firestore</span>
+                        <span className="font-mono text-emerald-300 truncate block" title={targetPath}>
+                          {targetColId} ({selectedNode.category === 'subtask' ? 'subtrabalho' : 'galho'})
+                        </span>
+                      </div>
+                      {activeSpecialist.promptKind && (
+                        <div className="col-span-2 px-2 py-1 rounded bg-zinc-950 border border-zinc-800">
+                          <span className="text-[8.5px] uppercase text-zinc-500 block">Prompt Studio Kind</span>
+                          <span className="font-mono text-amber-300 truncate block">
+                            {activeSpecialist.promptKind}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* Se for um Agente selecionado, mostra suas especificações */}
               {resolvedSelection.kind === 'agent' && resolvedSelection.agentBranch && (
                 <div className="p-3 rounded-xl bg-violet-950/20 border border-violet-500/35 space-y-2">
@@ -3021,9 +3141,11 @@ export function JobNodeGraphCanvas({
                             ? 'Narração'
                             : resolvedSelection.agentBranch.subjobRole === 'bgm'
                               ? 'Trilha Sonora (BGM)'
-                              : resolvedSelection.agentBranch.subjobRole === 'temp_model'
-                                ? 'Modelo Temporário'
-                                : selectedNode.label)}
+                              : resolvedSelection.agentBranch.subjobRole === 'temp_scene'
+                                ? 'Escolha de Efeito por Cena'
+                                : resolvedSelection.agentBranch.subjobRole === 'temp_model'
+                                  ? 'Montagem Modelo Temp.'
+                                  : selectedNode.label)}
                       </span>
                     </div>
                     <div className="px-2 py-1 rounded bg-zinc-950 border border-zinc-800">

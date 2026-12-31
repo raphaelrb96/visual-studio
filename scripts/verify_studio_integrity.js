@@ -1095,15 +1095,15 @@ async function main() {
     assert.ok(formattedModels.includes(BUILTIN_VIDEO_MODELS[0].id));
   });
 
-  check('v12.2 Motor Universal de Prompts: 21 tipos + 39 tópicos + Override Manual ADM + Schema JSON obrigatório', () => {
+  check('v13.0 Motor Universal de Prompts: 30 tipos + 48 tópicos + Override Manual ADM + Schema JSON obrigatório', () => {
     const {
       PROMPT_KIND_REGISTRY,
       ALL_PROMPT_TOPICS,
       buildUniversalPrompt,
     } = loadTs('lib/prompts/universal-prompt-engine.ts');
 
-    assert.strictEqual(Object.keys(PROMPT_KIND_REGISTRY).length, 21, 'Deve haver 21 tipos de prompt universais');
-    assert.strictEqual(ALL_PROMPT_TOPICS.length, 39, 'Deve haver 39 tópicos modulares');
+    assert.strictEqual(Object.keys(PROMPT_KIND_REGISTRY).length, 30, 'Deve haver 30 tipos de prompt universais');
+    assert.strictEqual(ALL_PROMPT_TOPICS.length, 48, 'Deve haver 48 tópicos modulares');
 
     const snapMock = {
       fetchedAtIso: new Date().toISOString(),

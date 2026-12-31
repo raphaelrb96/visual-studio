@@ -175,6 +175,14 @@ export async function resolveAiProviderTarget(params: {
 
 const VALID_UNIVERSAL_PROMPT_KINDS = new Set<string>([
   'planning',
+  'planning_m1_identity',
+  'planning_m2_narration',
+  'planning_m3_style_look',
+  'planning_m4_format_pacing',
+  'planning_m5_motion_visual_rules',
+  'planning_m6_audio_design',
+  'planning_m7_global_assets',
+  'planning_m8_social_delivery_qa',
   'planning_scenes_batch',
   'worker_job',
   'scene_enrichment',
@@ -195,6 +203,7 @@ const VALID_UNIVERSAL_PROMPT_KINDS = new Set<string>([
   'bgm_selection',
   'image_generation_envelope',
   'video_generation_envelope',
+  'procedural_generation_envelope',
 ]);
 
 function inferValidPromptKindForEdge(params: {
@@ -328,6 +337,16 @@ export async function runViaVturboCore(params: {
   taskId?: string;
   slotName?: string;
   sceneIndex?: number;
+  stageCode?: string;
+  microGroupIndex?: number;
+  microGroupTotal?: number;
+  waveIndex?: number;
+  agentId?: string;
+  agentCode?: string;
+  agentDisplayName?: string;
+  agentLayer?: 'pipeline' | 'asset_factory' | 'admin_ops';
+  specialtyTag?: string;
+  requiredSkills?: string[];
   metadata?: Record<string, unknown>;
   systemPrompt: string;
   prompt: string;
@@ -336,7 +355,7 @@ export async function runViaVturboCore(params: {
   parentJobId?: string;
   timeoutMs?: number;
   onStatusChange?: (
-    status: 'pending' | 'processing' | 'completed' | 'failed' | 'expired',
+    status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'expired',
     data: Record<string, unknown>
   ) => void;
 }): Promise<string> {
@@ -370,7 +389,8 @@ export async function runViaVturboCore(params: {
   const isPlanning =
     params.subType === 'plan_architect' ||
     effectivePromptKind === 'planning' ||
-    effectivePromptKind === 'planning_scenes_batch';
+    effectivePromptKind === 'planning_scenes_batch' ||
+    effectivePromptKind.startsWith('planning_m');
   const effectiveTaskType: EdgeTaskType = isPlanning ? 'plan' : params.taskType;
   const effectiveResponseFormat: EdgeOutputFormat = isPlanning
     ? 'json'
@@ -401,6 +421,18 @@ export async function runViaVturboCore(params: {
     ...(params.taskId ? { taskId: params.taskId } : {}),
     ...(params.slotName ? { slotName: params.slotName } : {}),
     ...(typeof params.sceneIndex === 'number' ? { sceneIndex: params.sceneIndex } : {}),
+    ...(params.stageCode ? { stageCode: params.stageCode } : {}),
+    ...(typeof params.microGroupIndex === 'number' ? { microGroupIndex: params.microGroupIndex } : {}),
+    ...(typeof params.microGroupTotal === 'number' ? { microGroupTotal: params.microGroupTotal } : {}),
+    ...(typeof params.waveIndex === 'number' ? { waveIndex: params.waveIndex } : {}),
+    ...(params.agentId ? { agentId: params.agentId } : {}),
+    ...(params.agentCode ? { agentCode: params.agentCode } : {}),
+    ...(params.agentDisplayName ? { agentDisplayName: params.agentDisplayName } : {}),
+    ...(params.agentLayer ? { agentLayer: params.agentLayer } : {}),
+    ...(params.specialtyTag ? { specialtyTag: params.specialtyTag } : {}),
+    ...(Array.isArray(params.requiredSkills) && params.requiredSkills.length > 0
+      ? { requiredSkills: params.requiredSkills }
+      : {}),
     ...(params.metadata ? { metadata: params.metadata } : {}),
     status: 'pending' as const,
     taskType: effectiveTaskType,
@@ -461,6 +493,7 @@ export async function runViaVturboCore(params: {
           | 'processing'
           | 'completed'
           | 'failed'
+          | 'cancelled'
           | 'expired';
         if (status && status !== lastStatus) {
           lastStatus = status;
@@ -474,7 +507,7 @@ export async function runViaVturboCore(params: {
           settled = true;
           cleanup();
           resolve(data.outputText);
-        } else if (status === 'failed' || status === 'expired') {
+        } else if (status === 'failed' || status === 'expired' || status === 'cancelled') {
           settled = true;
           cleanup();
           reject(new Error(String(data.error || `VTURBO_CORE_${status.toUpperCase()}`)));

@@ -3,6 +3,7 @@ import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
 import { invalidateCloudCatalogCache } from '@/lib/server/cloud-catalog-snapshot';
+import { bumpAiEngineCacheRevision } from '@/lib/server/ai-engine-cache';
 import { syncModelNarrationsToCloud } from '@/lib/server/model-narration-cloud';
 import { BUILTIN_VIDEO_MODELS, type VideoModelRecord } from '@/lib/video-models';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
@@ -374,6 +375,7 @@ export async function POST(request: Request) {
     );
 
     invalidateCloudCatalogCache();
+    await bumpAiEngineCacheRevision({ reason: `catalog_create:${body.collection}:${slugId}` });
     return NextResponse.json(
       { ok: true, collection: body.collection, id: slugId, item: payloadToSave },
       { status: 201 }
@@ -439,6 +441,9 @@ export async function PATCH(request: Request) {
     );
 
     invalidateCloudCatalogCache();
+    await bumpAiEngineCacheRevision({
+      reason: `catalog_status:${body.collection}:${body.id}:${body.isActive ? 'active' : 'inactive'}`,
+    });
     return NextResponse.json({ id: body.id, isActive: body.isActive });
   } catch (err) {
     if (err instanceof AdminAuthError) {
@@ -513,6 +518,7 @@ export async function PUT(request: Request) {
     );
 
     invalidateCloudCatalogCache();
+    await bumpAiEngineCacheRevision({ reason: `catalog_update:${body.collection}:${body.id}` });
     return NextResponse.json({
       ok: true,
       collection: body.collection,
@@ -607,6 +613,7 @@ export async function DELETE(request: Request) {
     );
 
     invalidateCloudCatalogCache();
+    await bumpAiEngineCacheRevision({ reason: `catalog_delete:${col}:${id}` });
     return NextResponse.json({ ok: true, deleted: id, collection: col });
   } catch (err) {
     if (err instanceof AdminAuthError) {

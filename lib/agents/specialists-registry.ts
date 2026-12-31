@@ -359,7 +359,10 @@ export function resolveSpecialistForMicrojob(params: {
       if (subjobRole === 'bgm') {
         return toIdentityRef(resolveSpecialistById('sound-designer'), 'bgm', 'sound_designer', 'bgm_selection');
       }
-      return toIdentityRef(resolveSpecialistById('temp-builder'), 'temp_model', 'temp_builder', 'temporary_model_audio');
+      if (subjobRole === 'temp_scene') {
+        return toIdentityRef(resolveSpecialistById('temp-builder'), 'temp_scene_effect', 'temp_builder', 'temporary_model_audio');
+      }
+      return toIdentityRef(resolveSpecialistById('temp-builder'), 'temp_model_assemble', 'temp_builder', 'temporary_model_audio');
     case 'step_4_checkpoint_1':
       return toIdentityRef(resolveSpecialistById('system-qa'), 'checkpoint_audio', 'system_qa');
     case 'step_5_assets':

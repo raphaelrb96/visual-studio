@@ -173,6 +173,16 @@ interface Stage2BatchStatus {
   status: 'queued' | 'running' | 'done';
 }
 
+interface Stage1MicroStatus {
+  microIndex: number;
+  microTotal: number;
+  waveIndex: number;
+  agentCode: string;
+  agentDisplayName: string;
+  label: string;
+  status: 'queued' | 'running' | 'done' | 'fallback';
+}
+
 interface NewPlanAiDrawerProps {
   open: boolean;
   onClose: () => void;
@@ -362,6 +372,7 @@ export function NewPlanAiDrawer({
   const [loading, setLoading] = useState(false);
   const [liveElapsedSec, setLiveElapsedSec] = useState(0);
   const [liveStageText, setLiveStageText] = useState('');
+  const [stage1Micros, setStage1Micros] = useState<Stage1MicroStatus[]>([]);
   const [stage2Batches, setStage2Batches] = useState<Stage2BatchStatus[]>([]);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -384,7 +395,7 @@ export function NewPlanAiDrawer({
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, stage2Batches]);
+  }, [messages, stage1Micros, stage2Batches]);
 
   useEffect(() => {
     if (!availableModels.some((m) => m.id === llmModel)) {
@@ -470,6 +481,7 @@ export function NewPlanAiDrawer({
 
     setInput('');
     setLoading(true);
+    setStage1Micros([]);
     setStage2Batches([]);
     setLiveStageText('Enviando solicitação ao servidor...');
     setMessages((prev) => [
@@ -679,7 +691,13 @@ export function NewPlanAiDrawer({
                 batchIndex?: number;
                 batchTotal?: number;
                 sceneRange?: string;
-                status?: 'running' | 'done';
+                microIndex?: number;
+                microTotal?: number;
+                waveIndex?: number;
+                agentCode?: string;
+                agentDisplayName?: string;
+                label?: string;
+                status?: 'running' | 'done' | 'fallback';
                 planId?: string;
                 error?: string;
               };
@@ -706,6 +724,33 @@ export function NewPlanAiDrawer({
                     if (a.seq !== undefined && b.seq !== undefined) return a.seq - b.seq;
                     return 0;
                   });
+                });
+              } else if (evt.type === 'stage1_micro_update' && typeof evt.microIndex === 'number') {
+                const mIdx = evt.microIndex as number;
+                const mTotal = typeof evt.microTotal === 'number' ? evt.microTotal : 8;
+                const mWave = typeof evt.waveIndex === 'number' ? evt.waveIndex : 1;
+                const mCode = String(evt.agentCode || `M${mIdx}`);
+                const mDisplay = String(evt.agentDisplayName || mCode);
+                const mLabel = String(evt.label || `P1.${mIdx}`);
+                const mStatus =
+                  evt.status === 'done' || evt.status === 'fallback' ? evt.status : 'running';
+                if (typeof evt.elapsedSec === 'number') {
+                  setLiveElapsedSec(Math.max(0, Math.round(evt.elapsedSec)));
+                }
+                setLiveStageText(`[${mCode}] ${mLabel}`);
+                setStage1Micros((prev) => {
+                  const byIdx = new Map<number, Stage1MicroStatus>();
+                  prev.forEach((m) => byIdx.set(m.microIndex, m));
+                  byIdx.set(mIdx, {
+                    microIndex: mIdx,
+                    microTotal: mTotal,
+                    waveIndex: mWave,
+                    agentCode: mCode,
+                    agentDisplayName: mDisplay,
+                    label: mLabel,
+                    status: mStatus,
+                  });
+                  return Array.from(byIdx.values()).sort((a, b) => a.microIndex - b.microIndex);
                 });
               } else if (evt.type === 'batch_update' && typeof evt.batchIndex === 'number' && typeof evt.batchTotal === 'number') {
                 const total = evt.batchTotal;
@@ -744,7 +789,13 @@ export function NewPlanAiDrawer({
                   setLiveElapsedSec(Math.max(0, Math.round(evt.elapsedSec)));
                 }
                 if (evt.currentStage) {
-                  setLiveStageText(`${evt.currentStage} · GPU processando...`);
+                  const motorHint =
+                    providerProfile === 'vturbo_core'
+                      ? 'Agent V Beta (Vturbo Core) processando...'
+                      : providerProfile === 'gemini_byok' || providerProfile === 'gemini_platform'
+                        ? 'Gemini processando...'
+                        : 'Motor Nuvem processando...';
+                  setLiveStageText(`${evt.currentStage} · ${motorHint}`);
                 }
               } else if (evt.type === 'done') {
                 data = { planId: evt.planId };
@@ -938,33 +989,85 @@ export function NewPlanAiDrawer({
                   )}
                 </div>
               ))}
+              {stage1Micros.length > 0 && (
+                <div className="ml-9 p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="text-gold-300 font-bold uppercase tracking-wider">
+                      Esteira Etapa P1 · 8 Especialistas
+                    </span>
+                    <span className="text-zinc-400">
+                      {stage1Micros.filter((m) => m.status === 'done' || m.status === 'fallback').length}/
+                      {stage1Micros[0]?.microTotal || 8} concluídos
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {stage1Micros.map((m) => (
+                      <div
+                        key={m.microIndex}
+                        title={`${m.agentDisplayName} · ${m.label}`}
+                        className={`px-2 py-1 rounded-md border text-[10px] font-mono flex items-center justify-between gap-1.5 ${
+                          m.status === 'done'
+                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                            : m.status === 'fallback'
+                              ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                              : 'bg-gold-500/15 border-gold-400/50 text-gold-200 animate-pulse'
+                        }`}
+                      >
+                        <span className="font-bold truncate">
+                          P1.{m.microIndex} · {m.agentCode}
+                        </span>
+                        <span className="text-[9px] opacity-80 shrink-0">O{m.waveIndex}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               {stage2Batches.length > 0 && (
                 <div className="ml-9 p-3 rounded-xl bg-zinc-950 border border-zinc-800 space-y-2">
                   <div className="flex items-center justify-between text-[10px] font-mono">
                     <span className="text-gold-300 font-bold uppercase tracking-wider">
-                      Lotes da Etapa 2 (ordenados)
+                      Etapa P2 · Atlas (1 Cena por Lote)
                     </span>
                     <span className="text-zinc-400">
-                      {stage2Batches.filter((b) => b.status === 'done').length}/{stage2Batches.length} concluídos
+                      {stage2Batches.filter((b) => b.status === 'done').length}/{stage2Batches.length} cenas
                     </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {stage2Batches.map((b) => (
-                      <span
-                        key={b.batchIndex}
-                        title={b.sceneRange ? `Cenas ${b.sceneRange}` : `Lote ${b.batchIndex}`}
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
-                          b.status === 'done'
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                            : b.status === 'running'
-                              ? 'bg-gold-500/15 border-gold-400/50 text-gold-200 animate-pulse'
-                              : 'bg-zinc-900 border-zinc-800 text-zinc-500'
-                        }`}
-                      >
-                        Lote {b.batchIndex}
-                        {b.sceneRange ? ` (${b.sceneRange})` : ''}
-                      </span>
-                    ))}
+                  <div className="w-full h-1.5 rounded-full bg-zinc-900 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-gold-500 to-emerald-400 transition-all duration-300"
+                      style={{
+                        width: `${Math.round(
+                          (stage2Batches.filter((b) => b.status === 'done').length /
+                            Math.max(1, stage2Batches.length)) *
+                            100
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto pr-1">
+                    {stage2Batches.map((b) => {
+                      const isSingleScene =
+                        !b.sceneRange ||
+                        b.sceneRange === `${b.batchIndex}-${b.batchIndex}` ||
+                        b.sceneRange === String(b.batchIndex);
+                      return (
+                        <span
+                          key={b.batchIndex}
+                          title={b.sceneRange ? `Cena(s) ${b.sceneRange} · Atlas` : `Cena ${b.batchIndex} · Atlas`}
+                          className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-bold transition-colors ${
+                            b.status === 'done'
+                              ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
+                              : b.status === 'running'
+                                ? 'bg-gold-500/15 border-gold-400/50 text-gold-200 animate-pulse'
+                                : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                          }`}
+                        >
+                          {isSingleScene
+                            ? `Cena ${b.batchIndex} · Atlas`
+                            : `Lote ${b.batchIndex} (${b.sceneRange})`}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}

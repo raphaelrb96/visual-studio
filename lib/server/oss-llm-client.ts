@@ -21,7 +21,16 @@ import {
   MICROJOB_POLISH_QA_JSON_SCHEMA,
   MICROJOB_SCENE_ENRICHMENT_JSON_SCHEMA,
   MICROJOB_TEMP_MODEL_JSON_SCHEMA,
+  MICROJOB_TEMP_SCENE_EFFECT_JSON_SCHEMA,
   NARRATION_EXPAND_JSON_SCHEMA,
+  PLANNING_M1_IDENTITY_JSON_SCHEMA,
+  PLANNING_M2_NARRATION_JSON_SCHEMA,
+  PLANNING_M3_STYLE_LOOK_JSON_SCHEMA,
+  PLANNING_M4_FORMAT_PACING_JSON_SCHEMA,
+  PLANNING_M5_MOTION_VISUAL_RULES_JSON_SCHEMA,
+  PLANNING_M6_AUDIO_DESIGN_JSON_SCHEMA,
+  PLANNING_M7_GLOBAL_ASSETS_JSON_SCHEMA,
+  PLANNING_M8_SOCIAL_DELIVERY_QA_JSON_SCHEMA,
   STAGE1_GENERAL_PLAN_JSON_SCHEMA,
   STAGE2_SCENES_BATCH_JSON_SCHEMA,
   type JsonSchemaObject,
@@ -56,7 +65,7 @@ export interface UnifiedLlmJsonParams {
   reasoningLevel?: EdgeReasoningLevel;
   /** Callback de status em tempo real da fila `edge_llm_queue` (`pending` -> `processing` -> `completed`) */
   onEdgeStatusChange?: (
-    status: 'pending' | 'processing' | 'completed' | 'failed' | 'expired',
+    status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled' | 'expired',
     data: Record<string, unknown>
   ) => void;
   edgeTaskType?: EdgeTaskType;
@@ -96,10 +105,19 @@ const DEFAULT_SYSTEM_PROMPT =
 
 const DEFAULT_JSON_SCHEMA_BY_PROMPT_KIND: Record<string, JsonSchemaObject> = {
   planning: STAGE1_GENERAL_PLAN_JSON_SCHEMA,
+  planning_m1_identity: PLANNING_M1_IDENTITY_JSON_SCHEMA,
+  planning_m2_narration: PLANNING_M2_NARRATION_JSON_SCHEMA,
+  planning_m3_style_look: PLANNING_M3_STYLE_LOOK_JSON_SCHEMA,
+  planning_m4_format_pacing: PLANNING_M4_FORMAT_PACING_JSON_SCHEMA,
+  planning_m5_motion_visual_rules: PLANNING_M5_MOTION_VISUAL_RULES_JSON_SCHEMA,
+  planning_m6_audio_design: PLANNING_M6_AUDIO_DESIGN_JSON_SCHEMA,
+  planning_m7_global_assets: PLANNING_M7_GLOBAL_ASSETS_JSON_SCHEMA,
+  planning_m8_social_delivery_qa: PLANNING_M8_SOCIAL_DELIVERY_QA_JSON_SCHEMA,
   planning_scenes_batch: STAGE2_SCENES_BATCH_JSON_SCHEMA,
   narration_expand: NARRATION_EXPAND_JSON_SCHEMA,
   bgm_selection: MICROJOB_BGM_SELECTION_JSON_SCHEMA,
   temporary_model_audio: MICROJOB_TEMP_MODEL_JSON_SCHEMA,
+  microjob_temp_scene_effect: MICROJOB_TEMP_SCENE_EFFECT_JSON_SCHEMA,
   noble_assets: MICROJOB_NOBLE_ASSETS_JSON_SCHEMA,
   scene_enrichment: MICROJOB_SCENE_ENRICHMENT_JSON_SCHEMA,
   world_create_edit: WORLD_SCENE_GRAPH_JSON_SCHEMA,
@@ -408,6 +426,23 @@ export async function callUnifiedLlmJson(
           taskId: typeof ctx.taskId === 'string' ? ctx.taskId : undefined,
           slotName: typeof ctx.slotName === 'string' ? ctx.slotName : undefined,
           sceneIndex: typeof ctx.sceneIndex === 'number' ? ctx.sceneIndex : undefined,
+          stageCode: typeof ctx.stageCode === 'string' ? ctx.stageCode : undefined,
+          microGroupIndex: typeof ctx.microGroupIndex === 'number' ? ctx.microGroupIndex : undefined,
+          microGroupTotal: typeof ctx.microGroupTotal === 'number' ? ctx.microGroupTotal : undefined,
+          waveIndex: typeof ctx.waveIndex === 'number' ? ctx.waveIndex : undefined,
+          agentId: typeof ctx.agentId === 'string' ? ctx.agentId : undefined,
+          agentCode: typeof ctx.agentCode === 'string' ? ctx.agentCode : undefined,
+          agentDisplayName: typeof ctx.agentDisplayName === 'string' ? ctx.agentDisplayName : undefined,
+          agentLayer:
+            ctx.agentLayer === 'pipeline' ||
+            ctx.agentLayer === 'asset_factory' ||
+            ctx.agentLayer === 'admin_ops'
+              ? ctx.agentLayer
+              : undefined,
+          specialtyTag: typeof ctx.specialtyTag === 'string' ? ctx.specialtyTag : undefined,
+          requiredSkills: Array.isArray(ctx.requiredSkills)
+            ? ctx.requiredSkills.map(String)
+            : undefined,
           systemPrompt,
           prompt,
           responseFormat: edgeHints.responseFormat,

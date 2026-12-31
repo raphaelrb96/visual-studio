@@ -4,6 +4,7 @@ import path from 'node:path';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
+import { bumpAiEngineCacheRevision } from '@/lib/server/ai-engine-cache';
 import {
   getAllPromptTemplateOverrides,
   getGlobalSkillOverrides,
@@ -323,8 +324,12 @@ export async function PUT(request: Request) {
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
       invalidatePromptTemplatesCache();
+      const cacheState = await bumpAiEngineCacheRevision({
+        reason: `prompt_topics_updated:${body.globalTopicId || body.customTopic?.id || body.deleteCustomTopicId || 'global'}`,
+      });
       return NextResponse.json({
         ok: true,
+        cacheState,
         globalTopicOverrides: nextOverrides,
         globalTopicCompactOverrides: nextCompactOverrides,
         customTopics: nextCustomTopics,
@@ -362,7 +367,10 @@ export async function PUT(request: Request) {
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
       invalidatePromptTemplatesCache();
-      return NextResponse.json({ ok: true, globalSkillOverrides: nextSkills });
+      const cacheState = await bumpAiEngineCacheRevision({
+        reason: `prompt_skill_updated:${body.globalSkillId}`,
+      });
+      return NextResponse.json({ ok: true, cacheState, globalSkillOverrides: nextSkills });
     }
 
     // 3. Edição de um Prompt específico
@@ -419,7 +427,11 @@ export async function PUT(request: Request) {
     );
 
     invalidatePromptTemplatesCache();
-    return NextResponse.json({ ok: true, override: payload });
+    const cacheState = await bumpAiEngineCacheRevision({
+      reason: `prompt_template_updated:${body.kind}`,
+      seedText: `${body.kind}:${payload.promptDensity}`,
+    });
+    return NextResponse.json({ ok: true, cacheState, override: payload });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
@@ -460,7 +472,10 @@ export async function DELETE(request: Request) {
     );
 
     invalidatePromptTemplatesCache();
-    return NextResponse.json({ ok: true, reset: kind });
+    const cacheState = await bumpAiEngineCacheRevision({
+      reason: `prompt_template_reset:${kind}`,
+    });
+    return NextResponse.json({ ok: true, cacheState, reset: kind });
   } catch (err) {
     if (err instanceof AdminAuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

@@ -11,6 +11,7 @@ import {
   type MicrojobNodeStatus,
   type TempModelArtifact,
 } from '@/lib/microjobs/types';
+import { resolveSpecialistForMicrojob } from '@/lib/agents/specialists-registry';
 
 export interface CoreMetaInput {
   jobTitle: string;
@@ -84,7 +85,10 @@ export interface NeuralEdgeData extends Record<string, unknown> {
   siblingCount: number;
 }
 
+export type NeuralLayoutMode = 'radial' | 'tree';
+
 export const SCALABLE_SUBCORE_IDS = new Set([
+  'step_3_temp_model',
   'step_5_assets',
   'step_6_enrich',
   'step_7_validate',
@@ -148,15 +152,20 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
           model: modelName,
         });
         if (!mergedByCanonical.has(canonicalId)) {
+          const step3Specialist = resolveSpecialistForMicrojob({
+            stepCode: node.stepCode,
+            subjobRole: role,
+          });
           mergedByCanonical.set(canonicalId, {
             agentId: canonicalId,
             parentTaskId: node.taskId,
             stepCode: node.stepCode,
             subjobRole: role,
+            specialist: sourceBranch?.specialist || step3Specialist,
             label:
               role === 'bgm'
-                ? `Trilha Sonora · ${modelName}`
-                : `Modelo Temporário · ${modelName}`,
+                ? `3.1 · ${step3Specialist.specialistCode} · Trilha Sonora · ${modelName}`
+                : `3.3 · ${step3Specialist.specialistCode} · Montagem Final · ${modelName}`,
             executionNature: 'ai',
             engine: sourceBranch?.engine || 'Motor Nuvem GPU',
             model: modelName,
@@ -197,12 +206,28 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
         remappedArtifacts.push({ ...art, agentId: canonicalId });
       }
 
+      const sceneBranchesMap = new Map<string, MicrojobAgentBranch>();
+
       for (const br of existingBranches) {
+        if (br.subjobRole === 'temp_scene' || br.agentId.includes(':temp_scene:')) {
+          const sceneSpec =
+            br.specialist ||
+            resolveSpecialistForMicrojob({
+              stepCode: node.stepCode,
+              subjobRole: 'temp_scene',
+            });
+          sceneBranchesMap.set(br.agentId, {
+            ...br,
+            subjobRole: 'temp_scene',
+            specialist: sceneSpec,
+          });
+          continue;
+        }
         const modelName = String(br.model || br.specs?.modelo || defaultModel).trim();
         const inferredRole: 'bgm' | 'temp_model' | 'both' =
           br.subjobRole === 'bgm' || br.agentId.includes(':bgm:')
             ? 'bgm'
-            : br.subjobRole === 'temp_model' || br.agentId.includes(':temp_model:')
+            : br.subjobRole === 'temp_model' || br.subjobRole === 'temp_assemble' || br.agentId.includes(':temp_model:')
               ? 'temp_model'
               : 'both';
         if (inferredRole === 'both') {
@@ -215,7 +240,51 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
         }
       }
 
-      // Garante que sempre exista pelo menos 1 subtrabalho Trilha Sonora e 1 Modelo Temporário
+      // Se já existe um tempModel concluído (inclusive trabalhos legados) sem galhos 3.2.N, sintetiza automaticamente
+      if (sceneBranchesMap.size === 0) {
+        const tmFromArt =
+          remappedArtifacts.find((a) => a.kind === 'temp_model' && a.isSelected)?.tempModel ||
+          remappedArtifacts.find((a) => a.kind === 'temp_model')?.tempModel ||
+          (node.previewData?.tempModel as TempModelArtifact | undefined);
+        if (tmFromArt && Array.isArray(tmFromArt.scenes) && tmFromArt.scenes.length > 0) {
+          const echoSpec = resolveSpecialistForMicrojob({
+            stepCode: node.stepCode,
+            subjobRole: 'temp_scene',
+          });
+          tmFromArt.scenes.forEach((sc, idx) => {
+            const scId = buildCanonicalAgentId({
+              taskId: node.taskId,
+              stepCode: node.stepCode,
+              subjobRole: 'temp_scene',
+              sceneIndex: idx,
+            });
+            sceneBranchesMap.set(scId, {
+              agentId: scId,
+              parentTaskId: node.taskId,
+              stepCode: node.stepCode,
+              subjobRole: 'temp_scene',
+              specialist: echoSpec,
+              label: `3.2.${idx + 1} · Echo (Efeito Cena ${idx + 1})`,
+              executionNature: 'ai',
+              engine: 'Vturbo / Nuvem',
+              model: tmFromArt.llmModel || defaultModel,
+              styleId: tmFromArt.styleId || defaultStyle,
+              status: 'done',
+              runsCount: 1,
+              createdAt: nowIso,
+              lastRunAt: nowIso,
+              specs: {
+                função: `Efeito Cena ${idx + 1}`,
+                efeito: sc.effectName || sc.effectId,
+                ato: sc.act,
+                duração: `${sc.durationSec}s`,
+              },
+            });
+          });
+        }
+      }
+
+      // Garante que sempre exista pelo menos 1 subtrabalho Trilha Sonora e 1 Montagem Final
       const allBranches = Array.from(mergedByCanonical.values());
       if (!allBranches.some((b) => b.subjobRole === 'bgm')) {
         ensureStep3Branch('bgm', defaultModel, null);
@@ -224,10 +293,17 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
         ensureStep3Branch('temp_model', defaultModel, null);
       }
 
-      const sortedBranches = Array.from(mergedByCanonical.values()).sort((a, b) => {
-        if (a.subjobRole === b.subjobRole) return 0;
-        return a.subjobRole === 'bgm' ? -1 : 1;
-      });
+      const sceneNum = (id: string) => {
+        const m = id.match(/:temp_scene:(\d+)/);
+        return m ? parseInt(m[1], 10) : 0;
+      };
+      const sortedBranches = [
+        ...Array.from(mergedByCanonical.values()).filter((b) => b.subjobRole === 'bgm'),
+        ...Array.from(sceneBranchesMap.values()).sort(
+          (a, b) => sceneNum(a.agentId) - sceneNum(b.agentId)
+        ),
+        ...Array.from(mergedByCanonical.values()).filter((b) => b.subjobRole !== 'bgm'),
+      ];
 
       return { branches: sortedBranches, artifacts: remappedArtifacts };
     }
@@ -486,8 +562,9 @@ export function buildNeuralGenealogyGraph(params: {
   selectedSelectionId: string;
   busyTaskId: string | null;
   coreMeta: CoreMetaInput;
+  layoutMode?: NeuralLayoutMode;
 }): { nodes: Node[]; edges: Edge<NeuralEdgeData>[] } {
-  const { graph, selectedSelectionId, busyTaskId, coreMeta } = params;
+  const { graph, selectedSelectionId, busyTaskId, coreMeta, layoutMode = 'radial' } = params;
 
   const nodeById = new Map<string, MicrojobNode>();
   const subtasksByParent = new Map<string, MicrojobNode[]>();
@@ -502,8 +579,8 @@ export function buildNeuralGenealogyGraph(params: {
 
   // Geometria com folga generosa para linhas limpas e ZERO sobreposição de cards
   const CORE_FIXED_W = 1420;
-  const STAGE_CARD_W = 274;
-  const AGENT_CARD_W = 258;
+  const STAGE_CARD_W = 282;
+  const AGENT_CARD_W = 276;
   const ARTIFACT_W = 166;
   const ARTIFACT_GAP = 28;
   const AGENT_GAP = 42;
@@ -602,6 +679,16 @@ export function buildNeuralGenealogyGraph(params: {
     const agentSlots: ComputedAgentSlot[] = [];
 
     for (const br of branches) {
+      const resolvedBrSpecialist =
+        br.specialist ||
+        resolveSpecialistForMicrojob({
+          stepCode: br.stepCode,
+          subjobRole: br.subjobRole,
+        });
+      const enrichedBr: MicrojobAgentBranch = {
+        ...br,
+        specialist: resolvedBrSpecialist,
+      };
       const brArts = artifacts.filter((a) => a.agentId === br.agentId);
       const artsRowW =
         brArts.length > 0
@@ -610,7 +697,7 @@ export function buildNeuralGenealogyGraph(params: {
       const slotW = Math.max(AGENT_CARD_W, artsRowW);
       agentSlots.push({
         id: br.agentId,
-        branch: br,
+        branch: enrichedBr,
         artifacts: brArts,
         width: slotW,
       });
@@ -694,6 +781,13 @@ export function buildNeuralGenealogyGraph(params: {
           ? 'Catálogo da Marca (0ms)'
           : String(sp.input?.model || sp.recommendedModel || '');
         const spSpecialty = SUB_KIND_LABELS[spKindKey] || 'Especialista';
+        const spSpecialist =
+          sp.specialist ||
+          resolveSpecialistForMicrojob({
+            stepCode: sp.stepCode,
+            kind: spKindKey,
+            mode: typeof sp.input?.mode === 'string' ? sp.input.mode : undefined,
+          });
         return {
           id: sp.taskId,
           subtaskNode: sp,
@@ -702,6 +796,7 @@ export function buildNeuralGenealogyGraph(params: {
             parentTaskId: sub.taskId,
             stepCode: sp.stepCode,
             label: sp.label,
+            specialist: spSpecialist,
             executionNature: spNature,
             engine: spModel || 'Worker',
             model: spModel,
@@ -722,6 +817,13 @@ export function buildNeuralGenealogyGraph(params: {
       totalAgentsGlobal += subSpecialists.length;
       totalArtifactsGlobal += subSpecialists.reduce((acc, s) => acc + s.artifacts.length, 0);
 
+      const subSpecialist =
+        sub.specialist ||
+        resolveSpecialistForMicrojob({
+          stepCode: sub.stepCode,
+          kind: subKindKey,
+          mode: typeof sub.input?.mode === 'string' ? sub.input.mode : undefined,
+        });
       agentSlots.push({
         id: sub.taskId,
         subtaskNode: sub,
@@ -730,6 +832,7 @@ export function buildNeuralGenealogyGraph(params: {
           parentTaskId: taskId,
           stepCode: sub.stepCode,
           label: sub.label,
+          specialist: subSpecialist,
           executionNature: subNature,
           engine: subInheritedModel || sub.engineMode || 'Worker',
           model: subInheritedModel || sub.recommendedModel,
@@ -983,11 +1086,18 @@ export function buildNeuralGenealogyGraph(params: {
         minSlotGap = Math.min(minSlotGap, slotSectors[i].center - slotSectors[i - 1].center);
       }
 
-      const rawAgentR = Math.ceil(320 / Math.max(0.02, minSlotGap));
-      const agentTiers = slotCount >= 6 && rawAgentR > R_STAGE_RING + 1050 ? 2 : 1;
+      const rawAgentR = Math.ceil(340 / Math.max(0.02, minSlotGap));
+      const agentTiers =
+        slotCount <= 2
+          ? 1
+          : minSlotGap < 0.08 && slotCount >= 7
+            ? 3
+            : slotCount >= 5 && rawAgentR > R_STAGE_RING + 980
+              ? 2
+              : 1;
       const agentBaseR = Math.max(
-        R_STAGE_RING + 440,
-        Math.ceil(320 / Math.max(0.03, minSlotGap * agentTiers))
+        R_STAGE_RING + 450,
+        Math.ceil(340 / Math.max(0.03, minSlotGap * agentTiers))
       );
       const stageAgentMaxR = agentBaseR + (agentTiers - 1) * TIER_STEP_R;
 
@@ -1234,10 +1344,119 @@ export function buildNeuralGenealogyGraph(params: {
     }
   });
 
+  // ── Modo Alternativo: Layout Hierárquico em Colunas (Árvore Top-Down 1.1 → 11.2) ──
+  if (layoutMode === 'tree') {
+    const TREE_COL_GAP = 72;
+    const TREE_AGENT_GAP = 32;
+    const TREE_SPEC_GAP = 24;
+    const TREE_ART_GAP = 22;
+    const TREE_Y_CORE = 0;
+    const TREE_Y_STAGE = 650;
+    const TREE_Y_AGENT = 1010;
+    const TREE_Y_SPEC = 1360;
+    const TREE_Y_ART = 1700;
+
+    const nodeMap = new Map(rfNodes.map((n) => [n.id, n]));
+    let colCursorX = 0;
+    const colSpans: Array<{ col: ComputedStageColumn; startX: number; width: number }> = [];
+
+    for (const col of columns) {
+      let colContentW = STAGE_CARD_W;
+      if (col.agentSlots.length > 0) {
+        const slotsW = col.agentSlots.reduce((acc, sl, idx) => {
+          const spW =
+            sl.specialists && sl.specialists.length > 0
+              ? sl.specialists.length * AGENT_CARD_W + (sl.specialists.length - 1) * TREE_SPEC_GAP
+              : 0;
+          const artW =
+            sl.artifacts.length > 0
+              ? sl.artifacts.length * ARTIFACT_W + (sl.artifacts.length - 1) * TREE_ART_GAP
+              : 0;
+          const unitW = Math.max(AGENT_CARD_W, spW, artW);
+          return acc + unitW + (idx > 0 ? TREE_AGENT_GAP : 0);
+        }, 0);
+        colContentW = Math.max(STAGE_CARD_W, slotsW);
+      }
+      colSpans.push({ col, startX: colCursorX, width: colContentW });
+      colCursorX += colContentW + TREE_COL_GAP;
+    }
+
+    const totalTreeW = Math.max(STAGE_CARD_W, colCursorX - TREE_COL_GAP);
+    const coreNode = nodeMap.get('core_orchestrator');
+    if (coreNode) {
+      coreNode.position = { x: Math.round(totalTreeW / 2 - OCT_SIZE / 2), y: TREE_Y_CORE };
+    }
+
+    for (const { col, startX, width } of colSpans) {
+      const stNode = nodeMap.get(col.taskId);
+      if (stNode) {
+        stNode.position = { x: Math.round(startX + width / 2 - STAGE_CARD_W / 2), y: TREE_Y_STAGE };
+      }
+
+      let slotCursorX = startX;
+      for (const sl of col.agentSlots) {
+        const spW =
+          sl.specialists && sl.specialists.length > 0
+            ? sl.specialists.length * AGENT_CARD_W + (sl.specialists.length - 1) * TREE_SPEC_GAP
+            : 0;
+        const artW =
+          sl.artifacts.length > 0
+            ? sl.artifacts.length * ARTIFACT_W + (sl.artifacts.length - 1) * TREE_ART_GAP
+            : 0;
+        const unitW = Math.max(AGENT_CARD_W, spW, artW);
+
+        const agNode = nodeMap.get(sl.id);
+        if (agNode) {
+          agNode.position = {
+            x: Math.round(slotCursorX + unitW / 2 - AGENT_CARD_W / 2),
+            y: TREE_Y_AGENT,
+          };
+        }
+
+        if (sl.specialists && sl.specialists.length > 0) {
+          let spCursorX = slotCursorX + Math.round((unitW - spW) / 2);
+          for (const sp of sl.specialists) {
+            const spNode = nodeMap.get(sp.id);
+            if (spNode) {
+              spNode.position = { x: spCursorX, y: TREE_Y_SPEC };
+            }
+            if (sp.artifacts.length > 0) {
+              sp.artifacts.forEach((art, aIdx) => {
+                const aNode = nodeMap.get(art.artifactId);
+                if (aNode) {
+                  aNode.position = {
+                    x: Math.round(spCursorX + AGENT_CARD_W / 2 - ARTIFACT_W / 2),
+                    y: TREE_Y_ART + aIdx * 200,
+                  };
+                }
+              });
+            }
+            spCursorX += AGENT_CARD_W + TREE_SPEC_GAP;
+          }
+        }
+
+        if (sl.artifacts.length > 0) {
+          let aCursorX = slotCursorX + Math.round((unitW - artW) / 2);
+          for (const art of sl.artifacts) {
+            const aNode = nodeMap.get(art.artifactId);
+            if (aNode) {
+              aNode.position = { x: aCursorX, y: TREE_Y_SPEC };
+            }
+            aCursorX += ARTIFACT_W + TREE_ART_GAP;
+          }
+        }
+
+        slotCursorX += unitW + TREE_AGENT_GAP;
+      }
+    }
+
+    return { nodes: rfNodes, edges: rfEdges };
+  }
+
   // ── Passe Determinístico Anti-Sobreposição (AABB Radial Safety Net · 8 iterações) ──
   const NODE_DIMS: Record<string, { w: number; h: number }> = {
-    neuralSubcore: { w: STAGE_CARD_W, h: 264 },
-    neuralAgentBranch: { w: AGENT_CARD_W, h: 216 },
+    neuralSubcore: { w: STAGE_CARD_W, h: 270 },
+    neuralAgentBranch: { w: AGENT_CARD_W, h: 238 },
     digitalArtifactOctagon: { w: ARTIFACT_W, h: 174 },
   };
   const AABB_PAD = 24;
