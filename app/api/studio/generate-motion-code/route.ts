@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
 import {
   GenerativeMotionProject,
   GenerativeTrack,
@@ -73,52 +76,46 @@ function buildFullWordTimestamps(fullText: string, totalDuration: number): WordT
 }
 
 async function callGeminiWithFallback(
-  genAI: GoogleGenerativeAI,
+  apiKey: string,
   requestedModelId: string,
   prompt: string,
-  temperature = 0.7,
+  _temperature = 0.7,
   timeoutMs = 35000
 ): Promise<string> {
-  // Modelos ordenados com fallback resiliente: tenta o requisitado, depois modelos leves ultra velozes (<2s), depois 3.5 flash
+  // Modelos ordenados com fallback resiliente via @google/genai (Interactions API)
   const modelChain = [
     requestedModelId,
+    DEFAULT_GEMINI_API_MODEL,
     'gemini-3.5-flash-lite',
-    'gemini-3.1-flash-lite',
-    'gemini-3.5-flash',
+    'gemini-helium',
   ];
   const uniqueModels = Array.from(new Set(modelChain.filter(Boolean)));
 
-  let lastError: any = null;
+  let lastError: unknown = null;
 
   for (const mName of uniqueModels) {
     try {
-      const model = genAI.getGenerativeModel({
-        model: mName,
-        generationConfig: {
-          temperature,
-          responseMimeType: 'application/json',
-        },
-      });
-
-      // 15s para modelos lite, 35s para modelos completos
       const curTimeout = mName.includes('lite') ? 15000 : timeoutMs;
-      const generatePromise = model.generateContent(prompt);
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error(`Timeout de ${curTimeout}ms no modelo "${mName}"`)), curTimeout)
-      );
-
-      const res = await Promise.race([generatePromise, timeoutPromise]);
-      const text = res.response.text();
+      const res = await runGeminiInteraction({
+        apiKey,
+        model: mName,
+        prompt,
+        jsonMode: true,
+        timeoutMs: curTimeout,
+      });
+      const text = res.rawText;
       if (text && text.trim().length > 10) {
         return text;
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       lastError = err;
-      console.warn(`[Gemini Fallback] Modelo "${mName}" indisponível: ${err?.message || err}. Tentando próximo...`);
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(`[Gemini Fallback] Modelo "${mName}" indisponível: ${msg}. Tentando próximo...`);
     }
   }
 
-  throw new Error(`Todos os modelos de IA falharam. Último erro: ${lastError?.message || 'Indisponível'}`);
+  const finalMsg = lastError instanceof Error ? lastError.message : 'Indisponível';
+  throw new Error(`Todos os modelos de IA falharam. Último erro: ${finalMsg}`);
 }
 
 /**
@@ -126,16 +123,16 @@ async function callGeminiWithFallback(
  * Atribui para cada cena um CONCEITO VISUAL ESPECÍFICO (nunca formas genéricas soltas!)
  */
 async function generateNarrativePlan(
-  genAI: GoogleGenerativeAI | null,
+  apiKey: string | null,
   prompt: string,
   targetDurationSec: number,
   styleDef: VideoStyleDefinition,
   paletteDef: ColorPaletteDefinition,
-  modelId: string = 'gemini-3.5-flash'
+  modelId: string = DEFAULT_GEMINI_API_MODEL
 ): Promise<NarrativeScriptResult> {
   const sceneCount = Math.max(3, Math.round(targetDurationSec / 5));
 
-  if (!genAI) {
+  if (!apiKey) {
     throw new Error('Chave de API do Gemini (GEMINI_API_KEY) não configurada no servidor.');
   }
 
@@ -172,7 +169,7 @@ Retorne um JSON com esta estrutura:
 }
 `;
 
-  const rawJson = await callGeminiWithFallback(genAI, modelId, systemPrompt, 0.7, 35000);
+  const rawJson = await callGeminiWithFallback(apiKey, modelId, systemPrompt, 0.7, 35000);
   let parsed: NarrativeScriptResult;
   try {
     parsed = JSON.parse(rawJson);
@@ -243,18 +240,18 @@ function getStyleCornerSvgMarkup(styleId: string, p: string, s: string): string 
  * badges, sombras 3D e vetores temáticos direcionados ao assunto!
  */
 async function generateVisualScenesBatch(
-  genAI: GoogleGenerativeAI | null,
+  apiKey: string | null,
   sceneBatch: ScenePlan[],
   styleDef: VideoStyleDefinition,
   paletteDef: ColorPaletteDefinition,
   aspectRatio: AspectRatio,
-  modelId: string = 'gemini-3.5-flash'
+  modelId: string = DEFAULT_GEMINI_API_MODEL
 ): Promise<VisualSceneCode[]> {
   const p = paletteDef.primaryColor;
   const s = paletteDef.secondaryColor;
   const a = paletteDef.accentColor;
 
-  if (!genAI) {
+  if (!apiKey) {
     throw new Error('Chave de API do Gemini não configurada no servidor.');
   }
 
@@ -346,7 +343,7 @@ Retorne um JSON com esta estrutura:
 }
 `;
 
-  const rawJson = await callGeminiWithFallback(genAI, modelId, promptSystem, 0.65, 35000);
+  const rawJson = await callGeminiWithFallback(apiKey, modelId, promptSystem, 0.65, 35000);
   let parsed: any;
   try {
     parsed = JSON.parse(rawJson);
@@ -390,7 +387,7 @@ export async function POST(req: NextRequest) {
     const paletteId: ColorPaletteId = body.paletteId || 'neon-cyber';
     const voiceId = body.voiceId || 'antonio';
     const targetDurationSec = Number(body.targetDurationSec) || 20;
-    const modelId = String(body.modelId || 'gemini-3.5-flash');
+    const modelId = String(body.modelId || DEFAULT_GEMINI_API_MODEL);
 
     if (!prompt) {
       return NextResponse.json(
@@ -402,12 +399,15 @@ export async function POST(req: NextRequest) {
     const styleDef = getVideoStyleById(styleId);
     const paletteDef = getColorPaletteById(paletteId);
 
-    const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-    const genAI = apiKey ? new GoogleGenerativeAI(apiKey) : null;
+    const apiKey =
+      process.env.GEMINI_API_KEY ||
+      process.env.GOOGLE_API_KEY ||
+      process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
+      null;
 
     // ETAPA 1: IA gera o Roteiro Narrativo com componentes visuais semânticos
     const narrativePlan = await generateNarrativePlan(
-      genAI,
+      apiKey,
       prompt,
       targetDurationSec,
       styleDef,
@@ -426,7 +426,7 @@ export async function POST(req: NextRequest) {
     for (let i = 0; i < narrativePlan.scenes.length; i += batchSize) {
       const batch = narrativePlan.scenes.slice(i, i + batchSize);
       const batchCodes = await generateVisualScenesBatch(
-        genAI,
+        apiKey,
         batch,
         styleDef,
         paletteDef,

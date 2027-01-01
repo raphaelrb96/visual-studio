@@ -8,10 +8,15 @@ import {
   buildUniversalPrompt,
   type UniversalPromptKind,
 } from '@/lib/prompts/universal-prompt-engine';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
+import { safeParseJsonObject } from '@/lib/server/oss-llm-client';
 
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const DEFAULT_MODEL = DEFAULT_GEMINI_API_MODEL;
 
 const COLLECTION_TO_PROMPT_KIND: Record<string, UniversalPromptKind> = {
   effects: 'effect_create_edit',
@@ -63,26 +68,17 @@ export async function POST(request: Request) {
       override,
     });
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      DEFAULT_MODEL
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.4,
-          responseMimeType: 'application/json',
-        },
-      }),
-    });
-
-    const latencyMs = Date.now() - startedAt;
-
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
+    let result;
+    try {
+      result = await runGeminiInteraction({
+        apiKey,
+        model: DEFAULT_MODEL,
+        prompt,
+        jsonMode: true,
+        timeoutMs: 120_000,
+      });
+    } catch (apiErr) {
+      const errText = apiErr instanceof Error ? apiErr.message : String(apiErr);
       await recordAiUsage({
         provider: 'gemini',
         model: DEFAULT_MODEL,
@@ -90,23 +86,21 @@ export async function POST(request: Request) {
         feature: 'admin_catalog_ai_edit',
         mode: 'standard',
         status: 'error',
-        latencyMs,
+        latencyMs: Date.now() - startedAt,
         tokens: {},
         inputSummary: `[${body.collection}] ${body.instruction}`,
-        outputSummary: `HTTP ${res.status}`,
+        outputSummary: 'error',
         errorMessage: errText.slice(0, 500),
         triggeredBy: session.uid,
       });
       return NextResponse.json(
-        { error: `Gemini HTTP ${res.status}: ${errText.slice(0, 200)}` },
+        { error: `Gemini API error: ${errText.slice(0, 200)}` },
         { status: 502 }
       );
     }
 
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const usage = data?.usageMetadata || {};
-    const parsed = JSON.parse(text) as {
+    const latencyMs = result.latencyMs;
+    const parsed = (safeParseJsonObject(result.rawText) || {}) as {
       summary?: string;
       changedFields?: string[];
       proposedPatch?: Record<string, unknown>;
@@ -114,18 +108,18 @@ export async function POST(request: Request) {
 
     await recordAiUsage({
       provider: 'gemini',
-      model: DEFAULT_MODEL,
+      model: result.modelUsed,
       category: 'text',
       feature: 'admin_catalog_ai_edit',
       mode: 'standard',
       status: 'success',
       latencyMs,
       tokens: {
-        input: Number(usage.promptTokenCount || 0),
-        output: Number(usage.candidatesTokenCount || 0),
-        thinking: Number(usage.thoughtsTokenCount || 0),
-        cached: Number(usage.cachedContentTokenCount || 0),
-        total: Number(usage.totalTokenCount || 0),
+        input: result.usage.promptTokens,
+        output: result.usage.completionTokens,
+        thinking: result.usage.thinkingTokens,
+        cached: result.usage.cachedTokens,
+        total: result.usage.totalTokens,
       },
       inputSummary: `[${body.collection}] ${body.instruction}`,
       outputSummary: parsed.summary || 'Patch gerado com sucesso',

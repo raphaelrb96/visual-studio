@@ -64,7 +64,11 @@ async function main() {
 
   const telemetryCalls = [];
   const ossClient = loadTsWithMocks('lib/server/oss-llm-client.ts', {
-    '@google/generative-ai': { GoogleGenerativeAI: class {} },
+    '@google/genai': { GoogleGenAI: class {} },
+    '@/lib/server/gemini-interactions': {
+      DEFAULT_GEMINI_API_MODEL: 'gemma-4-26b-a4b-it',
+      runGeminiInteraction: async () => ({ rawText: '{}', modelUsed: 'gemma-4-26b-a4b-it', usage: { promptTokens: 0, completionTokens: 0, cachedTokens: 0, thinkingTokens: 0, totalTokens: 0 }, latencyMs: 1 }),
+    },
     '@/lib/ai-telemetry/logger': {
       recordAiUsage: async (ev) => telemetryCalls.push(ev),
     },

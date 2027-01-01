@@ -2,40 +2,35 @@ import { NextResponse } from 'next/server';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
 import { appendLedgerEntry } from '@/lib/ledger/appendLedgerEntry';
+import { bumpAiEngineCacheRevision } from '@/lib/server/ai-engine-cache';
+import {
+  buildEnvFallbackEndpoints,
+  GLOBAL_SETTINGS_DOC,
+  getPlatformGlobalSettings,
+  invalidatePlatformSettingsCache,
+  normalizeGlobalSettings,
+} from '@/lib/server/platform-settings';
+import {
+  AI_FUNCTION_CATEGORIES,
+  CURATED_OPEN_MODELS,
+} from '@/lib/ai/curated-models-catalog';
+import type { GlobalAdminSettings } from '@/types/platform-ai-config';
+
+export type { GlobalAdminSettings };
 
 export const dynamic = 'force-dynamic';
-
-const SETTINGS_DOC = 'platform_config/global_settings';
-
-export interface GlobalAdminSettings {
-  usdToBrlRate: number;
-  brlVarianceMargin: number;
-  defaultSignupCredits: number;
-  maxBrandsPerFreeUser: number;
-  defaultGeminiModel: string;
-  defaultTtsVoice: string;
-  renderTimeoutSec: number;
-  studioAppUrl: string;
-}
-
-const DEFAULT_SETTINGS: GlobalAdminSettings = {
-  usdToBrlRate: 5.85,
-  brlVarianceMargin: 0.3,
-  defaultSignupCredits: 50,
-  maxBrandsPerFreeUser: 1,
-  defaultGeminiModel: 'gemini-2.5-flash',
-  defaultTtsVoice: 'pt-BR-AntonioNeural',
-  renderTimeoutSec: 180,
-  studioAppUrl: process.env.STUDIO_APP_URL || 'http://localhost:3000',
-};
 
 export async function GET(request: Request) {
   try {
     await requireSuperAdmin(request);
-    const snap = await adminDb.doc(SETTINGS_DOC).get();
-    const data = snap.exists ? snap.data() || {} : {};
+    const settings = await getPlatformGlobalSettings(true);
+    const envFallbacks = buildEnvFallbackEndpoints();
+
     return NextResponse.json({
-      settings: { ...DEFAULT_SETTINGS, ...data },
+      settings,
+      envFallbacks,
+      categories: AI_FUNCTION_CATEGORIES,
+      catalog: CURATED_OPEN_MODELS,
     });
   } catch (err) {
     if (err instanceof AdminAuthError) {
@@ -48,22 +43,16 @@ export async function GET(request: Request) {
 export async function PUT(request: Request) {
   try {
     const session = await requireSuperAdmin(request);
-    const body = (await request.json()) as Partial<GlobalAdminSettings>;
+    const body = (await request.json()) as Record<string, unknown>;
 
-    const ref = adminDb.doc(SETTINGS_DOC);
+    const ref = adminDb.doc(GLOBAL_SETTINGS_DOC);
     const prevSnap = await ref.get();
-    const prev = prevSnap.exists ? prevSnap.data() || {} : {};
+    const prev = prevSnap.exists ? (prevSnap.data() as Record<string, unknown>) : {};
 
-    const nextSettings: GlobalAdminSettings = {
-      usdToBrlRate: Number(body.usdToBrlRate ?? DEFAULT_SETTINGS.usdToBrlRate),
-      brlVarianceMargin: Number(body.brlVarianceMargin ?? DEFAULT_SETTINGS.brlVarianceMargin),
-      defaultSignupCredits: Number(body.defaultSignupCredits ?? DEFAULT_SETTINGS.defaultSignupCredits),
-      maxBrandsPerFreeUser: Number(body.maxBrandsPerFreeUser ?? DEFAULT_SETTINGS.maxBrandsPerFreeUser),
-      defaultGeminiModel: String(body.defaultGeminiModel || DEFAULT_SETTINGS.defaultGeminiModel),
-      defaultTtsVoice: String(body.defaultTtsVoice || DEFAULT_SETTINGS.defaultTtsVoice),
-      renderTimeoutSec: Number(body.renderTimeoutSec ?? DEFAULT_SETTINGS.renderTimeoutSec),
-      studioAppUrl: String(body.studioAppUrl || DEFAULT_SETTINGS.studioAppUrl),
-    };
+    const nextSettings: GlobalAdminSettings = normalizeGlobalSettings({
+      ...prev,
+      ...body,
+    });
 
     await appendLedgerEntry(
       {
@@ -76,7 +65,7 @@ export async function PUT(request: Request) {
         before: prev,
         after: nextSettings as unknown as Record<string, unknown>,
         idempotencyKey: `global_settings:${Date.now()}`,
-        reason: 'Configurações globais da plataforma atualizadas pelo Admin',
+        reason: 'Central Global de Variáveis e Motores de IA atualizada pelo Admin',
       },
       (tx) => {
         tx.set(
@@ -90,6 +79,12 @@ export async function PUT(request: Request) {
         );
       }
     );
+
+    invalidatePlatformSettingsCache();
+    await bumpAiEngineCacheRevision({
+      reason: 'global_settings_updated',
+      seedText: `${nextSettings.aiRouting.text.defaultModelId}|${nextSettings.infraEndpoints.ossLlmBaseUrl}`,
+    }).catch(() => {});
 
     return NextResponse.json({ ok: true, settings: nextSettings });
   } catch (err) {

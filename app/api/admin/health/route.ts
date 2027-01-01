@@ -3,6 +3,7 @@ import { adminDb, adminStorage } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
 import { resolveVaultSecret } from '@/lib/admin/integrations-vault';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,13 +93,22 @@ export async function GET(request: Request) {
       : 'GEMINI_API_KEY não detectada no env nem no Cofre de Integrações.',
   });
 
-  // 4. ai-llm-worker (Cloud Run GPU L4 · vLLM)
-  const llmBaseUrl = (process.env.OSS_LLM_BASE_URL || '').replace(/\/$/, '');
-  if (llmBaseUrl && passive) {
+  // 4. LLM Worker (Servidor Próprio Dell Ubuntu ou Cloud Run — Firestore-first)
+  const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+  const llmBaseUrl = (
+    globalSettings?.infraEndpoints?.ossLlmBaseUrl ||
+    process.env.OSS_LLM_BASE_URL ||
+    ''
+  ).replace(/\/$/, '');
+  const isSelfHostedLlm = Boolean(llmBaseUrl && !llmBaseUrl.includes('.run.app'));
+  const llmLabel = isSelfHostedLlm
+    ? 'vTurbo Core LLM (Dell Ubuntu · R$ 0)'
+    : 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)';
+  if (llmBaseUrl && passive && !isSelfHostedLlm) {
     const llmOrigin = llmBaseUrl.replace(/\/v1$/, '');
     checks.push({
       id: 'ai-llm-worker',
-      name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
+      name: llmLabel,
       status: 'operational',
       latencyMs: 0,
       detail: `Modo passivo ($0 GPU) em ${llmOrigin} — clique em "Executar Diagnóstico" para sondar workers GPU`,
@@ -113,7 +123,7 @@ export async function GET(request: Request) {
       });
       checks.push({
         id: 'ai-llm-worker',
-        name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
+        name: llmLabel,
         status: r.ok ? 'operational' : 'degraded',
         latencyMs: Date.now() - lStart,
         detail: r.ok ? `Online em ${llmOrigin}` : `HTTP ${r.status} em ${llmOrigin}`,
@@ -121,7 +131,7 @@ export async function GET(request: Request) {
     } catch (err) {
       checks.push({
         id: 'ai-llm-worker',
-        name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
+        name: llmLabel,
         status: 'offline',
         latencyMs: Date.now() - lStart,
         detail: err instanceof Error ? err.message : 'Worker LLM inacessível',
@@ -130,19 +140,25 @@ export async function GET(request: Request) {
   } else {
     checks.push({
       id: 'ai-llm-worker',
-      name: 'ai-llm-worker (vLLM · NVIDIA L4 · OpenAI-Compat)',
+      name: llmLabel,
       status: 'degraded',
       latencyMs: 0,
-      detail: 'OSS_LLM_BASE_URL não configurada (fallback ativo para ai-media-worker se disponível).',
+      detail: 'OSS_LLM_BASE_URL não configurada.',
     });
   }
 
-  // 5. ai-media-worker (Cloud Run GPU L4 · Imagem/Voz/Vídeo)
-  const mediaUrl = getMediaWorkerUrl();
-  if (mediaUrl && passive) {
+  // 5. Media Worker (Dell Ubuntu ou Cloud Run — Firestore-first)
+  const mediaUrl = (
+    globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl()
+  ).replace(/\/$/, '');
+  const isSelfHostedMedia = Boolean(mediaUrl && !mediaUrl.includes('.run.app'));
+  const mediaLabel = isSelfHostedMedia
+    ? 'vTurbo Media Worker (Dell Ubuntu · Imagem/Voz/Vídeo · R$ 0)'
+    : 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)';
+  if (mediaUrl && passive && !isSelfHostedMedia) {
     checks.push({
       id: 'ai-media-worker',
-      name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+      name: mediaLabel,
       status: 'operational',
       latencyMs: 0,
       detail: `Modo passivo ($0 GPU) em ${mediaUrl} — clique em "Executar Diagnóstico" para sondar workers GPU`,
@@ -173,7 +189,7 @@ export async function GET(request: Request) {
       }
       checks.push({
         id: 'ai-media-worker',
-        name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+        name: mediaLabel,
         status: r.ok ? 'operational' : 'degraded',
         latencyMs: Date.now() - gStart,
         detail,
@@ -181,24 +197,32 @@ export async function GET(request: Request) {
     } catch (err) {
       checks.push({
         id: 'ai-media-worker',
-        name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+        name: mediaLabel,
         status: 'offline',
         latencyMs: Date.now() - gStart,
-        detail: err instanceof Error ? err.message : 'Worker de mídia GPU inacessível',
+        detail: err instanceof Error ? err.message : 'Worker de mídia inacessível',
       });
     }
   } else {
     checks.push({
       id: 'ai-media-worker',
-      name: 'ai-media-worker (NVIDIA L4 · Imagem/Voz/Vídeo)',
+      name: mediaLabel,
       status: 'degraded',
       latencyMs: 0,
-      detail: 'AI_MEDIA_WORKER_URL / AI_GPU_WORKER_URL não configurada (aguardando deploy Cloud Run GPU).',
+      detail: 'AI_MEDIA_WORKER_URL não configurada.',
     });
   }
 
-  // 5. render-worker (Cloud Run CPU-only · Playwright + FFmpeg)
-  const renderUrl = (process.env.RENDER_WORKER_URL || '').replace(/\/$/, '');
+  // 6. Render Worker (Dell Ubuntu ou Cloud Run — Firestore-first)
+  const renderUrl = (
+    globalSettings?.infraEndpoints?.renderWorkerUrl ||
+    process.env.RENDER_WORKER_URL ||
+    ''
+  ).replace(/\/$/, '');
+  const isSelfHostedRender = Boolean(renderUrl && !renderUrl.includes('.run.app'));
+  const renderLabel = isSelfHostedRender
+    ? 'vTurbo Render Worker (Dell Ubuntu · Playwright + FFmpeg · R$ 0)'
+    : 'render-worker (CPU-only · HyperFrames + FFmpeg)';
   if (renderUrl) {
     const rStart = Date.now();
     try {
@@ -208,7 +232,7 @@ export async function GET(request: Request) {
       });
       checks.push({
         id: 'render-worker',
-        name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',
+        name: renderLabel,
         status: r.ok ? 'operational' : 'degraded',
         latencyMs: Date.now() - rStart,
         detail: r.ok ? `Online em ${renderUrl}` : `HTTP ${r.status} em ${renderUrl}`,
@@ -216,7 +240,7 @@ export async function GET(request: Request) {
     } catch (err) {
       checks.push({
         id: 'render-worker',
-        name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',
+        name: renderLabel,
         status: 'offline',
         latencyMs: Date.now() - rStart,
         detail: err instanceof Error ? err.message : 'Worker de Render inacessível',
@@ -225,10 +249,10 @@ export async function GET(request: Request) {
   } else {
     checks.push({
       id: 'render-worker',
-      name: 'render-worker (CPU-only · HyperFrames + FFmpeg)',
+      name: renderLabel,
       status: 'degraded',
       latencyMs: 0,
-      detail: 'RENDER_WORKER_URL não configurada (aguardando deploy Cloud Run CPU).',
+      detail: 'RENDER_WORKER_URL não configurada.',
     });
   }
 

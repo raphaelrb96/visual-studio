@@ -404,7 +404,13 @@ export function resolveSpecialistForMicrojob(params: {
     case 'step_10_checkpoint_2':
       return toIdentityRef(resolveSpecialistById('timeline-surgeon'), 'checkpoint_preview', 'timeline_surgeon');
     case 'step_11_mix_deliver':
-      return toIdentityRef(resolveSpecialistById('system-qa'), 'mix_deliver', 'system_qa', 'worker_job');
+      return toIdentityRef(resolveSpecialistById('vturbo-core'), 'mix_deliver_orchestrator', 'orchestrator', 'worker_job');
+    case 'step_11_concat':
+      return toIdentityRef(resolveSpecialistById('vfx-gsap'), 'video_concat', 'vfx_gsap_code', 'worker_job');
+    case 'step_11_audio_mix':
+      return toIdentityRef(resolveSpecialistById('sound-designer'), 'audio_mix_lufs', 'sound_designer', 'worker_job');
+    case 'step_11_publish':
+      return toIdentityRef(resolveSpecialistById('system-qa'), 'publish_final_mp4', 'system_qa', 'worker_job');
     default:
       return toIdentityRef(resolveSpecialistById('vturbo-core'), 'orchestrator', 'orchestrator');
   }

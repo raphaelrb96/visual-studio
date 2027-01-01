@@ -8,6 +8,7 @@ import {
   saveGeneratedMediaToStorage,
 } from '@/lib/server/storage-media-save';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
 import {
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       prompt?: string;
       aspectRatio?: string;
       quality?: 'fast' | 'hd';
+      model?: string;
       format?: 'png' | 'webp' | 'jpeg';
       brandId?: string;
       bypassCache?: boolean;
@@ -40,9 +42,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Campo obrigatório: prompt.' }, { status: 400 });
     }
 
-    const fastImageModel = process.env.V1_FAST_IMAGE_MODEL || 'flux-1-schnell';
-    const hdImageModel = process.env.V1_HD_IMAGE_MODEL || 'flux-1-schnell';
-    model = body.quality === 'hd' ? hdImageModel : fastImageModel;
+    const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+    const fastImageModel =
+      globalSettings?.aiRouting?.image?.defaultModelId ||
+      process.env.V1_FAST_IMAGE_MODEL ||
+      'dreamshaper-xl-v2-turbo';
+    const hdImageModel =
+      process.env.V1_HD_IMAGE_MODEL ||
+      globalSettings?.aiRouting?.image?.defaultModelId ||
+      'dreamshaper-xl-v2-turbo';
+    model =
+      (typeof body.model === 'string' && body.model.trim()) ||
+      (body.quality === 'hd' ? hdImageModel : fastImageModel);
     const aspectRatio = body.aspectRatio || '9:16';
     const outputFormat: 'png' | 'webp' | 'jpeg' =
       body.format === 'png' || body.format === 'jpeg' ? body.format : 'webp';
@@ -102,7 +113,9 @@ export async function POST(request: Request) {
       }
     }
 
-    const gpuUrl = getMediaWorkerUrl();
+    const gpuUrl = (
+      globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl()
+    ).replace(/\/$/, '');
     if (!gpuUrl) {
       return NextResponse.json({ error: 'Motor de imagem indisponível no momento.' }, { status: 503 });
     }

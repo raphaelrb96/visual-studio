@@ -44,6 +44,10 @@ export interface SceneMasterCompositorProps {
   /** Campo opcional mantido apenas por compatibilidade — não injeta logo em elementos globais */
   brandLogoUrl?: string | null;
   mediaOverrides?: Record<string, string> | null;
+  mediaCodeOverrides?: Record<
+    string,
+    { kind: 'code_image' | 'code_animation'; html: string; css?: string; gsapJs?: string }
+  > | null;
   captionThemeId?: CaptionThemeId;
   aspectRatio?: WorldAspectRatio;
   /** Timestamps reais de fala (Edge TTS WordBoundary) para Karaoke + Visemas Lip-Sync */
@@ -81,6 +85,7 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
       activeStyle,
       brandPalette,
       mediaOverrides,
+      mediaCodeOverrides,
       captionThemeId,
       aspectRatio,
       wordTimings,
@@ -369,9 +374,25 @@ const SceneMasterCompositor = forwardRef<EffectStageFrameHandle, SceneMasterComp
                 reserveCaptionFooter={effectiveAspect === '16:9' && hasCaptionLayer}
                 contentReserveRightPx={hasRightCharacterInLandscape ? 166 : 0}
                 contentReserveLeftPx={hasLeftCharacterInLandscape ? 166 : 0}
-                blankMediaSlots={!mediaOverrides || Object.keys(mediaOverrides).length === 0}
+                blankMediaSlots={
+                  (!mediaOverrides || Object.keys(mediaOverrides).length === 0) &&
+                  !mediaCodeOverrides &&
+                  !((scene as unknown as { mediaCodeOverrides?: Record<string, unknown> })?.mediaCodeOverrides &&
+                    Object.keys(
+                      (scene as unknown as { mediaCodeOverrides?: Record<string, unknown> }).mediaCodeOverrides || {}
+                    ).length > 0)
+                }
                 aspectRatio={effectiveAspect}
                 mediaOverrides={mediaOverrides}
+                mediaCodeOverrides={
+                  mediaCodeOverrides ??
+                  ((scene as unknown as {
+                    mediaCodeOverrides?: Record<
+                      string,
+                      { kind: 'code_image' | 'code_animation'; html: string; css?: string; gsapJs?: string }
+                    >;
+                  })?.mediaCodeOverrides || null)
+                }
                 mode={mode}
                 posterTimeSec={mode === 'controlled' ? currentTimeSec : undefined}
                 playKey={playKey}

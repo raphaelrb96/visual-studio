@@ -291,8 +291,17 @@ function buildDeterministicSceneHtml({
   // Geometria 100% nativa do EffectStageFrame (360x640 em 9:16):
   // NUNCA envolve filhos em wrapper interno (que distorce position:absolute de anéis, feixes e palavras gigantes).
   // Aplica apenas padding-bottom para subir suavemente o conteúdo acima da legenda, mantendo simetria e forma exata.
+  const isEndCardScene = scene?.isEndCard === true;
   const captionBottomPx = isVertical ? 132 : isSquare ? 40 : 16;
-  const stageBottomPaddingPx = isVertical ? 168 : isSquare ? 84 : 78;
+  const stageBottomPaddingPx = isEndCardScene
+    ? isVertical
+      ? 72
+      : 20
+    : isVertical
+      ? 168
+      : isSquare
+        ? 84
+        : 78;
   const safeLeftPx = 14;
   const captionRightPx = 14;
 
@@ -410,7 +419,10 @@ ${fontLink}
   var capLayer = document.getElementById('vt-caption-layer');
   var dur = ${Number(durationSec.toFixed(3))};
   var MEDIA_MAP = ${JSON.stringify(localMediaMap || {})};
+  var SLOT_CODE_MAP = ${JSON.stringify(scene.mediaCodeOverrides || {})};
+  var MOUNTED_CODE_SLOTS = [];
   var WORDS = ${JSON.stringify(narrationWords)};
+  var WORD_TIMINGS = ${JSON.stringify(Array.isArray(scene.wordTimings) ? scene.wordTimings : [])};
   var CHUNK_SIZE = 4;
 
   if (root && MEDIA_MAP && typeof MEDIA_MAP === 'object') {
@@ -425,20 +437,109 @@ ${fontLink}
     });
   }
 
-  function renderCaptionAt(t) {
-    if (!capLayer || !WORDS.length) return;
-    var progress = Math.max(0, Math.min(0.9999, t / Math.max(0.1, dur)));
-    var activeIdx = Math.floor(progress * WORDS.length);
-    var chunkStart = Math.floor(activeIdx / CHUNK_SIZE) * CHUNK_SIZE;
-    var chunkEnd = Math.min(WORDS.length, chunkStart + CHUNK_SIZE);
-    var html = '<div class="vt-cap-pill">';
-    for (var i = chunkStart; i < chunkEnd; i++) {
-      var cls = i === activeIdx ? 'vt-cap-word active' : (i < activeIdx ? 'vt-cap-word spoken' : 'vt-cap-word');
-      var safeW = String(WORDS[i]).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-      html += '<span class="' + cls + '">' + safeW + '</span>';
+  if (root && SLOT_CODE_MAP && typeof SLOT_CODE_MAP === 'object') {
+    var codeImgs = root.querySelectorAll('img[data-media-slot]');
+    codeImgs.forEach(function(img){
+      var slot = img.getAttribute('data-media-slot');
+      var entry = SLOT_CODE_MAP[slot] || (slot !== 'bg' && slot !== 'sticker' ? SLOT_CODE_MAP.hero : SLOT_CODE_MAP.bg);
+      if (!entry || !entry.html) return;
+      var cs = window.getComputedStyle(img);
+      var host = document.createElement('div');
+      host.className = (img.className ? img.className + ' ' : '') + 'vt-code-slot-host';
+      if (img.id) host.id = img.id;
+      host.setAttribute('data-media-slot', slot);
+      host.setAttribute('data-code-kind', entry.kind || 'code_image');
+      if (img.getAttribute('style')) host.setAttribute('style', img.getAttribute('style'));
+      if (cs.position === 'absolute' || cs.position === 'fixed') {
+        host.style.position = cs.position;
+        host.style.inset = '0';
+      } else if (!host.style.position) {
+        host.style.position = 'relative';
+      }
+      host.style.width = '100%';
+      host.style.height = '100%';
+      host.style.overflow = 'hidden';
+      host.style.display = 'block';
+      host.style.background = '#070911';
+      if (cs.borderRadius && cs.borderRadius !== '0px') host.style.borderRadius = cs.borderRadius;
+      if (cs.zIndex && cs.zIndex !== 'auto') host.style.zIndex = cs.zIndex;
+      if (entry.css) {
+        var st = document.createElement('style');
+        st.textContent = entry.css;
+        host.appendChild(st);
+      }
+      var inner = document.createElement('div');
+      inner.style.width = '100%';
+      inner.style.height = '100%';
+      inner.innerHTML = entry.html;
+      host.appendChild(inner);
+      if (img.parentNode) {
+        img.parentNode.replaceChild(host, img);
+        MOUNTED_CODE_SLOTS.push({ el: host, gsapJs: entry.gsapJs || '' });
+      }
+      var tag = host.parentElement && host.parentElement.querySelector('.fx-media-tag');
+      if (tag) tag.style.display = 'none';
+    });
+  }
+
+  var EFFECTIVE_WORDS = WORD_TIMINGS.length > 0
+    ? WORD_TIMINGS.map(function(w){ return String(w.word || w.part || ''); }).filter(Boolean)
+    : WORDS;
+  var lastCapChunkStart = -1;
+  var lastCapActiveIdx = -1;
+  var capSpanNodes = [];
+
+  function resolveActiveWordIndex(t) {
+    if (!EFFECTIVE_WORDS.length) return -1;
+    if (WORD_TIMINGS.length > 0) {
+      var idx = 0;
+      for (var i = 0; i < WORD_TIMINGS.length; i++) {
+        var st = Number(WORD_TIMINGS[i].startSec || 0);
+        if (t + 0.03 >= st) idx = i;
+        else break;
+      }
+      return Math.max(0, Math.min(EFFECTIVE_WORDS.length - 1, idx));
     }
-    html += '</div>';
-    capLayer.innerHTML = html;
+    var progress = Math.max(0, Math.min(0.9999, t / Math.max(0.1, dur)));
+    return Math.floor(progress * EFFECTIVE_WORDS.length);
+  }
+
+  function renderCaptionAt(t) {
+    if (!capLayer || !EFFECTIVE_WORDS.length) return;
+    var activeIdx = resolveActiveWordIndex(t);
+    if (activeIdx < 0) return;
+    var chunkStart = Math.floor(activeIdx / CHUNK_SIZE) * CHUNK_SIZE;
+    var chunkEnd = Math.min(EFFECTIVE_WORDS.length, chunkStart + CHUNK_SIZE);
+
+    // Só recria os nós DOM quando muda o bloco de 4 palavras (elimina 100% do flicker a 24fps!)
+    if (chunkStart !== lastCapChunkStart) {
+      lastCapChunkStart = chunkStart;
+      lastCapActiveIdx = -1;
+      capSpanNodes = [];
+      var pill = document.createElement('div');
+      pill.className = 'vt-cap-pill';
+      for (var i = chunkStart; i < chunkEnd; i++) {
+        var sp = document.createElement('span');
+        sp.className = 'vt-cap-word';
+        sp.textContent = String(EFFECTIVE_WORDS[i]);
+        pill.appendChild(sp);
+        capSpanNodes.push({ globalIdx: i, el: sp });
+      }
+      capLayer.replaceChildren(pill);
+    }
+
+    if (activeIdx !== lastCapActiveIdx) {
+      lastCapActiveIdx = activeIdx;
+      for (var j = 0; j < capSpanNodes.length; j++) {
+        var item = capSpanNodes[j];
+        item.el.className =
+          item.globalIdx === activeIdx
+            ? 'vt-cap-word active'
+            : item.globalIdx < activeIdx
+              ? 'vt-cap-word spoken'
+              : 'vt-cap-word';
+      }
+    }
   }
 
   window.VS_MOTION = {
@@ -489,6 +590,26 @@ ${fontLink}
     }
   };
 
+  if (root) {
+    var maxStageTextW = Math.max(240, (root.clientWidth || ${stageBaseW}) - 28);
+    var fitTargets = root.querySelectorAll('h1,h2,h3,.fx-title,.ig10-center strong,.b20-word,.b23-led strong,.s2d-bubble,.b29-btn b,.op-rad-hud strong');
+    fitTargets.forEach(function(el){
+      if (!el || el.classList.contains('b21-giant')) return;
+      el.style.maxWidth = '100%';
+      el.style.overflowWrap = 'break-word';
+      var parentBox = el.parentElement;
+      var limitW = Math.min(maxStageTextW, (parentBox && parentBox.clientWidth > 40 ? parentBox.clientWidth - 16 : maxStageTextW));
+      var fs = parseFloat(window.getComputedStyle(el).fontSize || '18');
+      var guard = 0;
+      while (guard < 12 && fs > 11 && (el.scrollWidth > limitW + 2 || el.getBoundingClientRect().width > maxStageTextW)) {
+        fs = Math.max(11, Math.floor(fs * 0.9));
+        el.style.fontSize = fs + 'px';
+        el.style.lineHeight = '1.15';
+        guard += 1;
+      }
+    });
+  }
+
   var tl = null;
   if (typeof gsap !== 'undefined') {
     tl = gsap.timeline({ paused: true });
@@ -502,6 +623,17 @@ ${fontLink}
     try {
       var fn = new Function('tl','el','t0','dur','palette','gsap', ${JSON.stringify(safeGsap)});
       fn(tl, root, 0, dur, palette, gsap);
+      MOUNTED_CODE_SLOTS.forEach(function(item){
+        if (!item.gsapJs) return;
+        try {
+          var slotTl = gsap.timeline();
+          var slotFn = new Function('tl','el','dur','gsap', item.gsapJs);
+          slotFn(slotTl, item.el, dur, gsap);
+          tl.add(slotTl, 0);
+        } catch (slotErr) {
+          console.error('[VT_STAGE_CODE_SLOT_GSAP]', slotErr);
+        }
+      });
       if (tl.totalDuration() < dur) {
         tl.to({}, { duration: Math.max(0.01, dur - tl.totalDuration()) });
       }
@@ -680,25 +812,52 @@ async function renderScenesWithPlaywright({
     });
     const page = await context.newPage();
 
-    const rawSum = scenesList.reduce((acc, s) => acc + Math.max(1, Number(s?.durationSec || 0)), 0);
-    const durScale = rawSum > 0 ? targetTotalDur / rawSum : 1;
+    // Separa cenas narrativas de eventual End-Card fixo (ex.: 3.5s) para nunca esticar/encolher o finalizador da marca!
+    const endCardRawSum = scenesList.reduce(
+      (acc, s) => (s?.isEndCard === true ? acc + Math.max(1.5, Number(s?.durationSec || 3.5)) : acc),
+      0
+    );
+    const narrativeRawSum = scenesList.reduce(
+      (acc, s) => (s?.isEndCard === true ? acc : acc + Math.max(1, Number(s?.durationSec || 0))),
+      0
+    );
+    const targetNarrativeDur = Math.max(2, targetTotalDur - endCardRawSum);
+    const narrativeDurScale = narrativeRawSum > 0 ? targetNarrativeDur / narrativeRawSum : 1;
     let cursorSec = 0;
 
     for (let i = 0; i < scenesList.length; i++) {
       const sc = scenesList[i] || {};
-      const segDur = Math.max(
-        1.2,
-        Number((Math.max(1, Number(sc.durationSec || targetTotalDur / scenesList.length)) * durScale).toFixed(2))
-      );
+      const isEndCard = sc.isEndCard === true;
+      const localScale = isEndCard ? 1 : narrativeDurScale;
+      const baseDur = isEndCard
+        ? Math.max(1.5, Number(sc.durationSec || 3.5))
+        : Math.max(1, Number(sc.durationSec || targetNarrativeDur / Math.max(1, scenesList.length)));
+      const segDur = Math.max(1.2, Number((baseDur * localScale).toFixed(2)));
       const segFrames = Math.max(fps, Math.round(segDur * fps));
-      sceneTimings.push({ startSec: cursorSec, durationSec: segDur, durScale });
+      sceneTimings.push({ startSec: cursorSec, durationSec: segDur, durScale: localScale, isEndCard });
       cursorSec += segFrames / fps;
+
+      // Se a cena narrativa foi reescalada em tempo de render, reescala também wordTimings proporcionalmente
+      const effectiveScene =
+        !isEndCard &&
+        Math.abs(localScale - 1) > 0.02 &&
+        Array.isArray(sc.wordTimings) &&
+        sc.wordTimings.length > 0
+          ? {
+              ...sc,
+              wordTimings: sc.wordTimings.map((w) => ({
+                ...w,
+                startSec: Number((Number(w.startSec || 0) * localScale).toFixed(3)),
+                endSec: Number((Number(w.endSec || 0) * localScale).toFixed(3)),
+              })),
+            }
+          : sc;
 
       const localMediaMap = {};
       const rawMap = {
-        ...(sc.mediaOverrides || {}),
-        ...(sc.bgUrl ? { bg: sc.bgUrl } : {}),
-        ...(sc.heroUrl ? { hero: sc.heroUrl } : {}),
+        ...(effectiveScene.mediaOverrides || {}),
+        ...(effectiveScene.bgUrl ? { bg: effectiveScene.bgUrl } : {}),
+        ...(effectiveScene.heroUrl ? { hero: effectiveScene.heroUrl } : {}),
       };
       for (const [slotKey, origUrl] of Object.entries(rawMap)) {
         const entry = urlToLocalFile.get(origUrl);
@@ -708,7 +867,7 @@ async function renderScenesWithPlaywright({
       }
 
       const sceneHtml = buildDeterministicSceneHtml({
-        scene: sc,
+        scene: effectiveScene,
         aspectRatio,
         durationSec: segDur,
         styleCssSkinOverride,
@@ -752,6 +911,7 @@ async function renderScenesWithPlaywright({
         const t = Number((f / fps).toFixed(4));
         await page.evaluate((timeVal) => {
           if (typeof window.__VT_SEEK === 'function') window.__VT_SEEK(timeVal);
+          return new Promise((resolve) => requestAnimationFrame(() => resolve()));
         }, t);
         const frameBuf = await page.screenshot({ type: 'jpeg', quality: 90 });
         if (i === 0 && !thumbCaptured && f === thumbTargetFrame) {
@@ -1003,9 +1163,19 @@ const server = http.createServer(async (req, res) => {
           }
         }
 
+        const endCardExtraDur = scenesList.reduce(
+          (acc, s) => (s?.isEndCard === true ? acc + Math.max(1.5, Number(s?.durationSec || 3.5)) : acc),
+          0
+        );
+        const hasEndCardInScenes = endCardExtraDur > 0.5;
         const targetTotalDur = Math.max(
           3,
-          Math.min(240, actualAudioDur > 0 ? actualAudioDur : Number(durationSec) || 10)
+          Math.min(
+            240,
+            actualAudioDur > 0
+              ? Number((actualAudioDur + endCardExtraDur).toFixed(2))
+              : Number(durationSec) || 10
+          )
         );
 
         let hasVisualTrack = false;
@@ -1083,15 +1253,28 @@ const server = http.createServer(async (req, res) => {
           if (!localPath) continue;
           const scIdx = Math.max(0, Number(ev.sceneIndex || 0));
           const timing = sceneTimings[scIdx];
-          const baseStart = timing ? timing.startSec : scIdx * (targetTotalDur / Math.max(1, scenesList.length));
+          const sceneDur = timing ? Math.max(0.5, Number(timing.durationSec || 4)) : targetTotalDur / Math.max(1, scenesList.length);
+          const baseStart = timing ? timing.startSec : scIdx * sceneDur;
           const scaleFactor = timing ? timing.durScale : 1;
-          const startMs = Math.max(0, Math.round((baseStart + Math.max(0, Number(ev.offsetInSceneSec || 0)) * scaleFactor) * 1000));
-          const vol = Math.max(0.12, Math.min(0.65, Number(ev.volume ?? 0.36)));
-          resolvedSfxCues.push({ localPath, startMs, vol });
+          const offsetSec = Math.max(0, Number(ev.offsetInSceneSec || 0)) * scaleFactor;
+          const startMs = Math.max(0, Math.round((baseStart + offsetSec) * 1000));
+          const remainingInScene = Math.max(0.25, sceneDur - offsetSec);
+          const requestedMaxDur = Number(ev.maxDurationSec || ev.durationSec || 0);
+          const maxDurSec = Number(
+            Math.max(
+              0.2,
+              Math.min(
+                remainingInScene,
+                requestedMaxDur > 0.1 ? requestedMaxDur : 3.0
+              )
+            ).toFixed(3)
+          );
+          const vol = Math.max(0.08, Math.min(0.45, Number(ev.volume ?? 0.32)));
+          resolvedSfxCues.push({ localPath, startMs, maxDurSec, vol });
         }
         const sfxAppliedCount = resolvedSfxCues.length;
 
-        // 2. Mixagem final de vídeo + áudio (Narração + BGM + SFX sincronizados · -14 LUFS)
+        // 2. Mixagem final de vídeo + áudio (Narração + BGM + SFX recortados na janela da cena · -14 LUFS)
         if (hasVisualTrack && (hasAudio || hasBgm || sfxAppliedCount > 0)) {
           const ffArgs = ['-y', '-i', mergedVideoPath];
           const filterParts = [];
@@ -1101,7 +1284,7 @@ const server = http.createServer(async (req, res) => {
           if (hasAudio) {
             ffArgs.push('-i', audioPath);
             filterParts.push(
-              `[${nextInputIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=1.0[narr]`
+              `[${nextInputIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=1.0,apad=whole_dur=${targetTotalDur}[narr]`
             );
             mixLabels.push('[narr]');
             nextInputIdx += 1;
@@ -1115,10 +1298,12 @@ const server = http.createServer(async (req, res) => {
           }
 
           if (hasBgm) {
-            const clampedBgmVol = Math.max(0.04, Math.min(0.4, Number(bgmVolume) || 0.16));
+            const clampedBgmVol = Math.max(0.04, Math.min(0.35, Number(bgmVolume) || 0.16));
+            const fadeLen = hasEndCardInScenes ? 1.4 : 0.55;
+            const bgmFadeOutStart = Math.max(0, Number((targetTotalDur - fadeLen - 0.05).toFixed(2)));
             ffArgs.push('-stream_loop', '-1', '-i', bgmPath);
             filterParts.push(
-              `[${nextInputIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=${clampedBgmVol}[bgm]`
+              `[${nextInputIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=0:${targetTotalDur},asetpts=PTS-STARTPTS,volume=${clampedBgmVol},afade=t=out:st=${bgmFadeOutStart}:d=${fadeLen}[bgm]`
             );
             mixLabels.push('[bgm]');
             nextInputIdx += 1;
@@ -1128,18 +1313,24 @@ const server = http.createServer(async (req, res) => {
             const cue = resolvedSfxCues[s];
             ffArgs.push('-i', cue.localPath);
             const lbl = `[sfx${s}]`;
+            const fadeDur = Number(Math.min(0.18, cue.maxDurSec * 0.35).toFixed(3));
+            const fadeSt = Number(Math.max(0, cue.maxDurSec - fadeDur).toFixed(3));
+            // Recorte estrito (atrim) + fade-out suave ANTES do adelay: nenhum SFX longo (ex.: teclado 50s) vaza para fora da cena!
             filterParts.push(
-              `[${nextInputIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=${cue.vol},adelay=${cue.startMs}|${cue.startMs}${lbl}`
+              `[${nextInputIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=0:${cue.maxDurSec},asetpts=PTS-STARTPTS,afade=t=out:st=${fadeSt}:d=${fadeDur},volume=${cue.vol},adelay=${cue.startMs}|${cue.startMs}${lbl}`
             );
             mixLabels.push(lbl);
             nextInputIdx += 1;
           }
 
-          if (mixLabels.length === 1) {
-            filterParts.push(`${mixLabels[0]}loudnorm=I=-14:TP=-1.5:LRA=11[aout]`);
+          const isPureSilence = mixLabels.length === 1 && mixLabels[0] === '[sil]';
+          if (isPureSilence) {
+            filterParts.push(`${mixLabels[0]}aresample=44100[aout]`);
+          } else if (mixLabels.length === 1) {
+            filterParts.push(`${mixLabels[0]}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aout]`);
           } else {
             filterParts.push(
-              `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0:dropout_transition=0,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11[aout]`
+              `${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:normalize=0:dropout_transition=0,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aout]`
             );
           }
 
@@ -1150,6 +1341,7 @@ const server = http.createServer(async (req, res) => {
             '-shortest',
             '-c:v', 'copy',
             '-c:a', 'aac',
+            '-ar', '44100',
             '-b:a', '160k',
             '-movflags', '+faststart',
             outMp4
@@ -1278,6 +1470,625 @@ const server = http.createServer(async (req, res) => {
         });
         res.writeHead(500);
         res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro ao renderizar MP4.' }));
+      } finally {
+        activeJobs = Math.max(0, activeJobs - 1);
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+      return;
+    }
+
+    // =========================================================================
+    // ENDPOINTS ATÔMICOS v13.1 — Render por Cena (Etapa 8) + Mixagem em 3 Etapas (Etapa 11)
+    // =========================================================================
+    if (req.method === 'POST' && req.url === '/render-scene') {
+      if (!checkWorkerAuth(req, res)) return;
+      const payload = await readJsonBody(req);
+      const {
+        jobId = `scene_${Date.now()}`,
+        sceneIndex = 0,
+        scene,
+        aspectRatio = '9:16',
+        durationSec = 4,
+        fps = 24,
+        renderScale = 2,
+        styleCssSkinOverride = '',
+        styleGoogleFontsUrl = '',
+        brandPalette = null,
+        captionThemeId = 'hormozi-pop',
+        uploadSignedUrl = '',
+        thumbUploadSignedUrl = '',
+      } = payload;
+
+      if (!scene || typeof scene !== 'object') {
+        res.writeHead(400);
+        res.end(JSON.stringify({ ok: false, error: 'Campo "scene" obrigatório em /render-scene.' }));
+        return;
+      }
+
+      const t0 = Date.now();
+      activeJobs += 1;
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vt-scene-'));
+      try {
+        const outMp4 = path.join(tmpDir, 'scene.mp4');
+        const outThumb = path.join(tmpDir, 'thumb.jpg');
+        const targetDur = Math.max(1.2, Math.min(30, Number(durationSec || scene.durationSec || 4)));
+        const safeFps = Math.max(12, Math.min(30, Number(fps || 24)));
+        const pwRes = await renderScenesWithPlaywright({
+          scenesList: [{ ...scene, durationSec: targetDur }],
+          aspectRatio,
+          targetTotalDur: targetDur,
+          fps: safeFps,
+          renderScale,
+          styleCssSkinOverride,
+          styleGoogleFontsUrl,
+          brandPalette,
+          captionThemeId,
+          tmpDir,
+          mergedVideoPath: outMp4,
+          outThumb,
+        });
+
+        const mp4Buf = await fs.readFile(outMp4);
+        const hasSignedPut = typeof uploadSignedUrl === 'string' && uploadSignedUrl.startsWith('https://');
+        if (hasSignedPut) {
+          const putRes = await fetch(uploadSignedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(mp4Buf.byteLength) },
+            body: mp4Buf,
+          });
+          if (!putRes.ok) {
+            throw new Error(`Falha PUT scene_${sceneIndex + 1}.mp4 (${putRes.status})`);
+          }
+          if (pwRes.thumbCaptured && typeof thumbUploadSignedUrl === 'string' && thumbUploadSignedUrl.startsWith('https://')) {
+            const thumbBuf = await fs.readFile(outThumb);
+            await fetch(thumbUploadSignedUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(thumbBuf.byteLength) },
+              body: thumbBuf,
+            }).catch(() => {});
+          }
+        }
+        const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+        logRenderEvent('render_scene', 'done', { jobId, sceneIndex, durationSec: targetDur, frames: pwRes.totalFrames, elapsedSec });
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            ok: true,
+            jobId,
+            sceneIndex,
+            durationSec: targetDur,
+            frames: pwRes.totalFrames,
+            sizeBytes: mp4Buf.byteLength,
+            uploadedDirect: hasSignedPut,
+            thumbCaptured: pwRes.thumbCaptured,
+            elapsedSec,
+          })
+        );
+      } catch (err) {
+        logRenderEvent('render_scene', 'error', { jobId, sceneIndex, error: err?.message || String(err) });
+        res.writeHead(500);
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro em /render-scene.' }));
+      } finally {
+        activeJobs = Math.max(0, activeJobs - 1);
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/concat-scenes') {
+      if (!checkWorkerAuth(req, res)) return;
+      const payload = await readJsonBody(req);
+      const {
+        jobId = `concat_${Date.now()}`,
+        sceneVideoUrls = [],
+        targetDurationSec = 0,
+        hasEndCard = false,
+        endCardDurationSec = 0,
+        uploadSignedUrl = '',
+      } = payload;
+      if (!Array.isArray(sceneVideoUrls) || sceneVideoUrls.length === 0) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ ok: false, error: 'sceneVideoUrls obrigatório em /concat-scenes.' }));
+        return;
+      }
+      const t0 = Date.now();
+      activeJobs += 1;
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vt-concat-'));
+      try {
+        const localFiles = await Promise.all(
+          sceneVideoUrls.map(async (rawUrl, idx) => {
+            const safeUrl = await assertSafePublicUrl(rawUrl, `sceneVideoUrl_${idx}`);
+            const r = await fetch(safeUrl, { signal: AbortSignal.timeout(40_000) });
+            if (!r.ok) throw new Error(`HTTP ${r.status} ao baixar cena ${idx + 1}`);
+            const b = Buffer.from(await r.arrayBuffer());
+            const p = path.join(tmpDir, `scene_${String(idx + 1).padStart(3, '0')}.mp4`);
+            await fs.writeFile(p, b);
+            return p;
+          })
+        );
+        const listPath = path.join(tmpDir, 'concat_list.txt');
+        await fs.writeFile(
+          listPath,
+          localFiles.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'),
+          'utf8'
+        );
+        const rawConcat = path.join(tmpDir, 'concat_raw.mp4');
+        const outConcat = path.join(tmpDir, 'concat_video.mp4');
+        await execFileAsync('ffmpeg', [
+          '-y',
+          '-f', 'concat',
+          '-safe', '0',
+          '-i', listPath,
+          '-c', 'copy',
+          '-movflags', '+faststart',
+          rawConcat,
+        ]);
+
+        // Rede de segurança Narrativa-Primeiro: se o usuário trocou para uma narração mais lenta/rápida
+        // e disparou a Etapa 11 direto sem re-renderizar todos os blocos da Etapa 8, aplica setpts suave
+        // para manter 100% de sincronia entre vídeo e áudio!
+        let finalConcatPath = rawConcat;
+        let retimedFactor = 1;
+        const desiredDur = Number(targetDurationSec || 0);
+        if (desiredDur > 2) {
+          let rawDur = 0;
+          try {
+            const { stdout } = await execFileAsync('ffprobe', [
+              '-v', 'error',
+              '-show_entries', 'format=duration',
+              '-of', 'default=noprint_wrappers=1:nokey=1',
+              rawConcat,
+            ]);
+            const parsed = parseFloat(String(stdout || '').trim());
+            if (Number.isFinite(parsed) && parsed > 1) rawDur = parsed;
+          } catch {
+            rawDur = 0;
+          }
+          if (rawDur > 1 && Math.abs(rawDur - desiredDur) > 0.45) {
+            const ratio = desiredDur / rawDur;
+            if (ratio >= 0.65 && ratio <= 1.65) {
+              retimedFactor = Number(ratio.toFixed(4));
+              // Se o último bloco for End-Card fixo e houver >=2 blocos, reescala somente os blocos narrativos!
+              if (hasEndCard && localFiles.length >= 2 && Number(endCardDurationSec) > 0.5) {
+                const narrListPath = path.join(tmpDir, 'narr_list.txt');
+                const narrFiles = localFiles.slice(0, -1);
+                const endCardFile = localFiles[localFiles.length - 1];
+                await fs.writeFile(
+                  narrListPath,
+                  narrFiles.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'),
+                  'utf8'
+                );
+                const narrRaw = path.join(tmpDir, 'narr_raw.mp4');
+                const narrRetimed = path.join(tmpDir, 'narr_retimed.mp4');
+                await execFileAsync('ffmpeg', [
+                  '-y', '-f', 'concat', '-safe', '0', '-i', narrListPath, '-c', 'copy', narrRaw,
+                ]);
+                let narrDur = Math.max(1, rawDur - Number(endCardDurationSec));
+                try {
+                  const { stdout } = await execFileAsync('ffprobe', [
+                    '-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', narrRaw,
+                  ]);
+                  const p = parseFloat(String(stdout || '').trim());
+                  if (Number.isFinite(p) && p > 1) narrDur = p;
+                } catch {
+                  // fallback
+                }
+                const targetNarr = Math.max(1.5, desiredDur - Number(endCardDurationSec));
+                const narrRatio = Number(Math.max(0.65, Math.min(1.65, targetNarr / narrDur)).toFixed(4));
+                retimedFactor = narrRatio;
+                await execFileAsync('ffmpeg', [
+                  '-y', '-i', narrRaw,
+                  '-vf', `setpts=${narrRatio}*PTS`,
+                  '-r', '24',
+                  '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-an',
+                  narrRetimed,
+                ]);
+                const finalJoinList = path.join(tmpDir, 'final_join.txt');
+                await fs.writeFile(
+                  finalJoinList,
+                  `file '${narrRetimed.replace(/'/g, "'\\''")}'\nfile '${endCardFile.replace(/'/g, "'\\''")}'`,
+                  'utf8'
+                );
+                await execFileAsync('ffmpeg', [
+                  '-y', '-f', 'concat', '-safe', '0', '-i', finalJoinList, '-c', 'copy', '-movflags', '+faststart', outConcat,
+                ]);
+                finalConcatPath = outConcat;
+              } else {
+                await execFileAsync('ffmpeg', [
+                  '-y', '-i', rawConcat,
+                  '-vf', `setpts=${retimedFactor}*PTS`,
+                  '-r', '24',
+                  '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-an',
+                  '-movflags', '+faststart',
+                  outConcat,
+                ]);
+                finalConcatPath = outConcat;
+              }
+            }
+          }
+        }
+
+        const concatBuf = await fs.readFile(finalConcatPath);
+        if (typeof uploadSignedUrl === 'string' && uploadSignedUrl.startsWith('https://')) {
+          const putRes = await fetch(uploadSignedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(concatBuf.byteLength) },
+            body: concatBuf,
+          });
+          if (!putRes.ok) throw new Error(`Falha PUT concat_video.mp4 (${putRes.status})`);
+        }
+        const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            ok: true,
+            jobId,
+            sceneCount: localFiles.length,
+            retimedFactor,
+            sizeBytes: concatBuf.byteLength,
+            uploadedDirect: Boolean(uploadSignedUrl),
+            elapsedSec,
+          })
+        );
+      } catch (err) {
+        res.writeHead(500);
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro em /concat-scenes.' }));
+      } finally {
+        activeJobs = Math.max(0, activeJobs - 1);
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/mix-audio') {
+      if (!checkWorkerAuth(req, res)) return;
+      const payload = await readJsonBody(req);
+      const {
+        jobId = `mixaudio_${Date.now()}`,
+        audioUrl = '',
+        bgmUrl = '',
+        bgmVolume = 0.16,
+        durationSec = 30,
+        hasEndCard = false,
+        endCardDurationSec = 0,
+        bgmFadeOutSec = 0,
+        sfxEvents = [],
+        sceneTimings = [],
+        uploadSignedUrl = '',
+      } = payload;
+      const t0 = Date.now();
+      activeJobs += 1;
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vt-audio-'));
+      try {
+        let hasAudio = false;
+        let hasBgm = false;
+        const audioPath = path.join(tmpDir, 'narration.mp3');
+        const bgmPath = path.join(tmpDir, 'bgm.mp3');
+        let actualNarrationDur = 0;
+        if (typeof audioUrl === 'string' && audioUrl.startsWith('http')) {
+          const safeUrl = await assertSafePublicUrl(audioUrl, 'audioUrl');
+          const r = await fetch(safeUrl, { signal: AbortSignal.timeout(30_000) });
+          if (r.ok) {
+            const b = Buffer.from(await r.arrayBuffer());
+            if (b.byteLength > 256) {
+              await fs.writeFile(audioPath, b);
+              hasAudio = true;
+              try {
+                const { stdout } = await execFileAsync('ffprobe', [
+                  '-v', 'error',
+                  '-show_entries', 'format=duration',
+                  '-of', 'default=noprint_wrappers=1:nokey=1',
+                  audioPath,
+                ]);
+                const parsed = parseFloat(String(stdout || '').trim());
+                if (Number.isFinite(parsed) && parsed > 0.3) actualNarrationDur = parsed;
+              } catch {
+                // mantém durationSec
+              }
+            }
+          }
+        }
+        if (typeof bgmUrl === 'string' && bgmUrl.startsWith('http')) {
+          const safeUrl = await assertSafePublicUrl(bgmUrl, 'bgmUrl');
+          const r = await fetch(safeUrl, { signal: AbortSignal.timeout(30_000) });
+          if (r.ok) {
+            const b = Buffer.from(await r.arrayBuffer());
+            if (b.byteLength > 256) {
+              await fs.writeFile(bgmPath, b);
+              hasBgm = true;
+            }
+          }
+        }
+
+        // Nunca corta a narração antes do fim real do arquivo MP3/WAV + reserva o tempo natural do End-Card (Lei Narrativa-Primeiro!)
+        const extraEndCardSec = hasEndCard ? Math.max(0, Number(endCardDurationSec || 3.5)) : 0;
+        const targetDur = Number(
+          Math.max(
+            2,
+            Number(durationSec || 30),
+            actualNarrationDur > 0 ? actualNarrationDur + extraEndCardSec + 0.15 : 0
+          ).toFixed(3)
+        );
+        const sfxList = Array.isArray(sfxEvents) ? sfxEvents.slice(0, 48) : [];
+        const sfxDir = path.join(tmpDir, 'sfx');
+        await fs.mkdir(sfxDir, { recursive: true });
+        const sfxUrlToPath = new Map();
+        const uniqueSfxUrls = Array.from(
+          new Set(sfxList.map((e) => (typeof e?.url === 'string' && e.url.startsWith('http') ? e.url : '')).filter(Boolean))
+        );
+        let sfxIdx = 0;
+        await Promise.all(
+          uniqueSfxUrls.map(async (rawSfxUrl) => {
+            try {
+              const safeSfx = await assertSafePublicUrl(rawSfxUrl, 'sfxUrl');
+              const sr = await fetch(safeSfx, { signal: AbortSignal.timeout(20_000) });
+              if (!sr.ok) return;
+              const sb = Buffer.from(await sr.arrayBuffer());
+              if (sb.byteLength < 128) return;
+              const ext = /\.ogg(\?|$)/i.test(safeSfx) ? 'ogg' : /\.wav(\?|$)/i.test(safeSfx) ? 'wav' : 'mp3';
+              const sp = path.join(sfxDir, `sfx_${++sfxIdx}.${ext}`);
+              await fs.writeFile(sp, sb);
+              sfxUrlToPath.set(rawSfxUrl, sp);
+            } catch {
+              // ignore
+            }
+          })
+        );
+
+        const resolvedCues = [];
+        for (const ev of sfxList) {
+          const lp = ev?.url ? sfxUrlToPath.get(ev.url) : null;
+          if (!lp) continue;
+          const scIdx = Math.max(0, Number(ev.sceneIndex || 0));
+          const tm = Array.isArray(sceneTimings) ? sceneTimings[scIdx] : null;
+          const sceneDur = tm && Number(tm.durationSec) > 0
+            ? Number(tm.durationSec)
+            : targetDur / Math.max(1, sceneTimings.length || 6);
+          const baseStart = tm ? Number(tm.startSec || 0) : scIdx * sceneDur;
+          const offsetSec = Math.max(0, Number(ev.offsetInSceneSec || 0));
+          const startMs = Math.max(0, Math.round((baseStart + offsetSec) * 1000));
+          const remainingInScene = Math.max(0.25, sceneDur - offsetSec);
+          const requestedMaxDur = Number(ev.maxDurationSec || ev.durationSec || 0);
+          const maxDurSec = Number(
+            Math.max(
+              0.2,
+              Math.min(
+                remainingInScene,
+                requestedMaxDur > 0.1 ? requestedMaxDur : 3.0
+              )
+            ).toFixed(3)
+          );
+          const vol = Math.max(0.08, Math.min(0.45, Number(ev.volume ?? 0.32)));
+          resolvedCues.push({ lp, startMs, maxDurSec, vol });
+        }
+
+        const ffArgs = ['-y'];
+        const filterParts = [];
+        const mixLabels = [];
+        let nextIdx = 0;
+
+        if (hasAudio) {
+          ffArgs.push('-i', audioPath);
+          // apad=whole_dur garante que o amix (duration=first) cubra 100% da duração do vídeo/narração sem truncar cedo!
+          filterParts.push(
+            `[${nextIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,volume=1.0,apad=whole_dur=${targetDur}[narr]`
+          );
+          mixLabels.push('[narr]');
+          nextIdx += 1;
+        } else {
+          ffArgs.push('-f', 'lavfi', '-i', `anullsrc=r=44100:cl=stereo:d=${targetDur}`);
+          filterParts.push(`[${nextIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo[sil]`);
+          mixLabels.push('[sil]');
+          nextIdx += 1;
+        }
+
+        if (hasBgm) {
+          const clampedVol = Math.max(0.04, Math.min(0.35, Number(bgmVolume) || 0.16));
+          const fadeDur = Number(bgmFadeOutSec || (hasEndCard ? 1.4 : 0.55));
+          const bgmFadeOutStart = Math.max(0, Number((targetDur - fadeDur - 0.05).toFixed(2)));
+          ffArgs.push('-stream_loop', '-1', '-i', bgmPath);
+          filterParts.push(
+            `[${nextIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=0:${targetDur},asetpts=PTS-STARTPTS,volume=${clampedVol},afade=t=out:st=${bgmFadeOutStart}:d=${fadeDur}[bgm]`
+          );
+          mixLabels.push('[bgm]');
+          nextIdx += 1;
+        }
+
+        for (let s = 0; s < resolvedCues.length; s++) {
+          const c = resolvedCues[s];
+          ffArgs.push('-i', c.lp);
+          const lbl = `[sfx${s}]`;
+          const fadeDur = Number(Math.min(0.18, c.maxDurSec * 0.35).toFixed(3));
+          const fadeSt = Number(Math.max(0, c.maxDurSec - fadeDur).toFixed(3));
+          // Recorte exato (atrim) + fade-out suave ANTES do adelay: evita que SFX longos (ex.: teclado 50s) continuem tocando!
+          filterParts.push(
+            `[${nextIdx}:a]aformat=sample_fmts=fltp:sample_rates=44100:channel_layouts=stereo,atrim=0:${c.maxDurSec},asetpts=PTS-STARTPTS,afade=t=out:st=${fadeSt}:d=${fadeDur},volume=${c.vol},adelay=${c.startMs}|${c.startMs}${lbl}`
+          );
+          mixLabels.push(lbl);
+          nextIdx += 1;
+        }
+
+        const isPureSilenceMix = mixLabels.length === 1 && mixLabels[0] === '[sil]';
+        if (isPureSilenceMix) {
+          filterParts.push(`${mixLabels[0]}aresample=44100[aout]`);
+        } else if (mixLabels.length > 1) {
+          filterParts.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95,loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aout]`);
+        } else {
+          filterParts.push(`${mixLabels[0]}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=44100[aout]`);
+        }
+
+        const outAudio = path.join(tmpDir, 'master_audio.m4a');
+        ffArgs.push(
+          '-filter_complex', filterParts.join(';'),
+          '-map', '[aout]',
+          '-t', String(targetDur),
+          '-c:a', 'aac',
+          '-ar', '44100',
+          '-b:a', '192k',
+          outAudio
+        );
+        await execFileAsync('ffmpeg', ffArgs);
+        const audioBuf = await fs.readFile(outAudio);
+        if (typeof uploadSignedUrl === 'string' && uploadSignedUrl.startsWith('https://')) {
+          const putRes = await fetch(uploadSignedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'audio/mp4', 'Content-Length': String(audioBuf.byteLength) },
+            body: audioBuf,
+          });
+          if (!putRes.ok) throw new Error(`Falha PUT master_audio.m4a (${putRes.status})`);
+        }
+        const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            ok: true,
+            jobId,
+            hasAudio,
+            hasBgm,
+            sfxAppliedCount: resolvedCues.length,
+            sizeBytes: audioBuf.byteLength,
+            uploadedDirect: Boolean(uploadSignedUrl),
+            elapsedSec,
+          })
+        );
+      } catch (err) {
+        res.writeHead(500);
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro em /mix-audio.' }));
+      } finally {
+        activeJobs = Math.max(0, activeJobs - 1);
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && req.url === '/publish-final') {
+      if (!checkWorkerAuth(req, res)) return;
+      const payload = await readJsonBody(req);
+      const {
+        jobId = `pub_${Date.now()}`,
+        concatVideoUrl = '',
+        mixedAudioUrl = '',
+        uploadSignedUrl = '',
+        thumbUploadSignedUrl = '',
+      } = payload;
+      if (!concatVideoUrl || !mixedAudioUrl) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ ok: false, error: 'concatVideoUrl e mixedAudioUrl obrigatórios em /publish-final.' }));
+        return;
+      }
+      const t0 = Date.now();
+      activeJobs += 1;
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'vt-pub-'));
+      try {
+        const safeV = await assertSafePublicUrl(concatVideoUrl, 'concatVideoUrl');
+        const safeA = await assertSafePublicUrl(mixedAudioUrl, 'mixedAudioUrl');
+        const [vRes, aRes] = await Promise.all([
+          fetch(safeV, { signal: AbortSignal.timeout(45_000) }),
+          fetch(safeA, { signal: AbortSignal.timeout(30_000) }),
+        ]);
+        if (!vRes.ok) throw new Error(`HTTP ${vRes.status} ao baixar concatVideoUrl`);
+        if (!aRes.ok) throw new Error(`HTTP ${aRes.status} ao baixar mixedAudioUrl`);
+        const vPath = path.join(tmpDir, 'video.mp4');
+        const aPath = path.join(tmpDir, 'audio.m4a');
+        await Promise.all([
+          fs.writeFile(vPath, Buffer.from(await vRes.arrayBuffer())),
+          fs.writeFile(aPath, Buffer.from(await aRes.arrayBuffer())),
+        ]);
+
+        const outFinal = path.join(tmpDir, 'final.mp4');
+        // Mede duração real de vídeo e áudio para NUNCA truncar a narração no meio nem cortar cenas com `-shortest`!
+        const probeDur = async (filePath) => {
+          try {
+            const { stdout } = await execFileAsync('ffprobe', [
+              '-v', 'error',
+              '-show_entries', 'format=duration',
+              '-of', 'default=noprint_wrappers=1:nokey=1',
+              filePath,
+            ]);
+            const v = parseFloat(String(stdout || '').trim());
+            return Number.isFinite(v) && v > 0 ? v : 0;
+          } catch {
+            return 0;
+          }
+        };
+        const [videoDur, audioDur] = await Promise.all([probeDur(vPath), probeDur(aPath)]);
+        const audioExtraSec = audioDur > videoDur + 0.12 ? Number((audioDur - videoDur + 0.15).toFixed(3)) : 0;
+
+        if (audioExtraSec > 0) {
+          // Áudio mais longo que o vídeo: estende o último frame suavemente (tpad) para cobrir 100% da narração!
+          await execFileAsync('ffmpeg', [
+            '-y',
+            '-i', vPath,
+            '-i', aPath,
+            '-vf', `tpad=stop_mode=clone:stop_duration=${audioExtraSec}`,
+            '-map', '0:v:0',
+            '-map', '1:a:0',
+            '-c:v', 'libx264',
+            '-preset', 'veryfast',
+            '-crf', '20',
+            '-pix_fmt', 'yuv420p',
+            '-c:a', 'copy',
+            '-t', String(Number((audioDur + 0.1).toFixed(3))),
+            '-movflags', '+faststart',
+            outFinal,
+          ]);
+        } else {
+          // Vídeo >= Áudio (ou igual): muxagem direta sem cortar nenhuma cena
+          await execFileAsync('ffmpeg', [
+            '-y',
+            '-i', vPath,
+            '-i', aPath,
+            '-map', '0:v:0',
+            '-map', '1:a:0',
+            '-c:v', 'copy',
+            '-c:a', 'copy',
+            '-movflags', '+faststart',
+            outFinal,
+          ]);
+        }
+
+        const finalBuf = await fs.readFile(outFinal);
+        if (typeof uploadSignedUrl === 'string' && uploadSignedUrl.startsWith('https://')) {
+          const putRes = await fetch(uploadSignedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(finalBuf.byteLength) },
+            body: finalBuf,
+          });
+          if (!putRes.ok) throw new Error(`Falha PUT final.mp4 (${putRes.status})`);
+        }
+        if (typeof thumbUploadSignedUrl === 'string' && thumbUploadSignedUrl.startsWith('https://')) {
+          const outThumb = path.join(tmpDir, 'thumb.jpg');
+          await execFileAsync('ffmpeg', [
+            '-y',
+            '-ss', '1.2',
+            '-i', outFinal,
+            '-frames:v', '1',
+            '-q:v', '3',
+            outThumb,
+          ]).catch(() => {});
+          const thumbBuf = await fs.readFile(outThumb).catch(() => null);
+          if (thumbBuf && thumbBuf.byteLength > 256) {
+            await fetch(thumbUploadSignedUrl, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(thumbBuf.byteLength) },
+              body: thumbBuf,
+            }).catch(() => {});
+          }
+        }
+        const elapsedSec = Number(((Date.now() - t0) / 1000).toFixed(2));
+        res.writeHead(200);
+        res.end(
+          JSON.stringify({
+            ok: true,
+            jobId,
+            sizeBytes: finalBuf.byteLength,
+            uploadedDirect: Boolean(uploadSignedUrl),
+            elapsedSec,
+          })
+        );
+      } catch (err) {
+        res.writeHead(500);
+        res.end(JSON.stringify({ ok: false, error: err?.message || 'Erro em /publish-final.' }));
       } finally {
         activeJobs = Math.max(0, activeJobs - 1);
         await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});

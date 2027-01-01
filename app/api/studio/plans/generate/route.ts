@@ -5,7 +5,11 @@ import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
 import { buildUniversalPrompt, PROMPT_KIND_REGISTRY } from '@/lib/prompts/universal-prompt-engine';
 import { hexToDiffusionColorName } from '@/lib/prompts/generation-envelope';
-import { extractEffectVariableSchema } from '@/lib/studio-2d/effect-variable-schema';
+import {
+  extractEffectVariableSchema,
+  type EffectVisualSlot,
+} from '@/lib/studio-2d/effect-variable-schema';
+import { normalizeStage1PlanContract } from '@/lib/planning/plan-contract-normalizer';
 import { BUILTIN_EFFECTS } from '@/lib/builtin-effects';
 import { getVisualStyleById } from '@/lib/visual-styles';
 import {
@@ -37,6 +41,10 @@ import {
 import { getAiEngineCacheState } from '@/lib/server/ai-engine-cache';
 import type { EdgeReasoningLevel } from '@/lib/ai/vturbo-core-types';
 import type { AiProviderProfile } from '@/types/ai';
+import {
+  computeEstimatedSkippedGroups,
+  type UserLockedPlanSpecs,
+} from '@/lib/studio/plan-generation-client';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 3600;
@@ -44,12 +52,48 @@ export const maxDuration = 3600;
 function splitNarrationIntoSceneSlices(fullNarration: string, sceneCount: number): string[] {
   const clean = String(fullNarration || '').replace(/\s+/g, ' ').trim();
   if (!clean || sceneCount <= 0) return Array.from({ length: Math.max(0, sceneCount) }, () => '');
+  if (sceneCount === 1) return [clean];
   const words = clean.split(' ');
+  if (words.length <= sceneCount) {
+    return Array.from({ length: sceneCount }, (_, i) => words[i] || '');
+  }
+
+  // Palavras que nunca devem ficar penduradas no final de um corte de cena
+  const badEndWords = new Set([
+    'o', 'a', 'os', 'as', 'um', 'uma', 'de', 'do', 'da', 'dos', 'das',
+    'em', 'no', 'na', 'nos', 'nas', 'para', 'pra', 'por', 'com', 'sem',
+    'e', 'ou', 'mas', 'que', 'se', 'seu', 'sua', 'seus', 'suas', 'video', 'vídeo',
+  ]);
+
+  const cuts: number[] = [0];
+  for (let i = 1; i < sceneCount; i++) {
+    const ideal = Math.round((i * words.length) / sceneCount);
+    const minIdx = Math.max(cuts[i - 1] + 2, ideal - 5);
+    const maxIdx = Math.min(words.length - (sceneCount - i) * 2, ideal + 5);
+    let bestIdx = Math.max(cuts[i - 1] + 1, Math.min(words.length - (sceneCount - i), ideal));
+    let bestScore = -999;
+
+    for (let idx = minIdx; idx <= maxIdx; idx++) {
+      const prevWord = words[idx - 1] || '';
+      const prevClean = prevWord.toLowerCase().replace(/[.,;:!?—-]+$/g, '');
+      const distPenalty = Math.abs(idx - ideal) * 1.4;
+      let bonus = 0;
+      if (/[.!?]$/.test(prevWord)) bonus = 14;
+      else if (/[,;:—–]$/.test(prevWord)) bonus = 8;
+      if (badEndWords.has(prevClean)) bonus -= 10;
+      const score = bonus - distPenalty;
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = idx;
+      }
+    }
+    cuts.push(bestIdx);
+  }
+  cuts.push(words.length);
+
   const slices: string[] = [];
   for (let i = 0; i < sceneCount; i++) {
-    const start = Math.floor((i * words.length) / sceneCount);
-    const end = Math.floor(((i + 1) * words.length) / sceneCount);
-    slices.push(words.slice(start, Math.max(start, end)).join(' ').trim());
+    slices.push(words.slice(cuts[i], cuts[i + 1]).join(' ').trim());
   }
   return slices;
 }
@@ -161,12 +205,17 @@ export async function POST(req: NextRequest) {
       durationSec?: number;
       sceneDurationSec?: number;
       minScenes?: number;
+      visualGenerationMode?: 'code' | 'generative';
       aspectRatio?: string;
       fps?: number;
       includeBgm?: boolean;
       narrationTone?: string;
       bgmType?: string;
       streamProgress?: boolean;
+      useMicroGroups?: boolean;
+      userLockedSpecs?: UserLockedPlanSpecs;
+      scaleBlueprintId?: string;
+      batchId?: string;
       testConfig?: { count?: number; pillars?: string[] };
       providerProfile?: AiProviderProfile;
       llmModel?: string;
@@ -182,6 +231,8 @@ export async function POST(req: NextRequest) {
     const brandId = String(body.brandId || '').trim();
     const idea = String(body.idea || body.title || '').trim();
     const providerProfile: AiProviderProfile = body.providerProfile || 'self_hosted_oss';
+    const visualGenerationMode: 'code' | 'generative' =
+      body.visualGenerationMode === 'code' ? 'code' : 'generative';
 
     if (!uid || !brandId || (!idea && !body.promptText)) {
       return NextResponse.json(
@@ -311,11 +362,53 @@ export async function POST(req: NextRequest) {
           ? '1:1'
           : '9:16';
 
-    // Carrega catálogo vivo + overrides + paleta da marca + ativos Favoritos/Essenciais em paralelo
-    const [snapshot, stage1Override, stage2Override, brandDocSnap, brandAssetsSnap] = await Promise.all([
+    // =========================================================================
+    // ETAPA P0 ATÔMICA E PARALELA (4 microtrabalhos: Catálogo, Marca, Cache IA e Motor LLM)
+    // Executa leituras do Firestore em paralelo com o aquecimento da GPU para resposta instantânea!
+    // =========================================================================
+    const emitP0 = (
+      id: 'p0_catalog' | 'p0_brand' | 'p0_cache' | 'p0_llm_ready',
+      code: string,
+      agentCode: string,
+      label: string,
+      status: 'running' | 'done',
+      detail?: string
+    ) => {
+      emit?.({
+        type: 'p0_micro_update',
+        id,
+        code,
+        agentCode,
+        label,
+        status,
+        detail: detail || '',
+        elapsedSec: Number(((Date.now() - startedAt) / 1000).toFixed(1)),
+      });
+    };
+
+    emitP0('p0_catalog', 'P0.1', 'Soren', 'Carregar Catálogo Vivo da Plataforma (Estilos, Efeitos, Áudios)', 'running');
+    emitP0('p0_brand', 'P0.2', 'Nyx', 'Carregar Identidade da Marca, Paleta & Favoritos', 'running');
+    emitP0('p0_cache', 'P0.3', 'Vex', 'Validar Cache do Motor de IA & Prompt Studio', 'running');
+    emitP0('p0_llm_ready', 'P0.4', 'Vex', 'Conexão & Aquecimento do Motor LLM na Nuvem', 'running');
+
+    const catalogTask = Promise.all([
       getLiveCloudCatalogSnapshot(),
       getPromptTemplateOverride('planning'),
       getPromptTemplateOverride('planning_scenes_batch'),
+    ]).then((res) => {
+      const [snap] = res;
+      const stylesCount = Array.isArray(snap.styles) ? snap.styles.length : 0;
+      const effectsCount = Array.isArray(snap.effects) ? snap.effects.length : 0;
+      const bgmCount = Array.isArray(snap.audioAssets)
+        ? snap.audioAssets.filter((a) => /bgm|music|trilha/i.test(`${a.category || ''} ${a.role || ''}`)).length
+        : 0;
+      const detail = `${stylesCount} estilos · ${effectsCount} efeitos · ${bgmCount} trilhas`;
+      emitP0('p0_catalog', 'P0.1', 'Soren', 'Carregar Catálogo Vivo da Plataforma (Estilos, Efeitos, Áudios)', 'done', detail);
+      logStep(`P0.1 · Catálogo vivo carregado (${detail}).`, { stage: 'init' });
+      return res;
+    });
+
+    const brandTask = Promise.all([
       uid && brandId
         ? adminDb.collection('users').doc(uid).collection('brands').doc(brandId).get().catch(() => null)
         : Promise.resolve(null),
@@ -330,7 +423,99 @@ export async function POST(req: NextRequest) {
             .get()
             .catch(() => null)
         : Promise.resolve(null),
-    ]);
+    ]).then((res) => {
+      const [bDoc, bAssets] = res;
+      const bName = String((bDoc?.exists ? (bDoc.data() as Record<string, unknown>)?.name : '') || brandId);
+      const detail = `Marca "${bName}" · ${bAssets?.size ?? 0} ativos verificados`;
+      emitP0('p0_brand', 'P0.2', 'Nyx', 'Carregar Identidade da Marca, Paleta & Favoritos', 'done', detail);
+      logStep(`P0.2 · Identidade da marca carregada (${detail}).`, { stage: 'init' });
+      return res;
+    });
+
+    const cacheTask = getAiEngineCacheState().then((cState) => {
+      const detail = `rev #${cState.cacheRevision} · ${cState.specialistAgentsCount} especialistas · ${cState.promptTemplatesCount} templates`;
+      emitP0('p0_cache', 'P0.3', 'Vex', 'Validar Cache do Motor de IA & Prompt Studio', 'done', detail);
+      logStep(`P0.3 · Cache do motor de IA verificado (${detail}).`, { stage: 'init' });
+      return cState;
+    });
+
+    const llmWarmupTask = (async () => {
+      if (target.llmKind === 'oss_openai_compat' && target.llmBaseUrl) {
+        const cleanBase = target.llmBaseUrl.replace(/\/v1\/?$/, '').replace(/\/$/, '');
+        const modelsUrl = `${cleanBase}/v1/models`;
+        const healthUrl = `${cleanBase}/health`;
+        const warmHeaders: Record<string, string> = target.workerSharedSecret
+          ? {
+              'x-worker-secret': target.workerSharedSecret,
+              Authorization: `Bearer ${target.workerSharedSecret}`,
+            }
+          : {};
+        const warmT0 = Date.now();
+        let workerReady = false;
+        for (let w = 0; w < 60 && !workerReady; w++) {
+          try {
+            const hRes = await fetch(modelsUrl, {
+              method: 'GET',
+              headers: warmHeaders,
+              signal: AbortSignal.timeout(8_000),
+            });
+            if (hRes.ok) {
+              workerReady = true;
+              break;
+            }
+            // Se /v1/models respondeu 401/403/404, o processo vLLM já está no ar; confirma via /health (200 só após carregar pesos)
+            if (hRes.status === 401 || hRes.status === 403 || hRes.status === 404) {
+              const healthOk = await fetch(healthUrl, {
+                method: 'GET',
+                headers: warmHeaders,
+                signal: AbortSignal.timeout(5_000),
+              })
+                .then((r) => r.ok)
+                .catch(() => false);
+              if (healthOk) {
+                workerReady = true;
+                break;
+              }
+            }
+          } catch {
+            // tenta /health para manter container acordando
+            const healthOk = await fetch(healthUrl, {
+              method: 'GET',
+              headers: warmHeaders,
+              signal: AbortSignal.timeout(5_000),
+            })
+              .then((r) => r.ok)
+              .catch(() => false);
+            if (healthOk) {
+              workerReady = true;
+              break;
+            }
+          }
+          const waitSec = Math.round((Date.now() - warmT0) / 1000);
+          emitP0(
+            'p0_llm_ready',
+            'P0.4',
+            'Vex',
+            'Conexão & Aquecimento do Motor LLM na Nuvem',
+            'running',
+            `Cold start GPU em andamento (${waitSec}s)...`
+          );
+          if (w === 0 || w % 3 === 0) {
+            logStep(`P0.4 · Aquecendo motor LLM na nuvem (${waitSec}s)...`, { stage: 'init' });
+          }
+          await new Promise((r) => setTimeout(r, 4_000));
+        }
+        const totalWarmS = ((Date.now() - warmT0) / 1000).toFixed(1);
+        const detail = workerReady ? `Online e pronto em ${totalWarmS}s` : `Prosseguindo após ${totalWarmS}s`;
+        emitP0('p0_llm_ready', 'P0.4', 'Vex', 'Conexão & Aquecimento do Motor LLM na Nuvem', 'done', detail);
+        logStep(`P0.4 · Motor LLM pronto (${detail})! Iniciando Etapa 1...`, { stage: 'stage1' });
+      } else {
+        emitP0('p0_llm_ready', 'P0.4', 'Vex', 'Conexão & Aquecimento do Motor LLM na Nuvem', 'done', `Provedor ${target.llmKind} pronto (0ms)`);
+      }
+    })();
+
+    const [[snapshot, stage1Override, stage2Override], [brandDocSnap, brandAssetsSnap], cacheState] =
+      await Promise.all([catalogTask, brandTask, cacheTask]);
 
     const brandData = (brandDocSnap?.exists ? brandDocSnap.data() : {}) as Record<string, unknown>;
     const brandPal = (brandData.palette || brandData.colors || {}) as Record<string, unknown>;
@@ -479,48 +664,43 @@ export async function POST(req: NextRequest) {
         .filter(Boolean)
         .join('\n\n');
 
-      if (target.llmKind === 'oss_openai_compat' && target.llmBaseUrl) {
-        const healthUrl = target.llmBaseUrl.replace(/\/v1\/?$/, '').replace(/\/$/, '') + '/health';
-        let workerReady = false;
-        for (let w = 0; w < 24 && !workerReady; w++) {
-          try {
-            const hRes = await fetch(healthUrl, {
-              method: 'GET',
-              signal: AbortSignal.timeout(12_000),
-            });
-            if (hRes.ok) {
-              workerReady = true;
-              break;
-            }
-          } catch {
-            // cold start ainda em andamento
-          }
-          if (w === 0) {
-            logStep('Aquecendo motor de IA na nuvem (cold start)...', { stage: 'init' });
-          } else {
-            logStep(`Aguardando motor de IA responder (${w * 15}s)...`, { stage: 'init' });
-          }
-          await new Promise((r) => setTimeout(r, 15_000));
-        }
-        if (workerReady) {
-          logStep('Motor de IA aquecido e pronto! Iniciando Etapa 1...', { stage: 'stage1' });
-        }
-      }
+      // Aguarda a conclusão do microtrabalho P0.4 (aquecimento da GPU, que já iniciou em paralelo com Catálogo/Marca/Cache!)
+      await llmWarmupTask;
+      void cacheState;
 
-      const cacheState = await getAiEngineCacheState();
-      logStep(
-        `P0 · Cache do motor de IA verificado (rev #${cacheState.cacheRevision} · ${cacheState.specialistAgentsCount} especialistas · ${cacheState.promptTemplatesCount} templates).`,
-        { stage: 'init' }
-      );
-
+      // Por padrão usa sempre a Esteira Modular dos 8 Especialistas (habilita short-circuit 0ms do Rascunho)
       const useMicroGroupsStage1 =
-        target.llmKind === 'vturbo_core' ||
-        (body as Record<string, unknown>).useMicroGroups === true;
+        target.llmKind === 'vturbo_core' || body.useMicroGroups !== false;
+
+      const effectiveLockedSpecs: UserLockedPlanSpecs = {
+        ...(body.userLockedSpecs || {}),
+        ...(body.styleId && body.styleId !== 'automatico' && !body.userLockedSpecs?.styleId
+          ? { styleId: body.styleId }
+          : {}),
+        ...(body.modelId && body.modelId !== 'automatico' && !body.userLockedSpecs?.modelId
+          ? { modelId: body.modelId }
+          : {}),
+        ...(Array.isArray(body.selectedEffectIds) && body.selectedEffectIds.length > 0 && !body.userLockedSpecs?.selectedEffectIds
+          ? { selectedEffectIds: body.selectedEffectIds }
+          : {}),
+        ...(body.includeBgm === false && body.userLockedSpecs?.includeBgm === undefined
+          ? { includeBgm: false }
+          : {}),
+      };
+
+      // Se um Modelo de Vídeo real foi selecionado e o estilo não foi travado explicitamente, herda o defaultStyleId do modelo!
+      const selectedCloudModel = effectiveLockedSpecs.modelId
+        ? snapshot.models.find((m) => m.id === effectiveLockedSpecs.modelId)
+        : undefined;
+      if (selectedCloudModel?.defaultStyleId && !effectiveLockedSpecs.styleId) {
+        effectiveLockedSpecs.styleId = selectedCloudModel.defaultStyleId;
+      }
 
       if (useMicroGroupsStage1) {
         const narrationBatches = computeNarrationBatchCount(targetDurationSec);
+        const estSkipped = computeEstimatedSkippedGroups(effectiveLockedSpecs);
         logStep(
-          `Etapa 1/2 · Iniciando Esteira dos 8 Especialistas (M1..M8 · P1.2 Narração em ${narrationBatches} lote(s) de 15s) com ${body.llmModel || target.llmModel}...`,
+          `Etapa 1/2 · Iniciando Esteira dos 8 Especialistas (M1..M8 · ${estSkipped.skippedCount > 0 ? `${estSkipped.skippedCount} grupo(s) em 0ms pelo Rascunho · ` : ''}P1.2 Narração em ${narrationBatches} lote(s) de 15s) com ${body.llmModel || target.llmModel}...`,
           { stage: 'stage1' }
         );
         const topStyles = snapshot.styles.slice(0, 6);
@@ -548,25 +728,30 @@ export async function POST(req: NextRequest) {
             titleFallback: body.title || idea.slice(0, 60),
             ideaFallback: idea,
             styleIdFallback:
-              (body.styleId && body.styleId !== 'automatico' ? body.styleId : topStyleIds[0]) ||
-              'flat-vector',
-            primaryColor: '#D4AF37',
-            secondaryColor: '#D4D4D8',
-            sceneBg: '#040406',
+              (effectiveLockedSpecs.styleId && effectiveLockedSpecs.styleId !== 'automatico'
+                ? effectiveLockedSpecs.styleId
+                : topStyleIds[0]) || 'flat-vector',
+            primaryColor: effectiveLockedSpecs.primaryColor || '#D4AF37',
+            secondaryColor: effectiveLockedSpecs.secondaryColor || '#D4D4D8',
+            sceneBg: effectiveLockedSpecs.sceneBg || '#040406',
             aspectRatio: normalizedAspect,
             durationSec: targetDurationSec,
             sceneDurationSec: targetSceneSec,
             fps: Number(body.fps || 30),
+            defaultVoice: effectiveLockedSpecs.ttsVoice,
           },
           planId: body.planId?.trim() || undefined,
           collectionId: body.sourceCollection === 'scheduled_jobs' ? 'scheduled_jobs' : 'plans',
           idea,
           titleHint: body.title || idea.slice(0, 60),
-          objective: body.objective,
-          narrationTone: body.narrationTone,
-          bgmType: body.bgmType,
+          objective: body.objective || effectiveLockedSpecs.objective,
+          narrationTone: body.narrationTone || effectiveLockedSpecs.ttsTone,
+          bgmType: body.bgmType || effectiveLockedSpecs.bgmType,
           requestedStyleId:
-            body.styleId && body.styleId !== 'automatico' ? body.styleId : undefined,
+            effectiveLockedSpecs.styleId && effectiveLockedSpecs.styleId !== 'automatico'
+              ? effectiveLockedSpecs.styleId
+              : undefined,
+          userLockedSpecs: effectiveLockedSpecs,
           topStyleIds,
           topStyleLines,
           bgmFavoriteIds,
@@ -683,8 +868,9 @@ export async function POST(req: NextRequest) {
 
       let currentWordCount = countNarrationWords(currentNarration);
 
-      // Passo C: Continuação incremental (até 3 passadas) apenas adicionando parágrafos inéditos
-      for (let pass = 1; pass <= 3 && targetDurationSec >= 15 && currentWordCount < requiredMinWords; pass++) {
+      // Passo C: Continuação incremental (até 3 passadas) apenas quando a narração NÃO foi travada manualmente pelo usuário
+      const skipNarrationRewrite = Boolean(body.userLockedSpecs?.fullNarrationLocked);
+      for (let pass = 1; pass <= 3 && !skipNarrationRewrite && targetDurationSec >= 15 && currentWordCount < requiredMinWords; pass++) {
         try {
           const missingWords = Math.max(
             25,
@@ -787,33 +973,49 @@ export async function POST(req: NextRequest) {
       generalPlan.styleId || (body.styleId && body.styleId !== 'automatico' ? body.styleId : 'flat-vector')
     ).trim();
     const lockedNarration = String(generalPlan.fullNarration || idea).trim();
-    const strategyObj = (generalPlan.strategy && typeof generalPlan.strategy === 'object'
-      ? (generalPlan.strategy as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const briefingObj = (generalPlan.briefing && typeof generalPlan.briefing === 'object'
-      ? (generalPlan.briefing as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const narrationObj = (generalPlan.narration && typeof generalPlan.narration === 'object'
-      ? (generalPlan.narration as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const audioObj = (generalPlan.audio && typeof generalPlan.audio === 'object'
-      ? (generalPlan.audio as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const formatObj = (generalPlan.format && typeof generalPlan.format === 'object'
-      ? (generalPlan.format as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const visualObj = (generalPlan.visual && typeof generalPlan.visual === 'object'
-      ? (generalPlan.visual as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const productionObj = (generalPlan.production && typeof generalPlan.production === 'object'
-      ? (generalPlan.production as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const deliveryObj = (generalPlan.delivery && typeof generalPlan.delivery === 'object'
-      ? (generalPlan.delivery as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
-    const socialPublicationObj = (generalPlan.socialPublication && typeof generalPlan.socialPublication === 'object'
-      ? (generalPlan.socialPublication as Record<string, unknown>)
-      : {}) as Record<string, unknown>;
+
+    const normalizedContract = normalizeStage1PlanContract({
+      plan: {
+        ...generalPlan,
+        title: lockedTitle,
+        idea: String(idea || generalPlan.idea || '').trim(),
+        fullNarration: lockedNarration,
+      },
+      defaults: {
+        brandName: brandDisplayName,
+        titleFallback: lockedTitle,
+        ideaFallback: idea,
+        styleIdFallback: lockedStyleId,
+        primaryColor: String(brandData.primaryColor || brandPal.primary || '#D4AF37'),
+        secondaryColor: String(
+          brandData.accentColor || brandData.secondaryColor || brandPal.accent || brandPal.secondary || '#F5D67B'
+        ),
+        sceneBg: String(brandData.backgroundColor || brandPal.background || '#09090B'),
+        logoPath: typeof brandData.logoUrl === 'string' ? brandData.logoUrl : '',
+        aspectRatio: normalizedAspect as '9:16' | '16:9' | '1:1',
+        durationSec: targetDurationSec,
+        sceneDurationSec: targetSceneSec,
+        fps: Number(body.fps || 30),
+        defaultVoice:
+          typeof brandData.defaultVoice === 'string' && brandData.defaultVoice.trim()
+            ? brandData.defaultVoice.trim()
+            : 'pt-BR-AntonioNeural',
+        defaultCta:
+          typeof (brandData.communication as Record<string, unknown> | undefined)?.defaultCta === 'string'
+            ? String((brandData.communication as Record<string, unknown>).defaultCta)
+            : undefined,
+        narration: lockedNarration,
+      },
+    });
+    const strategyObj = normalizedContract.strategy;
+    const briefingObj = normalizedContract.briefing;
+    const narrationObj = normalizedContract.narration;
+    const audioObj = normalizedContract.audio;
+    const formatObj = normalizedContract.format;
+    const visualObj = normalizedContract.visual;
+    const productionObj = normalizedContract.production;
+    const deliveryObj = normalizedContract.delivery;
+    const socialPublicationObj = normalizedContract.socialPublication as unknown as Record<string, unknown>;
 
     // Higieniza `plannedGlobalAssets` da Etapa 1 (validando Favoritos/Essenciais e removendo placeholders)
     const rawGlobalPlan = (generalPlan.plannedGlobalAssets && typeof generalPlan.plannedGlobalAssets === 'object'
@@ -841,6 +1043,7 @@ export async function POST(req: NextRequest) {
       rawPrompt: string;
       kind: string;
       slotName?: string;
+      slotMeta?: EffectVisualSlot;
       styleConcept: string;
       fallbackSubject: string;
     }): string => {
@@ -854,6 +1057,12 @@ export async function POST(req: NextRequest) {
         .trim();
       if (!p || isPlaceholderLabelOrPrompt(p) || p.length < 12) {
         p = args.fallbackSubject;
+      }
+      const sm = args.slotMeta;
+      // Para containers MICRO (<15% da vitrine, ex.: cards 3-em-1 ou 4-em-1), gera direção macro icônica limpa
+      if (sm && sm.sizeTier === 'micro') {
+        const cleanMicroBase = p.replace(/[.,;\s]+$/, '');
+        return `${cleanMicroBase}. Framed as ONE bold macro iconic subject filling 75% of the ${sm.frameWidth}x${sm.frameHeight} (${sm.aspectRatio} · ${sm.viewportAreaPct}% viewport) card, ultra-clean uncluttered studio backdrop, high figure-ground contrast, ${cleanPaletteWords}, ${args.styleConcept}, zero tiny text, zero busy scenes.`.replace(/\.{2,}/g, '.').trim();
       }
       const wordCount = p.split(/\s+/).filter(Boolean).length;
       const hasCamera = /\b(24mm|35mm|50mm|85mm|lens|close-up|medium shot|wide shot|low-angle|eye-level|depth of field|dolly|pan|tracking|framing)\b/i.test(p);
@@ -872,8 +1081,10 @@ export async function POST(req: NextRequest) {
           extras.push('captured in a wide 24mm architectural shot with soft atmospheric depth of field and generous clean negative space in the center and upper third');
         } else if (k === 'object' || k === 'character' || k === 'overlay') {
           extras.push('framed centered on a 50mm studio lens with crisp silhouette separation against a clean uniform backdrop');
+        } else if (sm && sm.sizeTier === 'compact') {
+          extras.push(`tight clean 50mm close-medium framing tailored for a ${sm.aspectRatio} (${sm.frameWidth}x${sm.frameHeight} · ${sm.viewportAreaPct}% viewport) compact card with single bold subject`);
         } else {
-          extras.push('captured in a cinematic 35mm medium-close shot with crisp subject focus filling half the vertical frame');
+          extras.push(`captured in a cinematic 35mm medium-close shot${sm ? ` tailored for ${sm.aspectRatio} (${sm.frameWidth}x${sm.frameHeight})` : ''} with crisp subject focus filling half the frame`);
         }
       }
       if (!hasLight) {
@@ -937,10 +1148,10 @@ export async function POST(req: NextRequest) {
         {
           label: `Objeto Destaque · ${shortTitle}`,
           kind: 'object',
-          prompt: `Isolated hero sculptural 3D prop symbolizing ${shortTitle}, ${styleLabel} visual direction, ${cleanPaletteNoHex}, crisp tactile materials on a uniform clean backdrop`,
+          prompt: `Isolated sculptural centerpiece 3D prop symbolizing ${shortTitle}, ${styleLabel} visual direction, ${cleanPaletteNoHex}, crisp tactile materials on a uniform clean backdrop`,
         },
         {
-          label: `Visual Hero Global · ${shortTitle}`,
+          label: `Visual Chave Global · ${shortTitle}`,
           kind: 'image',
           prompt: `Editorial cinematic key visual capturing the core promise of ${shortTitle}, ${styleLabel} visual direction, ${cleanPaletteNoHex}, expressive key and rim studio lighting, borderless single frame`,
         }
@@ -1005,7 +1216,40 @@ export async function POST(req: NextRequest) {
       target.llmKind === 'vturbo_core'
         ? 1
         : Math.max(1, Math.min(8, Number(process.env.LLM_BATCH_CONCURRENCY || 6)));
-    let lastChosenStage2EffectId = '';
+    const usedStage2EffectIds = new Set<string>();
+    const validEffectIdSet = new Set(validEffectIds);
+    // Se o usuário selecionou um Modelo de Vídeo ou Efeitos específicos no Rascunho, respeita 100%!
+    const lockedModelId = String(generalPlan.modelId || body.modelId || body.userLockedSpecs?.modelId || '').trim();
+    const lockedModelObj = lockedModelId
+      ? snapshot.models.find((m) => m.id === lockedModelId)
+      : undefined;
+    const lockedModelSceneEffects = (lockedModelObj?.scenes || [])
+      .map((s) => String(s.effectId || '').trim())
+      .filter((id) => id && validEffectIdSet.has(id));
+    const userRequestedEffects = Array.from(
+      new Set(
+        [
+          ...(Array.isArray(body.selectedEffectIds) ? body.selectedEffectIds : []),
+          ...(Array.isArray(body.userLockedSpecs?.selectedEffectIds)
+            ? body.userLockedSpecs!.selectedEffectIds!
+            : []),
+        ]
+          .map((id) => String(id || '').replace(/^\//, '').trim())
+          .filter((id) => id && validEffectIdSet.has(id))
+      )
+    );
+    const eligibleStage2Effects = snapshot.effects
+      .filter((e) => e.id && Number(e.durationSec || 0) <= targetSceneSec + 1.5)
+      .map((e) => String(e.id));
+    const baseStage2Pool =
+      eligibleStage2Effects.length >= expectedSceneCount ? eligibleStage2Effects : validEffectIds;
+    const stage2PartitionPool =
+      userRequestedEffects.length > 0
+        ? [
+            ...userRequestedEffects,
+            ...baseStage2Pool.filter((id) => !userRequestedEffects.includes(id)),
+          ]
+        : baseStage2Pool;
 
     // SYSTEM 100% congelado (idêntico entre todos os lotes e entre vídeos diferentes!)
     const stage2StaticSystemPrompt = stage2BaseBuilt.systemPrompt;
@@ -1018,7 +1262,9 @@ export async function POST(req: NextRequest) {
       favoriteBrandCatalogLines
         ? `Biblioteca da Marca (APENAS Favoritos/Essenciais):\n${favoriteBrandCatalogLines}`
         : `Biblioteca da Marca (Favoritos/Essenciais): vazia (use "source":"generate" nos slots).`,
-      `REGRAS DE ENRIQUECIMENTO & PROMPTS CINEMATOGRÁFICOS: 1) Escolha effectId válido do catálogo respeitando min Xs sem repetir consecutivo. 2) Preserve EXATAMENTE o "spoken" fornecido. 3) Preencha "enrichmentPlan.variablesOverride.headline" em PT-BR curto (<= 24 chars, sem cortar preposição) e "enrichmentPlan.mediaBindings.bg.prompt" + "enrichmentPlan.mediaBindings.hero.prompt" como uma frase contínua e fluente em INGLÊS (45 a 70 palavras — SEM colchetes, SEM listas numeradas e SEM rótulos em português). PROIBIDO pedir texto, palavras, letras, cartazes ou pôsteres dentro das imagens (a tipografia já é renderizada pelo efeito por cima da foto). Descreva sempre pessoas, ambientes reais, objetos e ações concretas ligadas diretamente ao que está sendo falado na cena, junto com câmera/lente, iluminação completa (key light, rim light e sombras), texturas do estilo "${lockedStyleConcept}", composição por slot (bg = ambiente amplo com espaço negativo; hero = sujeito focal centralizado) e cores "${cleanPaletteWords}" sem códigos hex.`,
+      visualGenerationMode === 'code'
+        ? `REGRAS DE ENRIQUECIMENTO · MODO VISUAL EM CÓDIGO (HTML/SVG/GSAP): 1) Escolha effectId válido do catálogo respeitando min Xs sem repetir consecutivo. 2) Preserve EXATAMENTE o "spoken" fornecido. 3) Respeite RIGOROSAMENTE a proporção e o tamanho real de cada slot indicado no catálogo (ex.: slots marcados "micro" ocupam <15% da vitrine — descreva APENAS 1 ícone/emblema macro limpo SEM texto miúdo ou mini-dashboards; slots "compact" exigem foco único simples; slots "hero" suportam mockup/gráfico/fluxo completo). 4) Preencha "enrichmentPlan.variablesOverride.headline" em PT-BR curto (<= 24 chars, PROIBIDO usar "Cena 1", "Cena 2") e os prompts de cada slot em "enrichmentPlan.mediaBindings" (bg = atmosfera geométrica/aurora/grade limpa nas cores "${cleanPaletteWords}"; hero/cards = conceito fiel à fala e proporcional ao tamanho real do container).`
+        : `REGRAS DE ENRIQUECIMENTO & PROMPTS CINEMATOGRÁFICOS: 1) Escolha effectId válido do catálogo respeitando min Xs sem repetir consecutivo. 2) Preserve EXATAMENTE o "spoken" fornecido. 3) Respeite RIGOROSAMENTE a proporção e a faixa de tamanho de cada slot do efeito (slots "micro" ocupam <15% da vitrine — peça UM ÚNICO objeto/ícone macro limpo com fundo sólido e altíssimo contraste; slots "bg" são fundos amplos com espaço negativo; slots "hero" são planos principais). 4) Preencha "enrichmentPlan.variablesOverride.headline" em PT-BR curto (<= 24 chars, sem cortar preposição — PROIBIDO usar "Cena 1" ou "Cena 2") e os prompts dos slots em "enrichmentPlan.mediaBindings" como frase contínua e fluente em INGLÊS (45 a 70 palavras — SEM colchetes, SEM listas numeradas e SEM rótulos em português). PROIBIDO pedir texto, palavras, letras, cartazes ou pôsteres dentro das imagens e PROIBIDO usar termos como "hero", "superhero", "warrior", "armor" ou "Unreal Engine". Descreva pessoas reais, produtos, ambientes e ações concretas ligadas à fala, câmera/lente, iluminação completa, texturas do estilo "${lockedStyleConcept}" e cores "${cleanPaletteWords}" sem hex.`,
     ].join('\n');
 
     const batchSpecs = Array.from({ length: totalBatches }, (_, batchIdx) => {
@@ -1060,10 +1306,37 @@ export async function POST(req: NextRequest) {
         totalBatches,
       });
 
+      // Se há um Modelo de Vídeo travado pelo usuário, fixa exatamente o efeito da cena correspondente (0 desperdício de escolha!)
+      const lockedSceneEffectForBatch =
+        lockedModelSceneEffects.length > 0
+          ? lockedModelSceneEffects[(spec.startOrder - 1) % lockedModelSceneEffects.length]
+          : userRequestedEffects.length >= expectedSceneCount
+            ? userRequestedEffects[(spec.startOrder - 1) % userRequestedEffects.length]
+            : '';
+
+      // Partição disjunta de candidatos exclusivos por lote paralelo para zerar colisão de effectId entre lotes simultâneos
+      const poolLen = stage2PartitionPool.length;
+      const disjointCandidates: string[] = [];
+      if (lockedSceneEffectForBatch) {
+        disjointCandidates.push(lockedSceneEffectForBatch);
+      } else if (poolLen > 0) {
+        const stride = Math.max(1, Math.floor(poolLen / Math.max(1, totalBatches)));
+        const sliceStart = ((spec.batchIndex - 1) * stride) % poolLen;
+        const takeCount = Math.max(3, Math.min(8, stride));
+        for (let k = 0; k < takeCount && disjointCandidates.length < 8; k++) {
+          const cand = stage2PartitionPool[(sliceStart + k) % poolLen];
+          if (cand && !usedStage2EffectIds.has(cand) && !disjointCandidates.includes(cand)) {
+            disjointCandidates.push(cand);
+          }
+        }
+      }
+      const alreadyUsedList = Array.from(usedStage2EffectIds);
+
       const batchInstruction = `### LOTE P2.${spec.batchIndex}/${totalBatches} (CENA ${spec.startOrder} · 1 CENA POR LOTE · Atlas)
 - **FALA TRAVADA DESTA CENA (USE EXATAMENTE ESTE TRECHO EM "spoken" — NÃO INVENTE NEM REPITA)**:
 ${spec.batchSlicesBlock}
-${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectId da cena anterior ("${lastChosenStage2EffectId}").` : ''}
+${lockedSceneEffectForBatch ? `- **EFEITO TRAVADO PELO USUÁRIO/MODELO (OBRIGATÓRIO)**: use EXATAMENTE \`effectId: "${lockedSceneEffectForBatch}"\` nesta cena e preencha suas variáveis e slots visuais.` : disjointCandidates.length > 0 ? `- **CANDIDATOS EXCLUSIVOS PRIORITÁRIOS DESTA CENA** (escolha preferencialmente UM destes IDs para garantir 100% variedade visual entre cenas): ${disjointCandidates.join(', ')}.` : ''}
+${!lockedSceneEffectForBatch && alreadyUsedList.length > 0 ? `- **ANTI-REPETIÇÃO GLOBAL**: PROIBIDO repetir qualquer effectId já usado neste vídeo: [${alreadyUsedList.join(', ')}].` : ''}
 - **GERE EXATAMENTE ${spec.batchCount} CENA INÉDITA** numerada \`order: ${spec.startOrder}\`.
 - Retorne APENAS JSON válido no formato \`{ "scenes": [ ... ] }\`.`;
 
@@ -1147,8 +1420,11 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
               : [];
           if (parsedScenes.length >= spec.batchCount) {
             batchScenes = parsedScenes.slice(0, spec.batchCount);
+            if (lockedSceneEffectForBatch && batchScenes[0]) {
+              batchScenes[0].effectId = lockedSceneEffectForBatch;
+            }
             const firstEff = String(batchScenes[0]?.effectId || '').trim();
-            if (firstEff) lastChosenStage2EffectId = firstEff;
+            if (firstEff) usedStage2EffectIds.add(firstEff);
             break;
           }
           if (parsedScenes.length > batchScenes.length) {
@@ -1236,17 +1512,25 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       return !s || s.length < 12 || /^(str|string|text|null|undefined|cena\s*\d+|placeholder|todo)$/i.test(s);
     };
     const effectSchemaById = new Map<string, string[]>();
+    const effectVisualSlotsById = new Map<string, Map<string, EffectVisualSlot>>();
     for (const fx of snapshot.effects) {
       const fxId = String(fx.id || '').trim();
       if (!fxId) continue;
       const tpl = String(fx.htmlTemplate || '');
-      const vs = extractEffectVariableSchema(tpl);
+      const cssTpl = String(fx.cssTemplate || '');
+      const vs = extractEffectVariableSchema(tpl, cssTpl);
       if (vs.mediaSlots.length > 0) effectSchemaById.set(fxId, vs.mediaSlots);
+      if (vs.visualSlots && vs.visualSlots.length > 0) {
+        effectVisualSlotsById.set(fxId, new Map(vs.visualSlots.map((s) => [s.slot, s])));
+      }
     }
     for (const bfx of BUILTIN_EFFECTS) {
       if (!effectSchemaById.has(bfx.id)) {
-        const vs = extractEffectVariableSchema(bfx.htmlTemplate);
+        const vs = extractEffectVariableSchema(bfx.htmlTemplate, bfx.cssTemplate);
         if (vs.mediaSlots.length > 0) effectSchemaById.set(bfx.id, vs.mediaSlots);
+        if (vs.visualSlots && vs.visualSlots.length > 0) {
+          effectVisualSlotsById.set(bfx.id, new Map(vs.visualSlots.map((s) => [s.slot, s])));
+        }
       }
     }
 
@@ -1257,7 +1541,7 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       const rawOnScreen = String(scene.onScreenText || '').trim();
       const rawVisualIntent = String(scene.visualIntent || '').trim();
       const cleanVisualIntent = isBadVisualIntent(rawVisualIntent)
-        ? `Visual storytelling frame illustrating: ${lockedSlice || lockedTitle}`
+        ? lockedSlice || lockedTitle
         : rawVisualIntent;
       const rawEnrich =
         scene.enrichmentPlan && typeof scene.enrichmentPlan === 'object'
@@ -1282,6 +1566,8 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       if (!cleanVarsOverride.headline || String(cleanVarsOverride.headline).trim().length < 3) {
         cleanVarsOverride.headline = clampHeadlineText(rawOnScreen || lockedSlice || lockedTitle, 26);
       }
+      const sceneFxId = String(scene.effectId || '').trim();
+      const sceneSlotMetaMap = effectVisualSlotsById.get(sceneFxId);
       const rawMediaBindings =
         rawEnrich?.mediaBindings && typeof rawEnrich.mediaBindings === 'object'
           ? (rawEnrich.mediaBindings as Record<string, Record<string, unknown>>)
@@ -1296,6 +1582,7 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
           const sUrl = typeof slotVal.assetUrl === 'string' ? slotVal.assetUrl.trim() : '';
           const sPrompt = typeof slotVal.prompt === 'string' ? slotVal.prompt.replace(/[<>]/g, '').trim() : '';
           const resolvedType = ['image', 'video', 'environment', 'character', 'object'].includes(sType) ? sType : 'image';
+          const slotMeta = sceneSlotMetaMap?.get(slotKey);
           cleanMediaBindings[slotKey] = {
             type: resolvedType,
             source: sSource === 'library' && sUrl.startsWith('http') ? 'library' : 'generate',
@@ -1306,6 +1593,7 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
                     rawPrompt: sPrompt,
                     kind: resolvedType,
                     slotName: slotKey,
+                    slotMeta,
                     styleConcept: lockedStyleConcept,
                     fallbackSubject: `Detailed cinematic ${slotKey} visual depicting: ${cleanVisualIntent}`,
                   }),
@@ -1315,22 +1603,25 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
         }
       }
       // Garante cobertura mínima de todos os mediaSlots do efeito com prompts completos de estúdio
-      const sceneFxId = String(scene.effectId || '').trim();
       const expectedSlots = effectSchemaById.get(sceneFxId) || [];
       for (const slotKey of expectedSlots) {
         if (!cleanMediaBindings[slotKey] || !cleanMediaBindings[slotKey].prompt) {
           const existingType = cleanMediaBindings[slotKey]?.type || 'image';
+          const slotMeta = sceneSlotMetaMap?.get(slotKey);
           cleanMediaBindings[slotKey] = {
             ...(cleanMediaBindings[slotKey] || { type: existingType, source: 'generate' }),
             prompt: ensureStudioGradeAssetPrompt({
               rawPrompt: '',
               kind: existingType,
               slotName: slotKey,
+              slotMeta,
               styleConcept: lockedStyleConcept,
               fallbackSubject:
                 slotKey === 'bg' || slotKey === 'background'
                   ? `Atmospheric studio background environment illustrating the moment "${cleanVisualIntent}"`
-                  : `Expressive central hero scene portraying "${cleanVisualIntent}"`,
+                  : slotMeta?.sizeTier === 'micro'
+                    ? `Iconic minimalist macro symbol representing "${cleanVisualIntent}"`
+                    : `Expressive central focal subject portraying "${cleanVisualIntent}"`,
             }),
           };
         }
@@ -1388,6 +1679,7 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       scene_duration_sec: targetSceneSec,
       aspect_ratio: normalizedAspect,
       fps: Number(body.fps || formatObj.fps || 30),
+      visual_generation_mode: visualGenerationMode,
       platform: String(formatObj.platform || 'Reels, TikTok e Shorts'),
       pace: String(formatObj.cutPacing || 'Dinâmico (Reels)'),
       hookStyle: String(formatObj.hookStyle || 'Pergunta Direta'),
@@ -1441,6 +1733,7 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       title: lockedTitle,
       idea: String(idea || generalPlan.idea || '').trim(),
       styleId: lockedStyleId,
+      visualGenerationMode,
       modelId: generalPlan.modelId || body.modelId || null,
       captionThemeId: String(generalPlan.captionThemeId || 'hormozi-pop'),
       narrativeFormat: String(generalPlan.narrativeFormat || 'viral-short'),
@@ -1484,6 +1777,12 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       actualDurationSec,
       actualSceneCount: normalizedScenes.length,
       attachments: Array.isArray(body.attachments) ? body.attachments : [],
+      ...(Array.isArray(body.userLockedSpecs?.manifestAssets) && body.userLockedSpecs!.manifestAssets!.length > 0
+        ? { manifestAssets: body.userLockedSpecs!.manifestAssets }
+        : {}),
+      userLockedFields: computeEstimatedSkippedGroups(body.userLockedSpecs).labels,
+      ...(body.scaleBlueprintId ? { scaleBlueprintId: body.scaleBlueprintId } : {}),
+      ...(body.batchId ? { batchId: body.batchId } : {}),
       generatedPrompt: stage1BuiltPrompt,
       generationLogs,
       generationStatus: 'ready',
@@ -1649,11 +1948,15 @@ ${lastChosenStage2EffectId ? `- **ANTI-REPETIÇÃO**: PROIBIDO repetir o effectI
       ...(target.llmKind === 'oss_openai_compat' && roundedGpuSeconds > 0
         ? {
             gpu: {
-              gpuModel: 'nvidia-l4',
-              gpuSeconds: roundedGpuSeconds,
+              gpuModel: (target.llmBaseUrl || '').includes('.run.app')
+                ? 'nvidia-l4'
+                : 'ubuntu-selfhosted',
+              gpuSeconds: (target.llmBaseUrl || '').includes('.run.app') ? roundedGpuSeconds : 0,
               concurrencyFactor: batchConcurrency,
               workerStage: 'llm_planning',
-              workerService: 'ai-llm-worker',
+              workerService: (target.llmBaseUrl || '').includes('.run.app')
+                ? 'ai-llm-worker'
+                : 'vturbo-ubuntu-selfhosted',
             },
           }
         : {}),

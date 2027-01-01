@@ -12,6 +12,7 @@
   "dependencies": {
     "@firebase/auth": "^1.13.6",
     "@firebase/firestore": "^4.17.2",
+    "@google/genai": "^3.12.0",
     "@google/generative-ai": "^0.21.0",
     "@hyperframes/core": "^0.8.222",
     "@hyperframes/player": "^0.8.222",

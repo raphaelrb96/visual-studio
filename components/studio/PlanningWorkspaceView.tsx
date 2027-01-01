@@ -27,11 +27,14 @@ import {
   Volume2,
   Copy,
   Check,
+  FlaskConical,
+  Plus,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import type { AiProviderProfile } from '@/types/ai';
 import { subscribeUserBrands, UserBrandKit } from '@/lib/brands-db';
 import {
+  createPlannedJob,
   deletePlannedJob,
   PlannedJobRecord,
   PlannedJobStatus,
@@ -44,15 +47,11 @@ import {
   subscribeUserJobs,
   updateJobPromptText,
 } from '@/lib/job-queue-db';
-import {
-  buildLocalExecutionPrompt,
-  buildPlanningAgentPrompt,
-} from '@/lib/prompt-manifest';
+import { buildLocalExecutionPrompt } from '@/lib/prompt-manifest';
 import SceneEffectOptionsCard, {
   EffectStrategyBadge,
 } from '@/components/studio/SceneEffectOptionsCard';
 import Select from '@/components/ui/Select';
-import { NewPlanAiDrawer } from '@/components/studio/NewPlanAiDrawer';
 import { buildUnifiedPlanGeneratePayload } from '@/lib/studio/plan-generation-client';
 import type { AdminJobItem } from '@/app/api/admin/jobs/route';
 
@@ -100,27 +99,18 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
   const { user } = useAuth();
   const [brands, setBrands] = useState<UserBrandKit[]>([]);
   const [selectedBrandFilter, setSelectedBrandFilter] = useState<string>('ALL');
-  const [newPlanDrawerOpen, setNewPlanDrawerOpen] = useState(false);
+  const [creatingDraft, setCreatingDraft] = useState(false);
   const [statusFilter, setStatusFilter] = useState<'PENDING' | 'ALL' | 'DISPATCHED' | 'DONE'>(
     isAdmin ? 'ALL' : 'PENDING'
   );
   const [executionMode, setExecutionMode] = useState<'turbo' | 'manual'>('turbo');
-  const [aiProviderProfile, setAiProviderProfile] = useState<AiProviderProfile>(
-    isAdmin ? 'gemini_platform' : 'self_hosted_oss'
-  );
+  const [aiProviderProfile, setAiProviderProfile] = useState<AiProviderProfile>('self_hosted_oss');
   const [items, setItems] = useState<PlannedJobRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const [selectedItem, setSelectedItem] = useState<PlannedJobRecord | null>(null);
   const [showGuide, setShowGuide] = useState(false);
-  const [showAiPlanModal, setShowAiPlanModal] = useState(false);
-  const [aiPlanBrandId, setAiPlanBrandId] = useState<string>('');
-  const [aiPlanCount, setAiPlanCount] = useState<number>(3);
-  const [aiPlanDuration, setAiPlanDuration] = useState<number>(30);
-  const [aiPlanSceneSpeed, setAiPlanSceneSpeed] = useState<number>(5);
-  const [aiPlanTopic, setAiPlanTopic] = useState<string>('');
-  const [copiedAiPrompt, setCopiedAiPrompt] = useState(false);
   const [copiedItemKey, setCopiedItemKey] = useState<string | null>(null);
   const [generatingDraftKey, setGeneratingDraftKey] = useState<string | null>(null);
   const [doneJobIds, setDoneJobIds] = useState<Set<string>>(new Set());
@@ -503,28 +493,47 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
     router.push(`${basePath}/${item.id}?brandId=${encodeURIComponent(item.brandId)}${uidParam}`);
   };
 
-  const activeAiBrand = useMemo(
-    () => brands.find((b) => b.id === aiPlanBrandId) || brands[0] || null,
-    [brands, aiPlanBrandId]
-  );
+  /**
+   * Cria imediatamente um documento em Modo Rascunho (`status: 'draft'`) no Firestore
+   * e abre diretamente a página de planejamento `/create/[planId]` (zero modal).
+   */
+  const handleCreateNewDraftAndOpen = async (initialScope: 'single' | 'scale' = 'single') => {
+    const basePath = isAdmin ? '/admin/create' : '/create';
+    const targetBrandId =
+      (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id) || '';
+    const modeQuery = initialScope === 'scale' ? '&mode=scale' : '';
 
-  const aiPlanningPrompt = useMemo(() => {
-    if (!user?.uid || !activeAiBrand) return '';
-    return buildPlanningAgentPrompt({
-      uid: user.uid,
-      brand: activeAiBrand,
-      count: aiPlanCount,
-      durationSec: aiPlanDuration,
-      sceneDurationSec: aiPlanSceneSpeed,
-      campaignTopic: aiPlanTopic.trim() || undefined,
-    });
-  }, [user?.uid, activeAiBrand, aiPlanCount, aiPlanDuration, aiPlanSceneSpeed, aiPlanTopic]);
+    if (!user?.uid || !targetBrandId) {
+      router.push(
+        `${basePath}${targetBrandId ? `?brand=${encodeURIComponent(targetBrandId)}${modeQuery}` : initialScope === 'scale' ? '?mode=scale' : ''}`
+      );
+      return;
+    }
 
-  const handleCopyAiPlanningPrompt = async () => {
-    if (!aiPlanningPrompt) return;
-    await navigator.clipboard.writeText(aiPlanningPrompt);
-    setCopiedAiPrompt(true);
-    setTimeout(() => setCopiedAiPrompt(false), 2500);
+    setCreatingDraft(true);
+    try {
+      const draftId = await createPlannedJob(user.uid, {
+        brandId: targetBrandId,
+        styleId: 'automatico',
+        visualGenerationMode: 'code',
+        title: initialScope === 'scale' ? 'Nova Escala em Massa' : 'Novo Rascunho de Vídeo',
+        idea: '',
+        generatedPrompt: '',
+        priority: 'normal',
+        order: 99,
+        status: 'draft',
+        durationSec: 30,
+        sceneDurationSec: 5,
+        aspectRatio: '9:16',
+        fps: 30,
+      });
+      router.push(`${basePath}/${encodeURIComponent(draftId)}?brand=${encodeURIComponent(targetBrandId)}${modeQuery}`);
+    } catch (err) {
+      console.error('Erro ao criar rascunho inicial:', err);
+      router.push(`${basePath}?brand=${encodeURIComponent(targetBrandId)}${modeQuery}`);
+    } finally {
+      setCreatingDraft(false);
+    }
   };
 
   const handleCopyItemPrompt = async (item: PlannedJobRecord) => {
@@ -761,7 +770,7 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
             Configure marca, modelo visual, tema, efeitos e ideia central para gerar seu planejamento com IA.
           </p>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => router.push(isAdmin ? '/admin/planning/queue' : '/planning/queue')}
@@ -772,11 +781,21 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
           </button>
           <button
             type="button"
-            onClick={() => setNewPlanDrawerOpen(true)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95 transition-opacity shrink-0"
+            disabled={creatingDraft}
+            onClick={() => void handleCreateNewDraftAndOpen('scale')}
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/45 text-gold-300 text-xs font-bold transition disabled:opacity-50"
           >
-            <Sparkles className="w-4 h-4" />
-            Gerar Plano
+            <FlaskConical className="w-4 h-4" />
+            Escala em Massa
+          </button>
+          <button
+            type="button"
+            disabled={creatingDraft}
+            onClick={() => void handleCreateNewDraftAndOpen('single')}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black shadow-lg hover:opacity-95 transition-opacity shrink-0 disabled:opacity-50"
+          >
+            {creatingDraft ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            {creatingDraft ? 'Criando Rascunho...' : 'Novo Planejamento'}
           </button>
         </div>
       </div>
@@ -1292,168 +1311,6 @@ export default function PlanningWorkspaceView({ scope = 'user' }: PlanningWorksp
                   Planejamento já enviado/executado — edição bloqueada.
                 </span>
               )}
-            </div>
-          </aside>
-        </div>
-      )}
-
-      {/* Gaveta Lateral Imersiva de Chat IA para Novo Planejamento */}
-      <NewPlanAiDrawer
-        open={newPlanDrawerOpen}
-        onClose={() => setNewPlanDrawerOpen(false)}
-        uid={user?.uid || ''}
-        brandId={
-          (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id) || ''
-        }
-        brandName={
-          brands.find((b) => b.id === (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id))?.name
-        }
-        brandLogoUrl={(() => {
-          const b = brands.find((x) => x.id === (selectedBrandFilter !== 'ALL' ? selectedBrandFilter : brands[0]?.id));
-          if (!b) return undefined;
-          const raw = b as unknown as Record<string, unknown>;
-          if (typeof raw.logoUrl === 'string' && /^https?:\/\//i.test(raw.logoUrl)) return raw.logoUrl;
-          return b.essentialAssets?.find((a) => a.fileType === 'image' && a.url)?.url;
-        })()}
-        isAdmin={isAdmin}
-      />
-
-      {/* Modal Lateral (Drawer) ocultado — fluxo unificado em /create */}
-      {false && showAiPlanModal && (
-        <div
-          className="fixed inset-0 !mt-0 z-50 bg-black/75 backdrop-blur-sm flex justify-end"
-          onClick={() => setShowAiPlanModal(false)}
-        >
-          <aside
-            className="w-full max-w-2xl h-full bg-[#0a0a0a] border-l border-zinc-800 flex flex-col shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between px-6 py-5 border-b border-zinc-800">
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-gold-400">
-                  Automação de Planejamento • Agente Local
-                </span>
-                <h2 className="text-base font-black text-white flex items-center gap-2 mt-0.5">
-                  <Sparkles className="w-4 h-4 text-gold-400" />
-                  Gerar Planejamentos via Prompt
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAiPlanModal(false)}
-                className="p-2 rounded-xl bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto space-y-5 flex-1">
-              <div className="p-4 rounded-xl bg-gold-500/10 border border-gold-500/30 text-xs text-zinc-200 space-y-1.5">
-                <p className="font-bold text-gold-300">Guia Passo a Passo:</p>
-                <ol className="list-decimal list-inside space-y-1 text-zinc-300">
-                  <li>Selecione a marca, quantidade (até 10 planejamentos) e duração alvo.</li>
-                  <li>Escreva sua <strong>ideia livremente</strong> no campo abaixo (a IA expande o restante).</li>
-                  <li>Clique em <strong>Copiar Prompt de Planejamento</strong> e cole no seu agente local — ele envia o JSON completo para <code>POST /api/studio/plans</code> e os planos aparecem aqui automaticamente!</li>
-                </ol>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
-                    Marca
-                  </label>
-                  <Select
-                    value={activeAiBrand?.id || ''}
-                    onChange={setAiPlanBrandId}
-                    options={brands.map((b) => ({ value: b.id, label: b.name }))}
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
-                    Quantidade (até 10)
-                  </label>
-                  <Select
-                    value={String(aiPlanCount)}
-                    onChange={(v) => setAiPlanCount(Number(v))}
-                    options={Array.from({ length: 10 }, (_, idx) => ({
-                      value: String(idx + 1),
-                      label: idx === 0 ? '1 planejamento' : `${idx + 1} planejamentos`,
-                    }))}
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
-                    Duração-Alvo
-                  </label>
-                  <Select
-                    value={String(aiPlanDuration)}
-                    onChange={(v) => setAiPlanDuration(Number(v))}
-                    options={[
-                      { value: '30', label: `30s (~${Math.ceil(30 / aiPlanSceneSpeed)} cenas)` },
-                      { value: '60', label: `60s (~${Math.ceil(60 / aiPlanSceneSpeed)} cenas)` },
-                      { value: '90', label: `90s (~${Math.ceil(90 / aiPlanSceneSpeed)} cenas)` },
-                      { value: '180', label: `3 min (~${Math.ceil(180 / aiPlanSceneSpeed)} cenas)` },
-                    ]}
-                    className="w-full"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">
-                    Velocidade da Cena (1s a 10s)
-                  </label>
-                  <Select
-                    value={String(aiPlanSceneSpeed)}
-                    onChange={(v) => setAiPlanSceneSpeed(Number(v))}
-                    options={Array.from({ length: 10 }, (_, idx) => ({
-                      value: String(idx + 1),
-                      label: `${idx + 1}s por cena`,
-                    }))}
-                    className="w-full"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-bold uppercase text-zinc-400 block mb-1.5">
-                  Sua Ideia (Input Livre)
-                </label>
-                <textarea
-                  rows={4}
-                  value={aiPlanTopic}
-                  onChange={(e) => setAiPlanTopic(e.target.value)}
-                  placeholder="Descreva livremente sua ideia, ângulo, dor do cliente ou oferta... Ex.: Mostrar como qualquer pessoa pode começar a revender pelo celular sem estoque e receber comissão no Pix na hora..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-zinc-950 border border-zinc-800 text-xs text-white leading-relaxed focus:outline-none focus:border-gold-500 resize-y"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 block">
-                  Preview do Prompt Enriquecido (JSON Schema v2.2 + Endpoint POST)
-                </span>
-                <pre className="p-4 rounded-xl bg-zinc-950 border border-zinc-800 text-[11px] font-mono text-zinc-300 whitespace-pre-wrap max-h-72 overflow-y-auto">
-                  {aiPlanningPrompt}
-                </pre>
-              </div>
-            </div>
-
-            <div className="px-6 py-4 border-t border-zinc-800 bg-[#0a0a0a] flex items-center justify-between gap-3">
-              <button
-                type="button"
-                onClick={() => setShowAiPlanModal(false)}
-                className="px-4 py-2.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-xs font-bold text-zinc-300"
-              >
-                Fechar
-              </button>
-              <button
-                type="button"
-                onClick={handleCopyAiPlanningPrompt}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-bold shadow-lg hover:opacity-95"
-              >
-                {copiedAiPrompt ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                {copiedAiPrompt ? 'Prompt Copiado!' : 'Copiar Prompt de Planejamento'}
-              </button>
             </div>
           </aside>
         </div>

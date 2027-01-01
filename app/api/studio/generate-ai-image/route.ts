@@ -1,23 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
+import { resolveCommercialModelToRuntime } from '@/lib/ai/commercial-brand';
 
 /**
  * POST /api/studio/generate-ai-image
- * Gera uma imagem IA via nosso ai-media-worker (FLUX.1 Schnell por padrão).
+ * Gera uma imagem IA via servidor de mídia configurado em /admin/settings (vTurbo Core).
  */
 export async function POST(req: NextRequest) {
   try {
+    const body = await req.json();
     const {
       scenePrompt,
       style = 'cinematic dark moody 8k photorealistic',
       aspectRatio = '9:16',
-      model = process.env.V1_HD_IMAGE_MODEL || 'flux-1-schnell',
-    } = await req.json();
+      model: requestedModel,
+    } = body;
+
+    const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+    const model = resolveCommercialModelToRuntime({
+      requestedModel: typeof requestedModel === 'string' ? requestedModel : undefined,
+      category: 'image',
+      globalSettings,
+      fallbackModel: process.env.V1_HD_IMAGE_MODEL || 'sd-turbo',
+    });
 
     const cleanPrompt = String(scenePrompt || 'cinematic abstract technology background').trim();
     const enrichedPrompt = `${cleanPrompt}, ${style}, dramatic lighting, high contrast, no text, professional cinematography`;
 
-    const mediaUrl = getMediaWorkerUrl();
+    const mediaUrl = (
+      globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl()
+    ).replace(/\/$/, '');
     if (!mediaUrl) {
       return NextResponse.json(
         { success: false, error: 'Servidor de mídia (AI_MEDIA_WORKER_URL) não configurado.' },
@@ -30,7 +43,7 @@ export async function POST(req: NextRequest) {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        ...(secret ? { 'x-worker-secret': secret } : {}),
+        ...(secret ? { Authorization: `Bearer ${secret}`, 'x-worker-secret': secret } : {}),
       },
       body: JSON.stringify({
         prompt: enrichedPrompt,

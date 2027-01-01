@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { AdminAuthError, requireSuperAdmin } from '@/lib/admin/rbac';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
 import {
   getAiIntegrationsStatus,
   resolveGeminiApiKey,
@@ -41,13 +44,24 @@ export async function POST(request: Request) {
       }
 
       try {
-        const genAI = new GoogleGenerativeAI(candidateKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-        const result = await model.generateContent('Responda apenas: OK');
-        const text = result.response.text().trim();
-        await saveGeminiTestResult('ok', `Conexão válida (${text.slice(0, 30)})`);
+        const result = await runGeminiInteraction({
+          apiKey: candidateKey,
+          model: DEFAULT_GEMINI_API_MODEL,
+          prompt: 'Responda apenas: OK',
+          jsonMode: false,
+          timeoutMs: 30_000,
+        });
+        const text = result.rawText.trim();
+        await saveGeminiTestResult(
+          'ok',
+          `Conexão válida (${result.modelUsed}: ${text.slice(0, 30)})`
+        );
         const status = await getAiIntegrationsStatus();
-        return NextResponse.json({ ok: true, message: 'Chave Gemini validada com sucesso!', status });
+        return NextResponse.json({
+          ok: true,
+          message: `Chave Gemini validada com sucesso (${result.modelUsed})!`,
+          status,
+        });
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Falha na autenticação Gemini';
         await saveGeminiTestResult('error', msg);

@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import type { AnimatedTextPresetRecord } from '@/lib/animated-text';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
+import { safeParseJsonObject } from '@/lib/server/oss-llm-client';
 import type {
   CharacterBlueprint,
   EnvironmentBlueprint,
@@ -182,18 +186,14 @@ export async function POST(req: NextRequest) {
     let generated: Record<string, unknown>;
 
     if (apiKey) {
-      const genAI = new GoogleGenerativeAI(apiKey);
-      const model = genAI.getGenerativeModel({
-        model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.7,
-        },
+      const res = await runGeminiInteraction({
+        apiKey,
+        model: DEFAULT_GEMINI_API_MODEL,
+        prompt: buildPromptForType(assetType, prompt, body.baseBlueprint),
+        jsonMode: true,
+        timeoutMs: 90_000,
       });
-      const res = await model.generateContent(
-        buildPromptForType(assetType, prompt, body.baseBlueprint)
-      );
-      generated = JSON.parse(res.response.text().trim()) as Record<string, unknown>;
+      generated = (safeParseJsonObject(res.rawText) || {}) as Record<string, unknown>;
     } else {
       const lower = prompt.toLowerCase();
       if (assetType === 'character') {

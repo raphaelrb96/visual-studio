@@ -82,7 +82,7 @@ export default function BriefingSetupWizard({
   const [aspectRatio, setAspectRatio] = useState<AspectRatio>('9:16');
   const [voiceId, setVoiceId] = useState<'antonio' | 'francisca' | 'nicolau' | 'thalita'>('antonio');
   const [targetDurationSec, setTargetDurationSec] = useState<number>(20);
-  const [geminiModelId, setGeminiModelId] = useState<GeminiModelId>('gemini-3.5-flash');
+  const [geminiModelId, setGeminiModelId] = useState<GeminiModelId>('gemma-4-26b-a4b-it');
 
   // Estados dos menus dropdown flutuantes
   const [openDropdown, setOpenDropdown] = useState<'ratio' | 'voice' | 'duration' | 'model' | null>(null);
@@ -538,7 +538,7 @@ export default function BriefingSetupWizard({
                     className="px-3 py-1.5 rounded-xl bg-zinc-800/90 hover:bg-zinc-700 text-xs font-bold text-zinc-200 flex items-center gap-1.5 border border-zinc-700"
                   >
                     <Cpu className="w-3.5 h-3.5 text-gold-400" />
-                    <span>{GEMINI_MODELS.find((m) => m.id === geminiModelId)?.badge || '3.5 Flash'}</span>
+                    <span>{GEMINI_MODELS.find((m) => m.id === geminiModelId)?.badge || 'Gemma 4 26B'}</span>
                     <ChevronDown className="w-3 h-3 text-zinc-400" />
                   </button>
 

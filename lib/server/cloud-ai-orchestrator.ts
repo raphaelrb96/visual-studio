@@ -1,5 +1,6 @@
 import { formatCompactEffectsForPrompt } from '@/lib/compact-effects-index';
 import { getLiveCloudCatalogSnapshot } from '@/lib/server/cloud-catalog-snapshot';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import { getPromptTemplateOverride } from '@/lib/server/prompt-templates-store';
 import { buildUniversalPrompt } from '@/lib/prompts/universal-prompt-engine';
 import {
@@ -85,7 +86,8 @@ export interface CloudAiBlueprintResult {
   error?: string;
 }
 
-const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL =
+  process.env.GEMINI_DEFAULT_MODEL || process.env.GEMINI_MODEL || 'gemma-4-26b-a4b-it';
 
 async function callGeminiJson(
   prompt: string,
@@ -127,37 +129,26 @@ async function callGeminiJson(
   let totalTokens = 0;
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.7,
-          responseMimeType: 'application/json',
-        },
-      }),
+    const { runGeminiInteraction } = await import('@/lib/server/gemini-interactions');
+    const { safeParseJsonObject } = await import('@/lib/server/oss-llm-client');
+    const res = await runGeminiInteraction({
+      apiKey,
+      model,
+      prompt,
+      jsonMode: true,
+      timeoutMs: 120_000,
     });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 240)}`);
-    }
+    const text = res.rawText || '{}';
+    inputTokens = res.usage.promptTokens;
+    outputTokens = res.usage.completionTokens;
+    thinkingTokens = res.usage.thinkingTokens;
+    cachedTokens = res.usage.cachedTokens;
+    totalTokens = res.usage.totalTokens;
+    model = res.modelUsed;
 
-    const data = await res.json();
-    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const usage = data?.usageMetadata || {};
-    inputTokens = Number(usage.promptTokenCount || 0);
-    outputTokens = Number(usage.candidatesTokenCount || 0);
-    thinkingTokens = Number(usage.thoughtsTokenCount || 0);
-    cachedTokens = Number(usage.cachedContentTokenCount || 0);
-    totalTokens = Number(usage.totalTokenCount || inputTokens + outputTokens + thinkingTokens);
-
-    const parsed = JSON.parse(text);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const parsed: any = safeParseJsonObject(text) || {};
 
     await recordAiUsage({
       provider: 'gemini',
@@ -297,9 +288,14 @@ export async function runCloudAiPlanningAndEnrichment(params: {
   isAdmin?: boolean;
   llmModel?: string;
 }): Promise<CloudAiBlueprintResult> {
+  const globalSettings = await getPlatformGlobalSettings().catch(() => null);
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || process.env.GOOGLE_API_KEY);
   const hasOssConfigured = Boolean(
-    process.env.OSS_LLM_BASE_URL || process.env.AI_MEDIA_WORKER_URL || process.env.AI_GPU_WORKER_URL
+    globalSettings?.infraEndpoints?.ossLlmBaseUrl ||
+      globalSettings?.infraEndpoints?.mediaWorkerUrl ||
+      process.env.OSS_LLM_BASE_URL ||
+      process.env.AI_MEDIA_WORKER_URL ||
+      process.env.AI_GPU_WORKER_URL
   );
   let resolvedTarget: ResolvedProviderTarget | null = null;
   if (params.providerProfile === 'self_hosted_oss' || (!params.providerProfile && !hasGeminiKey && hasOssConfigured)) {

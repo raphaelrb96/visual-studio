@@ -50,6 +50,10 @@ export interface GenerationEnvelopeInput {
   aspectRatio: string;
   frameWidth?: number;
   frameHeight?: number;
+  /** Percentual da vitrine 360x640 ocupado por este slot (ex.: 6.1 para cards 4-em-1) */
+  viewportAreaPct?: number;
+  /** Classificação de tamanho/densidade do container ('micro' | 'compact' | 'hero' | 'fullbleed') */
+  sizeTier?: 'micro' | 'compact' | 'hero' | 'fullbleed';
   slotName?: string;
   scopeLabel?: string;
   colorInputMode?: 'auto' | 'brand' | 'style' | 'neutral' | string;
@@ -123,6 +127,13 @@ export function sanitizeRawGenerationConcept(raw: string, customNegativeRules?: 
     .replace(/\b(?:the\s+)?text\s+['"][^'"]{1,80}['"]\s*(?:is\s+)?[^.,;]{0,60}[.,;]?/gi, '')
     .replace(/['"][^'"]{2,40}['"]\s+is\s+centered\s+in\s+bold[^.,;]{0,60}[.,;]?/gi, '')
     .replace(/\b(?:swiss\s+international\s+typographic\s+modernist\s+(?:poster\s+)?design|typographic\s+modernist\s+poster\s+design|strict\s+mathematical\s+grid|poster\s+design|backdrop-word\s+effect|off-white\s+paper|museum[- ]like\s+graphic)\b/gi, 'clean minimalist editorial studio photography')
+    .replace(/visual storytelling frame(?: illustrating)?:\s*/gi, '')
+    .replace(/\bunreal\s+engine\s*5?(?:\s+render)?\b/gi, 'commercial 3D studio render')
+    .replace(/\bue5\b/gi, 'commercial 3D studio')
+    .replace(/\bcentral\s+hero\s+(?:scene|figure)\b/gi, 'central focal subject')
+    .replace(/\bhero\s+sculptural\b/gi, 'sculptural centerpiece')
+    .replace(/\bhero\s+visual\b/gi, 'key focal visual')
+    .replace(/\b(a|the)\s+hero\b(?=[,\s.])/gi, '$1 creator')
     .replace(/\b(?:no\s+)?(?:collage|grid|split\s*screen|multi[- ]?panel|watermarks?|logos?)\b/gi, '');
 
   if (customNegativeRules && customNegativeRules.trim()) {
@@ -172,16 +183,27 @@ function cleanStyleDirectiveForDiffusion(directive: string, family: StyleMediaFa
   return cleaned || 'high-end cinematic studio art direction with cohesive lighting';
 }
 
-function buildSlotCompositionDirective(slotName?: string, isIsolated?: boolean): string {
+function buildSlotCompositionDirective(
+  slotName?: string,
+  isIsolated?: boolean,
+  sizeTier?: 'micro' | 'compact' | 'hero' | 'fullbleed',
+  viewportAreaPct?: number
+): string {
   if (isIsolated) {
     return 'single isolated subject centered cleanly with breathing margin against a uniform seamless studio backdrop, sharp silhouette edges, uncluttered frame';
   }
   const s = String(slotName || '').toLowerCase();
-  if (s === 'bg' || s === 'background' || s === 'backdrop') {
+  if (sizeTier === 'fullbleed' || s === 'bg' || s === 'background' || s === 'backdrop') {
     return 'wide atmospheric background environment shot with generous clean negative space across the center and upper third, soft depth-of-field backdrop that supports foreground motion graphics without visual clutter';
   }
+  if (sizeTier === 'micro') {
+    return `bold iconic macro single-subject visual tailored for a small card container (${viewportAreaPct ? `${viewportAreaPct}% of screen` : 'small tile'}), ONE unmistakable central object or symbol filling 75% of the frame, high figure-ground contrast, clean solid backdrop, zero tiny details, zero busy backgrounds, zero embedded text`;
+  }
+  if (sizeTier === 'compact') {
+    return `tight clean medium-close composition tailored for a compact card frame (${viewportAreaPct ? `${viewportAreaPct}% of screen` : 'compact slot'}), single unmistakable focal subject with strong contrast and clean separation from an uncluttered soft backdrop`;
+  }
   if (s.startsWith('card')) {
-    return 'expressive medium-shot storytelling composition framed cleanly for a vertical feature card, clear focal silhouette, strong separation between subject and soft backdrop';
+    return 'expressive medium-shot storytelling composition framed cleanly for a feature card, clear focal silhouette, strong separation between subject and soft backdrop';
   }
   if (s === 'hero') {
     return 'commanding central focal subject filling half the frame, eye-level cinematic framing, expressive posture and crisp separation from the background';
@@ -192,7 +214,7 @@ function buildSlotCompositionDirective(slotName?: string, isIsolated?: boolean):
 function buildOpticsDirectiveForFamily(family: StyleMediaFamily): string {
   switch (family) {
     case 'stylized_3d':
-      return 'Pixar and feature-film 3D render quality, soft subsurface scattering, tactile volumetric surfaces, expressive studio key light and subtle rim lighting, crisp focal depth';
+      return 'commercial feature-film 3D studio render quality, realistic tactile materials, soft subsurface scattering, expressive studio key light and subtle rim lighting, crisp focal depth';
     case 'illustration_2d':
       return 'feature animation studio keyframe quality, expressive hand-crafted brushwork, clean readable silhouettes, atmospheric cinematic lighting and depth';
     case 'editorial_graphic':
@@ -269,13 +291,35 @@ export function wrapGenerationPromptEnvelope(
   const framingSpec =
     aspect === '16:9'
       ? '16:9 horizontal widescreen cinematic framing'
-      : aspect === '1:1'
-        ? '1:1 square balanced editorial framing'
-        : '9:16 vertical full-bleed portrait framing';
+      : aspect === '4:3'
+        ? '4:3 horizontal editorial card framing'
+        : aspect === '1:1'
+          ? '1:1 square balanced editorial framing'
+          : aspect === '4:5'
+            ? '4:5 portrait social card framing'
+            : aspect === '3:4'
+              ? '3:4 vertical portrait card framing'
+              : '9:16 vertical full-bleed portrait framing';
+
+  const inferredPct =
+    typeof args.viewportAreaPct === 'number' && args.viewportAreaPct > 0
+      ? Number(args.viewportAreaPct.toFixed(1))
+      : args.frameWidth && args.frameHeight
+        ? Number(Math.max(1, Math.min(100, ((args.frameWidth * args.frameHeight) / (360 * 640)) * 100)).toFixed(1))
+        : undefined;
+  const inferredTier =
+    args.sizeTier ||
+    (args.slotName && /^(bg|background|backdrop|video_bg)$/i.test(args.slotName)
+      ? 'fullbleed'
+      : inferredPct !== undefined && inferredPct < 15
+        ? 'micro'
+        : inferredPct !== undefined && inferredPct < 30
+          ? 'compact'
+          : undefined);
 
   const slotSpec =
     args.frameWidth && args.frameHeight
-      ? `tailored for ${args.frameWidth}x${args.frameHeight} viewport${args.slotName ? ` (${args.slotName})` : ''}`
+      ? `tailored for ${args.frameWidth}x${args.frameHeight} ${aspect} container${inferredPct ? ` (${inferredPct}% of stage${inferredTier ? ` · ${inferredTier}` : ''})` : ''}${args.slotName ? ` [${args.slotName}]` : ''}`
       : '';
   const fullFraming = [framingSpec, slotSpec].filter(Boolean).join(', ');
 
@@ -387,7 +431,12 @@ export function wrapGenerationPromptEnvelope(
     args.styleConceptualDirective,
     mediaFamily
   );
-  const compositionLock = buildSlotCompositionDirective(args.slotName, isIsolated);
+  const compositionLock = buildSlotCompositionDirective(
+    args.slotName,
+    isIsolated,
+    inferredTier,
+    inferredPct
+  );
   const opticsSpec = buildOpticsDirectiveForFamily(mediaFamily);
   const effectiveModel = String(args.targetModel || 'dreamshaper-xl-v2-turbo');
   const isSdxlClip = !/flux/i.test(effectiveModel);
@@ -420,14 +469,18 @@ export function wrapGenerationPromptEnvelope(
     // sujeito, câmera, luz, estilo, paleta e enquadramento sem truncar o final no encoder SDXL
     const shortSlotHint = isIsolated
       ? 'isolated centered subject on clean uniform studio backdrop'
-      : /^(bg|background|backdrop)$/i.test(String(args.slotName || ''))
+      : inferredTier === 'fullbleed' || /^(bg|background|backdrop)$/i.test(String(args.slotName || ''))
         ? `${framingSpec}, wide background with clean negative space`
-        : `${framingSpec}, centered expressive focal subject`;
+        : inferredTier === 'micro'
+          ? `${framingSpec}, macro single bold icon/object, uncluttered clean backdrop, no text`
+          : inferredTier === 'compact'
+            ? `${framingSpec}, tight single focal subject, clean high-contrast backdrop`
+            : `${framingSpec}, centered expressive focal subject`;
     motorPrompt = compactPromptForClip77([
-      { text: sanitizedConcept, budget: 36 },
-      { text: diffusionStyleDirective, budget: 11 },
-      { text: resolvedPaletteEnglish, budget: 9 },
-      { text: shortSlotHint, budget: 8 },
+      { text: sanitizedConcept, budget: 42 },
+      { text: diffusionStyleDirective, budget: 9 },
+      { text: resolvedPaletteEnglish, budget: 7 },
+      { text: shortSlotHint, budget: 6 },
     ]);
   } else {
     const baseTemplate = customTemplate || DEFAULT_IMAGE_ENVELOPE_TEMPLATE;

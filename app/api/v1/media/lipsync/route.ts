@@ -7,6 +7,7 @@ import {
   saveGeneratedMediaToStorage,
 } from '@/lib/server/storage-media-save';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
 import {
   debitCreditsForJob,
@@ -21,7 +22,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const startedAt = Date.now();
   let ownerUid = 'unknown';
-  const model = 'latentsync-1.6';
+  let model = 'latentsync-1.6';
   let debitedJobId: string | null = null;
   try {
     const auth = await requirePublicApiKey(request, { requiredScope: 'media:lipsync' });
@@ -29,13 +30,22 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       videoUrl?: string;
       audioUrl?: string;
+      model?: string;
       brandId?: string;
     };
     if (!body.videoUrl?.trim() || !body.audioUrl?.trim()) {
       return NextResponse.json({ error: 'Campos obrigatórios: videoUrl e audioUrl.' }, { status: 400 });
     }
 
-    const gpuUrl = getMediaWorkerUrl();
+    const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+    model =
+      (typeof body.model === 'string' && body.model.trim()) ||
+      globalSettings?.aiRouting?.lipsync?.defaultModelId ||
+      'latentsync-1.6';
+
+    const gpuUrl = (
+      globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl()
+    ).replace(/\/$/, '');
     if (!gpuUrl) {
       return NextResponse.json({ error: 'Motor de lip-sync indisponível no momento.' }, { status: 503 });
     }

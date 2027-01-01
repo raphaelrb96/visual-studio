@@ -2,6 +2,9 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { resolveVaultSecret } from '@/lib/admin/integrations-vault';
 import { computePrefixCacheHash } from '@/lib/prompts/universal-prompt-engine';
+import { DEFAULT_GEMINI_API_MODEL } from '@/lib/server/gemini-interactions';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
+import { getCuratedModelById } from '@/lib/ai/curated-models-catalog';
 import type { PromptDensity, UniversalPromptKind } from '@/types/prompt-schemas';
 import type {
   EdgeOutputFormat,
@@ -60,11 +63,34 @@ export async function resolveAiProviderTarget(params: {
   allowOssFallback?: boolean;
 }): Promise<ResolvedProviderTarget> {
   const { profile, uid, isAdmin = false, allowOssFallback = false } = params;
-  const mediaWorkerUrl = getMediaWorkerUrl();
+  const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+  const envMediaUrl = getMediaWorkerUrl();
+  const envOssLlmUrl = getOssLlmBaseUrl();
+  const envRenderUrl = (process.env.RENDER_WORKER_URL || '').replace(/\/$/, '');
+
+  const mediaWorkerUrl = (
+    globalSettings?.infraEndpoints?.mediaWorkerUrl || envMediaUrl
+  ).replace(/\/$/, '');
   const gpuWorkerUrl = mediaWorkerUrl;
-  const ossLlmBaseUrl = getOssLlmBaseUrl();
-  const renderWorkerUrl = (process.env.RENDER_WORKER_URL || '').replace(/\/$/, '');
+  const ossLlmBaseUrl = (
+    globalSettings?.infraEndpoints?.ossLlmBaseUrl || envOssLlmUrl
+  ).replace(/\/$/, '');
+  const renderWorkerUrl = (
+    globalSettings?.infraEndpoints?.renderWorkerUrl || envRenderUrl
+  ).replace(/\/$/, '');
   const workerSharedSecret = process.env.WORKER_SHARED_SECRET || '';
+
+  const configuredOssTextId =
+    globalSettings?.aiRouting?.text?.defaultModelId ||
+    process.env.OSS_LLM_MODEL ||
+    'qwen2.5-7b-instruct';
+  const configuredOssSpec = getCuratedModelById(configuredOssTextId);
+  const resolvedOssLlmModel = configuredOssSpec?.runtimeModelName || configuredOssTextId;
+  const resolvedGeminiModel =
+    globalSettings?.defaultGeminiModel || DEFAULT_GEMINI_API_MODEL;
+  const hasDedicatedOssLlm = Boolean(
+    globalSettings?.infraEndpoints?.ossLlmBaseUrl || process.env.OSS_LLM_BASE_URL
+  );
 
   if (profile === 'gemini_platform') {
     if (!isAdmin) {
@@ -95,7 +121,7 @@ export async function resolveAiProviderTarget(params: {
       profile: 'gemini_platform',
       llmKind: 'gemini',
       apiKey: platformKey,
-      llmModel: process.env.GEMINI_DEFAULT_MODEL || 'gemini-2.5-flash',
+      llmModel: resolvedGeminiModel,
       mediaWorkerUrl,
       gpuWorkerUrl,
       renderWorkerUrl,
@@ -113,13 +139,13 @@ export async function resolveAiProviderTarget(params: {
     const userKey = secretSnap.exists ? String(secretSnap.data()?.geminiApiKey || '').trim() : '';
 
     if (!userKey) {
-      if (allowOssFallback && (process.env.OSS_LLM_BASE_URL || mediaWorkerUrl)) {
+      if (allowOssFallback && (ossLlmBaseUrl || mediaWorkerUrl)) {
         return {
           profile: 'self_hosted_oss',
           llmKind: 'oss_openai_compat',
           llmBaseUrl: ossLlmBaseUrl,
-          llmModel: process.env.OSS_LLM_MODEL || 'qwen2.5-7b-instruct',
-          hasDedicatedOssLlm: Boolean(process.env.OSS_LLM_BASE_URL),
+          llmModel: resolvedOssLlmModel,
+          hasDedicatedOssLlm,
           mediaWorkerUrl,
           gpuWorkerUrl,
           renderWorkerUrl,
@@ -137,7 +163,7 @@ export async function resolveAiProviderTarget(params: {
       profile: 'gemini_byok',
       llmKind: 'gemini',
       apiKey: userKey,
-      llmModel: process.env.GEMINI_DEFAULT_MODEL || 'gemini-2.5-flash',
+      llmModel: resolvedGeminiModel,
       mediaWorkerUrl,
       gpuWorkerUrl,
       renderWorkerUrl,
@@ -151,7 +177,7 @@ export async function resolveAiProviderTarget(params: {
       llmKind: 'vturbo_core',
       llmModel: 'agent-v-beta',
       llmBaseUrl: ossLlmBaseUrl,
-      hasDedicatedOssLlm: Boolean(process.env.OSS_LLM_BASE_URL),
+      hasDedicatedOssLlm,
       mediaWorkerUrl,
       gpuWorkerUrl,
       renderWorkerUrl,
@@ -164,8 +190,8 @@ export async function resolveAiProviderTarget(params: {
     profile: 'self_hosted_oss',
     llmKind: 'oss_openai_compat',
     llmBaseUrl: ossLlmBaseUrl,
-    llmModel: process.env.OSS_LLM_MODEL || 'qwen2.5-7b-instruct',
-    hasDedicatedOssLlm: Boolean(process.env.OSS_LLM_BASE_URL),
+    llmModel: resolvedOssLlmModel,
+    hasDedicatedOssLlm,
     mediaWorkerUrl,
     gpuWorkerUrl,
     renderWorkerUrl,

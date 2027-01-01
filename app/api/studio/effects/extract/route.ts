@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import admin, { adminDb } from '@/app/lib/firebase-admin';
 import { resolveGeminiApiKey } from '@/lib/admin/ai-integrations';
 import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
+import { safeParseJsonObject } from '@/lib/server/oss-llm-client';
 
 const VALID_WORLD_PRESETS = new Set([
   'studio-editorial',
@@ -168,14 +172,7 @@ export async function POST(req: NextRequest) {
           brandId,
         };
 
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: 'gemini-2.5-flash',
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.55,
-      },
-    });
+    const modelId = DEFAULT_GEMINI_API_MODEL;
 
     const prompt = `${promptText || `Analise o vídeo de referência ${referenceUrl} (${body.notes || ''}).`}
 
@@ -363,9 +360,15 @@ Retorne APENAS um JSON válido com TODOS os 8 blocos desacoplados abaixo (ZERO l
   }
 }`;
 
-    const result = await model.generateContent(prompt);
-    const usage = result.response.usageMetadata;
-    const parsed = JSON.parse(result.response.text().trim()) as {
+    const result = await runGeminiInteraction({
+      apiKey,
+      model: modelId,
+      prompt,
+      jsonMode: true,
+      timeoutMs: 180_000,
+    });
+    const usage = result.usage;
+    const parsed = (safeParseJsonObject(result.rawText) || {}) as {
       style?: Record<string, unknown>;
       effects?: Array<Record<string, unknown>>;
       sfxAssets?: Array<Record<string, unknown>>;
@@ -725,16 +728,18 @@ Retorne APENAS um JSON válido com TODOS os 8 blocos desacoplados abaixo (ZERO l
 
     await recordAiUsage({
       provider: 'gemini',
-      model: 'gemini-2.5-flash',
+      model: result.modelUsed,
       category: 'video',
       feature: 'effects/extract-8in1',
       mode: 'standard',
       status: 'success',
       latencyMs: Date.now() - startedAt,
       tokens: {
-        input: usage?.promptTokenCount || 0,
-        output: usage?.candidatesTokenCount || 0,
-        total: usage?.totalTokenCount || 0,
+        input: usage.promptTokens,
+        output: usage.completionTokens,
+        thinking: usage.thinkingTokens,
+        cached: usage.cachedTokens,
+        total: usage.totalTokens,
       },
       inputSummary: `scope=${targetScope} ref=${referenceUrl || 'prompt'}`,
       outputSummary: `style=${savedStyleId || '-'} fx=${savedEffectIds.length} sfx=${savedSfxIds.length} txt=${savedAnimatedTextIds.length} w=${savedWorldIds.length} ob=${savedObjectIds.length} ch=${savedCharacterIds.length} model=${savedModelId || '-'}`,

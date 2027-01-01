@@ -13,6 +13,7 @@ export default function AdminCachePage() {
   const [loadingTarget, setLoadingTarget] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<{ target: string; at: string } | null>(null);
   const [gpuModels, setGpuModels] = useState<CachedModelInfo[]>([]);
+  const [cacheSourceLabel, setCacheSourceLabel] = useState<string>('NVMe Local (vcloudturbo)');
   const [gpuLoading, setGpuLoading] = useState(true);
 
   const loadGpuCache = async () => {
@@ -22,6 +23,9 @@ export default function AdminCachePage() {
       if (r.ok) {
         const j = await r.json();
         setGpuModels(j.models || []);
+        if (typeof j.bucket === 'string' && j.bucket) {
+          setCacheSourceLabel(j.bucket);
+        }
       }
     } finally {
       setGpuLoading(false);
@@ -123,13 +127,13 @@ export default function AdminCachePage() {
         </div>
       </div>
 
-      {/* Cache de Modelos GPU (videoturbobr-ai-models) */}
+      {/* Cache de Modelos de IA (Servidor Próprio / NVMe) */}
       <div className="glass-panel rounded-2xl p-5 border border-zinc-800/80 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Cpu className="w-4 h-4 text-gold-400" />
             <h2 className="text-sm font-bold text-white">
-              Cache de Modelos GPU (<code>gs://videoturbobr-ai-models</code>)
+              Cache de Modelos de IA (<code>{cacheSourceLabel}</code>)
             </h2>
           </div>
           <button

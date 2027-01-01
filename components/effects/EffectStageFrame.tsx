@@ -67,6 +67,10 @@ interface EffectStageFrameProps {
   /** Formato lógico do palco (adapta 360x640, 640x360 ou 480x480) */
   aspectRatio?: '9:16' | '16:9' | '1:1';
   mediaOverrides?: Record<string, string> | null;
+  mediaCodeOverrides?: Record<
+    string,
+    { kind: 'code_image' | 'code_animation'; html: string; css?: string; gsapJs?: string }
+  > | null;
   mode: 'loop' | 'controlled';
   /** Tempo em segundos do frame representativo (thumbnail) quando em modo 'controlled' antes de qualquer seek */
   posterTimeSec?: number;
@@ -95,6 +99,7 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
       blankMediaSlots = false,
       aspectRatio = '9:16',
       mediaOverrides,
+      mediaCodeOverrides,
       mode,
       posterTimeSec,
       lazy,
@@ -337,6 +342,7 @@ const EffectStageFrame = forwardRef<EffectStageFrameHandle, EffectStageFrameProp
           `;
 
       const mediaMapJson = JSON.stringify(mediaOverrides || {});
+      const slotCodeMapJson = JSON.stringify(mediaCodeOverrides || {});
 
       return `<!DOCTYPE html>
 <html>
@@ -414,6 +420,8 @@ ${styleFontLink}
   var root = document.getElementById('fx-root');
   var ASPECT = ${JSON.stringify(aspectRatio)};
   var MEDIA_MAP = ${mediaMapJson};
+  var SLOT_CODE_MAP = ${slotCodeMapJson};
+  var MOUNTED_CODE_SLOTS = [];
   if (root && MEDIA_MAP && typeof MEDIA_MAP === 'object') {
     var imgs = root.querySelectorAll('img[data-media-slot]');
     imgs.forEach(function(img){
@@ -426,6 +434,50 @@ ${styleFontLink}
         var tag = img.parentElement && img.parentElement.querySelector('.fx-media-tag');
         if (tag) tag.style.display = 'none';
       }
+    });
+  }
+  if (root && SLOT_CODE_MAP && typeof SLOT_CODE_MAP === 'object') {
+    var codeImgs = root.querySelectorAll('img[data-media-slot]');
+    codeImgs.forEach(function(img){
+      var slot = img.getAttribute('data-media-slot');
+      var entry = SLOT_CODE_MAP[slot] || (slot !== 'bg' && slot !== 'sticker' ? SLOT_CODE_MAP.hero : null);
+      if (!entry || !entry.html) return;
+      var cs = window.getComputedStyle(img);
+      var host = document.createElement('div');
+      host.className = (img.className ? img.className + ' ' : '') + 'vt-code-slot-host';
+      if (img.id) host.id = img.id;
+      host.setAttribute('data-media-slot', slot);
+      host.setAttribute('data-code-kind', entry.kind || 'code_image');
+      if (img.getAttribute('style')) host.setAttribute('style', img.getAttribute('style'));
+      if (cs.position === 'absolute' || cs.position === 'fixed') {
+        host.style.position = cs.position;
+        host.style.inset = '0';
+      } else if (!host.style.position) {
+        host.style.position = 'relative';
+      }
+      host.style.width = '100%';
+      host.style.height = '100%';
+      host.style.overflow = 'hidden';
+      host.style.display = 'block';
+      host.style.background = '#070911';
+      if (cs.borderRadius && cs.borderRadius !== '0px') host.style.borderRadius = cs.borderRadius;
+      if (cs.zIndex && cs.zIndex !== 'auto') host.style.zIndex = cs.zIndex;
+      if (entry.css) {
+        var st = document.createElement('style');
+        st.textContent = entry.css;
+        host.appendChild(st);
+      }
+      var inner = document.createElement('div');
+      inner.style.width = '100%';
+      inner.style.height = '100%';
+      inner.innerHTML = entry.html;
+      host.appendChild(inner);
+      if (img.parentNode) {
+        img.parentNode.replaceChild(host, img);
+        MOUNTED_CODE_SLOTS.push({ el: host, gsapJs: entry.gsapJs || '' });
+      }
+      var tag = host.parentElement && host.parentElement.querySelector('.fx-media-tag');
+      if (tag) tag.style.display = 'none';
     });
   }
 
@@ -667,9 +719,42 @@ ${styleFontLink}
         return Math.min(c((t - a) / (fi || 0.3)), 1 - c((t - (b - (fo || 0.3))) / (fo || 0.3)));
       }
     };
+    var autoFitText = function(){
+      if (!root) return;
+      var maxStageTextW = Math.max(240, (root.clientWidth || 360) - 28);
+      var targets = root.querySelectorAll('h1,h2,h3,.fx-title,.ig10-center strong,.b20-word,.b23-led strong,.s2d-bubble,.b29-btn b,.op-rad-hud strong');
+      targets.forEach(function(el){
+        if (!el || el.classList.contains('b21-giant')) return;
+        el.style.maxWidth = '100%';
+        el.style.overflowWrap = 'break-word';
+        var parentBox = el.parentElement;
+        var limitW = Math.min(maxStageTextW, (parentBox && parentBox.clientWidth > 40 ? parentBox.clientWidth - 16 : maxStageTextW));
+        var fs = parseFloat(window.getComputedStyle(el).fontSize || '18');
+        var guard = 0;
+        while (guard < 12 && fs > 11 && (el.scrollWidth > limitW + 2 || el.getBoundingClientRect().width > maxStageTextW)) {
+          fs = Math.max(11, Math.floor(fs * 0.9));
+          el.style.fontSize = fs + 'px';
+          el.style.lineHeight = '1.15';
+          guard += 1;
+        }
+      });
+    };
+    autoFitText();
+
     try {
       var fn = new Function('tl','el','t0','dur','palette','gsap', ${JSON.stringify(safeGsap)});
       fn(tl, root, 0, dur, palette, gsap);
+      MOUNTED_CODE_SLOTS.forEach(function(item){
+        if (!item.gsapJs) return;
+        try {
+          var slotTl = gsap.timeline();
+          var slotFn = new Function('tl','el','dur','gsap', item.gsapJs);
+          slotFn(slotTl, item.el, dur, gsap);
+          tl.add(slotTl, 0);
+        } catch (slotErr) {
+          console.error('[EffectStageFrame:codeSlot]', slotErr);
+        }
+      });
       if (tl.totalDuration() < dur) {
         tl.to({}, { duration: Math.max(0.01, dur - tl.totalDuration()) });
       }
@@ -697,7 +782,7 @@ ${styleFontLink}
 </script>
 </body>
 </html>`;
-    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, brandPalette, brandPriorityMode, reserveCaptionFooter, contentReserveRightPx, contentReserveLeftPx, blankMediaSlots, aspectRatio, mediaOverrides]);
+    }, [effectId, durationSec, htmlTemplate, cssTemplate, gsapTimeline, brandPalette, brandPriorityMode, reserveCaptionFooter, contentReserveRightPx, contentReserveLeftPx, blankMediaSlots, aspectRatio, mediaOverrides, mediaCodeOverrides]);
 
     return (
       <div

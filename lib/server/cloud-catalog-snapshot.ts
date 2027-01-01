@@ -6,6 +6,7 @@ import { BUILTIN_ANIMATED_TEXT_PRESETS, type AnimatedTextPresetRecord } from '@/
 import { BUILTIN_PROCEDURAL_WORLDS, type EnvironmentBlueprint } from '@/lib/procedural-world/environments';
 import { BUILTIN_PROCEDURAL_OBJECTS, type ProceduralObjectBlueprint } from '@/lib/procedural-world/objects';
 import { BUILTIN_PROCEDURAL_CHARACTERS, type CharacterBlueprint } from '@/lib/procedural-world/characters';
+import { extractEffectVariableSchema } from '@/lib/studio-2d/effect-variable-schema';
 
 const DEPRECATED_3D_CHAR_IDS = new Set([
   'char-xbot-cyber',
@@ -285,7 +286,16 @@ export function formatSnapshotEffects(snapshot: LiveCloudCatalogSnapshot): strin
 
       const varsSummary =
         varTokens.length > 0 ? ` | Vars(${varTokens.length}): ${varTokens.join(', ')}` : '';
-      return `- \`${id}\` [${cat} · min ${dur}s · ${sfxCount} SFX]${varsSummary} — ${when}`;
+      const htmlTpl = typeof fx.htmlTemplate === 'string' ? fx.htmlTemplate : '';
+      const cssTpl = typeof fx.cssTemplate === 'string' ? fx.cssTemplate : '';
+      const vSlots = htmlTpl ? extractEffectVariableSchema(htmlTpl, cssTpl).visualSlots || [] : [];
+      const slotsSummary =
+        vSlots.length > 0
+          ? ` | Slots: ${vSlots
+              .map((s) => `${s.slot}(${s.frameWidth}x${s.frameHeight} ${s.aspectRatio} ${s.viewportAreaPct}% ${s.sizeTier})`)
+              .join(', ')}`
+          : '';
+      return `- \`${id}\` [${cat} · min ${dur}s · ${sfxCount} SFX]${varsSummary}${slotsSummary} — ${when}`;
     })
     .join('\n');
 }
@@ -508,7 +518,16 @@ export function formatTopKSnapshotTopic(
                   return maxC > 0 ? `${key}:${minC}-${maxC}` : key;
                 })
                 .join(',');
-              return `\`${String(fx.id)}\`(${String(fx.category || 'motion')},${dur}s,${sfxCount}sfx${varsStr ? `;${varsStr}` : ''})`;
+              const htmlTpl = typeof fx.htmlTemplate === 'string' ? fx.htmlTemplate : '';
+              const cssTpl = typeof fx.cssTemplate === 'string' ? fx.cssTemplate : '';
+              const vSlots = htmlTpl ? extractEffectVariableSchema(htmlTpl, cssTpl).visualSlots || [] : [];
+              const slotsStr =
+                vSlots.length > 0
+                  ? `;slots:${vSlots
+                      .map((s) => `${s.slot}[${s.aspectRatio},${s.viewportAreaPct}%,${s.sizeTier}]`)
+                      .join('|')}`
+                  : '';
+              return `\`${String(fx.id)}\`(${String(fx.category || 'motion')},${dur}s,${sfxCount}sfx${varsStr ? `;${varsStr}` : ''}${slotsStr})`;
             })
             .join('\n') || '(nenhum efeito)',
         count: all.length,

@@ -93,6 +93,7 @@ export const SCALABLE_SUBCORE_IDS = new Set([
   'step_6_enrich',
   'step_7_validate',
   'step_8_render',
+  'step_11_mix_deliver',
 ]);
 
 export const ORDERED_11_IDS = [
@@ -134,7 +135,7 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
     if (node.stepCode === 'step_3_temp_model') {
       const nowIso = node.finishedAt || node.startedAt || new Date().toISOString();
       const defaultModel = String(
-        node.previewData?.llmModel || node.recommendedModel || 'qwen3-14b'
+        node.previewData?.llmModel || node.recommendedModel || 'vTurbo Core 1.0'
       ).trim();
       const defaultStyle = String(node.previewData?.styleId || 'neon-line');
       const mergedByCanonical = new Map<string, MicrojobAgentBranch>();
@@ -167,7 +168,7 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
                 ? `3.1 · ${step3Specialist.specialistCode} · Trilha Sonora · ${modelName}`
                 : `3.3 · ${step3Specialist.specialistCode} · Montagem Final · ${modelName}`,
             executionNature: 'ai',
-            engine: sourceBranch?.engine || 'Motor Nuvem GPU',
+            engine: sourceBranch?.engine || 'vTurbo Core',
             model: modelName,
             styleId: sourceBranch?.styleId || defaultStyle,
             status: sourceBranch?.status || 'pending',
@@ -402,6 +403,194 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
     };
   }
 
+  if (node.stepCode === 'step_6_specialist' && node.status === 'done') {
+    const subOut = (node.output || {}) as Record<string, unknown>;
+    const subPrev = (node.previewData || {}) as Record<string, unknown>;
+    const videoUrl = typeof subPrev.videoUrl === 'string' ? subPrev.videoUrl : undefined;
+    const imageUrl = typeof subPrev.imageUrl === 'string' ? subPrev.imageUrl : undefined;
+    const slotName = String(node.input?.slotName || subOut.slotName || 'slot');
+    const artModel = String(subOut.model || node.input?.model || node.recommendedModel || 'Motor');
+    if (videoUrl || imageUrl || subOut.format === 'procedural_code' || subOut.proceduralSpec) {
+      return {
+        branches: [],
+        artifacts: [
+          {
+            artifactId: `art_${node.taskId}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: videoUrl ? 'video' : imageUrl ? 'image' : 'manifest',
+            versionIndex: 1,
+            label: `${slotName} · ${videoUrl ? 'Vídeo' : imageUrl ? 'Imagem' : 'Código'}`,
+            isSelected: true,
+            createdAt: now,
+            durationMs: node.durationMs,
+            specs: { slot: slotName, modelo: artModel },
+            ...(imageUrl ? { imageUrl } : {}),
+            ...(videoUrl ? { videoUrl } : {}),
+          },
+        ],
+      };
+    }
+  }
+
+  if (node.stepCode === 'step_8_render_scene' && node.status === 'done') {
+    const subOut = (node.output || {}) as Record<string, unknown>;
+    const subPrev = (node.previewData || {}) as Record<string, unknown>;
+    const videoUrl = String(subPrev.videoUrl || subOut.sceneVideoUrl || '').trim();
+    const durSec = Number(subPrev.durationSec || subOut.durationSec || 0);
+    const effId = String(subPrev.effectId || subOut.effectId || 'efeito');
+    if (videoUrl) {
+      const scNum = Number(node.sceneIndex ?? node.input?.sceneIndex ?? 0) + 1;
+      return {
+        branches: [],
+        artifacts: [
+          {
+            artifactId: `art_${node.taskId}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: 'render_block',
+            versionIndex: 1,
+            label: `Bloco MP4 · C${scNum}`,
+            isSelected: true,
+            createdAt: now,
+            durationMs: node.durationMs,
+            durationSec: durSec || undefined,
+            videoUrl,
+            specs: { efeito: effId, duração: durSec ? `${durSec.toFixed(1)}s` : '—' },
+          },
+        ],
+      };
+    }
+  }
+
+  if (node.stepCode === 'step_11_concat' && node.status === 'done') {
+    const subOut = (node.output || {}) as Record<string, unknown>;
+    const subPrev = (node.previewData || {}) as Record<string, unknown>;
+    const videoUrl = String(subPrev.videoUrl || subOut.concatVideoUrl || '').trim();
+    if (videoUrl) {
+      return {
+        branches: [],
+        artifacts: [
+          {
+            artifactId: `art_${node.taskId}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: 'render_block',
+            versionIndex: 1,
+            label: 'Vídeo Concatenado',
+            isSelected: true,
+            createdAt: now,
+            durationMs: node.durationMs,
+            videoUrl,
+            specs: { etapa: '11.1 Concat' },
+          },
+        ],
+      };
+    }
+  }
+
+  if (node.stepCode === 'step_11_audio_mix' && node.status === 'done') {
+    const subOut = (node.output || {}) as Record<string, unknown>;
+    const subPrev = (node.previewData || {}) as Record<string, unknown>;
+    const audioUrl = String(subPrev.audioUrl || subOut.mixedAudioUrl || '').trim();
+    if (audioUrl) {
+      return {
+        branches: [],
+        artifacts: [
+          {
+            artifactId: `art_${node.taskId}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: 'narration',
+            versionIndex: 1,
+            label: 'Master -14 LUFS',
+            isSelected: true,
+            createdAt: now,
+            durationMs: node.durationMs,
+            audioUrl,
+            specs: { loudness: '-14 LUFS', etapa: '11.2 Mix' },
+          },
+        ],
+      };
+    }
+  }
+
+  if (
+    (node.stepCode === 'step_11_publish' || node.stepCode === 'step_11_mix_deliver') &&
+    node.status === 'done'
+  ) {
+    const subOut = (node.output || {}) as Record<string, unknown>;
+    const subPrev = (node.previewData || {}) as Record<string, unknown>;
+    const videoUrl = String(subPrev.videoUrl || subOut.videoUrl || '').trim();
+    if (videoUrl) {
+      return {
+        branches: [],
+        artifacts: [
+          {
+            artifactId: `art_${node.taskId}`,
+            agentId: node.taskId,
+            parentTaskId: node.taskId,
+            stepCode: node.stepCode,
+            kind: 'final_video',
+            versionIndex: 1,
+            label: 'MP4 Final',
+            isSelected: true,
+            createdAt: now,
+            durationMs: node.durationMs,
+            videoUrl,
+            specs: { formato: 'MP4', loudness: '-14 LUFS' },
+          },
+        ],
+      };
+    }
+  }
+
+  if (node.stepCode === 'step_9_polish' && node.status === 'done') {
+    return {
+      branches: [],
+      artifacts: [
+        {
+          artifactId: `art_${node.taskId}`,
+          agentId: node.taskId,
+          parentTaskId: node.taskId,
+          stepCode: node.stepCode,
+          kind: 'manifest',
+          versionIndex: 1,
+          label: 'Relatório Polish IA',
+          isSelected: true,
+          createdAt: now,
+          durationMs: node.durationMs,
+          specs: { modelo: String(p.llmModel || node.recommendedModel || 'LLM') },
+        },
+      ],
+    };
+  }
+
+  if (node.stepCode === 'step_7_validate' && node.status === 'done') {
+    return {
+      branches: [],
+      artifacts: [
+        {
+          artifactId: `art_${node.taskId}`,
+          agentId: node.taskId,
+          parentTaskId: node.taskId,
+          stepCode: node.stepCode,
+          kind: 'manifest',
+          versionIndex: 1,
+          label: 'Relatório QA & SFX',
+          isSelected: true,
+          createdAt: now,
+          durationMs: node.durationMs,
+          specs: { modo: 'Determinístico' },
+        },
+      ],
+    };
+  }
+
   if (node.stepCode === 'step_2_tts' && typeof p.audioUrl === 'string' && p.audioUrl) {
     const engineStr = String(p.voiceEngine || 'Edge TTS Neural');
     const voiceStr = String(p.voice || 'pt-BR-AntonioNeural');
@@ -449,7 +638,7 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
   }
 
   if (node.stepCode === 'step_3_temp_model') {
-    const llmStr = String(p.llmModel || node.recommendedModel || 'qwen3-14b');
+    const llmStr = String(p.llmModel || node.recommendedModel || 'vTurbo Core 1.0');
     const styleStr = String(p.styleId || 'neon-line');
     const bgmAgentId = buildCanonicalAgentId({
       taskId: node.taskId,
@@ -515,7 +704,7 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
           subjobRole: 'bgm',
           label: `Trilha Sonora · ${llmStr}`,
           executionNature: 'ai',
-          engine: 'Motor Nuvem GPU',
+          engine: 'vTurbo Core',
           model: llmStr,
           status: hasBgm ? node.status : 'pending',
           durationMs: hasBgm ? node.durationMs : undefined,
@@ -531,7 +720,7 @@ export function resolveEffectiveBranchesAndArtifacts(node: MicrojobNode): {
           subjobRole: 'temp_model',
           label: `Modelo Temporário · ${llmStr}`,
           executionNature: 'ai',
-          engine: 'Motor Nuvem GPU',
+          engine: 'vTurbo Core',
           model: llmStr,
           styleId: styleStr,
           status: hasTm ? node.status : 'pending',
@@ -568,12 +757,21 @@ export function buildNeuralGenealogyGraph(params: {
 
   const nodeById = new Map<string, MicrojobNode>();
   const subtasksByParent = new Map<string, MicrojobNode[]>();
+  const orderedSet = new Set(ORDERED_11_IDS);
   for (const n of graph.nodes) {
     nodeById.set(n.taskId, n);
-    if (n.category === 'subtask' && n.parentTaskId) {
+  }
+  const looseRootIds: string[] = [];
+  for (const n of graph.nodes) {
+    if (orderedSet.has(n.taskId)) continue;
+    // Qualquer nó com parentTaskId válido no grafo vira filho do seu pai (independente de category!)
+    if (n.parentTaskId && n.parentTaskId !== 'core_orchestrator' && nodeById.has(n.parentTaskId)) {
       const list = subtasksByParent.get(n.parentTaskId) || [];
       list.push(n);
       subtasksByParent.set(n.parentTaskId, list);
+    } else {
+      // Nó avulso / órfão / etapa extra fora das 11 oficiais -> liga diretamente ao Núcleo Orquestrador!
+      looseRootIds.push(n.taskId);
     }
   }
 
@@ -586,18 +784,14 @@ export function buildNeuralGenealogyGraph(params: {
   const AGENT_GAP = 42;
   const STAGE_COL_GAP = 64;
 
-  const Y_CORE = 20;
-  const Y_STAGE_BASE = 740;
-  const Y_AGENT_OFFSET = 350;
-  const Y_ARTIFACT_OFFSET = 660;
-
   // No modo Automático, oculta os nós de Checkpoints humanos (Etapa 4 e Etapa 10)
-  const visibleStageIds =
+  const baseStageIds =
     coreMeta.executionMode === 'auto'
       ? ORDERED_11_IDS.filter(
           (id) => id !== 'step_4_checkpoint_1' && id !== 'step_10_checkpoint_2'
         )
       : ORDERED_11_IDS;
+  const visibleStageIds = [...baseStageIds, ...looseRootIds];
 
   interface ComputedAgentSlot {
     id: string;
@@ -613,6 +807,8 @@ export function buildNeuralGenealogyGraph(params: {
     stepNumber: number;
     node: MicrojobNode;
     agentSlots: ComputedAgentSlot[];
+    /** Artefatos diretos da etapa que não estão vinculados a nenhum branch/subtask (ex.: Etapa 7, 9, 11 monolítica) */
+    directArtifacts: MicrojobArtifactRecord[];
     totalArtifacts: number;
     officialSummary: string | null;
     activeEngineModel: string;
@@ -677,6 +873,7 @@ export function buildNeuralGenealogyGraph(params: {
       );
 
     const agentSlots: ComputedAgentSlot[] = [];
+    const consumedArtifactIds = new Set<string>();
 
     for (const br of branches) {
       const resolvedBrSpecialist =
@@ -690,6 +887,7 @@ export function buildNeuralGenealogyGraph(params: {
         specialist: resolvedBrSpecialist,
       };
       const brArts = artifacts.filter((a) => a.agentId === br.agentId);
+      for (const a of brArts) consumedArtifactIds.add(a.artifactId);
       const artsRowW =
         brArts.length > 0
           ? brArts.length * ARTIFACT_W + (brArts.length - 1) * ARTIFACT_GAP
@@ -703,120 +901,49 @@ export function buildNeuralGenealogyGraph(params: {
       });
     }
 
-    for (const sub of dynamicSubtasks) {
+    const SUB_KIND_LABELS: Record<string, string> = {
+      reused_bundle: 'Reutilizados da Biblioteca',
+      environment: 'Ambiente / Background',
+      character: 'Personagem',
+      object: 'Objeto 2D/3D',
+      overlay: 'Overlay Visual',
+      video: 'Vídeo Generativo',
+      image: 'Imagem Generativa',
+    };
+
+    const buildSubtaskSlot = (
+      sub: MicrojobNode,
+      parentId: string,
+      depth: number
+    ): ComputedAgentSlot => {
       if (typeof sub.durationMs === 'number' && sub.durationMs > 0) totalExecutionMs += sub.durationMs;
       const subResolved = resolveEffectiveBranchesAndArtifacts(sub);
       const subArts = [...subResolved.artifacts];
-      if (subArts.length === 0 && sub.status === 'done') {
-        const subOut = (sub.output || {}) as Record<string, unknown>;
-        const subPrev = (sub.previewData || {}) as Record<string, unknown>;
-        const subKindKey = String(sub.input?.kind || subOut.kind || 'image').toLowerCase();
-        const isProcedural =
-          subOut.format === 'procedural_code' || ['environment', 'character', 'object'].includes(subKindKey);
-        const videoUrl = typeof subPrev.videoUrl === 'string' ? subPrev.videoUrl : undefined;
-        const imageUrl = typeof subPrev.imageUrl === 'string' ? subPrev.imageUrl : undefined;
-        const artModel = String(subOut.model || sub.input?.model || sub.recommendedModel || '');
-        if (sub.stepCode === 'step_5_asset_item') {
-          subArts.push({
-            artifactId: `art_${sub.taskId}`,
-            agentId: sub.taskId,
-            parentTaskId: sub.taskId,
-            stepCode: sub.stepCode,
-            kind: videoUrl ? 'video' : imageUrl ? 'image' : 'manifest',
-            versionIndex: 1,
-            label: isProcedural
-              ? `Código (${subKindKey}) · ${artModel || 'LLM'}`
-              : videoUrl
-                ? `Vídeo IA · ${artModel || 'GPU'}`
-                : `Imagem IA · ${artModel || 'GPU'}`,
-            isSelected: true,
-            createdAt: sub.finishedAt || sub.startedAt || new Date().toISOString(),
-            durationMs: sub.durationMs,
-            specs: {
-              tipo: subKindKey,
-              modelo: artModel || (isProcedural ? 'LLM' : 'GPU'),
-            },
-            ...(imageUrl ? { imageUrl } : {}),
-            ...(videoUrl ? { videoUrl } : {}),
-          });
-        }
-      }
-      const artsRowW =
-        subArts.length > 0
-          ? subArts.length * ARTIFACT_W + (subArts.length - 1) * ARTIFACT_GAP
-          : 0;
-      const slotW = Math.max(AGENT_CARD_W, artsRowW);
       const isReusedBundle =
         sub.input?.mode === 'reused_bundle' || sub.input?.kind === 'reused_bundle';
-      const subNature = isReusedBundle
+      const subNature: MicrojobExecutionNature = isReusedBundle
         ? 'code'
         : STEP_EXECUTION_META[sub.stepCode]?.nature || 'ai';
-      const SUB_KIND_LABELS: Record<string, string> = {
-        reused_bundle: 'Reutilizados da Biblioteca',
-        environment: 'Ambiente / Background',
-        character: 'Personagem',
-        object: 'Objeto 2D/3D',
-        overlay: 'Overlay Visual',
-        video: 'Vídeo Generativo',
-        image: 'Imagem Generativa',
-      };
       const subKindKey = String(sub.input?.kind || '').toLowerCase();
       const subSpecialty =
         sub.stepCode === 'step_5_asset_item'
           ? SUB_KIND_LABELS[subKindKey] || 'Imagem Generativa'
           : sub.stepCode === 'step_6_enrich_scene'
             ? 'Enriquecimento de Cena'
-            : sub.label;
+            : sub.stepCode === 'step_6_specialist'
+              ? SUB_KIND_LABELS[subKindKey] || 'Especialista'
+              : sub.stepCode === 'step_8_render_scene'
+                ? 'Renderização de Bloco MP4'
+                : sub.stepCode === 'step_11_concat'
+                  ? 'Concatenação de Blocos'
+                  : sub.stepCode === 'step_11_audio_mix'
+                    ? 'Mixagem Master -14 LUFS'
+                    : sub.stepCode === 'step_11_publish'
+                      ? 'Publicação MP4 Final'
+                      : sub.label;
       const subInheritedModel = isReusedBundle
         ? 'Catálogo da Marca (0ms)'
         : String(sub.input?.model || sub.recommendedModel || '').trim();
-      const subSpecialists = (subtasksByParent.get(sub.taskId) || []).map((sp) => {
-        if (typeof sp.durationMs === 'number' && sp.durationMs > 0) totalExecutionMs += sp.durationMs;
-        const spResolved = resolveEffectiveBranchesAndArtifacts(sp);
-        const spArts = spResolved.artifacts;
-        const spKindKey = String(sp.input?.kind || '').toLowerCase();
-        const isSpReused = sp.input?.mode === 'reused_bundle' || spKindKey === 'reused_bundle';
-        const spNature: MicrojobExecutionNature = isSpReused ? 'code' : 'ai';
-        const spModel = isSpReused
-          ? 'Catálogo da Marca (0ms)'
-          : String(sp.input?.model || sp.recommendedModel || '');
-        const spSpecialty = SUB_KIND_LABELS[spKindKey] || 'Especialista';
-        const spSpecialist =
-          sp.specialist ||
-          resolveSpecialistForMicrojob({
-            stepCode: sp.stepCode,
-            kind: spKindKey,
-            mode: typeof sp.input?.mode === 'string' ? sp.input.mode : undefined,
-          });
-        return {
-          id: sp.taskId,
-          subtaskNode: sp,
-          branch: {
-            agentId: sp.taskId,
-            parentTaskId: sub.taskId,
-            stepCode: sp.stepCode,
-            label: sp.label,
-            specialist: spSpecialist,
-            executionNature: spNature,
-            engine: spModel || 'Worker',
-            model: spModel,
-            status: sp.status,
-            durationMs: sp.durationMs,
-            runsCount: sp.attempts || 0,
-            createdAt: sp.startedAt || new Date().toISOString(),
-            lastRunAt: sp.finishedAt || sp.startedAt || new Date().toISOString(),
-            specs: {
-              função: spSpecialty,
-              motor: spModel || 'Nuvem GPU',
-            },
-          },
-          artifacts: spArts,
-          width: AGENT_CARD_W,
-        } satisfies ComputedAgentSlot;
-      });
-      totalAgentsGlobal += subSpecialists.length;
-      totalArtifactsGlobal += subSpecialists.reduce((acc, s) => acc + s.artifacts.length, 0);
-
       const subSpecialist =
         sub.specialist ||
         resolveSpecialistForMicrojob({
@@ -824,12 +951,26 @@ export function buildNeuralGenealogyGraph(params: {
           kind: subKindKey,
           mode: typeof sub.input?.mode === 'string' ? sub.input.mode : undefined,
         });
-      agentSlots.push({
+
+      const directChildren = depth < 4 ? subtasksByParent.get(sub.taskId) || [] : [];
+      const childSlots = directChildren.map((ch) => buildSubtaskSlot(ch, sub.taskId, depth + 1));
+
+      const artsRowW =
+        subArts.length > 0
+          ? subArts.length * ARTIFACT_W + (subArts.length - 1) * ARTIFACT_GAP
+          : 0;
+      const childrenRowW =
+        childSlots.length > 0
+          ? childSlots.reduce((acc, c) => acc + c.width, 0) + (childSlots.length - 1) * AGENT_GAP
+          : 0;
+      const slotW = Math.max(AGENT_CARD_W, artsRowW, childrenRowW);
+
+      return {
         id: sub.taskId,
         subtaskNode: sub,
         branch: {
           agentId: sub.taskId,
-          parentTaskId: taskId,
+          parentTaskId: parentId,
           stepCode: sub.stepCode,
           label: sub.label,
           specialist: subSpecialist,
@@ -843,23 +984,40 @@ export function buildNeuralGenealogyGraph(params: {
           lastRunAt: sub.finishedAt || sub.startedAt || new Date().toISOString(),
           specs: {
             função: subSpecialty,
-            motor: subInheritedModel || sub.engineMode || 'Nuvem GPU',
+            motor: subInheritedModel || sub.engineMode || 'vTurbo Core',
           },
         },
         artifacts: subArts,
-        specialists: subSpecialists,
+        specialists: childSlots,
         width: slotW,
-      });
+      };
+    };
+
+    for (const sub of dynamicSubtasks) {
+      agentSlots.push(buildSubtaskSlot(sub, taskId, 1));
     }
 
+    // Quaisquer artefatos da própria etapa não capturados por um branch viram artefatos diretos (ZERO artefatos perdidos!)
+    const directArtifacts = artifacts.filter((a) => !consumedArtifactIds.has(a.artifactId));
+
+    const countSlotAgents = (slots: ComputedAgentSlot[]): number =>
+      slots.reduce((acc, s) => acc + 1 + countSlotAgents(s.specialists || []), 0);
+    const countSlotArtifacts = (slots: ComputedAgentSlot[]): number =>
+      slots.reduce((acc, s) => acc + s.artifacts.length + countSlotArtifacts(s.specialists || []), 0);
+
+    const directArtsW =
+      directArtifacts.length > 0
+        ? directArtifacts.length * ARTIFACT_W + (directArtifacts.length - 1) * ARTIFACT_GAP
+        : 0;
     const totalAgentsW =
       agentSlots.length > 0
         ? agentSlots.reduce((acc, s) => acc + s.width, 0) + (agentSlots.length - 1) * AGENT_GAP
         : 0;
-    const colW = Math.max(STAGE_CARD_W, totalAgentsW);
-    const colArtCount = agentSlots.reduce((acc, s) => acc + s.artifacts.length, 0);
+    const colW = Math.max(STAGE_CARD_W, totalAgentsW, directArtsW);
+    const colAgentCount = countSlotAgents(agentSlots);
+    const colArtCount = directArtifacts.length + countSlotArtifacts(agentSlots);
 
-    totalAgentsGlobal += agentSlots.length;
+    totalAgentsGlobal += colAgentCount;
     totalArtifactsGlobal += colArtCount;
 
     columns.push({
@@ -867,6 +1025,7 @@ export function buildNeuralGenealogyGraph(params: {
       stepNumber: idx + 1,
       node: n,
       agentSlots,
+      directArtifacts,
       totalArtifacts: colArtCount,
       officialSummary,
       activeEngineModel,
@@ -876,16 +1035,13 @@ export function buildNeuralGenealogyGraph(params: {
     });
   });
 
-  // Passo 2 (Top-Down): distribui colunas X sem sobreposição e centraliza o Núcleo Fixo sobre o grafo
+  // Passo 2 (Top-Down): distribui colunas X sem sobreposição
   let cursorX = 40;
   for (const col of columns) {
     col.startX = cursorX;
     col.centerX = cursorX + col.width / 2;
     cursorX += col.width + STAGE_COL_GAP;
   }
-
-  const totalGraphWidth = cursorX - STAGE_COL_GAP + 40;
-  const coreX = Math.round((totalGraphWidth - CORE_FIXED_W) / 2);
 
   const activeNode =
     graph.nodes.find((n) => n.status === 'running') ||
@@ -924,38 +1080,37 @@ export function buildNeuralGenealogyGraph(params: {
   const selectedLineageIds = new Set<string>();
   if (selectedSelectionId) {
     selectedLineageIds.add(selectedSelectionId);
+    const markSlotLineage = (slot: ComputedAgentSlot, ancestors: string[]): boolean => {
+      if (slot.id === selectedSelectionId) {
+        ancestors.forEach((id) => selectedLineageIds.add(id));
+        for (const ch of slot.specialists || []) selectedLineageIds.add(ch.id);
+        for (const ar of slot.artifacts) selectedLineageIds.add(ar.artifactId);
+        return true;
+      }
+      for (const ar of slot.artifacts) {
+        if (ar.artifactId === selectedSelectionId) {
+          selectedLineageIds.add(slot.id);
+          ancestors.forEach((id) => selectedLineageIds.add(id));
+          return true;
+        }
+      }
+      for (const ch of slot.specialists || []) {
+        if (markSlotLineage(ch, [...ancestors, slot.id])) return true;
+      }
+      return false;
+    };
     for (const col of columns) {
       if (col.taskId === selectedSelectionId) {
-        for (const sl of col.agentSlots) {
-          selectedLineageIds.add(sl.id);
+        for (const sl of col.agentSlots) selectedLineageIds.add(sl.id);
+        for (const ar of col.directArtifacts) selectedLineageIds.add(ar.artifactId);
+      }
+      for (const ar of col.directArtifacts) {
+        if (ar.artifactId === selectedSelectionId) {
+          selectedLineageIds.add(col.taskId);
         }
       }
       for (const sl of col.agentSlots) {
-        if (sl.id === selectedSelectionId) {
-          selectedLineageIds.add(col.taskId);
-          for (const sp of sl.specialists || []) selectedLineageIds.add(sp.id);
-          for (const ar of sl.artifacts) selectedLineageIds.add(ar.artifactId);
-        }
-        for (const sp of sl.specialists || []) {
-          if (sp.id === selectedSelectionId) {
-            selectedLineageIds.add(sl.id);
-            selectedLineageIds.add(col.taskId);
-            for (const ar of sp.artifacts) selectedLineageIds.add(ar.artifactId);
-          }
-          for (const ar of sp.artifacts) {
-            if (ar.artifactId === selectedSelectionId) {
-              selectedLineageIds.add(sp.id);
-              selectedLineageIds.add(sl.id);
-              selectedLineageIds.add(col.taskId);
-            }
-          }
-        }
-        for (const ar of sl.artifacts) {
-          if (ar.artifactId === selectedSelectionId) {
-            selectedLineageIds.add(sl.id);
-            selectedLineageIds.add(col.taskId);
-          }
-        }
+        markSlotLineage(sl, [col.taskId]);
       }
     }
   }
@@ -1063,6 +1218,51 @@ export function buildNeuralGenealogyGraph(params: {
         siblingCount: columns.length,
       },
     });
+
+    // Artefatos diretos da Etapa (sem branch intermediário — ex.: Etapa 7, 9, 11 monolítica ou avulso)
+    if (col.directArtifacts.length > 0) {
+      const directBaseR = R_STAGE_RING + 320;
+      const directArc = Math.min(sliceAngle * 0.72, Math.max(0.14, col.directArtifacts.length * 0.14));
+      col.directArtifacts.forEach((art, artIdx) => {
+        const aAngle =
+          col.directArtifacts.length === 1
+            ? angle
+            : angle - directArc / 2 + directArc * ((artIdx + 0.5) / col.directArtifacts.length);
+        const artX = Math.round(Math.cos(aAngle) * directBaseR - ARTIFACT_W / 2);
+        const artY = Math.round(Math.sin(aAngle) * directBaseR - 87);
+        const isArtSelected = selectedSelectionId === art.artifactId;
+        const artLineageFocus = selectedLineageIds.has(art.artifactId);
+        rfNodes.push({
+          id: art.artifactId,
+          type: 'digitalArtifactOctagon',
+          position: { x: artX, y: artY },
+          draggable: true,
+          data: {
+            artifact: art,
+            parentNode: col.node,
+            isSelectedInInspector: isArtSelected,
+          } satisfies ArtifactOctagonNodeData,
+        });
+        const artEdgeStatus = resolveEdgeStatus(
+          'done',
+          isArtSelected || artLineageFocus,
+          art.isSelected
+        );
+        rfEdges.push({
+          id: `e-art-stage-${col.taskId}-${art.artifactId}`,
+          source: col.taskId,
+          target: art.artifactId,
+          type: 'neuralSynapse',
+          data: {
+            variant: 'artifact',
+            status: artEdgeStatus,
+            animatedPulse: art.isSelected || isArtSelected || artLineageFocus,
+            siblingIndex: artIdx,
+            siblingCount: col.directArtifacts.length,
+          },
+        });
+      });
+    }
 
     // Particionamento angular estritamente disjunto para Ring 2 (Subtrabalhos), Ring 3 (Especialistas) e Ring 4 (Artefatos)
     if (col.agentSlots.length > 0) {
@@ -1243,10 +1443,11 @@ export function buildNeuralGenealogyGraph(params: {
               },
             });
 
-            // Artefatos dos Especialistas empilhados radialmente além de stageSpecMaxR
+            // Artefatos dos Especialistas escalonados em multi-anel além de stageSpecMaxR (evita sobreposição na Etapa 6!)
             if (sp.artifacts.length > 0) {
+              const spArtTierOffset = ((globalSpecIdx - 1) % specTiers) * 195;
               sp.artifacts.forEach((art, artIdx) => {
-                const artR = stageSpecMaxR + 270 + artIdx * 200;
+                const artR = stageSpecMaxR + 245 + spArtTierOffset + artIdx * 195;
                 const artX = Math.round(spCos * artR - ARTIFACT_W / 2);
                 const artY = Math.round(spSin * artR - 87);
                 const isArtSelected = selectedSelectionId === art.artifactId;
@@ -1279,6 +1480,47 @@ export function buildNeuralGenealogyGraph(params: {
                     animatedPulse: art.isSelected || isArtSelected || artLineageFocus,
                     siblingIndex: artIdx,
                     siblingCount: sp.artifacts.length,
+                  },
+                });
+              });
+            }
+
+            // Nível 4 extra (bisnetos): caso um especialista tenha filhos próprios no grafo, também renderiza todos
+            if (sp.specialists && sp.specialists.length > 0) {
+              const ggCount = sp.specialists.length;
+              const ggSpan = Math.max(0.03, secSpan / Math.max(1, spCount));
+              sp.specialists.forEach((gg, ggIdx) => {
+                const ggAngle = spAngle - ggSpan / 2 + ggSpan * ((ggIdx + 0.5) / ggCount);
+                const ggR = stageSpecMaxR + 340;
+                const ggX = Math.round(Math.cos(ggAngle) * ggR - AGENT_CARD_W / 2);
+                const ggY = Math.round(Math.sin(ggAngle) * ggR - 108);
+                rfNodes.push({
+                  id: gg.id,
+                  type: 'neuralAgentBranch',
+                  position: { x: ggX, y: ggY },
+                  draggable: true,
+                  data: {
+                    agent: gg.branch,
+                    parentNode: sp.subtaskNode || col.node,
+                    artifactCount: gg.artifacts.length,
+                    hasOfficialArtifact: gg.artifacts.some((a) => a.isSelected),
+                    isSelected: selectedSelectionId === gg.id,
+                    isBusy: busyTaskId === gg.id,
+                    isExecutableSubtask: Boolean(gg.subtaskNode),
+                    subtaskNode: gg.subtaskNode,
+                  } satisfies AgentBranchNodeData,
+                });
+                rfEdges.push({
+                  id: `e-gg-${sp.id}-${gg.id}`,
+                  source: sp.id,
+                  target: gg.id,
+                  type: 'neuralSynapse',
+                  data: {
+                    variant: 'agent',
+                    status: resolveEdgeStatus(gg.branch.status, selectedSelectionId === gg.id, false),
+                    animatedPulse: gg.branch.status === 'running' || gg.branch.status === 'done',
+                    siblingIndex: ggIdx,
+                    siblingCount: ggCount,
                   },
                 });
               });
@@ -1362,11 +1604,21 @@ export function buildNeuralGenealogyGraph(params: {
 
     for (const col of columns) {
       let colContentW = STAGE_CARD_W;
+      const directArtW =
+        col.directArtifacts.length > 0
+          ? col.directArtifacts.length * ARTIFACT_W + (col.directArtifacts.length - 1) * TREE_ART_GAP
+          : 0;
       if (col.agentSlots.length > 0) {
         const slotsW = col.agentSlots.reduce((acc, sl, idx) => {
           const spW =
             sl.specialists && sl.specialists.length > 0
-              ? sl.specialists.length * AGENT_CARD_W + (sl.specialists.length - 1) * TREE_SPEC_GAP
+              ? sl.specialists.reduce((sAcc, sp, spIdx) => {
+                  const spArtW =
+                    sp.artifacts.length > 0
+                      ? sp.artifacts.length * ARTIFACT_W + (sp.artifacts.length - 1) * TREE_ART_GAP
+                      : 0;
+                  return sAcc + Math.max(AGENT_CARD_W, spArtW) + (spIdx > 0 ? TREE_SPEC_GAP : 0);
+                }, 0)
               : 0;
           const artW =
             sl.artifacts.length > 0
@@ -1375,7 +1627,9 @@ export function buildNeuralGenealogyGraph(params: {
           const unitW = Math.max(AGENT_CARD_W, spW, artW);
           return acc + unitW + (idx > 0 ? TREE_AGENT_GAP : 0);
         }, 0);
-        colContentW = Math.max(STAGE_CARD_W, slotsW);
+        colContentW = Math.max(STAGE_CARD_W, slotsW, directArtW);
+      } else if (directArtW > 0) {
+        colContentW = Math.max(STAGE_CARD_W, directArtW);
       }
       colSpans.push({ col, startX: colCursorX, width: colContentW });
       colCursorX += colContentW + TREE_COL_GAP;
@@ -1393,11 +1647,29 @@ export function buildNeuralGenealogyGraph(params: {
         stNode.position = { x: Math.round(startX + width / 2 - STAGE_CARD_W / 2), y: TREE_Y_STAGE };
       }
 
+      if (col.directArtifacts.length > 0) {
+        const directArtW =
+          col.directArtifacts.length * ARTIFACT_W + (col.directArtifacts.length - 1) * TREE_ART_GAP;
+        let daX = Math.round(startX + width / 2 - directArtW / 2);
+        const daY = col.agentSlots.length > 0 ? TREE_Y_ART + 220 : TREE_Y_AGENT;
+        for (const art of col.directArtifacts) {
+          const aNode = nodeMap.get(art.artifactId);
+          if (aNode) aNode.position = { x: daX, y: daY };
+          daX += ARTIFACT_W + TREE_ART_GAP;
+        }
+      }
+
       let slotCursorX = startX;
       for (const sl of col.agentSlots) {
         const spW =
           sl.specialists && sl.specialists.length > 0
-            ? sl.specialists.length * AGENT_CARD_W + (sl.specialists.length - 1) * TREE_SPEC_GAP
+            ? sl.specialists.reduce((sAcc, sp, spIdx) => {
+                const spArtW =
+                  sp.artifacts.length > 0
+                    ? sp.artifacts.length * ARTIFACT_W + (sp.artifacts.length - 1) * TREE_ART_GAP
+                    : 0;
+                return sAcc + Math.max(AGENT_CARD_W, spArtW) + (spIdx > 0 ? TREE_SPEC_GAP : 0);
+              }, 0)
             : 0;
         const artW =
           sl.artifacts.length > 0
@@ -1416,31 +1688,39 @@ export function buildNeuralGenealogyGraph(params: {
         if (sl.specialists && sl.specialists.length > 0) {
           let spCursorX = slotCursorX + Math.round((unitW - spW) / 2);
           for (const sp of sl.specialists) {
+            const spArtW =
+              sp.artifacts.length > 0
+                ? sp.artifacts.length * ARTIFACT_W + (sp.artifacts.length - 1) * TREE_ART_GAP
+                : 0;
+            const spUnitW = Math.max(AGENT_CARD_W, spArtW);
             const spNode = nodeMap.get(sp.id);
             if (spNode) {
-              spNode.position = { x: spCursorX, y: TREE_Y_SPEC };
+              spNode.position = {
+                x: Math.round(spCursorX + spUnitW / 2 - AGENT_CARD_W / 2),
+                y: TREE_Y_SPEC,
+              };
             }
             if (sp.artifacts.length > 0) {
-              sp.artifacts.forEach((art, aIdx) => {
+              let spArtX = Math.round(spCursorX + spUnitW / 2 - spArtW / 2);
+              sp.artifacts.forEach((art) => {
                 const aNode = nodeMap.get(art.artifactId);
                 if (aNode) {
-                  aNode.position = {
-                    x: Math.round(spCursorX + AGENT_CARD_W / 2 - ARTIFACT_W / 2),
-                    y: TREE_Y_ART + aIdx * 200,
-                  };
+                  aNode.position = { x: spArtX, y: TREE_Y_ART };
                 }
+                spArtX += ARTIFACT_W + TREE_ART_GAP;
               });
             }
-            spCursorX += AGENT_CARD_W + TREE_SPEC_GAP;
+            spCursorX += spUnitW + TREE_SPEC_GAP;
           }
         }
 
         if (sl.artifacts.length > 0) {
           let aCursorX = slotCursorX + Math.round((unitW - artW) / 2);
+          const slArtY = sl.specialists && sl.specialists.length > 0 ? TREE_Y_ART : TREE_Y_SPEC;
           for (const art of sl.artifacts) {
             const aNode = nodeMap.get(art.artifactId);
             if (aNode) {
-              aNode.position = { x: aCursorX, y: TREE_Y_SPEC };
+              aNode.position = { x: aCursorX, y: slArtY };
             }
             aCursorX += ARTIFACT_W + TREE_ART_GAP;
           }

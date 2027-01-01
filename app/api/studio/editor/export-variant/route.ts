@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { recordTrainingSample } from '@/lib/ai-telemetry/training-dataset';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import type { ExportVariantRecord, StudioTimelineProject } from '@/types/studio-timeline';
 
 export const runtime = 'nodejs';
@@ -30,7 +31,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const renderWorkerUrl = (process.env.RENDER_WORKER_URL || '').replace(/\/+$/, '');
+    const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+    const renderWorkerUrl = (
+      globalSettings?.infraEndpoints?.renderWorkerUrl ||
+      process.env.RENDER_WORKER_URL ||
+      ''
+    ).replace(/\/+$/, '');
     const workerSecret = process.env.WORKER_SHARED_SECRET || '';
     const appBaseUrl = (process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || '').replace(/\/+$/, '');
 

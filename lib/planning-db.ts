@@ -31,8 +31,34 @@ import type {
   ScenePropBinding,
   VideoNarrativeFormat,
 } from '@/lib/video-models';
+import type { AiProviderProfile } from '@/types/ai';
+import type { ScaleVariableAxes, UserLockedPlanSpecs } from '@/lib/studio/plan-generation-client';
 
 export type PlannedJobStatus = 'draft' | 'ready' | 'dispatched' | 'done';
+
+export interface ScaleBlueprintRecord {
+  id: string;
+  uid: string;
+  brandId: string;
+  name: string;
+  description?: string;
+  combinationMode: 'zip_cycle' | 'cartesian';
+  targetCount: number;
+  macroTheme: string;
+  defaultTopics: string[];
+  baseDraftSnapshot: UserLockedPlanSpecs;
+  variableAxes: ScaleVariableAxes;
+  executionOptions: {
+    providerProfile: AiProviderProfile;
+    llmModel: string;
+    autoDispatchVideos: boolean;
+    videoExecutionMode: 'auto' | 'manual';
+  };
+  runsCount: number;
+  lastRunBatchId?: string | null;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
 
 export interface PlanStrategy {
   pillar?: string;
@@ -177,8 +203,15 @@ export interface PlannedJobRecord {
   brandId: string;
   styleId: string;
   modelId?: string;
+  visualGenerationMode?: 'code' | 'generative';
   captionThemeId?: CaptionThemeId;
   narrativeFormat?: VideoNarrativeFormat;
+  typography?: string;
+  userLockedFields?: string[];
+  scaleBlueprintId?: string;
+  batchId?: string;
+  generationStatus?: string;
+  generationLogs?: Array<{ seq?: number; atIso?: string; elapsedSec?: number; stage?: string; message?: string }>;
   cast?: CharacterBlueprint[];
   worlds?: EnvironmentBlueprint[];
   props?: ProceduralObjectBlueprint[];
@@ -348,12 +381,34 @@ function normalizePlanDoc(
       ? (raw.beats as PlanBeat[])
       : undefined;
 
+  const resolvedVisualMode =
+    raw.visualGenerationMode === 'generative' ||
+    (raw.production_config as Record<string, unknown> | undefined)?.visual_generation_mode === 'generative'
+      ? 'generative'
+      : raw.visualGenerationMode === 'code' ||
+          (raw.production_config as Record<string, unknown> | undefined)?.visual_generation_mode === 'code'
+        ? 'code'
+        : undefined;
+
   return {
     id,
     uid,
     brandId: String(raw.brandId || raw.brand_id || meta.brand_id || brandId),
-    styleId: String(raw.styleId || raw.style_id || vis.style_id || 'neon-line'),
+    styleId: String(raw.styleId || raw.style_id || vis.style_id || 'automatico'),
     modelId: (raw.modelId || raw.model_id) ? String(raw.modelId || raw.model_id) : undefined,
+    visualGenerationMode: resolvedVisualMode,
+    captionThemeId: typeof raw.captionThemeId === 'string' ? (raw.captionThemeId as CaptionThemeId) : undefined,
+    narrativeFormat: typeof raw.narrativeFormat === 'string' ? (raw.narrativeFormat as VideoNarrativeFormat) : undefined,
+    typography: typeof raw.typography === 'string' ? raw.typography : undefined,
+    userLockedFields: Array.isArray(raw.userLockedFields)
+      ? raw.userLockedFields.map(String)
+      : undefined,
+    scaleBlueprintId: typeof raw.scaleBlueprintId === 'string' ? raw.scaleBlueprintId : undefined,
+    batchId: typeof raw.batchId === 'string' ? raw.batchId : undefined,
+    generationStatus: typeof raw.generationStatus === 'string' ? raw.generationStatus : undefined,
+    generationLogs: Array.isArray(raw.generationLogs)
+      ? (raw.generationLogs as PlannedJobRecord['generationLogs'])
+      : undefined,
     selectedEffectIds: Array.isArray(raw.selectedEffectIds || raw.effect_ids)
       ? ((raw.selectedEffectIds || raw.effect_ids) as unknown[]).map((x) => String(x)).filter(Boolean)
       : undefined,
@@ -361,7 +416,7 @@ function normalizePlanDoc(
     idea: String(
       (typeof raw.idea === 'string' ? raw.idea : '') ||
         brief.copy ||
-        raw.briefing ||
+        (typeof raw.briefing === 'string' ? raw.briefing : '') ||
         raw.description ||
         raw.hook ||
         raw.script ||
@@ -380,6 +435,30 @@ function normalizePlanDoc(
     scheduledFor: (raw.scheduledFor || meta.scheduled_for) ? String(raw.scheduledFor || meta.scheduled_for) : undefined,
     outputFilename: (raw.outputFilename || meta.output_filename) ? String(raw.outputFilename || meta.output_filename) : undefined,
     strategy: normalizeStrategy(raw.strategy),
+    briefing:
+      raw.briefing && typeof raw.briefing === 'object'
+        ? (raw.briefing as Partial<PlanningBriefingSchema>)
+        : undefined,
+    visual:
+      raw.visual && typeof raw.visual === 'object'
+        ? (raw.visual as Partial<PlanningVisualSchema>)
+        : undefined,
+    production:
+      raw.production && typeof raw.production === 'object'
+        ? (raw.production as Partial<PlanningProductionSchema>)
+        : undefined,
+    delivery:
+      raw.delivery && typeof raw.delivery === 'object'
+        ? (raw.delivery as Partial<PlanningDeliverySchema>)
+        : undefined,
+    socialPublication:
+      raw.socialPublication && typeof raw.socialPublication === 'object'
+        ? (raw.socialPublication as SocialPublicationCopySchema)
+        : undefined,
+    durationSec: typeof raw.durationSec === 'number' ? raw.durationSec : undefined,
+    sceneDurationSec: typeof raw.sceneDurationSec === 'number' ? raw.sceneDurationSec : undefined,
+    aspectRatio: typeof raw.aspectRatio === 'string' ? raw.aspectRatio : undefined,
+    fps: typeof raw.fps === 'number' ? raw.fps : undefined,
     production_config: normalizeProductionConfig(raw),
     preflight: (raw.preflight as PlanPreflight) || undefined,
     manifestAssets: Array.isArray(raw.manifestAssets)

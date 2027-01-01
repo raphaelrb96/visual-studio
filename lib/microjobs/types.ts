@@ -33,7 +33,10 @@ export type MicrojobStepCode =
   | 'step_8_render_scene'
   | 'step_9_polish'
   | 'step_10_checkpoint_2'
-  | 'step_11_mix_deliver';
+  | 'step_11_mix_deliver'
+  | 'step_11_concat'
+  | 'step_11_audio_mix'
+  | 'step_11_publish';
 
 export type MicrojobNodeStatus =
   | 'pending'
@@ -190,7 +193,22 @@ export const STEP_EXECUTION_META: Record<
   step_11_mix_deliver: {
     nature: 'code',
     badgeLabel: 'Código',
-    shortPurpose: 'Mixagem final FFmpeg (-14 LUFS) e entrega MP4',
+    shortPurpose: 'Divide mixagem final e publicação em 3 microtrabalhos atômicos',
+  },
+  step_11_concat: {
+    nature: 'code',
+    badgeLabel: 'FFmpeg Vídeo',
+    shortPurpose: 'Concatena blocos de cena MP4 em vídeo contínuo',
+  },
+  step_11_audio_mix: {
+    nature: 'code',
+    badgeLabel: 'FFmpeg Áudio',
+    shortPurpose: 'Mixa voz + trilha BGM + SFX com nivelamento de volume (-14 LUFS)',
+  },
+  step_11_publish: {
+    nature: 'code',
+    badgeLabel: 'Publicação',
+    shortPurpose: 'Une vídeo + áudio master, gera capa e publica MP4 final',
   },
 };
 
@@ -200,6 +218,8 @@ export interface TempModelSceneSummary {
   headline: string;
   caption?: string;
   narrationText: string;
+  /** Timestamps reais por palavra (Edge TTS WordBoundary) relativos ao início da cena */
+  wordTimings?: Array<{ word: string; startSec: number; endSec: number }>;
   startSec: number;
   durationSec: number;
   act: 'hook' | 'tension' | 'demo' | 'proof' | 'climax' | 'cta';
@@ -210,6 +230,19 @@ export interface TempModelSceneSummary {
   variablesOverride?: Record<string, string | string[]>;
   /** Mídias preenchidas na Etapa 6 por [data-media-slot] (ex.: { hero: "https://...", bg: "https://..." }) */
   mediaOverrides?: Record<string, string>;
+  /** Ativos visuais em código (Imagem em Código SVG/HTML ou Animação em Código HTML+GSAP) por [data-media-slot] */
+  mediaCodeOverrides?: Record<
+    string,
+    {
+      kind: 'code_image' | 'code_animation';
+      archetype: string;
+      html: string;
+      css: string;
+      gsapJs?: string;
+      svgUrl?: string;
+      blueprint?: Record<string, unknown>;
+    }
+  >;
   /** Ajustes de cor e contraste da cena definidos na Etapa 6 */
   colorContrast?: {
     contrastBoost?: number;
@@ -289,6 +322,7 @@ export interface MicrojobGraphState {
     bgmAssetId?: string;
     styleId?: string;
     minScenes?: string;
+    visualGenerationMode?: 'code' | 'generative';
     imageProvider?: string;
     imageModel?: string;
     videoProvider?: string;
@@ -349,6 +383,9 @@ export const VALID_MICROJOB_STEP_CODES: ReadonlySet<MicrojobStepCode> = new Set<
   'step_9_polish',
   'step_10_checkpoint_2',
   'step_11_mix_deliver',
+  'step_11_concat',
+  'step_11_audio_mix',
+  'step_11_publish',
 ]);
 
 export function normalizeVoiceMotor(raw?: string): string {
@@ -438,6 +475,9 @@ export function mapMicrojobStepToJobStatus(
     case 'step_10_checkpoint_2':
       return 'checkpoint_2';
     case 'step_11_mix_deliver':
+    case 'step_11_concat':
+    case 'step_11_audio_mix':
+    case 'step_11_publish':
       return 'mixing';
   }
 }
@@ -459,7 +499,10 @@ export function mapMicrojobStepToWorkflowNumber(stepCode: MicrojobStepCode): num
     case 'step_8_render_scene': return 8;
     case 'step_9_polish': return 9;
     case 'step_10_checkpoint_2': return 10;
-    case 'step_11_mix_deliver': return 11;
+    case 'step_11_mix_deliver':
+    case 'step_11_concat':
+    case 'step_11_audio_mix':
+    case 'step_11_publish': return 11;
   }
 }
 

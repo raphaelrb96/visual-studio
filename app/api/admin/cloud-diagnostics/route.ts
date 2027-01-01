@@ -3,6 +3,7 @@ import { adminDb } from '@/app/lib/firebase-admin';
 import { AdminAuthError, requireAdmin } from '@/lib/admin/rbac';
 import { resolveVaultSecret } from '@/lib/admin/integrations-vault';
 import { getMediaWorkerUrl, getOssLlmBaseUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -145,13 +146,42 @@ export async function GET(request: Request) {
     });
   }
 
-  // 2. Cloud Run Workers (CPU + LLM vLLM L4 + Media L4)
-  const llmOrigin = getOssLlmBaseUrl().replace(/\/v1$/, '') || undefined;
-  const mediaOrigin = getMediaWorkerUrl() || undefined;
+  // 2. Workers Ativos (Servidor Próprio Dell Ubuntu ou Cloud Run — Firestore-first)
+  const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+  const llmRaw = (globalSettings?.infraEndpoints?.ossLlmBaseUrl || getOssLlmBaseUrl() || '').replace(/\/$/, '');
+  const llmOrigin = llmRaw.replace(/\/v1$/i, '') || undefined;
+  const mediaOrigin = (globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl() || '').replace(/\/$/, '') || undefined;
+  const renderOrigin = (globalSettings?.infraEndpoints?.renderWorkerUrl || process.env.RENDER_WORKER_URL || '').replace(/\/$/, '') || undefined;
+  const isSelfHostedInfra = Boolean(
+    (llmOrigin && !llmOrigin.includes('.run.app')) ||
+      (renderOrigin && !renderOrigin.includes('.run.app'))
+  );
+
   const [renderProbe, llmProbe, mediaProbe] = await Promise.all([
-    probeHttpHealth(process.env.RENDER_WORKER_URL, 'render-worker', 'Render Worker (CPU · Playwright/FFmpeg)', { passive }),
-    probeHttpHealth(llmOrigin, 'ai-llm-worker', 'AI LLM Worker (vLLM · NVIDIA L4 24GB)', { standbyIfUnset: true, passive }),
-    probeHttpHealth(mediaOrigin, 'ai-media-worker', 'AI Media Worker (NVIDIA L4 24GB · Imagem/Voz)', { standbyIfUnset: true, passive }),
+    probeHttpHealth(
+      renderOrigin,
+      'render-worker',
+      isSelfHostedInfra
+        ? 'Render Worker Local (Playwright + FFmpeg -14 LUFS · R$ 0)'
+        : 'Render Worker (CPU · Playwright/FFmpeg)',
+      { passive: !isSelfHostedInfra && passive }
+    ),
+    probeHttpHealth(
+      llmOrigin,
+      'ai-llm-worker',
+      isSelfHostedInfra
+        ? 'vTurbo Core LLM (Dell Ubuntu · Ollama · R$ 0)'
+        : 'AI LLM Worker (vLLM · NVIDIA L4 24GB)',
+      { standbyIfUnset: true, passive: !isSelfHostedInfra && passive }
+    ),
+    probeHttpHealth(
+      mediaOrigin,
+      'ai-media-worker',
+      isSelfHostedInfra
+        ? 'vTurbo Media Worker (Dell Ubuntu · Imagem/Voz/Vídeo · R$ 0)'
+        : 'AI Media Worker (NVIDIA L4 24GB · Imagem/Voz)',
+      { standbyIfUnset: true, passive: !isSelfHostedInfra && passive }
+    ),
   ]);
   services.push(renderProbe, llmProbe, mediaProbe);
 
@@ -180,11 +210,15 @@ export async function GET(request: Request) {
 
   services.push({
     id: 'gcs-models-cache',
-    name: 'GCS Models Cache (gs://videoturbobr-ai-models)',
+    name: isSelfHostedInfra
+      ? 'Cache de Modelos NVMe (Dell Ubuntu · R$ 0)'
+      : 'GCS Models Cache (gs://videoturbobr-ai-models)',
     category: 'storage',
-    status: mediaOrigin || llmOrigin ? 'operational' : 'standby',
+    status: isSelfHostedInfra || mediaOrigin || llmOrigin ? 'operational' : 'standby',
     latencyMs: 0,
-    detail: 'Bucket dedicado para pesos open-source montado em /models-cache',
+    detail: isSelfHostedInfra
+      ? 'Pesos open-source armazenados localmente no NVMe do servidor próprio (bucket GCS desativado · R$ 0,00)'
+      : 'Bucket dedicado para pesos open-source montado em /models-cache',
   });
 
   // 4. Telemetria de Custos & Erros das últimas 24h (aiUsageLogs.timestampIso + costBrl)

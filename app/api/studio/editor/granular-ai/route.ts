@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { resolveAiProviderTarget } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import { callUnifiedLlmJson } from '@/lib/server/oss-llm-client';
 import { clampVariationsWords } from '@/lib/server/orchestration-utils';
 import { verifyStudioRequestAuth } from '@/lib/server/verify-auth';
@@ -76,8 +77,13 @@ export async function POST(req: Request) {
         currentVariables.text || currentVariables.headline || prompt || 'Destaque principal'
       ).trim();
 
+      const globalSettings = await getPlatformGlobalSettings().catch(() => null);
       const hasOss = Boolean(
-        process.env.OSS_LLM_BASE_URL || process.env.AI_MEDIA_WORKER_URL || process.env.AI_GPU_WORKER_URL
+        globalSettings?.infraEndpoints?.ossLlmBaseUrl ||
+          globalSettings?.infraEndpoints?.mediaWorkerUrl ||
+          process.env.OSS_LLM_BASE_URL ||
+          process.env.AI_MEDIA_WORKER_URL ||
+          process.env.AI_GPU_WORKER_URL
       );
       const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY);
       const preferredProfile: AiProviderProfile | null =

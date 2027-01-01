@@ -7,6 +7,7 @@ import {
   saveGeneratedMediaToStorage,
 } from '@/lib/server/storage-media-save';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
 import {
   debitCreditsForJob,
@@ -21,7 +22,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const startedAt = Date.now();
   let ownerUid = 'unknown';
-  const model = 'facefusion-3';
+  let model = 'facefusion-3';
   let debitedJobId: string | null = null;
   try {
     const auth = await requirePublicApiKey(request, { requiredScope: 'media:faceswap' });
@@ -30,6 +31,7 @@ export async function POST(request: Request) {
       sourceFaceUrl?: string;
       targetVideoUrl?: string;
       enhanceFace?: boolean;
+      model?: string;
       brandId?: string;
     };
     if (!body.sourceFaceUrl?.trim() || !body.targetVideoUrl?.trim()) {
@@ -39,7 +41,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const gpuUrl = getMediaWorkerUrl();
+    const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+    model =
+      (typeof body.model === 'string' && body.model.trim()) ||
+      globalSettings?.aiRouting?.faceswap?.defaultModelId ||
+      'facefusion-3';
+
+    const gpuUrl = (
+      globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl()
+    ).replace(/\/$/, '');
     if (!gpuUrl) {
       return NextResponse.json({ error: 'Motor de face-swap indisponível no momento.' }, { status: 503 });
     }

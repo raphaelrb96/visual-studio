@@ -5,6 +5,7 @@ import type {
   EdgeWorkType,
 } from '@/lib/ai/vturbo-core-types';
 import { resolveSpecialistById } from '@/lib/agents/specialists-registry';
+import { ensureCompleteSocialPublication } from '@/lib/planning/plan-contract-normalizer';
 import {
   NARRATION_CONTINUATION_JSON_SCHEMA,
   PLANNING_M1_IDENTITY_JSON_SCHEMA,
@@ -26,6 +27,10 @@ import {
   trimNarrationAtSentenceBoundary,
 } from '@/lib/server/narration-guard';
 import type { UniversalPromptKind } from '@/types/prompt-schemas';
+import {
+  computeEstimatedSkippedGroups,
+  type UserLockedPlanSpecs,
+} from '@/lib/studio/plan-generation-client';
 
 export interface Stage1MicroGroupSpec {
   index: number;
@@ -284,15 +289,14 @@ export function mergeStage1MicroPlans(input: Stage1MicroPlanMergeInput): Record<
             funnel_stage: 'topo',
             storyboardStrategy: 'Ritmo dinâmico e progressivo',
           },
-    socialPublication:
-      m8.socialPublication && typeof m8.socialPublication === 'object'
-        ? m8.socialPublication
-        : {
-            titleSuggestions: [brandDefaults.titleFallback],
-            shortDescriptionSuggestions: [brandDefaults.ideaFallback],
-            longDescriptionSuggestions: [brandDefaults.ideaFallback],
-            hashtags: ['#videoturbo'],
-          },
+    socialPublication: ensureCompleteSocialPublication({
+      raw: m8.socialPublication,
+      title: String(m1.title || brandDefaults.titleFallback).trim(),
+      idea: String(m1.idea || brandDefaults.ideaFallback).trim(),
+      narration: String(m2.fullNarration || brandDefaults.ideaFallback).trim(),
+      ctaText: String(b2.ctaText || 'Saiba mais agora'),
+      brandName: String(b1.brandOrTopic || brandDefaults.titleFallback),
+    }),
     production:
       m8.production && typeof m8.production === 'object'
         ? m8.production
@@ -340,6 +344,7 @@ export interface RunStage1MicroOrchestratorParams {
   narrationTone?: string;
   bgmType?: string;
   requestedStyleId?: string;
+  userLockedSpecs?: UserLockedPlanSpecs;
   topStyleIds: string[];
   topStyleLines: string;
   bgmFavoriteIds: string[];
@@ -355,7 +360,7 @@ export interface RunStage1MicroOrchestratorParams {
     agentCode: string;
     agentDisplayName: string;
     label: string;
-    status: 'running' | 'done' | 'fallback';
+    status: 'running' | 'done' | 'fallback' | 'skipped_user_locked';
   }) => void;
 }
 
@@ -368,6 +373,7 @@ export interface Stage1MicroOrchestratorResult {
   gpuSeconds: number;
   narrationBatchesCount: number;
   completedGroups: number;
+  skippedGroups: string[];
 }
 
 /**
@@ -395,6 +401,7 @@ export async function runStage1MicroOrchestrator(
     narrationTone,
     bgmType,
     requestedStyleId,
+    userLockedSpecs,
     topStyleIds,
     topStyleLines,
     bgmFavoriteIds,
@@ -413,6 +420,28 @@ export async function runStage1MicroOrchestrator(
   let totalGpu = 0;
   let lastModelUsed = modelOverride || target.llmModel;
   let completedGroups = 0;
+  const skippedGroups: string[] = [];
+  const skipPlan = computeEstimatedSkippedGroups(userLockedSpecs);
+
+  const emitSkippedUserLocked = (spec: Stage1MicroGroupSpec, reason: string) => {
+    skippedGroups.push(spec.label);
+    onLog?.(`[${spec.agentCode}] ⚡ 0ms · Pré-definido pelo usuário em ${spec.label} (${reason}).`, {
+      stage: `stage1_m${spec.index}`,
+      agentId: spec.agentId,
+      agentCode: spec.agentCode,
+      skippedUserLocked: true,
+    });
+    onMicroUpdate?.({
+      microIndex: spec.index,
+      microTotal: 8,
+      waveIndex: spec.wave,
+      agentId: spec.agentId,
+      agentCode: spec.agentCode,
+      agentDisplayName: spec.agentDisplayName,
+      label: `${spec.label} · ⚡ 0ms (${reason})`,
+      status: 'skipped_user_locked',
+    });
+  };
 
   const callSpecialistMicroGroup = async (args: {
     spec: Stage1MicroGroupSpec;
@@ -526,13 +555,24 @@ export async function runStage1MicroOrchestrator(
 
   // ── ONDA 1: M1 (Nyx · Identidade, Marca & Estratégia) ──
   const m1Spec = STAGE1_MICRO_GROUPS[0];
+  const lockedBriefingHints = [
+    userLockedSpecs?.audience ? `Público-alvo travado: ${userLockedSpecs.audience}` : '',
+    userLockedSpecs?.region ? `Região travada: ${userLockedSpecs.region}` : '',
+    (userLockedSpecs?.objective || objective) ? `Objetivo: ${userLockedSpecs?.objective || objective}` : '',
+    userLockedSpecs?.ctaText ? `CTA travado: ${userLockedSpecs.ctaText}` : '',
+    userLockedSpecs?.strategy?.pillar ? `Pilar travado: ${userLockedSpecs.strategy.pillar}` : '',
+    userLockedSpecs?.strategy?.persona ? `Persona travada: ${userLockedSpecs.strategy.persona}` : '',
+    userLockedSpecs?.strategy?.funnel_stage ? `Funil travado: ${userLockedSpecs.strategy.funnel_stage}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
   const m1 = await callSpecialistMicroGroup({
     spec: m1Spec,
     systemPrompt:
-      'Marca: Vídeo Turbo. Você é Nyx (Estrategista de Marca). Retorne APENAS JSON válido em PT-BR natural sem clichês de IA.',
+      'Marca: Vídeo Turbo. Você é Nyx (Estrategista de Marca). Respeite rigorosamente todos os campos travados pelo usuário. Retorne APENAS JSON válido em PT-BR natural sem clichês de IA.',
     userPrompt: [
       `Marca: ${brandDisplayName} | Ideia: "${idea}" | Título sugerido: "${titleHint}"`,
-      objective ? `Objetivo: ${objective}` : '',
+      lockedBriefingHints,
       promptText ? `Contexto extra: ${promptText.slice(0, 400)}` : '',
       'Preencha title, idea, narrativeFormat, briefing (brandOrTopic, audience, region, objective, pronunciation) e strategy (pillar, persona, funnel_stage, storyboardStrategy).',
     ]
@@ -549,6 +589,32 @@ export async function runStage1MicroOrchestrator(
   // ── ONDA 2: M2 (Lyra em Lotes de 15s), M3 (Prism com enum Top-6 RAG), M4 (Atlas) ──
   const runM2NarrationBatches = async (): Promise<Record<string, unknown>> => {
     const m2Spec = STAGE1_MICRO_GROUPS[1];
+    if (skipPlan.m2Narration && userLockedSpecs?.fullNarration) {
+      const manualNarration = userLockedSpecs.fullNarration.trim();
+      emitSkippedUserLocked(m2Spec, `${countNarrationWords(manualNarration)} palavras travadas no Rascunho`);
+      return {
+        fullNarration: manualNarration,
+        briefing: {
+          mainMessage: manualNarration.slice(0, 200),
+          ctaText: userLockedSpecs.ctaText || 'Saiba mais agora',
+        },
+        narration: {
+          voice:
+            (userLockedSpecs.ttsVoice && userLockedSpecs.ttsVoice !== 'automatico'
+              ? userLockedSpecs.ttsVoice
+              : brandDefaults.defaultVoice) || 'pt-BR-AntonioNeural',
+          rate:
+            (userLockedSpecs.ttsSpeed && userLockedSpecs.ttsSpeed !== 'automatico'
+              ? userLockedSpecs.ttsSpeed
+              : '1.0x'),
+          tone:
+            (userLockedSpecs.ttsTone && userLockedSpecs.ttsTone !== 'automatico'
+              ? userLockedSpecs.ttsTone
+              : narrationTone) || 'Natural e envolvente',
+        },
+        _narrationBatchesCount: 0,
+      };
+    }
     const batchCount = computeNarrationBatchCount(brandDefaults.durationSec);
     const wordsPerBatch = Math.round((brandDefaults.durationSec * 2.5) / batchCount);
     const actsByIndex = (i: number, total: number) => {
@@ -562,7 +628,7 @@ export async function runStage1MicroOrchestrator(
       spec: m2Spec,
       subLabel: `P1.2.1/${batchCount} · Narração Bloco 1 (0–15s)`,
       systemPrompt:
-        'Marca: Vídeo Turbo. Você é Lyra (Diretora de Roteiro & Locução). PT-BR humano e direto (~2.5 palavras/s). Retorne APENAS JSON válido.',
+        'Marca: Vídeo Turbo. Você é a Diretora de Roteiro & Locução. Escreva em PT-BR humano e direto (~2.5 palavras/s). PROIBIDO mencionar nomes internos de agentes (como Lyra, Vex, Echo) no texto falado. Retorne APENAS JSON válido.',
       userPrompt: [
         `Título: "${lockedTitle}" | Ideia: "${lockedIdea}" | Marca: ${brandDisplayName}`,
         narrationTone ? `Tom desejado: ${narrationTone}` : '',
@@ -589,7 +655,7 @@ export async function runStage1MicroOrchestrator(
         spec: contSpec,
         subLabel: `P1.2.${b + 1}/${batchCount} · Continuação Narração (${b * 15}–${Math.min(brandDefaults.durationSec, (b + 1) * 15)}s)`,
         systemPrompt:
-          'Marca: Vídeo Turbo. Você é Lyra (Diretora de Roteiro). Escreva APENAS a continuação inédita em PT-BR natural sem repetir frases anteriores. Retorne APENAS JSON válido.',
+          'Marca: Vídeo Turbo. Escreva APENAS a continuação inédita em PT-BR natural sem repetir frases anteriores e sem mencionar nomes internos de agentes (como Lyra). Retorne APENAS JSON válido.',
         userPrompt: [
           `Título: "${lockedTitle}" | Ideia: "${lockedIdea}"`,
           `Foco obrigatório deste lote: ${actsByIndex(b, batchCount)} (~${wordsPerBatch} palavras inéditas).`,
@@ -619,6 +685,30 @@ export async function runStage1MicroOrchestrator(
 
   const runM3StyleLook = async (): Promise<Record<string, unknown>> => {
     const m3Spec = STAGE1_MICRO_GROUPS[2];
+    if (skipPlan.m3StyleLook && userLockedSpecs) {
+      const resolvedStyle =
+        (userLockedSpecs.styleId && userLockedSpecs.styleId !== 'automatico'
+          ? userLockedSpecs.styleId
+          : requestedStyleId) || brandDefaults.styleIdFallback;
+      const reason = userLockedSpecs.modelId
+        ? `Modelo "${userLockedSpecs.modelId}" + Estilo "${resolvedStyle}"`
+        : `Estilo "${resolvedStyle}"`;
+      emitSkippedUserLocked(m3Spec, reason);
+      return {
+        styleId: resolvedStyle,
+        modelId:
+          userLockedSpecs.modelId && userLockedSpecs.modelId !== 'automatico'
+            ? userLockedSpecs.modelId
+            : null,
+        captionThemeId: userLockedSpecs.captionThemeId || 'hormozi-pop',
+        typography: userLockedSpecs.typography || 'Seguir o modelo',
+        visual: {
+          primaryColor: userLockedSpecs.primaryColor || brandDefaults.primaryColor,
+          secondaryColor: userLockedSpecs.secondaryColor || brandDefaults.secondaryColor,
+          sceneBg: userLockedSpecs.sceneBg || brandDefaults.sceneBg,
+        },
+      };
+    }
     const dynamicStyleSchema: JsonSchemaObject = JSON.parse(
       JSON.stringify(PLANNING_M3_STYLE_LOOK_JSON_SCHEMA)
     );
@@ -645,6 +735,22 @@ export async function runStage1MicroOrchestrator(
 
   const runM4FormatPacing = async (): Promise<Record<string, unknown>> => {
     const m4Spec = STAGE1_MICRO_GROUPS[3];
+    if (skipPlan.m4FormatPacing && userLockedSpecs) {
+      const dur = userLockedSpecs.durationSec || brandDefaults.durationSec;
+      const ar = userLockedSpecs.aspectRatio || brandDefaults.aspectRatio;
+      emitSkippedUserLocked(m4Spec, `${ar} · ${dur}s · ${userLockedSpecs.sceneDurationSec || brandDefaults.sceneDurationSec}s/cena`);
+      return {
+        format: {
+          aspectRatio: ar,
+          platform: userLockedSpecs.platform || 'Reels, TikTok e Shorts',
+          fps: userLockedSpecs.fps || brandDefaults.fps || 30,
+          durationSec: dur,
+          sceneDurationSec: userLockedSpecs.sceneDurationSec || brandDefaults.sceneDurationSec,
+          hookStyle: userLockedSpecs.hookStyle || 'Pergunta direta ao espectador',
+          cutPacing: userLockedSpecs.cutPacing || 'Dinâmico',
+        },
+      };
+    }
     return callSpecialistMicroGroup({
       spec: m4Spec,
       systemPrompt:
@@ -684,6 +790,22 @@ export async function runStage1MicroOrchestrator(
   // ── ONDA 3: M5 (Kael · Motion & Visual) + M6 (Sonic · BGM & Ducking) ──
   const runM5Motion = async (): Promise<Record<string, unknown>> => {
     const m5Spec = STAGE1_MICRO_GROUPS[4];
+    if (skipPlan.m5MotionRules && userLockedSpecs) {
+      emitSkippedUserLocked(m5Spec, `Motion ${userLockedSpecs.motionIntensity} · ${(userLockedSpecs.transitions || []).length} transições`);
+      return {
+        format: {
+          motionIntensity: userLockedSpecs.motionIntensity || 'Média',
+          transitions: userLockedSpecs.transitions || ['Corte seco', 'Whip pan'],
+          syncSubtitles: userLockedSpecs.syncSubtitles !== false,
+          endCard: userLockedSpecs.endCard !== false,
+        },
+        visual: {
+          imageType: userLockedSpecs.imageType || 'Foto realista de estúdio',
+          heroAction: 'talk-gesture',
+          allowPolymorphicCreativeSlots: userLockedSpecs.allowPolymorphicCreativeSlots !== false,
+        },
+      };
+    }
     return callSpecialistMicroGroup({
       spec: m5Spec,
       systemPrompt:
@@ -699,6 +821,20 @@ export async function runStage1MicroOrchestrator(
 
   const runM6Audio = async (): Promise<Record<string, unknown>> => {
     const m6Spec = STAGE1_MICRO_GROUPS[5];
+    if (skipPlan.m6AudioDesign && userLockedSpecs) {
+      const noBgm = userLockedSpecs.includeBgm === false;
+      emitSkippedUserLocked(m6Spec, noBgm ? 'Sem trilha BGM' : `Trilha "${userLockedSpecs.bgmTrackId}"`);
+      return {
+        audio: {
+          includeBgm: !noBgm,
+          bgmType: noBgm ? 'Sem Trilha (Apenas Voz + SFX)' : userLockedSpecs.bgmType || bgmType || 'Moderno',
+          bgmStyle: noBgm ? 'none' : userLockedSpecs.bgmStyle || 'Editorial',
+          bgmRoute: noBgm ? null : userLockedSpecs.bgmTrackId || null,
+          sfxLevel: userLockedSpecs.sfxLevel || 'Equilibrado',
+          bgmDucking: userLockedSpecs.bgmDucking || '-12 dB durante a fala',
+        },
+      };
+    }
     const dynamicAudioSchema: JsonSchemaObject = JSON.parse(
       JSON.stringify(PLANNING_M6_AUDIO_DESIGN_JSON_SCHEMA)
     );
@@ -740,6 +876,25 @@ export async function runStage1MicroOrchestrator(
   // ── ONDA 4: M7 (Nova · Ativos Globais Etapa 5) + M8 (Aegis · Social, Produção & Entrega) ──
   const runM7Assets = async (): Promise<Record<string, unknown>> => {
     const m7Spec = STAGE1_MICRO_GROUPS[6];
+    if (skipPlan.m7GlobalAssets && userLockedSpecs?.plannedGlobalAssets) {
+      const pga = userLockedSpecs.plannedGlobalAssets;
+      emitSkippedUserLocked(
+        m7Spec,
+        `${pga.assets?.length || 0} novo(s) + ${pga.reusedAssets?.length || 0} biblioteca`
+      );
+      return {
+        plannedGlobalAssets: pga,
+        brandAssets: (userLockedSpecs.manifestAssets || []).map((a) => a.name).filter(Boolean),
+        visual: {
+          heroCharacterId: null,
+          heroEnvironmentId: null,
+        },
+      };
+    }
+    const pinnedManifestLines = (userLockedSpecs?.manifestAssets || [])
+      .slice(0, 10)
+      .map((a) => `- ${a.name} (${a.storageUrl ? 'anexo da marca' : 'referência'})`)
+      .join('\n');
     return callSpecialistMicroGroup({
       spec: m7Spec,
       systemPrompt:
@@ -747,11 +902,14 @@ export async function runStage1MicroOrchestrator(
       userPrompt: [
         `Título: "${lockedTitle}" | Estilo: ${lockedStyleId} | Paleta: ${brandPaletteText}`,
         `Narração: "${lockedNarration.slice(0, 320)}"`,
+        pinnedManifestLines ? `Mídias já anexadas manualmente pelo usuário no Rascunho (evite duplicar):\n${pinnedManifestLines}` : '',
         favoriteBrandCatalogLines
           ? `Biblioteca (APENAS Favoritos/Essenciais):\n${favoriteBrandCatalogLines}`
           : 'Biblioteca Favoritos/Essenciais vazia: retorne reusedAssets: [].',
         'Preencha plannedGlobalAssets (colorPaletteApplied, reusedAssets, assets), brandAssets e visual (heroCharacterId, heroEnvironmentId).',
-      ].join('\n'),
+      ]
+        .filter(Boolean)
+        .join('\n'),
       jsonSchema: PLANNING_M7_GLOBAL_ASSETS_JSON_SCHEMA,
       maxTokens: 1024,
     });
@@ -802,6 +960,51 @@ export async function runStage1MicroOrchestrator(
     brandDefaults,
   });
 
+  // Precedência final determinística para qualquer campo explicitamente travado pelo usuário no Rascunho
+  if (userLockedSpecs) {
+    if (userLockedSpecs.styleId && userLockedSpecs.styleId !== 'automatico') {
+      generalPlan.styleId = userLockedSpecs.styleId;
+    }
+    if (userLockedSpecs.modelId && userLockedSpecs.modelId !== 'automatico') {
+      generalPlan.modelId = userLockedSpecs.modelId;
+    }
+    if (userLockedSpecs.captionThemeId) {
+      generalPlan.captionThemeId = userLockedSpecs.captionThemeId;
+    }
+    if (userLockedSpecs.narrativeFormat) {
+      generalPlan.narrativeFormat = userLockedSpecs.narrativeFormat;
+    }
+    if (userLockedSpecs.typography && userLockedSpecs.typography !== 'Seguir o modelo') {
+      generalPlan.typography = userLockedSpecs.typography;
+    }
+    const brief = (generalPlan.briefing || {}) as Record<string, unknown>;
+    if (userLockedSpecs.audience) brief.audience = userLockedSpecs.audience;
+    if (userLockedSpecs.region) brief.region = userLockedSpecs.region;
+    if (userLockedSpecs.objective && userLockedSpecs.objective !== 'automatico') {
+      brief.objective = userLockedSpecs.objective;
+    }
+    if (userLockedSpecs.ctaText) brief.ctaText = userLockedSpecs.ctaText;
+    generalPlan.briefing = brief;
+
+    const narr = (generalPlan.narration || {}) as Record<string, unknown>;
+    if (userLockedSpecs.ttsVoice && userLockedSpecs.ttsVoice !== 'automatico') {
+      narr.voice = userLockedSpecs.ttsVoice;
+    }
+    if (userLockedSpecs.ttsSpeed && userLockedSpecs.ttsSpeed !== 'automatico') {
+      narr.rate = userLockedSpecs.ttsSpeed;
+    }
+    if (userLockedSpecs.ttsTone && userLockedSpecs.ttsTone !== 'automatico') {
+      narr.tone = userLockedSpecs.ttsTone;
+    }
+    generalPlan.narration = narr;
+
+    const strat = (generalPlan.strategy || {}) as Record<string, unknown>;
+    if (userLockedSpecs.strategy?.pillar) strat.pillar = userLockedSpecs.strategy.pillar;
+    if (userLockedSpecs.strategy?.persona) strat.persona = userLockedSpecs.strategy.persona;
+    if (userLockedSpecs.strategy?.funnel_stage) strat.funnel_stage = userLockedSpecs.strategy.funnel_stage;
+    generalPlan.strategy = strat;
+  }
+
   return {
     generalPlan,
     modelUsed: lastModelUsed,
@@ -811,5 +1014,6 @@ export async function runStage1MicroOrchestrator(
     gpuSeconds: totalGpu,
     narrationBatchesCount,
     completedGroups,
+    skippedGroups,
   };
 }

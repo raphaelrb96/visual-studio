@@ -16,50 +16,41 @@ import {
   formatCompactObjectsForPrompt,
   formatCompactWorldsForPrompt,
 } from '@/lib/procedural-world';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
+import { safeParseJsonObject } from '@/lib/server/oss-llm-client';
 
-const DEFAULT_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL = DEFAULT_GEMINI_API_MODEL;
 
 async function callGeminiStepJson(prompt: string, feature = 'cloud_ai_step', model = DEFAULT_GEMINI_MODEL) {
   const apiKey = (await resolveGeminiApiKey()) || process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY não configurada no Cofre do ADM nem no ambiente.');
   }
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const t0 = Date.now();
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.7,
-          responseMimeType: 'application/json',
-        },
-      }),
+    const res = await runGeminiInteraction({
+      apiKey,
+      model,
+      prompt,
+      jsonMode: true,
+      timeoutMs: 120_000,
     });
 
-    if (!res.ok) {
-      const errText = await res.text().catch(() => '');
-      throw new Error(`Gemini API HTTP ${res.status}: ${errText.slice(0, 280)}`);
-    }
-
-    const data = await res.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
-    const usage = data?.usageMetadata || {};
-    const durationMs = Date.now() - t0;
-    const inputTokens = Number(usage.promptTokenCount || 0);
-    const outputTokens = Number(usage.candidatesTokenCount || 0);
-    const cachedTokens = Number(usage.cachedContentTokenCount || 0);
-    const tokensUsed = Number(usage.totalTokenCount || inputTokens + outputTokens);
-    const parsed = JSON.parse(rawText);
+    const rawText = res.rawText || '{}';
+    const durationMs = res.latencyMs;
+    const inputTokens = res.usage.promptTokens;
+    const outputTokens = res.usage.completionTokens;
+    const cachedTokens = res.usage.cachedTokens;
+    const tokensUsed = res.usage.totalTokens;
+    const parsed = safeParseJsonObject(rawText) || {};
 
     void recordAiUsage({
       provider: 'gemini',
-      model,
+      model: res.modelUsed,
       category: 'text',
       feature,
       status: 'success',
@@ -67,6 +58,7 @@ async function callGeminiStepJson(prompt: string, feature = 'cloud_ai_step', mod
       tokens: {
         input: inputTokens,
         output: outputTokens,
+        thinking: res.usage.thinkingTokens,
         cached: cachedTokens,
         total: tokensUsed,
       },
@@ -80,7 +72,7 @@ async function callGeminiStepJson(prompt: string, feature = 'cloud_ai_step', mod
       inputTokens,
       outputTokens,
       tokensUsed,
-      modelUsed: model,
+      modelUsed: res.modelUsed,
     };
   } catch (err) {
     void recordAiUsage({

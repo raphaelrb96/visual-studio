@@ -9,10 +9,13 @@ import type {
 export const DEFAULT_USD_TO_BRL = 5.85;
 export const DEFAULT_BRL_VARIANCE_MARGIN = 0.3;
 
-// Cloud Run GPU NVIDIA L4 (~$0.80/hora -> ~$0.000222/segundo)
+// Cloud Run GPU NVIDIA L4 (~$0.80/hora -> ~$0.000222/segundo) · Servidor próprio Dell Ubuntu = $0
 export const GPU_USD_PER_SECOND: Record<string, number> = {
   'nvidia-l4': 0.000222,
   'nvidia-a100': 0.000833,
+  'ubuntu-selfhosted': 0,
+  'nvidia-mx150-local': 0,
+  'self-hosted-cpu': 0,
 };
 
 export function calculateAiCostUsd(params: {

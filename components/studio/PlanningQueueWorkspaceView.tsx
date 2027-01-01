@@ -9,13 +9,16 @@ import {
   CheckCircle2,
   Clock,
   ExternalLink,
+  Film,
   FlaskConical,
   Footprints,
   List,
   Loader2,
+  Play,
   RefreshCw,
   RotateCcw,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import { useAuth } from '@/app/lib/AuthContext';
 import type { PlanningQueueItem } from '@/app/api/studio/plans/queue/route';
@@ -33,6 +36,11 @@ interface PlanningBatchRecord {
   totalItems: number;
   completedItems: number;
   failedItems: number;
+  dispatchedVideosCount?: number;
+  mode?: string;
+  scaleBlueprintId?: string | null;
+  scaleBlueprintName?: string | null;
+  autoDispatchVideos?: boolean;
   variedPillars?: string[];
   items: PlanningQueueItem[];
 }
@@ -48,6 +56,7 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
   const [paused, setPaused] = useState(false);
   const [viewMode, setViewMode] = useState<'list' | 'base3d' | 'virtual3d'>('list');
   const [processingBatchId, setProcessingBatchId] = useState<string | null>(null);
+  const [dispatchingBatchId, setDispatchingBatchId] = useState<string | null>(null);
   const runningRef = useRef(false);
 
   const flattenedBatchVisualItems = useMemo<{
@@ -141,20 +150,30 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
       });
   }, [batches, focusedBatchId, paused]);
 
-  const handleAction = async (batchId: string, action: 'retry_item' | 'cancel_pending', itemIndex?: number) => {
-    const res = await fetch(`/api/studio/plans/queue/${encodeURIComponent(batchId)}/run-next`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, itemIndex }),
-    });
-    const json = await res.json().catch(() => ({}));
-    if (json?.batch) {
-      setBatches((prev) => prev.map((b) => (b.id === batchId ? json.batch : b)));
+  const handleAction = async (
+    batchId: string,
+    action: 'retry_item' | 'cancel_pending' | 'dispatch_videos',
+    itemIndex?: number
+  ) => {
+    if (action === 'dispatch_videos') setDispatchingBatchId(batchId);
+    try {
+      const res = await fetch(`/api/studio/plans/queue/${encodeURIComponent(batchId)}/run-next`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, itemIndex }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (json?.batch) {
+        setBatches((prev) => prev.map((b) => (b.id === batchId ? json.batch : b)));
+      }
+    } finally {
+      if (action === 'dispatch_videos') setDispatchingBatchId(null);
     }
   };
 
   const backHref = isAdmin ? '/admin/planning' : '/planning';
   const editorBase = isAdmin ? '/admin/create' : '/create';
+  const engineBase = isAdmin ? '/admin/engine' : '/engine';
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
@@ -245,11 +264,18 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
           <span>Carregando fila de planejamentos...</span>
         </div>
       ) : batches.length === 0 ? (
-        <div className="p-12 rounded-2xl bg-[#0a0a0c] border border-zinc-800 text-center space-y-2">
+        <div className="p-12 rounded-2xl bg-[#0a0a0c] border border-zinc-800 text-center space-y-3">
           <p className="text-sm font-bold text-white">Nenhum lote na fila de planejamento</p>
           <p className="text-xs text-zinc-400">
-            Abra o Assistente de IA em Planejamentos e selecione 2 ou mais em <strong>Testes</strong> para iniciar uma fila automática.
+            Crie uma <strong>Escala Reutilizável em Massa</strong> diretamente na página de planejamento para gerar múltiplos planos e Jobs de vídeo com variáveis diferentes.
           </p>
+          <Link
+            href={`${editorBase}?mode=scale`}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-gold-600 to-gold-500 text-black text-xs font-black"
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            Criar Nova Escala em Massa
+          </Link>
         </div>
       ) : viewMode !== 'list' ? (
         <BatchCity3DView
@@ -270,6 +296,10 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
             const totalCount = batch.items.length || batch.totalItems || 1;
             const pct = Math.round((doneCount / totalCount) * 100);
             const hasQueued = batch.items.some((i) => i.status === 'queued');
+            const undispatchedDoneCount = batch.items.filter(
+              (i) => i.status === 'done' && Boolean(i.planId) && !i.renderJobId
+            ).length;
+            const dispatchedCount = batch.items.filter((i) => Boolean(i.renderJobId)).length;
             const isFocused = focusedBatchId === batch.id;
 
             return (
@@ -284,8 +314,20 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
                     <div className="flex items-center gap-2 flex-wrap">
                       <h2 className="text-sm font-black text-white">{batch.title}</h2>
                       <span className="px-2 py-0.5 rounded-full bg-gold-500/15 border border-gold-500/35 text-[10px] font-bold text-gold-300">
-                        {doneCount}/{totalCount} concluídos ({pct}%)
+                        {doneCount}/{totalCount} planos ({pct}%)
                       </span>
+                      {dispatchedCount > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300">
+                          <Film className="w-3 h-3" />
+                          {dispatchedCount} Job(s) de Vídeo
+                        </span>
+                      )}
+                      {batch.autoDispatchVideos && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-zinc-900 border border-emerald-500/30 text-[10px] font-bold text-emerald-300">
+                          <Zap className="w-2.5 h-2.5" />
+                          Auto-Vídeo
+                        </span>
+                      )}
                       {processingBatchId === batch.id && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-bold text-emerald-300">
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -295,21 +337,50 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
                     </div>
                     <p className="text-xs text-zinc-400">
                       Marca: <strong>{batch.brandName || batch.brandId}</strong>
+                      {batch.scaleBlueprintName && (
+                        <> · Receita: <strong className="text-gold-300">{batch.scaleBlueprintName}</strong></>
+                      )}
                       {batch.variedPillars && batch.variedPillars.length > 0 && (
                         <> · Pilares variados: <strong>{batch.variedPillars.join(', ')}</strong></>
                       )}
                     </p>
                   </div>
 
-                  {hasQueued && (
-                    <button
-                      type="button"
-                      onClick={() => void handleAction(batch.id, 'cancel_pending')}
-                      className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-rose-950/60 border border-zinc-800 hover:border-rose-500/40 text-[11px] font-bold text-zinc-300 hover:text-rose-300 transition"
-                    >
-                      Cancelar pendentes
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {batch.scaleBlueprintId && (
+                      <Link
+                        href={`${editorBase}?mode=scale&brand=${encodeURIComponent(batch.brandId)}&scaleBlueprint=${encodeURIComponent(batch.scaleBlueprintId)}`}
+                        className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-gold-500/40 text-[11px] font-bold text-gold-300 inline-flex items-center gap-1.5 transition"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        Re-executar Escala
+                      </Link>
+                    )}
+                    {undispatchedDoneCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={dispatchingBatchId === batch.id}
+                        onClick={() => void handleAction(batch.id, 'dispatch_videos')}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-black text-[11px] font-black inline-flex items-center gap-1.5 transition"
+                      >
+                        {dispatchingBatchId === batch.id ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Play className="w-3 h-3 fill-current" />
+                        )}
+                        Criar {undispatchedDoneCount} Vídeo(s)
+                      </button>
+                    )}
+                    {hasQueued && (
+                      <button
+                        type="button"
+                        onClick={() => void handleAction(batch.id, 'cancel_pending')}
+                        className="px-3 py-1.5 rounded-xl bg-zinc-900 hover:bg-rose-950/60 border border-zinc-800 hover:border-rose-500/40 text-[11px] font-bold text-zinc-300 hover:text-rose-300 transition"
+                      >
+                        Cancelar pendentes
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Barra de Progresso Global do Lote */}
@@ -327,7 +398,7 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
                       key={item.index}
                       className="p-3.5 rounded-xl bg-zinc-950 border border-zinc-800/90 flex items-center justify-between gap-3"
                     >
-                      <div className="min-w-0 space-y-1">
+                      <div className="min-w-0 space-y-1.5">
                         <div className="flex items-center gap-2">
                           {item.status === 'done' ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
@@ -338,19 +409,48 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
                           ) : (
                             <Clock className="w-4 h-4 text-zinc-500 shrink-0" />
                           )}
-                          <span className="text-xs font-extrabold text-white">{item.label}</span>
+                          <span className="text-xs font-extrabold text-white truncate">{item.label}</span>
                         </div>
+                        {item.resolvedVars && (
+                          <div className="flex flex-wrap gap-1 font-mono text-[9.5px]">
+                            {item.resolvedVars.styleId && (
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-gold-300">
+                                {item.resolvedVars.styleId}
+                              </span>
+                            )}
+                            {item.resolvedVars.modelId && (
+                              <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-sky-300">
+                                {item.resolvedVars.modelId}
+                              </span>
+                            )}
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-zinc-300">
+                              {item.resolvedVars.durationSec}s
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-emerald-300">
+                              {item.resolvedVars.visualGenerationMode === 'code' ? 'Código' : 'Generativa'}
+                            </span>
+                          </div>
+                        )}
                         <p className="text-[11px] text-zinc-400 truncate">
-                          {item.errorMessage || item.currentStageLabel}
+                          {item.errorMessage || item.videoDispatchError || item.currentStageLabel}
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+                        {item.renderJobId && (
+                          <Link
+                            href={`${engineBase}/${encodeURIComponent(item.renderJobId)}?brandId=${encodeURIComponent(batch.brandId)}`}
+                            className="px-2.5 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-black text-[11px] font-black inline-flex items-center gap-1"
+                          >
+                            <Film className="w-3 h-3" />
+                            <span>Vídeo</span>
+                          </Link>
+                        )}
                         {item.status === 'done' && item.planId && (
                           <>
                             <Link
                               href={`${isAdmin ? '/admin/planning' : '/planning'}/${encodeURIComponent(item.planId)}/log?brand=${encodeURIComponent(batch.brandId)}`}
-                              className="px-2.5 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-bold inline-flex items-center gap-1"
+                              className="px-2 py-1.5 rounded-lg bg-zinc-900 hover:bg-zinc-800 border border-zinc-700 text-zinc-200 text-[11px] font-bold inline-flex items-center gap-1"
                             >
                               <span>Log</span>
                             </Link>
@@ -358,7 +458,7 @@ export default function PlanningQueueWorkspaceView({ scope = 'user' }: { scope?:
                               href={`${editorBase}/${encodeURIComponent(item.planId)}?brand=${encodeURIComponent(batch.brandId)}`}
                               className="px-2.5 py-1.5 rounded-lg bg-gold-500 hover:bg-gold-400 text-black text-[11px] font-black inline-flex items-center gap-1"
                             >
-                              <span>Abrir</span>
+                              <span>Plano</span>
                               <ExternalLink className="w-3 h-3" />
                             </Link>
                           </>

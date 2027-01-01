@@ -395,7 +395,7 @@ export default function JobDetailsPage() {
 
           <div className="hidden lg:flex items-center gap-1.5 shrink-0">
             <span className="px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-[10px] font-bold text-amber-300">
-              {job.executionEngine === 'cloud_api' ? 'Nuvem GPU' : 'Motor v13'}
+              vTurbo Core
             </span>
             <span className="px-2 py-0.5 rounded-full bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-300">
               {graphStats}

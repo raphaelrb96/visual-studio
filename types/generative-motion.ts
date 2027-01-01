@@ -5,8 +5,13 @@
  */
 
 export type GeminiModelId =
-  | 'gemini-3.5-flash'
+  | 'gemma-4-26b-a4b-it'
+  | 'gemma-4-31b-it'
+  | 'gemini-helium'
   | 'gemini-3.5-flash-lite'
+  | 'gemini-4-neon'
+  | 'gemini-4-carbon'
+  | 'gemini-3.5-flash'
   | 'gemini-3.8-flash'
   | 'gemini-3.1-flash-lite'
   | 'gemini-2.5-flash'
@@ -21,40 +26,40 @@ export interface GeminiModelOption {
 
 export const GEMINI_MODELS: GeminiModelOption[] = [
   {
-    id: 'gemini-3.5-flash',
-    label: 'Gemini 3.5 Flash (Recomendado • Alta Qualidade)',
-    badge: '3.5 Flash',
-    description: 'Direção de arte avançada, raciocínio de estúdio estético e alta coerência temática.',
+    id: 'gemma-4-26b-a4b-it',
+    label: 'Gemma 4 26B A4B MoE (Padrão • Free Tier $0)',
+    badge: 'Gemma 4 26B',
+    description: 'MoE 25,2B totais / 3,8B ativos via Gemini API Free Tier ($0) com suporte a JSON estruturado.',
+  },
+  {
+    id: 'gemma-4-31b-it',
+    label: 'Gemma 4 31B Dense (Free Tier $0)',
+    badge: 'Gemma 4 31B',
+    description: 'Modelo aberto denso de 30,7B parâmetros no Free Tier da Gemini API.',
+  },
+  {
+    id: 'gemini-helium',
+    label: 'Gemini Helium (~530 t/s • Produção Rápida)',
+    badge: 'Helium',
+    description: 'Padrão rápido da linha Gemini 4 com janela de 1M tokens e cache implícito de 95%.',
   },
   {
     id: 'gemini-3.5-flash-lite',
-    label: 'Gemini 3.5 Flash Lite (Ultra Rápido • 1.8s)',
+    label: 'Gemini 3.5 Flash-Lite (~350 t/s • Econômico)',
     badge: '3.5 Lite',
-    description: 'Tempo de resposta ultra veloz de 1.8s com cota liberada na sua chave.',
+    description: 'Altíssima velocidade (~350 t/s) e menor custo por token ($0.30 / $2.50 por 1M).',
   },
   {
-    id: 'gemini-3.1-flash-lite',
-    label: 'Gemini 3.1 Flash Lite (Estável & Leve • 800ms)',
-    badge: '3.1 Lite',
-    description: 'Excelente ritmo visual e resposta instantânea em menos de 1 segundo.',
+    id: 'gemini-4-neon',
+    label: 'Gemini 4 Neon (~160 t/s • Fronteira)',
+    badge: '4 Neon',
+    description: 'Inteligência de fronteira rápida para direção criativa e código complexo (Paid Tier).',
   },
   {
-    id: 'gemini-3.8-flash',
-    label: 'Gemini 3.8 Flash (Nova Geração • Raciocínio Profundo)',
-    badge: '3.8 Flash',
-    description: 'Raciocínio estético de ponta. Em caso de instabilidade na Google, usa 3.5 Lite como fallback.',
-  },
-  {
-    id: 'gemini-2.5-flash',
-    label: 'Gemini 2.5 Flash (Cota Diária 20/dia Esgotada)',
-    badge: '2.5 Flash',
-    description: 'Atingiu a cota diária de 20 reqs do Free Tier no Google hoje. Libera novamente amanhã.',
-  },
-  {
-    id: 'gemini-4-argon',
-    label: 'Gemini 4 Argon (Requer Tier Pago no Google)',
-    badge: '4 Argon',
-    description: 'Modelo flagship do Google. No Free Tier do AI Studio a cota diária é 0 (requer faturamento ativado).',
+    id: 'gemini-4-carbon',
+    label: 'Gemini 4 Carbon (Raciocínio Máximo)',
+    badge: '4 Carbon',
+    description: 'Raciocínio profundo de fronteira para tarefas complexas de engenharia (Paid Tier).',
   },
 ];
 

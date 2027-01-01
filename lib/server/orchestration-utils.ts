@@ -29,7 +29,8 @@ export async function runWithConcurrency<T, R>(
 
 /**
  * Garante deterministicamente (0 tokens de IA) que nenhuma cena tenha `effectId` inválido
- * nem repita o mesmo `effectId` da cena imediatamente anterior.
+ * e que os `effectId` sejam ÚNICOS ao longo do vídeo inteiro (só recicla o efeito menos usado
+ * e mais distante caso o vídeo tenha mais cenas do que efeitos disponíveis no catálogo).
  */
 export function enforceNoConsecutiveEffectRepeats<T extends { effectId?: unknown }>(
   scenes: T[],
@@ -38,29 +39,46 @@ export function enforceNoConsecutiveEffectRepeats<T extends { effectId?: unknown
   if (scenes.length === 0) return [];
   if (validEffectIds.length === 0) return scenes.map((s) => ({ ...s }));
 
-  const validSet = new Set(validEffectIds);
+  const uniqueValid = Array.from(new Set(validEffectIds.map((id) => String(id || '').trim()).filter(Boolean)));
+  if (uniqueValid.length === 0) return scenes.map((s) => ({ ...s }));
+
+  const validSet = new Set(uniqueValid);
+  const usageCount = new Map<string, number>();
+  const lastSeenAt = new Map<string, number>();
   let prevEffectId: string | null = null;
-  let rotationCursor = 0;
 
-  return scenes.map((scene) => {
-    let effectId = typeof scene.effectId === 'string' ? scene.effectId.trim() : '';
-    const isInvalid = !effectId || !validSet.has(effectId);
-    const isRepeated = prevEffectId !== null && effectId === prevEffectId;
+  return scenes.map((scene, idx) => {
+    const rawId = typeof scene.effectId === 'string' ? scene.effectId.trim() : '';
+    const isValid = Boolean(rawId && validSet.has(rawId));
+    const currentUses = isValid ? usageCount.get(rawId) || 0 : Infinity;
+    const minGlobalUses = Math.min(...uniqueValid.map((id) => usageCount.get(id) || 0));
 
-    if (isInvalid || isRepeated) {
-      let picked = validEffectIds[rotationCursor % validEffectIds.length];
-      if (validEffectIds.length > 1 && picked === prevEffectId) {
-        rotationCursor++;
-        picked = validEffectIds[rotationCursor % validEffectIds.length];
-      }
-      rotationCursor++;
-      effectId = picked;
+    // Mantém a escolha da IA apenas se for válida, não consecutiva e não exceder o piso mínimo de uso
+    // (ou seja, 0 repetições enquanto ainda existirem efeitos não usados no catálogo!)
+    const canKeepRaw =
+      isValid &&
+      rawId !== prevEffectId &&
+      currentUses <= minGlobalUses;
+
+    let chosenId = rawId;
+    if (!canKeepRaw) {
+      // Seleciona dentre os efeitos de menor uso (priorizando 0 usos), descartando o anterior imediato
+      // e escolhendo o mais distante no histórico com leve rotação por índice de cena
+      const pool = uniqueValid.filter((id) => uniqueValid.length === 1 || id !== prevEffectId);
+      const minPoolUses = Math.min(...pool.map((id) => usageCount.get(id) || 0));
+      const leastUsed = pool.filter((id) => (usageCount.get(id) || 0) === minPoolUses);
+      leastUsed.sort((a, b) => (lastSeenAt.get(a) ?? -1) - (lastSeenAt.get(b) ?? -1));
+      const pickIdx = (idx * 5) % Math.max(1, Math.min(leastUsed.length, 7));
+      chosenId = leastUsed[pickIdx] || leastUsed[0];
     }
 
-    prevEffectId = effectId;
+    usageCount.set(chosenId, (usageCount.get(chosenId) || 0) + 1);
+    lastSeenAt.set(chosenId, idx);
+    prevEffectId = chosenId;
+
     return {
       ...scene,
-      effectId,
+      effectId: chosenId,
     };
   });
 }
@@ -116,8 +134,13 @@ const TRAILING_STOPWORDS_PT = new Set([
  * no limite visual sem cortar palavras no meio nem terminar em preposição/artigo solto.
  */
 export function clampHeadlineText(raw: string, maxChars = 28): string {
-  const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+  let clean = String(raw || '').replace(/\s+/g, ' ').trim();
   if (!clean) return '';
+  // Se começar com um rabo órfão de frase anterior (ex.: "Turbo. Junte-se a eles" ou "impressão. Mas com..."), descarta o fragmento anterior ao ponto!
+  const orphanTail = clean.match(/^[^.!?]{2,18}[.!?]\s+(.{6,})$/);
+  if (orphanTail && orphanTail[1]) {
+    clean = orphanTail[1].trim();
+  }
   let candidate = clean;
   if (candidate.length > maxChars) {
     const sliced = candidate.slice(0, maxChars);

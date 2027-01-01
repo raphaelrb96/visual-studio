@@ -5,6 +5,12 @@ export interface SceneCopyBrandContext {
   brandHandle?: string;
 }
 
+function isGenericSceneLabel(value?: unknown): boolean {
+  return /^(cena|scene|bloco|beat|passo|step)\s*#?\d+(\s*[/\-:]\s*\d+)?$/i.test(
+    String(value || '').trim()
+  );
+}
+
 function escapeHtml(value: string): string {
   return String(value || '')
     .replace(/&/g, '&amp;')
@@ -131,7 +137,11 @@ export function injectSceneCopyIntoEffectHtml(
       (brandName ? `@${brandName.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')}` : '')
   ).trim();
 
-  const rawHeadline = String(vars.headline || scene.headline || scene.title || '').trim();
+  const headlineCandidate = [vars.headline, scene.headline, scene.title]
+    .map((v) => String(v || '').trim())
+    .find((v) => v.length >= 2 && !isGenericSceneLabel(v));
+  const rawHeadline =
+    headlineCandidate || truncateClean(scene.narrationText || scene.caption || '', 26);
   const rawSubtitle = String(vars.subtitle || '').trim();
   const rawBadge = String(vars.badge || vars.kicker || '').trim();
   const rawCta = String(vars.ctaLabel || vars.cta || '').trim();
@@ -196,10 +206,11 @@ export function injectSceneCopyIntoEffectHtml(
   }
 
   // 2B. Templates com slots curtos dedicados (evita estourar caixas e elimina 100% de placeholders de catálogo)
-  const impactWord = extractImpactKeyword(rawHeadline || scene.narrationText || scene.title || '', 10);
-  const shortCoreWord = extractImpactKeyword(rawHeadline || scene.title || '', 11);
-  const shortHeadline = truncateClean(rawHeadline || scene.title || '', 22);
-  const shortLedHeadline = truncateClean(rawHeadline || scene.title || '', 18).toUpperCase();
+  const safeFallbackCopy = rawHeadline || truncateClean(scene.narrationText || scene.caption || '', 24);
+  const impactWord = extractImpactKeyword(safeFallbackCopy || scene.narrationText || '', 10);
+  const shortCoreWord = extractImpactKeyword(safeFallbackCopy || '', 11);
+  const shortHeadline = truncateClean(safeFallbackCopy || '', 22);
+  const shortLedHeadline = truncateClean(safeFallbackCopy || '', 18).toUpperCase();
   const shortSub = truncateClean(
     rawSubtitle || scene.caption || scene.narrationText || '',
     44
@@ -271,6 +282,68 @@ export function injectSceneCopyIntoEffectHtml(
     /(<div[^>]*class="[^"]*b23-led[^"]*"[^>]*>[\s\S]*?<strong[^>]*>)([^<]{1,40})(<\/strong>)/i,
     `$1${escapeHtml(shortLedHeadline || impactWord)}$3`
   );
+  // `stage-2d-character-story` (`.s2d-bubble` -> frase real da cena, nunca "Vamos construir sua história!")
+  html = html.replace(
+    /(<div[^>]*class="[^"]*s2d-bubble[^"]*"[^>]*>)([^<]{2,120})(<\/div>)/i,
+    `$1${escapeHtml(truncateClean(rawHeadline || shortSub || scene.narrationText || '', 44))}$3`
+  );
+  // `tap` (`.b29-btn b` e `.b29-ok` -> CTA e subtítulo reais da cena)
+  html = html.replace(
+    /(<div[^>]*class="[^"]*b29-btn[^"]*"[^>]*>[\s\S]*?<b[^>]*>)(Ativar Agora)(<\/b>)/i,
+    `$1${escapeHtml(truncateClean(rawCta || rawHeadline || 'Ativar Agora', 22))}$3`
+  );
+  html = html.replace(
+    /(<div[^>]*class="[^"]*b29-ok[^"]*"[^>]*>)(✓ Ação confirmada com 1 toque)(<\/div>)/i,
+    `$1✓ ${escapeHtml(truncateClean(shortSub || rawHeadline || 'Resultado imediato', 34))}$3`
+  );
+  // `growth-chart-confetti` (`.b39-top small` e `strong` -> título e métrica reais)
+  if (/class="[^"]*b39-top[^"]*"/i.test(html)) {
+    const numMatch = `${rawMetric} ${scene.narrationText || ''} ${rawHeadline}`.match(
+      /([+-]?\d{1,4}\s*%|\d+\s*em\s*\d+|\d+x|\d+\s*min|\d+\s*s)/i
+    );
+    const dynamicMetric = truncateClean(rawMetric || (numMatch ? numMatch[1] : '+300%'), 10);
+    html = html.replace(
+      /(<div[^>]*class="[^"]*b39-top[^"]*"[^>]*>[\s\S]*?<small[^>]*>)([^<]{2,40})(<\/small>)/i,
+      `$1${escapeHtml(truncateClean(rawHeadline || badgeText || 'CRESCIMENTO', 22).toUpperCase())}$3`
+    );
+    html = html.replace(
+      /(<div[^>]*class="[^"]*b39-top[^"]*"[^>]*>[\s\S]*?<strong[^>]*>)([^<]{1,20})(<\/strong>)/i,
+      `$1${escapeHtml(dynamicMetric)}$3`
+    );
+  }
+  // `radar-sweep-telemetry` (`.op-rad-lock`, `.op-rad-hud span` e `strong`)
+  if (/class="[^"]*op-rad-hud[^"]*"/i.test(html)) {
+    const numMatch = `${rawMetric} ${scene.narrationText || ''} ${rawHeadline}`.match(
+      /([+-]?\d{1,4}\s*%|\d+\s*em\s*\d+|\d+x|\d+\s*min)/i
+    );
+    const radMetric = truncateClean(rawMetric || (numMatch ? numMatch[1] : impactWord), 14);
+    html = html.replace(
+      /(<div[^>]*class="[^"]*op-rad-lock[^"]*"[^>]*>)([^<]{2,32})(<\/div>)/i,
+      `$1${escapeHtml(truncateClean(badgeText || impactWord, 14).toUpperCase())}$3`
+    );
+    html = html.replace(
+      /(<div[^>]*class="[^"]*op-rad-hud[^"]*"[^>]*>[\s\S]*?<span[^>]*>)([^<]{2,40})(<\/span>)/i,
+      `$1${escapeHtml(truncateClean(rawHeadline || 'RESULTADO EM FOCO', 22).toUpperCase())}$3`
+    );
+    html = html.replace(
+      /(<div[^>]*class="[^"]*op-rad-hud[^"]*"[^>]*>[\s\S]*?<strong[^>]*>)([^<]{2,24})(<\/strong>)/i,
+      `$1${escapeHtml(radMetric)}$3`
+    );
+  }
+  // `ig-10-pull-back-reveal` (`.ig10-center strong` e 4 mini-cards `.ig10-mod b` sempre contextualizados)
+  if (/class="[^"]*ig10-bento[^"]*"/i.test(html)) {
+    html = html.replace(
+      /(<div[^>]*class="[^"]*ig10-center[^"]*"[^>]*>[\s\S]*?<strong[^>]*>)([^<]{2,56})(<\/strong>)/i,
+      `$1${escapeHtml(truncateClean(rawHeadline || shortHeadline || 'DESTAQUE', 20))}$3`
+    );
+    const rawItems = Array.isArray(vars.items) ? vars.items.map((x) => String(x || '').trim()).filter(Boolean) : [];
+    const quadLabels = deriveShortPillsFromCopy(rawItems, rawHeadline, scene.narrationText || scene.caption || '', 4, 14);
+    html = replaceNthTagText(
+      html,
+      /(<div[^>]*class="[^"]*ig10-mod[^"]*"[^>]*>[\s\S]*?<b[^>]*>)([^<]{2,32})(<\/b>)/gi,
+      quadLabels.map((q) => q.toUpperCase())
+    );
+  }
 
   // 3. Substitui métrica numérica principal se fornecida
   if (rawMetric) {

@@ -9,6 +9,7 @@ import {
   saveGeneratedMediaToStorage,
 } from '@/lib/server/storage-media-save';
 import { getMediaWorkerUrl } from '@/lib/server/ai-provider-router';
+import { getPlatformGlobalSettings } from '@/lib/server/platform-settings';
 import { buildMediaCacheHash } from '@/lib/server/orchestration-utils';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
 import {
@@ -193,10 +194,13 @@ export async function POST(request: Request) {
       });
     }
 
-    // Ramo GPU (XTTS-v2 — clonagem de voz ou perfil GPU explícito)
-    const gpuUrl = getMediaWorkerUrl();
+    // Ramo Servidor de Mídia (clonagem / TTS local)
+    const globalSettings = await getPlatformGlobalSettings().catch(() => null);
+    const gpuUrl = (
+      globalSettings?.infraEndpoints?.mediaWorkerUrl || getMediaWorkerUrl()
+    ).replace(/\/$/, '');
     if (!gpuUrl) {
-      return NextResponse.json({ error: 'Motor de voz GPU indisponível no momento.' }, { status: 503 });
+      return NextResponse.json({ error: 'Motor de voz indisponível no momento.' }, { status: 503 });
     }
 
     model = 'xtts-v2';

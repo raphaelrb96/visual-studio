@@ -1,8 +1,12 @@
 import crypto from 'node:crypto';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { adminDb } from '@/app/lib/firebase-admin';
 import { recordAiUsage } from '@/lib/ai-telemetry/logger';
 import { getPlatformFeatureFlags } from '@/lib/admin/feature-flags-server';
+import { isCommercialModelAlias } from '@/lib/ai/commercial-brand';
+import {
+  DEFAULT_GEMINI_API_MODEL,
+  runGeminiInteraction,
+} from '@/lib/server/gemini-interactions';
 import type {
   EdgeOutputFormat,
   EdgeReasoningLevel,
@@ -308,14 +312,16 @@ export async function callUnifiedLlmJson(
 
   const startedAt = Date.now();
   let activeTarget = target;
+  const resolvedOverride =
+    modelOverride && !isCommercialModelAlias(modelOverride) ? modelOverride : undefined;
   let modelUsed = String(
-    modelOverride ||
+    resolvedOverride ||
       activeTarget.llmModel ||
       (activeTarget.llmKind === 'oss_openai_compat'
-        ? 'qwen2.5-7b-instruct'
+        ? 'qwen3:8b'
         : activeTarget.llmKind === 'vturbo_core'
           ? 'agent-v-beta'
-          : 'gemini-2.5-flash')
+          : DEFAULT_GEMINI_API_MODEL)
   );
 
   const emitTelemetry = async (
@@ -326,6 +332,9 @@ export async function callUnifiedLlmJson(
     if (!telemetry?.record) return;
     const isEdge = result?.engineKind === 'vturbo_core';
     const isOss = !isEdge && activeTarget.llmKind === 'oss_openai_compat';
+    const isCloudRunWorker = Boolean(
+      (activeTarget.llmBaseUrl || activeTarget.gpuWorkerUrl || '').includes('.run.app')
+    );
     const correlationTag = telemetry.jobId
       ? ` jobId=${telemetry.jobId}`
       : telemetry.planId
@@ -362,14 +371,17 @@ export async function callUnifiedLlmJson(
         ...(isOss && result && result.gpuSeconds > 0
           ? {
               gpu: {
-                gpuModel: 'nvidia-l4',
-                gpuSeconds: result.gpuSeconds,
+                gpuModel: isCloudRunWorker ? 'nvidia-l4' : 'ubuntu-selfhosted',
+                gpuSeconds: isCloudRunWorker ? result.gpuSeconds : 0,
                 ...(telemetry.concurrencyFactor && telemetry.concurrencyFactor > 1
                   ? { concurrencyFactor: telemetry.concurrencyFactor }
                   : {}),
                 workerStage: telemetry.workerStage || 'llm_enrichment',
-                workerService:
-                  result.engineKind === 'vllm_openai' ? 'ai-llm-worker' : 'ai-gpu-worker',
+                workerService: isCloudRunWorker
+                  ? result.engineKind === 'vllm_openai'
+                    ? 'ai-llm-worker'
+                    : 'ai-gpu-worker'
+                  : 'vturbo-ubuntu-selfhosted',
                 prefixCachedTokens: result.usage.cachedTokens,
               },
             }
@@ -580,14 +592,26 @@ export async function callUnifiedLlmJson(
                 ? Math.min(310_000, timeoutMs)
                 : Math.max(120_000, Math.min(240_000, timeoutMs));
             try {
+              const isOllamaThinkingModel =
+                !openAiBaseUrl.includes('.run.app') &&
+                /(qwen3|gemma4|deepseek-r1)/i.test(selectedModel);
+              const isQwen3Ollama =
+                !openAiBaseUrl.includes('.run.app') && /qwen3/i.test(selectedModel);
+              const effectiveUserPrompt =
+                isQwen3Ollama && !prompt.includes('/no_think')
+                  ? `${prompt}\n/no_think`
+                  : prompt;
               const response = await fetch(`${openAiBaseUrl}/chat/completions`, {
                 method: 'POST',
                 headers: reqHeaders,
                 body: JSON.stringify({
                   model: selectedModel,
+                  ...(isOllamaThinkingModel
+                    ? { think: false, reasoning_effort: 'none' }
+                    : {}),
                   messages: [
                     { role: 'system', content: systemPrompt },
-                    { role: 'user', content: prompt },
+                    { role: 'user', content: effectiveUserPrompt },
                   ],
                   temperature: temperature ?? 0.2,
                   frequency_penalty: frequencyPenalty ?? 0.35,
@@ -764,64 +788,31 @@ export async function callUnifiedLlmJson(
       return result;
     }
 
-    // Ramo Gemini
-    const genAI = new GoogleGenerativeAI(activeTarget.apiKey || '');
-    const geminiModel = genAI.getGenerativeModel({
+    // Ramo Gemini API (SDK oficial @google/genai · Interactions API · padrão gemma-4-26b-a4b-it)
+    const interactionRes = await runGeminiInteraction({
+      apiKey: activeTarget.apiKey || '',
       model: modelUsed,
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: temperature ?? 0.9,
-      },
+      prompt,
+      systemPrompt,
+      jsonMode: true,
+      jsonSchema: jsonSchema as Record<string, unknown> | undefined,
+      attachments: attachments.map((att) => ({
+        url: att.url,
+        mimeType: att.mimeType,
+      })),
+      timeoutMs,
+      store: false,
     });
 
-    const parts: Array<string | { inlineData: { data: string; mimeType: string } }> = [prompt];
-    for (const att of attachments.slice(0, 6)) {
-      if (!att?.url) continue;
-      try {
-        const res = await fetch(att.url);
-        if (!res.ok) continue;
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.byteLength > 18 * 1024 * 1024) continue;
-        const mime = att.mimeType || res.headers.get('content-type') || 'image/jpeg';
-        parts.push({ inlineData: { data: buf.toString('base64'), mimeType: mime } });
-      } catch {
-        // ignora anexo inacessível sem abortar
-      }
-    }
-
-    const genResult = await geminiModel.generateContent(parts);
-    const rawText = genResult.response.text().trim();
+    const rawText = interactionRes.rawText;
     const parsedJson = safeParseJsonObject(rawText);
-    const usageMeta = genResult.response.usageMetadata as
-      | {
-          promptTokenCount?: number;
-          candidatesTokenCount?: number;
-          totalTokenCount?: number;
-          cachedContentTokenCount?: number;
-          thoughtsTokenCount?: number;
-        }
-      | undefined;
-
-    const promptTokens = Number(usageMeta?.promptTokenCount || 0);
-    const completionTokens = Number(usageMeta?.candidatesTokenCount || 0);
-    const cachedTokens = Number(usageMeta?.cachedContentTokenCount || 0);
-    const thinkingTokens = Number(usageMeta?.thoughtsTokenCount || 0);
-    const totalTokens = Number(
-      usageMeta?.totalTokenCount || promptTokens + completionTokens + thinkingTokens
-    );
 
     const result: UnifiedLlmJsonResult = {
       rawText,
       parsedJson,
-      modelUsed,
+      modelUsed: interactionRes.modelUsed,
       engineKind: 'gemini',
-      usage: {
-        promptTokens,
-        completionTokens,
-        cachedTokens,
-        thinkingTokens,
-        totalTokens,
-      },
+      usage: interactionRes.usage,
       gpuSeconds: 0,
       latencyMs: Date.now() - startedAt,
     };

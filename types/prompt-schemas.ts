@@ -306,7 +306,16 @@ export interface PlanningSchemaHintOverrides {
 }
 
 export function buildPlanningGeneralSchemaJson(h: PlanningSchemaHintOverrides = {}): string {
-  const esc = (v?: string, fallback = '') => (v ?? fallback).replace(/"/g, '\\"');
+  const esc = (v?: unknown, fallback = ''): string => {
+    const raw = v === undefined || v === null || v === '' ? fallback : v;
+    const str =
+      typeof raw === 'string'
+        ? raw
+        : typeof raw === 'number' || typeof raw === 'boolean'
+          ? String(raw)
+          : JSON.stringify(raw);
+    return str.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, ' ');
+  };
   const transitionsJson = JSON.stringify(
     h.transitions && h.transitions.length > 0 ? h.transitions : ['Corte seco', 'Whip pan']
   );

@@ -10,10 +10,10 @@ export default function AiModelsPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [form, setForm] = useState({
     provider: 'gemini',
-    model: 'gemini-2.5-flash',
-    displayName: 'Gemini 2.5 Flash',
-    inputPer1MUsd: 0.15,
-    outputPer1MUsd: 0.6,
+    model: 'gemma-4-26b-a4b-it',
+    displayName: 'Gemma 4 26B A4B MoE (Grátis)',
+    inputPer1MUsd: 0,
+    outputPer1MUsd: 0,
   });
 
   async function load() {
